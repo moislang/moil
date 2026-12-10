@@ -18,10 +18,10 @@ ALLOWED_IMPORTS = {
     "mois.compiler.vm": set(),
     "mois.compiler.backend": set(),
     "mois.compiler.backend.native": {"mois.compiler.backend"},
-    "mois.compiler.project": {"mois.compiler.backend", "mois.compiler.analysis", "mois.compiler.pipeline", "mois.compiler.vm", "mois.compiler.runtime"},
+    "mois.compiler.project": {"mois.compiler.backend", "mois.compiler.analysis", "mois.compiler.pipeline", "mois.compiler.vm", "mois.compiler.runtime", "mois.compiler.source"},
     "mois.compiler.source": set(),
     "mois.compiler.pipeline": {"mois.compiler.core", "mois.compiler.frontend", "mois.compiler.codegen", "mois.compiler.semantic", "mois.compiler.analysis", "mois.compiler.diagnostics", "mois.compiler.vm", "mois.compiler.runtime"},
-    "mois.compiler.app": {"mois.compiler.backend", "mois.compiler.backend.native", "mois.compiler.analysis", "mois.compiler.project", "mois.compiler.pipeline", "mois.compiler.vm", "mois.compiler.runtime"},
+    "mois.compiler.app": {"mois.compiler.backend", "mois.compiler.backend.native", "mois.compiler.analysis", "mois.compiler.project", "mois.compiler.pipeline", "mois.compiler.vm", "mois.compiler.runtime", "mois.compiler.source"},
 }
 PHASE_FILES = {
     "Lex.moi", "Parse.moi", "ParseDecl.moi", "ScopeParse.moi",
