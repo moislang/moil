@@ -3,6 +3,11 @@
 The library package boundaries and aggregate model are described in
 [`library-domains.md`](library-domains.md).
 
+The compiler architecture decision and its staged migration are recorded in
+[`ADR-0012`](../decisions/ADR-0012-modular-compiler-architecture.md). This is
+a modular compiler design organized by phase, with ports and adapters for
+external effects; business aggregates and events do not apply to this domain.
+
 ## Goal
 
 Build a compiler that compiles its own source code, keeping Moislang as the implementation language. Reference compiler comparisons are recorded as migration evidence; this repository is the implementation source.
@@ -42,7 +47,8 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-  SRC[Moislang sources] --> L[Lexer]
+  D[Driver and projects] --> SRC[Source and module loading]
+  SRC --> L[Lexer]
   L --> P[Parser and AST]
   P --> S[Resolution and semantics]
   S --> IR[Explicit, validated IR]
@@ -50,7 +56,6 @@ flowchart TB
   B --> OBJ[Assembly/object/executable]
   R[Moislang runtime] --> B
   A[OS boundary assembly] --> R
-  D[Driver and projects] --> L
 ```
 
 The Mermaid versions used in these diagrams must be supported by the GitHub renderer. The `.mmd` files in `docs/diagrams/` are the editable sources.
@@ -65,7 +70,9 @@ The Mermaid versions used in these diagrams must be supported by the GitHub rend
 - **Driver**: minimal CLI first; compatibility with existing commands and flags grows in stages.
 - **Conformance harness**: compares the new compiler's results with the reference `moil`/`moisc` without modifying the reference checkout.
 
-The final physical layout stays deliberately open until the discovery milestone. A suggested structure is `seed/`, `compiler/`, `runtime/`, `docs/` and `scripts/`, but the names must not force a premature split or duplicate modules.
+The physical organization follows phase ownership within one compiler product.
+The current `bootstrap/src/` layout is transitional; the full migration and
+evidence gates are listed in [ADR-0012](../decisions/ADR-0012-modular-compiler-architecture.md).
 
 As the frontend grows, replace the joined source unit and parallel state arrays
 with typed phase contracts: source files and spans → tokens and syntax trees →
@@ -86,6 +93,27 @@ these mechanisms. See the [maturity assessment](../roadmap/maturity.md) and
 3. No language feature is added without a probe, a subset specification and positive/negative cases.
 4. The seed, compiler, runtime and validation tools have documented responsibility boundaries.
 5. Assembly does not become a general implementation language: every assembly function has an ABI, platform, ownership and call-test contract.
+
+## Current source ownership
+
+The current flat `bootstrap/src/` layout is kept compatible with the seed and
+joined-source build. Its logical ownership is:
+
+| Area | Current modules | Responsibility |
+|---|---|---|
+| Driver | `Compiler.moi`, `ProjectCommand.moi` | CLI dispatch, run/build modes and project command coordination |
+| Source and projects | `ProjectText.moi`, `SourceHeader.moi`, `ProjectProperties.moi`, `ProjectModel.moi`, `ProjectListing.moi`, `ProjectLoader.moi`, `ProjectResolver.moi`, `ProjectIndexer.moi`, `ProjectReport.moi` | Read project inputs, resolve module closure, collect project diagnostics and index results |
+| Compilation pipeline | `CompilationPipeline.moi`, `SourceFile.moi`, `SourceSpan.moi`, `Diagnostic.moi`, `CompileResult.moi`, `DiagnosticFormatter.moi`, `ProjectDiagnosticFormatter.moi` | Compile sequencing, typed input/result/diagnostic contracts, entry validation, diagnostic presentation adapters and SnBC image writing |
+| Syntax and semantics | `Lex.moi`, `Parse.moi`, `ParseDecl.moi`, `ScopeParse.moi`, `ScopeMatch.moi`, `BorrowCheck.moi`, `MatchCheck.moi` | Tokenization, parsing and current semantic checks |
+| Lowering and execution | `Emit.moi`, `EmitExpr.moi`, `EmitStmt.moi`, `ScopeEmit.moi`, `Runtime.moi`, `Vm*.moi`, `Image*.moi` | Lower to SnBC and execute/read the image |
+| Native backend | `Native*.moi`, `ProcessorArchitecture.moi`, `OperatingSystemRuntime.moi`, `CallingConvention.moi`, `ExecutableFormat.moi` | Resolve target contracts and emit native artifacts |
+
+This table describes responsibility, not full isolation: syntax and semantic
+data still live in shared mutable state; the frontend writes SnBC directly;
+and the driver still performs some artifact and runtime operations. The
+ordered, scoped source manifest is
+[`bootstrap/compiler-modules.list`](../../bootstrap/compiler-modules.list);
+`SourceJoin` and the native Makefile target consume it.
 
 ## Definition of self-hosted
 

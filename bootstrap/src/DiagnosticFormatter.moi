@@ -1,0 +1,82 @@
+package mois.compiler
+
+import builtin.io.console
+
+func printDiagnosticLocation(diagnostic: Diagnostic): unit {
+    Console.print(" at line ")
+    Console.print(diagnostic.line)
+    Console.print(", span ")
+    Console.print(diagnostic.span.startByte)
+    Console.print("..")
+    Console.print(diagnostic.span.endByte)
+    Console.printline("")
+}
+
+// Presentation adapter. Compiler phases construct Diagnostic values and do
+// not write to the console.
+public func printDiagnostic(diagnostic: Diagnostic, source: int[]): unit {
+    if diagnostic.code == 4004 {
+        let ownerStart = diagnostic.detailStart
+        let ownerLength = diagnostic.detailLength
+        Console.print("error[SNV4004]: non-exhaustive match on `")
+        printSourceSpan(source, ownerStart, ownerLength)
+        Console.print("`: missing variant `")
+        printSourceSpan(source, diagnostic.relatedStart, diagnostic.relatedLength)
+        Console.print("`")
+        printDiagnosticLocation(diagnostic)
+        return
+    }
+    Console.print("error[SNV")
+    Console.print(diagnostic.code)
+    Console.print("]: ")
+    if diagnostic.code == 1001 { Console.print("lexical error") }
+    else if diagnostic.code == 2001 { Console.print("parse error") }
+    else if diagnostic.code == 3001 {
+        Console.print("unsupported construct or invalid lowering at line ")
+        Console.print(diagnostic.line)
+        Console.print(", function #")
+        Console.print(diagnostic.token)
+        Console.printline("")
+        return
+    }
+    else if diagnostic.code == 4001 { Console.print("annotation type does not match initializer") }
+    else if diagnostic.code == 4002 { Console.print("assignment type does not match local binding") }
+    else if diagnostic.code == 4003 { Console.print("assignment type does not match field") }
+    else if diagnostic.code == 4005 { Console.print("cannot assign to immutable binding") }
+    else if diagnostic.code == 4006 {
+        Console.print("expected ")
+        Console.print(diagnostic.expected)
+        Console.print(" argument(s), found ")
+        Console.print(diagnostic.found)
+    }
+    else if diagnostic.code == 4007 { Console.print("argument type does not match parameter") }
+    else if diagnostic.code == 4008 { Console.print("operator cannot be applied to these operand types") }
+    else if diagnostic.code == 4009 {
+        if diagnostic.found == 1 { Console.print("index must be an integer type") }
+        else { Console.print("invalid operand type for unary operator") }
+    }
+    else if diagnostic.code == 4010 { Console.print("condition must be bool") }
+    else if diagnostic.code == 4011 { Console.print("returned type does not match the function's declared return type") }
+    else if diagnostic.code == 4012 { Console.print("type does not satisfy declared contract") }
+    else if diagnostic.code == 4013 {
+        if diagnostic.found == 1 { Console.print("entry function `main` was not found") }
+        if diagnostic.found == 2 { Console.print("entry function `main` is declared more than once") }
+        if diagnostic.found == 3 { Console.print("entry function `main` must not have parameters") }
+    }
+    else if diagnostic.code == 4014 { Console.print("duplicate top-level function declaration") }
+    else if diagnostic.code == 5001 { Console.print("use of a moved value") }
+    else if diagnostic.code == 5002 { Console.print("cannot move a value out of a field or array element") }
+    printDiagnosticLocation(diagnostic)
+}
+
+public func printWarnings(result: CompileResult): unit {
+    var index = 0
+    while index < result.warningCodes.len() {
+        Console.print("warning[SNW000")
+        Console.print(result.warningCodes[index])
+        Console.print("]: comparison between different types at line ")
+        Console.print(result.warningLines[index])
+        Console.printline("")
+        index = index + 1
+    }
+}

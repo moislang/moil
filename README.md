@@ -28,6 +28,8 @@ This repository develops a Moislang compiler written in Mois. The compiler is th
 
 `bootstrap/src/` holds the compiler and its I/O module in Mois; `bootstrap/runtime/` holds the native runtime in Mois, one type per responsibility; `bootstrap/library/` groups algorithms and collection aggregates into domain packages. See the [library domain model](docs/architecture/library-domains.md). `make bootstrap-build` stages `bootstrap/src/` and the root-compatible library modules into `build/bootstrap/root-project/` while preserving package folders, then produces `build/bootstrap/moil`. Run that binary with:
 
+Executable sources must declare exactly one top-level, zero-argument `func main`; imported files cannot declare another entry point.
+
 - `<input.moi> <output.mlbc>` to compile;
 - `<image.mlbc>` to validate an image's structure;
 - `<image.mlbc> run [args...]` to execute an image on the SnBC executor written in Mois;

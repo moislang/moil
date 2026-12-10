@@ -1,6 +1,10 @@
 # Documentation and governance CI
 
-The initial workflow checks that the planning structure exists and that local references in Markdown resolve. It does not compile Moislang and does not prove the architecture. Once code exists, add per-phase gates without turning checks that are not implemented yet into empty successes.
+The workflow checks the planning structure, local Markdown references and
+`make bootstrap-architecture`. The architecture gate validates the ordered
+compiler source manifest, package dependency direction and that phase modules
+do not print user-facing diagnostics. It does not compile Moislang or prove
+phase behavior; bootstrap, fixed-point and target gates remain separate.
 
 ## Triggers
 

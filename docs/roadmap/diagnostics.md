@@ -11,8 +11,9 @@ line and column.
 A differential against the reference compares two things: the
 correspondence in this table, and the position (same line, and the seed span
 starts at the reference column's byte). The literal codes are not compared.
-Every row is backed by a fixture and a probe recorded in
-[evidence.md](evidence.md).
+Established rows are backed by a fixture and a probe recorded in
+[evidence.md](evidence.md). The newly added `SNV4013`, `SNV4014` and `SNV6017`
+diagnostics still need regression fixtures and recorded probes.
 
 | Seed code | Meaning | Reference code (`moil check` v0.3.0) | Seed position | Fixture |
 |---|---|---|---|---|
@@ -33,6 +34,9 @@ Every row is backed by a fixture and a probe recorded in
 | `SNV5001` | Use of a moved value | `MOISL0240` | Used binding | `InvalidUseAfterMove`, `InvalidConditionalMove` |
 | `SNV5002` | Cannot move a value out of a field or array element | `MOISL0251` | `.` of a field, or `[` of an index | `InvalidFieldMove`, `InvalidElementMove` |
 | `SNV4012` | Type does not satisfy its declared interface or trait contract (missing method, wrong arity or signature) | None: `moil check` v0.3.0 accepts the interface fixtures and rejects the trait fixtures earlier with `MOISL0102` | Contract name in the declaration | `InterfaceMissingMethod`, `InterfaceWrongSignature`, `TraitMissingMethod`, `TraitWrongArity` |
+| `SNV4013` | Executable entry function is missing, duplicated, or has parameters | No seed diagnostic | `main` name, or line 1 for a missing entry | project entry validation |
+| `SNV4014` | Duplicate top-level function declaration | `MOISL0120` | Duplicate name | duplicate declaration |
+| `SNV6017` | Nested library dependencies exceed the 16-level limit | No reference diagnostic | Project properties path | nested library graph |
 | `SNW0001` | (unused) Was a warning for `==`/`!=` between known, different types; those cases are now `SNV4008` | `MOISL0133` rejects them as errors | — | — |
 
 In native mode the Mois runtime is appended to the user source. Line
@@ -71,7 +75,7 @@ passes) and with the seed. Recorded in [evidence.md](evidence.md) on
 | Unknown field, method or enum member | `MOISL0028` | `SNV3001` (field, method); enum member accepted | Generic code; enum member missing | 4 |
 | Call of a non-function | `MOISL0137` | `SNV3001` at the statement line | Generic code | 4 |
 | `break`/`continue` outside a loop | `MOISL0139`/`MOISL0140` | `SNV3001` at the statement line | Generic code | 4 |
-| Duplicate top-level function | `MOISL0120` | Accepted (first wins) | Missing check | 4 |
+| Duplicate top-level function | `MOISL0120` | `SNV4014` | Closed | — |
 | Private field read outside its class | `MOISL0143` | Accepted | Missing check | 4 |
 | Unknown type in an annotation | `MOISL0027` | Accepted (unknown type) | Missing check | 4 |
 | `var x` with no type and no initializer | `MOISL0100` | Accepted | Missing check | 5 |

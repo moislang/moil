@@ -15,6 +15,15 @@ This file started with no technical results. Entries must record observed facts,
 - Limitations and unverified items:
 ```
 
+## 2026-12-09 — compiler architecture boundaries
+
+- Repository state: existing local compiler fixes were preserved; this architecture slice adds a shared scoped module manifest, `SourceFile`/`SourceSpan`/`Diagnostic`/`CompileResult` contracts, compiler/project diagnostic presentation adapters and a CI architecture gate.
+- Host and tools: macOS workspace; installed `snl v0.3.0`; installed `moil` has the older single-file CLI and rejects `check` as a path.
+- Commands passed: `make bootstrap-architecture`; `python3 scripts/validate-planning-docs.py`; `git diff --check`; `make MOIL=snl MOIL_SOURCE_EXT=snl LIBRARY_ROOT_SOURCES= bootstrap-check` (compiler modules only, excluding library sources).
+- Observed result: final architecture validation found 59 root modules and 58 native modules; the staged `.snl` project passed reference parsing and type checking. The manifest filter order matched the Makefile's `native` scope.
+- Commands not passed: default `make bootstrap-check` stops at `error: cannot read 'check'`; `make MOIL=snl MOIL_SOURCE_EXT=snl LIBRARY_ROOT_SOURCES= bootstrap-build` reaches SnBC emission but the reference backend rejects field/borrow patterns with `SNOVA0400`; `make MOIL=snl bootstrap-seed-stage` stops at `SNV3001` in the existing `nativeTargetIndex` path before validating the new phase contracts.
+- Limitations: no stage image, SnBC behavioral differential, fixed point or native artifact was verified for this revision. The architecture gate checks source ordering and dependency rules; it does not prove compiler runtime behavior. Repeat bootstrap and artifact gates after a compatible `moil` root/build is available.
+
 ## 2026-11-21 — Mois seed and restricted fixed point
 
 - Reference repository revision: `moisc` `2b5048aaf221527e22ea844f858b5d0f33f149c9` (local checkout; read-only).

@@ -173,7 +173,13 @@ class ProjectLoader {
             }
             if known < 0 {
                 model.addRoot(library.rootPackage, library.sourceRoot(text), 1)
-                if depth < 16 { loadLibraries(model, library, text, report, depth + 1) }
+                if library.libraryCount() > 0 {
+                    if depth >= 15 {
+                        report.fail(6017, text.joinPath(folder, text.propertiesName()), 0, 0, 0)
+                        return
+                    }
+                    loadLibraries(model, library, text, report, depth + 1)
+                }
             }
             which = which + 1
         }

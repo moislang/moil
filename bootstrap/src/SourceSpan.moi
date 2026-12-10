@@ -1,0 +1,8 @@
+package mois.compiler
+
+// Half-open byte range in one source file.
+struct SourceSpan {
+    public var sourceId: int
+    public var startByte: int
+    public var endByte: int
+}

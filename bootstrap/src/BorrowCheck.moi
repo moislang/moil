@@ -49,26 +49,6 @@ func borrowFail(src: int[], cx: CompilerContext, phase: int, start: int): unit {
     cx.error_line = sourceLine(src, start, cx.user_end)
 }
 
-func reportMovedValue(cx: CompilerContext): unit {
-    Console.print("error[SNV5001]: use of a moved value at line ")
-    Console.print(cx.error_line)
-    Console.print(", span ")
-    Console.print(cx.error_start)
-    Console.print("..")
-    Console.print(cx.error_start + 1)
-    Console.printline("")
-}
-
-func reportFieldOrElementMove(cx: CompilerContext): unit {
-    Console.print("error[SNV5002]: cannot move a value out of a field or array element at line ")
-    Console.print(cx.error_line)
-    Console.print(", span ")
-    Console.print(cx.error_start)
-    Console.print("..")
-    Console.print(cx.error_start + 1)
-    Console.printline("")
-}
-
 // snl v0.3.0 cannot lower `xs[i] = ...`, so slots are rewritten by
 // copying into a new array, the way setLocalTy shadows a type.
 func borrowPush(frame: BorrowLocals, ns: int, nl: int, ty: int): unit {

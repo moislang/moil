@@ -1,7 +1,5 @@
 package mois.compiler
 
-import mois.compiler.runtime
-
 // Match exhaustiveness (SNV4004), the rule of moisc's
 // sn_check_match_exhaustiveness: a match whose subject has a known enum type
 // needs a wildcard or binding arm, or a variant pattern for every variant of
@@ -47,22 +45,6 @@ func matchCheckExhaustive(src: int[], bg: CompilerState, cx: CompilerContext, su
     }
 }
 
-func reportNonExhaustive(src: int[], bg: CompilerState, cx: CompilerContext): unit {
-    let variant = cx.error_start
-    let st = bg.va_en[variant]
-    Console.print("error[SNV4004]: non-exhaustive match on `")
-    printSourceSpan(src, bg.st_ns[st], bg.st_nl[st])
-    Console.print("`: missing variant `")
-    printSourceSpan(src, bg.va_ns[variant], bg.va_nl[variant])
-    Console.print("` at line ")
-    Console.print(bg.tl[cx.error_token])
-    Console.print(", span ")
-    Console.print(bg.ts[cx.error_token])
-    Console.print("..")
-    Console.print(bg.ts[cx.error_token] + bg.tn[cx.error_token])
-    Console.printline("")
-}
-
 // SNV4006: a call's argument count differs from the callee's parameter count
 // (moil check MOISL0131). `passed` counts the receiver of an instance method,
 // as fn_ar does; `receiver` is 1 then, so messages show source counts.
@@ -97,20 +79,6 @@ func arityFail(src: int[], cx: CompilerContext, expected: int, found: int, nameS
     cx.error_found = found
     cx.error_start = nameStart
     cx.error_line = sourceLine(src, nameStart, cx.user_end)
-}
-
-func reportArity(cx: CompilerContext): unit {
-    Console.print("error[SNV4006]: expected ")
-    Console.print(cx.error_expected)
-    Console.print(" argument(s), found ")
-    Console.print(cx.error_found)
-    Console.print(" at line ")
-    Console.print(cx.error_line)
-    Console.print(", span ")
-    Console.print(cx.error_start)
-    Console.print("..")
-    Console.print(cx.error_start + 1)
-    Console.printline("")
 }
 
 // SNV4007: an argument's known type does not match the parameter (or
@@ -196,16 +164,6 @@ func checkArgType(src: int[], bg: CompilerState, cx: CompilerContext, want: int,
         return 1
     }
     return 0
-}
-
-func reportArgType(cx: CompilerContext): unit {
-    Console.print("error[SNV4007]: argument type does not match parameter at line ")
-    Console.print(cx.error_line)
-    Console.print(", span ")
-    Console.print(cx.error_start)
-    Console.print("..")
-    Console.print(cx.error_start + 1)
-    Console.printline("")
 }
 
 func emitArgsChecked(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], args: int, fn: int, start: int): unit {
@@ -322,30 +280,6 @@ func binaryExprType(op: int, left: int, right: int): int {
     return -1
 }
 
-func reportBinOpType(cx: CompilerContext): unit {
-    Console.print("error[SNV4008]: operator cannot be applied to these operand types at line ")
-    Console.print(cx.error_line)
-    Console.print(", span ")
-    Console.print(cx.error_start)
-    Console.print("..")
-    Console.print(cx.error_start + 1)
-    Console.printline("")
-}
-
-func reportUnaryOrIndexType(cx: CompilerContext): unit {
-    if cx.error_found == 1 {
-        Console.print("error[SNV4009]: index must be an integer type at line ")
-    } else {
-        Console.print("error[SNV4009]: invalid operand type for unary operator at line ")
-    }
-    Console.print(cx.error_line)
-    Console.print(", span ")
-    Console.print(cx.error_start)
-    Console.print("..")
-    Console.print(cx.error_start + 1)
-    Console.printline("")
-}
-
 func exprStart(bg: CompilerState, nd: int): int {
     if nd < 0 { return 0 }
     let k = bg.nk[nd]
@@ -370,16 +304,6 @@ func checkBoolCondition(src: int[], bg: CompilerState, cx: CompilerContext, cond
     return 0
 }
 
-func reportNonBoolCondition(cx: CompilerContext): unit {
-    Console.print("error[SNV4010]: condition must be bool at line ")
-    Console.print(cx.error_line)
-    Console.print(", span ")
-    Console.print(cx.error_start)
-    Console.print("..")
-    Console.print(cx.error_start + 1)
-    Console.printline("")
-}
-
 func callResultType(bg: CompilerState, fn: int): int {
     if fn < 0 { return 0 }
     if fn >= bg.fn_return_ty.len() { return 0 }
@@ -399,14 +323,4 @@ func checkReturnType(src: int[], bg: CompilerState, cx: CompilerContext, nd: int
         return 1
     }
     return 0
-}
-
-func reportReturnType(cx: CompilerContext): unit {
-    Console.print("error[SNV4011]: returned type does not match the function's declared return type at line ")
-    Console.print(cx.error_line)
-    Console.print(", span ")
-    Console.print(cx.error_start)
-    Console.print("..")
-    Console.print(cx.error_start + 1)
-    Console.printline("")
 }

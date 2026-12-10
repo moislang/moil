@@ -1,7 +1,5 @@
 package mois.compiler.project
 
-import builtin.io.console
-
 // First project diagnostic (SPEC-0003): a code, the file it is about, and a
 // 1-based line with a byte span in that file. Line 0 means no position.
 class ProjectReport {
@@ -32,43 +30,21 @@ class ProjectReport {
         return code != 0
     }
 
-    public method message(failure: int): string {
-        if failure == 6001 { return "malformed property line" }
-        if failure == 6002 { return "unknown property key" }
-        if failure == 6003 { return "duplicate property key" }
-        if failure == 6004 { return "entry not found" }
-        if failure == 6005 { return "entry file has no package declaration" }
-        if failure == 6006 { return "entry package is not under the root package" }
-        if failure == 6007 { return "entry folders do not match its package segments" }
-        if failure == 6008 { return "file package does not match its folder" }
-        if failure == 6009 { return "unresolved import" }
-        if failure == 6010 { return "directory listing is not available on this host" }
-        if failure == 6011 { return "project folder has no moislang.properties with root.package" }
-        if failure == 6012 { return "library root package is already the root of another project" }
-        if failure == 6013 { return "main is declared outside the entry file" }
-        if failure == 6014 { return "invalid package name" }
-        if failure == 6015 { return "--root-package does not match root.package in moislang.properties" }
-        if failure == 6016 { return "source folder cannot be listed" }
-        return "project error"
-    }
+    public method diagnosticCode(): int { return code }
 
-    public method describe(text: ProjectText): unit {
-        Console.print("error[SNV")
-        Console.print(code)
-        Console.print("]: ")
-        Console.print(message(code))
-        if line > 0 {
-            Console.print(" at line ")
-            Console.print(line)
-            Console.print(", span ")
-            Console.print(start)
-            Console.print("..")
-            Console.print(end)
+    public method diagnosticLine(): int { return line }
+
+    public method diagnosticStart(): int { return start }
+
+    public method diagnosticEnd(): int { return end }
+
+    public method diagnosticPath(): int[] {
+        var copy: int[] = []
+        var index = 0
+        while index < path.len() {
+            copy.push(path[index])
+            index = index + 1
         }
-        if path.len() > 0 {
-            Console.print(" in ")
-            Console.print(text.text(path))
-        }
-        Console.printline("")
+        return copy
     }
 }

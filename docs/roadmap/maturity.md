@@ -1,10 +1,12 @@
 # Compiler maturity assessment
 
-This assessment describes the compiler in this repository as it stands on
-2026-11-21. “Self-hosted” refers to the measured bootstrap cycle, not to full
-language compatibility, release readiness, or an independent chain of trust.
-See [`evidence.md`](evidence.md) for the commands and limits of each observed
-gate.
+This assessment summarizes bootstrap evidence recorded through 2026-11-22 and
+architecture evidence reviewed on 2026-12-09. The current checkout is newer
+than the bootstrap evidence, so source and gate changes must be revalidated
+before they can update a bootstrap maturity claim. “Self-hosted”
+refers to the measured bootstrap cycle, not to full language compatibility,
+release readiness, or an independent chain of trust. See
+[`evidence.md`](evidence.md) for the commands and limits of each recorded gate.
 
 ## Current maturity
 
@@ -31,6 +33,18 @@ gate.
 | Resolve frontend locals, fields and declarations | `O(n)` scans in several tables | The subset uses source-order parallel arrays and has no writable indexed table abstraction. Hash indexing can follow typed symbol tables and mutable collection support. |
 
 ## Architecture direction
+
+The compiler-specific architecture assessment is in
+[`ADR-0012`](../decisions/ADR-0012-modular-compiler-architecture.md). The
+first architecture slice moved pipeline orchestration and SnBC image writing
+out of `Compiler.moi`, added `SourceFile`, `SourceSpan`, `Diagnostic` and
+`CompileResult`, moved compiler and project diagnostic presentation into
+dedicated adapters, and replaced separate source-order lists with a scoped
+manifest. This improves
+responsibility locality; it does not yet establish typed syntax/semantic phase
+ownership or remove shared mutable state. `make bootstrap-architecture`
+validates module scopes and package boundaries. A functional bootstrap run is
+not recorded for this revision.
 
 Organize source by compiler phase and stable contracts rather than by growing
 procedural state arrays:

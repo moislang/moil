@@ -1,0 +1,18 @@
+package mois.compiler
+
+// Stable compiler diagnostic data. `code` selects presentation text in the
+// driver adapter; source offsets stay half-open byte ranges.
+struct Diagnostic {
+    public var code: int
+    public var severity: int
+    public var phase: int
+    public var line: int
+    public var span: SourceSpan
+    public var token: int
+    public var expected: int
+    public var found: int
+    public var detailStart: int
+    public var detailLength: int
+    public var relatedStart: int
+    public var relatedLength: int
+}

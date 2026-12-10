@@ -36,7 +36,10 @@ LIBRARY_ROOT_SOURCES := collections/array/IntCell collections/array/IntArray alg
 LIBRARY_ROOT_FIXTURES := LibrarySearch LibrarySorting LibraryIntArray LibraryBinaryHeap LibraryBinaryTree LibraryIntMap
 ROOT_PROJECT := $(BUILD_DIR)/root-project
 
-.PHONY: bootstrap-target-cli bootstrap-native-target bootstrap-native-self-target bootstrap-native-self-emit bootstrap-native-self-run bootstrap-native-linux-aarch64-emit bootstrap-native-linux-aarch64-run bootstrap-root-project bootstrap-check bootstrap-build bootstrap-self-host bootstrap-fixed-point bootstrap-seed-stage bootstrap-seed-fixed-point bootstrap-seed-refresh bootstrap-smoke bootstrap-diagnostics bootstrap-image-check bootstrap-vm bootstrap-vm-self bootstrap-native bootstrap-native-self bootstrap-library bootstrap-library-root bootstrap-project bootstrap-project-listing
+.PHONY: bootstrap-target-cli bootstrap-native-target bootstrap-native-self-target bootstrap-native-self-emit bootstrap-native-self-run bootstrap-native-linux-aarch64-emit bootstrap-native-linux-aarch64-run bootstrap-root-project bootstrap-architecture bootstrap-check bootstrap-build bootstrap-self-host bootstrap-fixed-point bootstrap-seed-stage bootstrap-seed-fixed-point bootstrap-seed-refresh bootstrap-smoke bootstrap-diagnostics bootstrap-image-check bootstrap-vm bootstrap-vm-self bootstrap-native bootstrap-native-self bootstrap-library bootstrap-library-root bootstrap-project bootstrap-project-listing
+
+bootstrap-architecture:
+	python3 scripts/check-compiler-architecture.py
 
 bootstrap-root-project:
 	rm -rf $(ROOT_PROJECT)
@@ -44,7 +47,7 @@ bootstrap-root-project:
 	@for source in bootstrap/src/*.moi; do name=$${source##*/}; name=$${name%.moi}; cp $$source $(ROOT_PROJECT)/$$name.$(MOIL_SOURCE_EXT) || exit 1; done
 	@for name in $(LIBRARY_ROOT_SOURCES); do mkdir -p $(ROOT_PROJECT)/library/$$(dirname $$name); cp bootstrap/library/$$name.moi $(ROOT_PROJECT)/library/$$name.$(MOIL_SOURCE_EXT) || exit 1; done
 
-bootstrap-check: bootstrap-root-project
+bootstrap-check: bootstrap-architecture bootstrap-root-project
 	$(MOIL) check --project $(ROOT_PROJECT)
 
 bootstrap-build: bootstrap-check
@@ -339,7 +342,7 @@ bootstrap-native: bootstrap-build
 # native assembly, then use the generated executable for two further builds.
 # The assembly is the fixed-point artifact; Mach-O UUID/signature are not
 # compared. `as` and `ld` remain host toolchain dependencies (N4 is separate).
-NATIVE_COMPILER_SOURCES := Unit Lex Parse ParseDecl Emit EmitExpr EmitStmt Runtime ImageReader ImageCode VmValue VmText VmString VmOps VmExec VmDecode VmFast VmFrame VmLoad NativeImage NativeRoles NativeAssembly NativeSlot NativeOwnership ProcessorArchitecture OperatingSystemRuntime CallingConvention ExecutableFormat NativeToolchain NativeValueEmitter NativeInstructionEmitter NativeTargetResolver NativeBoundary NativeBackend SourceJoin Compiler ScopeParse ScopeEmit ScopeMatch MatchCheck BorrowCheck ProjectText SourceHeader ProjectReport ProjectProperties ProjectModel ProjectListing ProjectLoader ProjectResolver ProjectIndexer ProjectCommand
+NATIVE_COMPILER_SOURCES := $(shell awk -F'|' '$$3 == "native" || $$4 == "native" { print $$1 }' bootstrap/compiler-modules.list)
 NATIVE_COMPILER_SOURCE := $(BUILD_DIR)/compiler-joined.moi
 NATIVE_COMPILER_ASSEMBLY := $(BUILD_DIR)/compiler-native.s
 NATIVE_COMPILER_BINARY := $(BUILD_DIR)/compiler-native
@@ -347,7 +350,7 @@ NATIVE_COMPILER_BINARY := $(BUILD_DIR)/compiler-native
 bootstrap-native-self: bootstrap-build
 	mkdir -p $(BUILD_DIR)
 	printf 'package mois.compiler\n\n' > $(NATIVE_COMPILER_SOURCE)
-	@for module in $(NATIVE_COMPILER_SOURCES); do sed '/^package /d; /^import /d' bootstrap/src/$$module.moi >> $(NATIVE_COMPILER_SOURCE); done
+	@for source in $(NATIVE_COMPILER_SOURCES); do sed '/^package /d; /^import /d' $$source >> $(NATIVE_COMPILER_SOURCE); done
 	$(COMPILER_BUNDLE) $(NATIVE_COMPILER_SOURCE) $(NATIVE_COMPILER_ASSEMBLY) native
 	as -arch arm64 $(NATIVE_COMPILER_ASSEMBLY) -o $(BUILD_DIR)/compiler-native.o
 	ld -arch arm64 -platform_version macos $(SDK_VERSION) $(SDK_VERSION) -syslibroot $(SDK_PATH) -lSystem -e _main $(BUILD_DIR)/compiler-native.o -o $(NATIVE_COMPILER_BINARY)
@@ -477,7 +480,7 @@ bootstrap-native-self-target: bootstrap-native-self-emit
 bootstrap-native-self-emit: bootstrap-build
 	mkdir -p $(NATIVE_TARGET_DIR)
 	printf 'package mois.compiler\n\n' > $(NATIVE_TARGET_DIR)/compiler-joined.moi
-	@for module in $(NATIVE_COMPILER_SOURCES); do sed '/^package /d; /^import /d' bootstrap/src/$$module.moi >> $(NATIVE_TARGET_DIR)/compiler-joined.moi; done
+	@for source in $(NATIVE_COMPILER_SOURCES); do sed '/^package /d; /^import /d' $$source >> $(NATIVE_TARGET_DIR)/compiler-joined.moi; done
 	$(COMPILER_BUNDLE) $(NATIVE_TARGET_DIR)/compiler-joined.moi $(NATIVE_TARGET_DIR)/stage1.s --target $(NATIVE_TARGET)
 
 bootstrap-native-self-run:
@@ -507,7 +510,7 @@ bootstrap-reproducible:
 # Complete the local release gates serially because they share BUILD_DIR.
 # This assembles a local artifact only; publishing remains a separate action.
 bootstrap-prerelease:
-	@set -e; for gate in bootstrap-check bootstrap-smoke bootstrap-image-check bootstrap-vm bootstrap-diagnostics bootstrap-oop bootstrap-native bootstrap-oop-native bootstrap-library bootstrap-fixed-point bootstrap-vm-self bootstrap-native-self bootstrap-reproducible; do \
+	@set -e; for gate in bootstrap-check bootstrap-smoke bootstrap-image-check bootstrap-vm bootstrap-diagnostics bootstrap-oop bootstrap-native bootstrap-oop-native bootstrap-library bootstrap-seed-fixed-point bootstrap-fixed-point bootstrap-vm-self bootstrap-native-self bootstrap-reproducible; do \
 		$(MAKE) -j1 --no-print-directory $$gate; \
 	done
 	python3 scripts/package-prerelease.py $(MOIS_RELEASE_VERSION)

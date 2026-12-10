@@ -35,7 +35,7 @@
   element holds a count; `LOAD_LOCAL` produces an uncounted borrow until it
   escapes (ADR-0006, decision 6).
 - Type checks live inside the emitters (`EmitExpr.moi`, `Emit.moi`;
-  `SNV4001`–`SNV4003` printed by `Compiler.moi`). There is no separate
+  `SNV4001`–`SNV4003` printed by `CompilationPipeline.moi`). There is no separate
   semantic pass on master. Irineu's open PRs add `SNV4004` (non-exhaustive
   `match`, [snl#4](https://github.com/moislang/moil/pull/4), in its own
   `MatchCheck.moi` called from lowering), `SNV4005` (assignment to an
@@ -71,7 +71,7 @@
 Recorded on 2026-11-21, decided by Inhegas (Engineering Lead):
 
 1. **Diagnostic namespace.** The seed keeps its own codes, one block per
-   phase. In `bootstrap/src/Compiler.moi` today: `SNV1xxx` lexer
+   phase. In `bootstrap/src/CompilationPipeline.moi` today: `SNV1xxx` lexer
    (`SNV1001`), `SNV2xxx` parser (`SNV2001`), `SNV3xxx` lowering
    (`SNV3001`), `SNV4xxx` types (`SNV4001`–`SNV4003` on master;
    `SNV4004`–`SNV4006` are taken by snl#4, #7 and #9), and `SNW0001` for the

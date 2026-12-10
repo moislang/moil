@@ -1,9 +1,11 @@
 flowchart TB
-  CLI[CLI / projects] --> LEX[Lexer]
+  CLI[CLI driver] --> PROJECT[Project and source loading]
+  PROJECT --> PIPE[Compilation orchestration]
+  PIPE --> LEX[Lexer]
   LEX --> PARSE[Parser and AST]
   PARSE --> SEMA[Resolution and semantics]
   SEMA --> IR[Validated IR]
-  IR --> TARGET[Target backend]
+  IR --> TARGET[Target backend port]
   TARGET --> BIN[Assembly / object / executable]
   RUNTIME[Runtime in Moislang] --> TARGET
   ABI[ABI/OS boundary assembly] --> RUNTIME

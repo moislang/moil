@@ -1,6 +1,9 @@
 # Architecture decisions
 
-ADRs record decisions, context, consequences and the conditions for reopening a decision. They remain planning documents until approved and validated by an implementation.
+ADRs record decisions, context, consequences, status and conditions for
+reopening. Proposed decisions remain planning documents; accepted decisions
+describe the direction, while implementation status and evidence are tracked
+separately in the linked code and roadmap.
 
 - [ADR-0001: bootstrap through cumulative subsets](ADR-0001-incremental-subsets.md)
 - [ADR-0002: self-hosting and fixed-point evidence](ADR-0002-evidence-and-fixed-point.md)
@@ -12,3 +15,4 @@ ADRs record decisions, context, consequences and the conditions for reopening a 
 - [ADR-0008: multi-target native backend rollout](ADR-0008-multi-target-backend.md)
 - [ADR-0009: committed SnBC seed for the first bootstrap stage (proposed)](ADR-0009-committed-snbc-seed.md)
 - [ADR-0010: Windows distribution through an MSI and winget (proposed)](ADR-0010-windows-msi-and-winget.md)
+- [ADR-0012: modular compiler architecture by phase](ADR-0012-modular-compiler-architecture.md)

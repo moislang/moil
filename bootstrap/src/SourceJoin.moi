@@ -1,30 +1,61 @@
 package mois.compiler.runtime
 
 import builtin.io.console
+import builtin.runtime
+
+func manifestHasRole(data: int[], start: int, end: int, role: int[]): bool {
+    var index = start
+    while index + role.len() <= end {
+        var matched = true
+        var offset = 0
+        while offset < role.len() {
+            if data[index + offset] != role[offset] { matched = false }
+            offset = offset + 1
+        }
+        if matched { return true }
+        index = index + 1
+    }
+    return false
+}
+
+func manifestPath(data: int[], start: int, count: int): string {
+    // The current seed has no bytes-to-host-string API. Convert one path at
+    // a time through the existing text-file bridge used by the project code.
+    var scratch = Runtime.environment("TEMP")
+    if scratch == "" { scratch = Runtime.environment("TMP") }
+    if scratch == "" { scratch = Runtime.environment("TMPDIR") }
+    if scratch == "" { scratch = "/tmp" }
+    let path = scratch + "/mois-compiler-module.path"
+    var bytes: int[] = []
+    var index = 0
+    while index < count {
+        bytes.push(data[start + index])
+        index = index + 1
+    }
+    write_bytes(path, bytes)
+    return Runtime.readText(path)
+}
 
 func compilerFiles(): string[] {
-    return [
-        "bootstrap/src/Unit.moi", "bootstrap/src/Lex.moi", "bootstrap/src/Parse.moi",
-        "bootstrap/src/ParseDecl.moi", "bootstrap/src/Emit.moi", "bootstrap/src/EmitExpr.moi",
-        "bootstrap/src/EmitStmt.moi", "bootstrap/src/Runtime.moi", "bootstrap/src/HostShim.moi",
-        "bootstrap/src/ImageReader.moi",
-        "bootstrap/src/ImageCode.moi", "bootstrap/src/VmValue.moi", "bootstrap/src/VmText.moi",
-        "bootstrap/src/VmString.moi", "bootstrap/src/VmOps.moi", "bootstrap/src/VmExec.moi",
-        "bootstrap/src/VmDecode.moi", "bootstrap/src/VmFast.moi", "bootstrap/src/VmFrame.moi",
-        "bootstrap/src/VmLoad.moi", "bootstrap/src/NativeImage.moi", "bootstrap/src/NativeRoles.moi",
-        "bootstrap/src/NativeAssembly.moi", "bootstrap/src/NativeSlot.moi", "bootstrap/src/NativeOwnership.moi",
-        "bootstrap/src/ProcessorArchitecture.moi", "bootstrap/src/OperatingSystemRuntime.moi",
-        "bootstrap/src/CallingConvention.moi", "bootstrap/src/ExecutableFormat.moi",
-        "bootstrap/src/NativeToolchain.moi", "bootstrap/src/NativeValueEmitter.moi",
-        "bootstrap/src/NativeInstructionEmitter.moi", "bootstrap/src/NativeTargetResolver.moi",
-        "bootstrap/src/NativeBoundary.moi", "bootstrap/src/NativeBackend.moi", "bootstrap/src/SourceJoin.moi",
-        "bootstrap/src/Compiler.moi", "bootstrap/src/ScopeParse.moi", "bootstrap/src/ScopeEmit.moi",
-        "bootstrap/src/ScopeMatch.moi", "bootstrap/src/MatchCheck.moi",
-        "bootstrap/src/BorrowCheck.moi", "bootstrap/src/ProjectText.moi", "bootstrap/src/SourceHeader.moi",
-        "bootstrap/src/ProjectReport.moi", "bootstrap/src/ProjectProperties.moi", "bootstrap/src/ProjectModel.moi",
-        "bootstrap/src/ProjectListing.moi", "bootstrap/src/ProjectLoader.moi", "bootstrap/src/ProjectResolver.moi",
-        "bootstrap/src/ProjectIndexer.moi", "bootstrap/src/ProjectCommand.moi"
-    ]
+    let manifest = read_bytes("bootstrap/compiler-modules.list")
+    let rootRole: int[] = [124, 114, 111, 111, 116]
+    var files: string[] = []
+    var start = 0
+    var index = 0
+    while index <= manifest.len() {
+        if index == manifest.len() || manifest[index] == 10 {
+            var end = index
+            if end > start && manifest[end - 1] == 13 { end = end - 1 }
+            var separator = start
+            while separator < end && manifest[separator] != 124 { separator = separator + 1 }
+            if separator < end && manifestHasRole(manifest, separator, end, rootRole) {
+                files.push(manifestPath(manifest, start, separator - start))
+            }
+            start = index + 1
+        }
+        index = index + 1
+    }
+    return files
 }
 
 func runtimeFiles(): string[] {

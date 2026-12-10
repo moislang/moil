@@ -43,6 +43,12 @@ replace `moisc`. The expansion sequence and the limits are in
 
 ## Growth rule
 
+Architecture work follows [`ADR-0012`](../decisions/ADR-0012-modular-compiler-architecture.md):
+keep the compiler as one Mois product, organize responsibilities by phase,
+and isolate filesystem, CLI, toolchain and artifact effects behind narrow
+contracts. `CompilationPipeline.moi` is the first responsibility extraction;
+typed source/syntax/semantic results and validated IR remain future gates.
+
 The subset of compiler `N+1` must be contained in the subset that compiler `N` can compile. A new feature is delivered in this order: probe → specification → fixture → minimal implementation → differential → build of the next stage. Avoid jumping to dozens of features before closing a full cycle.
 
 ## Outside the first milestone

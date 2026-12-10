@@ -14,7 +14,7 @@ class SourceHeader {
     public var importStarts: int[]
     public var importCounts: int[]
     public var importLines: int[]
-    // line and first byte of a top-level `func main` / `public func main`;
+    // line and first byte of a top-level `func main` declaration;
     // line 0 when there is none
     public var mainLine: int
     public var mainStart: int
@@ -25,7 +25,7 @@ class SourceHeader {
         var reading = true
         var first = true
         while reading {
-            // skip spaces and `//` comments, counting lines
+            // Skip whitespace and comments while preserving source line numbers.
             var skipping = true
             while skipping {
                 if position < source.len() && (source[position] == 32 || source[position] == 9 || source[position] == 13) {
@@ -35,6 +35,18 @@ class SourceHeader {
                     position = position + 1
                 } else if position + 1 < source.len() && source[position] == 47 && source[position + 1] == 47 {
                     while position < source.len() && source[position] != 10 { position = position + 1 }
+                } else if position + 1 < source.len() && source[position] == 47 && source[position + 1] == 42 {
+                    position = position + 2
+                    var closed = 0
+                    while position < source.len() && closed == 0 {
+                        if source[position] == 10 { line = line + 1 }
+                        if source[position] == 42 && position + 1 < source.len() && source[position + 1] == 47 {
+                            position = position + 2
+                            closed = 1
+                        } else {
+                            position = position + 1
+                        }
+                    }
                 } else {
                     skipping = false
                 }
@@ -42,7 +54,7 @@ class SourceHeader {
             let keyword = keywordAt(source, position)
             if keyword == 1 && first {
                 position = position + 7
-                let nameStart = nameAfter(source, position)
+                let nameStart = skipTrivia(source, position)
                 position = nameEnd(source, nameStart)
                 packageStart = nameStart
                 packageCount = position - nameStart
@@ -50,7 +62,7 @@ class SourceHeader {
                 headerEnd = position
             } else if keyword == 2 {
                 position = position + 6
-                let nameStart = nameAfter(source, position)
+                let nameStart = skipTrivia(source, position)
                 position = nameEnd(source, nameStart)
                 importStarts.push(nameStart)
                 importCounts.push(position - nameStart)
@@ -75,12 +87,6 @@ class SourceHeader {
         return 0
     }
 
-    private method nameAfter(source: int[], position: int): int {
-        var at = position
-        while at < source.len() && (source[at] == 32 || source[at] == 9) { at = at + 1 }
-        return at
-    }
-
     private method nameEnd(source: int[], position: int): int {
         var at = position
         var going = true
@@ -95,30 +101,105 @@ class SourceHeader {
         return at
     }
 
-    // A line that starts in column 0 with `func main(` or
-    // `public func main(`; methods and nested code are indented.
+    // Scan lexer-level tokens at brace depth zero. This accepts indentation,
+    // modifiers, annotations and comments without mistaking text inside a
+    // string or comment for a declaration.
     private method topLevelMain(source: int[]): int {
         var line = 1
-        var start = 0
-        while start < source.len() {
-            var at = start
-            if startsWord(source, at, [112, 117, 98, 108, 105, 99, 32]) { at = at + 7 }
-            if startsWord(source, at, [102, 117, 110, 99, 32, 109, 97, 105, 110, 40]) {
-                mainStart = start
-                return line
+        var position = 0
+        var braces = 0
+        while position < source.len() {
+            let code = source[position]
+            if code == 10 {
+                line = line + 1
+                position = position + 1
+            } else if code == 32 || code == 9 || code == 13 {
+                position = position + 1
+            } else if position + 1 < source.len() && code == 47 && source[position + 1] == 47 {
+                while position < source.len() && source[position] != 10 { position = position + 1 }
+            } else if position + 1 < source.len() && code == 47 && source[position + 1] == 42 {
+                position = position + 2
+                var closed = 0
+                while position < source.len() && closed == 0 {
+                    if source[position] == 10 { line = line + 1 }
+                    if source[position] == 42 && position + 1 < source.len() && source[position + 1] == 47 {
+                        position = position + 2
+                        closed = 1
+                    } else {
+                        position = position + 1
+                    }
+                }
+            } else if code == 34 {
+                position = skipString(source, position)
+            } else if isIdentifierStart(code) {
+                let start = position
+                position = position + 1
+                while position < source.len() && isIdentifierPart(source[position]) { position = position + 1 }
+                if braces == 0 && wordEquals(source, start, position - start, [102, 117, 110, 99]) {
+                    let nameStart = skipTrivia(source, position)
+                    let nameEnd = identifierEnd(source, nameStart)
+                    let openParen = skipTrivia(source, nameEnd)
+                    if wordEquals(source, nameStart, nameEnd - nameStart, [109, 97, 105, 110]) && openParen < source.len() && source[openParen] == 40 {
+                        mainStart = start
+                        return line
+                    }
+                }
+            } else {
+                if code == 123 { braces = braces + 1 }
+                if code == 125 && braces > 0 { braces = braces - 1 }
+                position = position + 1
             }
-            while start < source.len() && source[start] != 10 { start = start + 1 }
-            start = start + 1
-            line = line + 1
         }
         return 0
     }
 
-    private method startsWord(source: int[], position: int, word: int[]): bool {
-        if position + word.len() > source.len() { return false }
+    private method skipString(source: int[], start: int): int {
+        var at = start + 1
+        while at < source.len() && source[at] != 34 && source[at] != 10 {
+            if source[at] == 92 && at + 1 < source.len() { at = at + 2 } else { at = at + 1 }
+        }
+        if at < source.len() && source[at] == 34 { at = at + 1 }
+        return at
+    }
+
+    private method skipTrivia(source: int[], start: int): int {
+        var at = start
+        var skipping = true
+        while skipping && at < source.len() {
+            if source[at] == 32 || source[at] == 9 || source[at] == 10 || source[at] == 13 {
+                at = at + 1
+            } else if at + 1 < source.len() && source[at] == 47 && source[at + 1] == 47 {
+                while at < source.len() && source[at] != 10 { at = at + 1 }
+            } else if at + 1 < source.len() && source[at] == 47 && source[at + 1] == 42 {
+                at = at + 2
+                while at < source.len() && (source[at] != 42 || at + 1 >= source.len() || source[at + 1] != 47) { at = at + 1 }
+                if at + 1 < source.len() { at = at + 2 }
+            } else {
+                skipping = false
+            }
+        }
+        return at
+    }
+
+    private method isIdentifierStart(code: int): bool {
+        return (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code == 95
+    }
+
+    private method isIdentifierPart(code: int): bool {
+        return isIdentifierStart(code) || (code >= 48 && code <= 57)
+    }
+
+    private method identifierEnd(source: int[], start: int): int {
+        var at = start
+        while at < source.len() && isIdentifierPart(source[at]) { at = at + 1 }
+        return at
+    }
+
+    private method wordEquals(source: int[], start: int, count: int, word: int[]): bool {
+        if count != word.len() || start < 0 || start + count > source.len() { return false }
         var index = 0
-        while index < word.len() {
-            if source[position + index] != word[index] { return false }
+        while index < count {
+            if source[start + index] != word[index] { return false }
             index = index + 1
         }
         return true

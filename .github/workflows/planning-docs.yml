@@ -6,15 +6,23 @@ on:
     paths:
       - 'README.md'
       - 'docs/**'
+      - 'bootstrap/compiler-modules.list'
+      - 'bootstrap/src/**'
+      - 'Makefile'
       - '.claude/**'
       - 'scripts/validate-planning-docs.py'
+      - 'scripts/check-compiler-architecture.py'
       - '.github/workflows/planning-docs.yml'
   pull_request:
     paths:
       - 'README.md'
       - 'docs/**'
+      - 'bootstrap/compiler-modules.list'
+      - 'bootstrap/src/**'
+      - 'Makefile'
       - '.claude/**'
       - 'scripts/validate-planning-docs.py'
+      - 'scripts/check-compiler-architecture.py'
       - '.github/workflows/planning-docs.yml'
   workflow_dispatch:
 
@@ -31,3 +39,5 @@ jobs:
           python-version: '3.x'
       - name: Validate planning structure and local links
         run: python3 scripts/validate-planning-docs.py
+      - name: Validate compiler module boundaries
+        run: make bootstrap-architecture

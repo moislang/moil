@@ -64,6 +64,7 @@ def build_chain(build_dir: Path, moil: str) -> None:
         "bootstrap-native",
         "bootstrap-oop-native",
         "bootstrap-library",
+        "bootstrap-seed-fixed-point",
         "bootstrap-fixed-point",
         "bootstrap-vm-self",
         "bootstrap-native-self",
@@ -105,6 +106,8 @@ def main() -> int:
     source_files = source_hashes()
     source_files["Makefile"] = sha256(ROOT / "Makefile")
     source_files["scripts/bootstrap-reproducible.py"] = sha256(Path(__file__).resolve())
+    source_files["bootstrap/seed/compiler.mlbc"] = sha256(ROOT / "bootstrap/seed/compiler.mlbc")
+    source_files["bootstrap/seed/compiler.mlbc.sha256"] = sha256(ROOT / "bootstrap/seed/compiler.mlbc.sha256")
     revision = run(["git", "rev-parse", "HEAD"])
     working_tree_status = run(["git", "status", "--porcelain"])
     dirty = bool(working_tree_status)
