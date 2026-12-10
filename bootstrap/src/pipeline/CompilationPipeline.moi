@@ -10,8 +10,8 @@ import mois.compiler.vm
 import mois.compiler.runtime
 
 func writeImage(src: int[], bg: CompilerState, cx: CompilerContext, image: int[]): unit {
-    image.push(83)
-    image.push(78)
+    image.push(77)
+    image.push(76)
     image.push(66)
     image.push(67)
     pushU32(image, 1)

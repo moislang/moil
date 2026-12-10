@@ -32,7 +32,9 @@ class ImageCursor {
 
 public func validateImage(data: int[]): int {
     let cursor = ImageCursor(0, 1)
-    if cursor.readU32(data) != 1128418899 { return 0 }
+    let magic = cursor.readU32(data)
+    // MlBC ("MLBC") is current; accept legacy SnBC as well.
+    if magic != 1128418899 && magic != 1128418381 { return 0 }
     if cursor.readU32(data) != 1 { return 0 }
     let mainIndex = cursor.readU32(data)
     let stringCount = cursor.readU32(data)
