@@ -26,13 +26,10 @@ SEED_STAGE1_IMAGE := $(BUILD_DIR)/seed-stage1.mlbc
 SEED_STAGE2_IMAGE := $(BUILD_DIR)/seed-stage2.mlbc
 SHA256 = $(shell command -v sha256sum > /dev/null 2>&1 && echo sha256sum || echo 'shasum -a 256')
 
-# First-stage project (SPEC-0001, decision 2): `moil build --project` sees one
-# directory, so the root project is staged under build/ from bootstrap/src
-# plus the library modules migrated to an instance API, in dependency order
-# (the order `ownSource()` in SourceJoin.moi will use once the compiler calls
-# them). `moil` v0.3.0 lowers every visible module, so only migrated modules
-# may be listed.
-LIBRARY_ROOT_SOURCES := collections/array/IntCell collections/array/IntArray algorithms/search/BinarySearch algorithms/search/LinearSearch algorithms/sorting/Sorting collections/heap/BinaryHeap collections/tree/TreeNode collections/tree/BinaryTree collections/map/MapEntry collections/map/IntMap
+# Root trees staged for project builds. Source discovery is recursive so
+# adding a module never requires another per-file Makefile entry.
+COMPILER_ROOT := bootstrap/src
+LIBRARY_ROOT := bootstrap/library
 LIBRARY_ROOT_FIXTURES := LibrarySearch LibrarySorting LibraryIntArray LibraryBinaryHeap LibraryBinaryTree LibraryIntMap
 ROOT_PROJECT := $(BUILD_DIR)/root-project
 
@@ -44,8 +41,9 @@ bootstrap-architecture:
 bootstrap-root-project:
 	rm -rf $(ROOT_PROJECT)
 	mkdir -p $(ROOT_PROJECT)/library
-	@find bootstrap/src -type f -name '*.moi' -print | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/$${source#bootstrap/src/}; mkdir -p "$${target%/*}"; cp "$$source" "$$target" || exit 1; done
-	@for name in $(LIBRARY_ROOT_SOURCES); do mkdir -p $(ROOT_PROJECT)/library/$$(dirname $$name); cp bootstrap/library/$$name.moi $(ROOT_PROJECT)/library/$$name.$(MOIL_SOURCE_EXT) || exit 1; done
+	@find $(COMPILER_ROOT) -type f -name '*.moi' ! -path '$(COMPILER_ROOT)/app/Main.moi' -print | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/$${source#$(COMPILER_ROOT)/}; target=$${target%.moi}.$(MOIL_SOURCE_EXT); mkdir -p "$${target%/*}"; cp "$$source" "$$target" || exit 1; done
+	@cp $(COMPILER_ROOT)/app/Main.moi $(ROOT_PROJECT)/Main.$(MOIL_SOURCE_EXT)
+	@find $(LIBRARY_ROOT) -type f -name '*.moi' -print | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/library/$${source#$(LIBRARY_ROOT)/}; target=$${target%.moi}.$(MOIL_SOURCE_EXT); mkdir -p "$${target%/*}"; cp "$$source" "$$target" || exit 1; done
 
 bootstrap-check: bootstrap-architecture bootstrap-root-project
 	$(MOIL) check --project $(ROOT_PROJECT)
@@ -550,13 +548,13 @@ bootstrap-library: bootstrap-build
 # on stdout and exit status for the image compiled by the Mois compiler, and
 # match bootstrap/fixtures/expected/<fixture>.stdout and .status, captured from
 # the fixture before its migration (SPEC-0001). Needs no native toolchain, so
-# it runs on every host with `moil`. LIBRARY_ROOT_SOURCES and
-# LIBRARY_ROOT_FIXTURES are defined at the top, next to the root project.
+# it runs on every host with `moil`. LIBRARY_ROOT and LIBRARY_ROOT_FIXTURES
+# are defined at the top, next to the root project.
 bootstrap-library-root: bootstrap-build
 	@for fixture in $(LIBRARY_ROOT_FIXTURES); do \
 		joined=$(BUILD_DIR)/$$fixture.root.moi; \
 		cat bootstrap/fixtures/$$fixture.moi > $$joined; \
-		for name in $(LIBRARY_ROOT_SOURCES); do printf '\n' >> $$joined; grep -v '^package ' bootstrap/library/$$name.moi >> $$joined; done; \
+		for source in $$(find $(LIBRARY_ROOT) -type f -name '*.moi' -print | sort); do printf '\n' >> $$joined; grep -v '^package ' "$$source" >> $$joined; done; \
 		$(MOIL) check $$joined > /dev/null || exit 1; \
 		$(MOIL) build $$joined -o $(BUILD_DIR)/$$fixture.root > /dev/null || exit 1; \
 		$(BUILD_DIR)/$$fixture.root > $(BUILD_DIR)/$$fixture.root.txt; rootExit=$$?; \
