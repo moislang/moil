@@ -1,4 +1,4 @@
-package mois.compiler.analysis
+package mois.compiler.analysis.result
 import mois.compiler.core
 
 // Versioned, data-only result returned by the public frontend analysis API.

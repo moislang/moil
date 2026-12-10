@@ -1,5 +1,6 @@
 package mois.compiler.analysis
 import mois.compiler.pipeline
+import mois.compiler.analysis.result
 
 // Public analyzer facade. Analysis executes the same accepted-source pipeline
 // as build and returns structured results instead of an image.

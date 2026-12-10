@@ -1,4 +1,5 @@
 package mois.compiler.analysis
+import mois.compiler.analysis.result
 import mois.compiler.runtime
 
 import builtin.io.console

@@ -3,7 +3,7 @@ import mois.compiler.core
 import mois.compiler.frontend
 import mois.compiler.codegen
 import mois.compiler.semantic
-import mois.compiler.analysis
+import mois.compiler.analysis.result
 import mois.compiler.diagnostics
 import mois.compiler.vm
 

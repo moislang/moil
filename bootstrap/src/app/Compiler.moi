@@ -1,6 +1,7 @@
 package mois.compiler.app
 import mois.compiler.backend.native
 import mois.compiler.analysis
+import mois.compiler.analysis.result
 import mois.compiler.project
 import mois.compiler.source
 import mois.compiler.pipeline

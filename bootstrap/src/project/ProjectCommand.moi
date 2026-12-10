@@ -3,6 +3,7 @@ package mois.compiler.project
 import builtin.runtime
 import builtin.io.console
 import mois.compiler.analysis
+import mois.compiler.analysis.result
 import mois.compiler.pipeline
 import mois.compiler.vm
 import mois.compiler.runtime

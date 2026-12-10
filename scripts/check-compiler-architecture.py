@@ -12,16 +12,17 @@ ALLOWED_IMPORTS = {
     "mois.compiler.frontend": {"mois.compiler.core"},
     "mois.compiler.codegen": {"mois.compiler.core", "mois.compiler.frontend"},
     "mois.compiler.semantic": {"mois.compiler.core", "mois.compiler.frontend", "mois.compiler.codegen"},
-    "mois.compiler.analysis": {"mois.compiler.core", "mois.compiler.pipeline", "mois.compiler.runtime"},
+    "mois.compiler.analysis": {"mois.compiler.analysis.result", "mois.compiler.core", "mois.compiler.pipeline", "mois.compiler.runtime"},
+    "mois.compiler.analysis.result": {"mois.compiler.core"},
     "mois.compiler.diagnostics": {"mois.compiler.core", "mois.compiler.frontend", "mois.compiler.codegen"},
     "mois.compiler.runtime": set(),
     "mois.compiler.vm": set(),
     "mois.compiler.backend": set(),
     "mois.compiler.backend.native": {"mois.compiler.backend"},
-    "mois.compiler.project": {"mois.compiler.backend", "mois.compiler.analysis", "mois.compiler.pipeline", "mois.compiler.vm", "mois.compiler.runtime", "mois.compiler.source"},
+    "mois.compiler.project": {"mois.compiler.backend", "mois.compiler.analysis", "mois.compiler.analysis.result", "mois.compiler.pipeline", "mois.compiler.vm", "mois.compiler.runtime", "mois.compiler.source"},
     "mois.compiler.source": set(),
-    "mois.compiler.pipeline": {"mois.compiler.core", "mois.compiler.frontend", "mois.compiler.codegen", "mois.compiler.semantic", "mois.compiler.analysis", "mois.compiler.diagnostics", "mois.compiler.vm", "mois.compiler.runtime"},
-    "mois.compiler.app": {"mois.compiler.backend", "mois.compiler.backend.native", "mois.compiler.analysis", "mois.compiler.project", "mois.compiler.pipeline", "mois.compiler.vm", "mois.compiler.runtime", "mois.compiler.source"},
+    "mois.compiler.pipeline": {"mois.compiler.core", "mois.compiler.frontend", "mois.compiler.codegen", "mois.compiler.semantic", "mois.compiler.analysis", "mois.compiler.analysis.result", "mois.compiler.diagnostics", "mois.compiler.vm", "mois.compiler.runtime"},
+    "mois.compiler.app": {"mois.compiler.backend", "mois.compiler.backend.native", "mois.compiler.analysis", "mois.compiler.analysis.result", "mois.compiler.project", "mois.compiler.pipeline", "mois.compiler.vm", "mois.compiler.runtime", "mois.compiler.source"},
 }
 PHASE_FILES = {
     "Lex.moi", "Parse.moi", "ParseDecl.moi", "ScopeParse.moi",
@@ -95,7 +96,7 @@ def main() -> None:
         expected_package = "mois.compiler." + ".".join(relative_directory.parts)
         if package != expected_package:
             fail(f"{source.relative_to(ROOT)} declares {package}; expected {expected_package}")
-        imports = set(re.findall(r"^import (mois\.compiler(?:\.[\w]+)?)$", content, re.MULTILINE))
+        imports = set(re.findall(r"^import (mois\.compiler(?:\.[\w]+)*)$", content, re.MULTILINE))
         unexpected = imports - ALLOWED_IMPORTS.get(package, set())
         if unexpected:
             fail(f"{source.name} imports across a forbidden boundary: {sorted(unexpected)}")
