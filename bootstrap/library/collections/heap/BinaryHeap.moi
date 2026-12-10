@@ -1,5 +1,7 @@
 package mois.library.collections.heap
 
+import mois.library.collections.array
+
 // Binary min-heap of ints (priority queue). Element i has children 2i + 1
 // and 2i + 2. Insert and removal are O(log n); peek is O(1).
 class BinaryHeap {

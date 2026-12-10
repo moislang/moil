@@ -1,5 +1,7 @@
 package mois.library.collections.map
 
+import mois.library.collections.array
+
 // Hash map from int keys to int payloads with separate chaining over an
 // entry arena. Each bucket head is an IntCell holding an arena index (-1 for
 // an empty bucket). The bucket count is fixed by initialize; there is no
