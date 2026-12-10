@@ -7,6 +7,8 @@ The compiler architecture decision and its staged migration are recorded in
 [`ADR-0012`](../decisions/ADR-0012-modular-compiler-architecture.md). This is
 a modular compiler design organized by phase, with ports and adapters for
 external effects; business aggregates and events do not apply to this domain.
+Editor tooling consumes the shared analysis contract in
+[`compiler-analysis-api.md`](compiler-analysis-api.md).
 
 ## Goal
 
@@ -70,9 +72,11 @@ The Mermaid versions used in these diagrams must be supported by the GitHub rend
 - **Driver**: minimal CLI first; compatibility with existing commands and flags grows in stages.
 - **Conformance harness**: compares the new compiler's results with the reference `moil`/`moisc` without modifying the reference checkout.
 
-The physical organization follows phase ownership within one compiler product.
-The current `bootstrap/src/` layout is transitional; the full migration and
-evidence gates are listed in [ADR-0012](../decisions/ADR-0012-modular-compiler-architecture.md).
+The physical organization follows compiler phases and domain ownership. Source
+files live in directories such as `frontend/`, `semantic/`, `codegen/`,
+`backend/`, `vm/` and `project/`; the ordered manifest keeps the bootstrap join
+deterministic. The full migration and evidence gates are listed in
+[ADR-0012](../decisions/ADR-0012-modular-compiler-architecture.md).
 
 As the frontend grows, replace the joined source unit and parallel state arrays
 with typed phase contracts: source files and spans → tokens and syntax trees →
@@ -96,24 +100,27 @@ these mechanisms. See the [maturity assessment](../roadmap/maturity.md) and
 
 ## Current source ownership
 
-The current flat `bootstrap/src/` layout is kept compatible with the seed and
-joined-source build. Its logical ownership is:
+The `bootstrap/src/` directory layout and logical ownership are:
 
 | Area | Current modules | Responsibility |
 |---|---|---|
-| Driver | `Compiler.moi`, `ProjectCommand.moi` | CLI dispatch, run/build modes and project command coordination |
-| Source and projects | `ProjectText.moi`, `SourceHeader.moi`, `ProjectProperties.moi`, `ProjectModel.moi`, `ProjectListing.moi`, `ProjectLoader.moi`, `ProjectResolver.moi`, `ProjectIndexer.moi`, `ProjectReport.moi` | Read project inputs, resolve module closure, collect project diagnostics and index results |
-| Compilation pipeline | `CompilationPipeline.moi`, `DiagnosticFormatter.moi`, `ProjectDiagnosticFormatter.moi` | Compile sequencing through the root-compatible byte-array contract, entry validation, diagnostic presentation adapters and SnBC image writing |
-| Syntax and semantics | `Lex.moi`, `Parse.moi`, `ParseDecl.moi`, `ScopeParse.moi`, `ScopeMatch.moi`, `BorrowCheck.moi`, `MatchCheck.moi` | Tokenization, parsing and current semantic checks |
-| Lowering and execution | `Emit.moi`, `EmitExpr.moi`, `EmitStmt.moi`, `ScopeEmit.moi`, `Runtime.moi`, `Vm*.moi`, `Image*.moi` | Lower to SnBC and execute/read the image |
-| Native backend | `Native*.moi`, `ProcessorArchitecture.moi`, `OperatingSystemRuntime.moi`, `CallingConvention.moi`, `ExecutableFormat.moi` | Resolve target contracts and emit native artifacts |
+| Application | `app/Compiler.moi` | CLI dispatch and compiler command coordination |
+| Project aggregate | `project/Project.moi`, `project/ProjectPath.moi`, `project/PackageName.moi` | Own project roots, discovered files, package identities, paths and dependency order |
+| Project services | `project/ProjectCommand.moi`, `ProjectLoader.moi`, `ProjectResolver.moi`, `ProjectIndexer.moi`, `ProjectProperties.moi`, `ProjectListing.moi`, `ProjectText.moi`, `ProjectReport.moi` | Load project inputs, resolve module closure, join sources, index files and report project diagnostics |
+| Compilation pipeline | `pipeline/CompilationPipeline.moi`, `diagnostics/DiagnosticFormatter.moi` | Compile sequencing through the root-compatible byte-array contract, validation and SnBC image writing |
+| Frontend | `frontend/Lex.moi`, `Parse.moi`, `ParseDecl.moi`, `ScopeParse.moi` | Tokenization and parsing |
+| Semantics | `semantic/ScopeMatch.moi`, `ScopeEmit.moi`, `BorrowCheck.moi`, `MatchCheck.moi` | Resolve scoped behavior and perform current semantic checks |
+| Code generation and execution | `codegen/Emit*.moi`, `runtime/Runtime.moi`, `vm/*.moi` | Lower to SnBC, execute images and read image data |
+| Native backend | `backend/*.moi`, `backend/native/*.moi` | Resolve target contracts and emit native artifacts |
 
 This table describes responsibility, not full isolation: syntax and semantic
 data still live in shared mutable state; the frontend writes SnBC directly;
 and the driver still performs some artifact and runtime operations. The
 ordered, scoped source manifest is
 [`bootstrap/compiler-modules.list`](../../bootstrap/compiler-modules.list);
-`SourceJoin` and the native Makefile target consume it.
+`source/SourceJoin.moi` and the native Makefile target consume it. Makefile
+staging discovers compiler source files recursively instead of naming each
+file.
 
 ## Definition of self-hosted
 

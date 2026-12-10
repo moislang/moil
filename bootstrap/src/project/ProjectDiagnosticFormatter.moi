@@ -1,0 +1,45 @@
+package mois.compiler.project
+
+import builtin.io.console
+
+func projectDiagnosticMessage(code: int): string {
+    if code == 6001 { return "malformed property line" }
+    if code == 6002 { return "unknown property key" }
+    if code == 6003 { return "duplicate property key" }
+    if code == 6004 { return "entry not found" }
+    if code == 6005 { return "entry file has no package declaration" }
+    if code == 6006 { return "entry package is not under the root package" }
+    if code == 6007 { return "entry folders do not match its package segments" }
+    if code == 6008 { return "file package does not match its folder" }
+    if code == 6009 { return "unresolved import" }
+    if code == 6010 { return "directory listing is not available on this host" }
+    if code == 6011 { return "project folder has no moislang.properties with root.package" }
+    if code == 6012 { return "library root package is already the root of another project" }
+    if code == 6013 { return "main is declared outside the entry file" }
+    if code == 6014 { return "invalid package name" }
+    if code == 6015 { return "--root-package does not match root.package in moislang.properties" }
+    if code == 6016 { return "source folder cannot be listed" }
+    if code == 6017 { return "library dependency nesting exceeds 16 levels" }
+    return "project error"
+}
+
+public func describeProjectDiagnostic(report: ProjectReport, text: ProjectText): unit {
+    Console.print("error[MOISL")
+    Console.print(report.diagnosticCode())
+    Console.print("]: ")
+    Console.print(projectDiagnosticMessage(report.diagnosticCode()))
+    if report.diagnosticLine() > 0 {
+        Console.print(" at line ")
+        Console.print(report.diagnosticLine())
+        Console.print(", span ")
+        Console.print(report.diagnosticStart())
+        Console.print("..")
+        Console.print(report.diagnosticEnd())
+    }
+    let path = report.diagnosticPath()
+    if path.len() > 0 {
+        Console.print(" in ")
+        Console.print(text.text(path))
+    }
+    Console.printline("")
+}

@@ -34,7 +34,7 @@ evidence records retain the prefixes emitted at the time.
 ## Current state
 
 - Ownership is analysed only in the backend, over SnBC stack slots
-  (`bootstrap/src/NativeOwnership.moi`, runtime type `Ownership` in
+  (`bootstrap/src/backend/native/NativeOwnership.moi`, runtime type `Ownership` in
   `bootstrap/runtime/Ownership.moi`): each local, temporary, field and
   element holds a count; `LOAD_LOCAL` produces an uncounted borrow until it
   escapes (ADR-0006, decision 6).
@@ -75,7 +75,7 @@ evidence records retain the prefixes emitted at the time.
 Recorded on 2026-11-21, decided by Inhegas (Engineering Lead):
 
 1. **Diagnostic namespace.** The seed keeps its own codes, one block per
-   phase. In `bootstrap/src/CompilationPipeline.moi` today: `SNV1xxx` lexer
+   phase. In `bootstrap/src/pipeline/CompilationPipeline.moi` today: `SNV1xxx` lexer
    (`SNV1001`), `SNV2xxx` parser (`SNV2001`), `SNV3xxx` lowering
    (`SNV3001`), `SNV4xxx` types (`SNV4001`–`SNV4003` on master;
    `SNV4004`–`SNV4006` are taken by snl#4, #7 and #9), and `SNW0001` for the
@@ -84,7 +84,7 @@ Recorded on 2026-11-21, decided by Inhegas (Engineering Lead):
    Reference codes (`MOISL02xx`) never appear in seed output, so the prefix
    always says which compiler produced an error.
 2. **Placement.** The checker is a separate pass between analysis and
-   emission, in its own module `bootstrap/src/BorrowCheck.moi`. The emitters
+   emission, in its own module `bootstrap/src/semantic/BorrowCheck.moi`. The emitters
    (`Emit.moi`, `EmitExpr.moi`, `EmitStmt.moi`) do not change, which is what
    guarantees the "identical SnBC images" criterion below.
 

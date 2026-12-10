@@ -44,7 +44,7 @@ bootstrap-architecture:
 bootstrap-root-project:
 	rm -rf $(ROOT_PROJECT)
 	mkdir -p $(ROOT_PROJECT)/library
-	@for source in bootstrap/src/*.moi; do name=$${source##*/}; name=$${name%.moi}; cp $$source $(ROOT_PROJECT)/$$name.$(MOIL_SOURCE_EXT) || exit 1; done
+	@find bootstrap/src -type f -name '*.moi' -print | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/$${source#bootstrap/src/}; mkdir -p "$${target%/*}"; cp "$$source" "$$target" || exit 1; done
 	@for name in $(LIBRARY_ROOT_SOURCES); do mkdir -p $(ROOT_PROJECT)/library/$$(dirname $$name); cp bootstrap/library/$$name.moi $(ROOT_PROJECT)/library/$$name.$(MOIL_SOURCE_EXT) || exit 1; done
 
 bootstrap-check: bootstrap-architecture bootstrap-root-project

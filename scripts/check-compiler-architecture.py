@@ -8,10 +8,20 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "bootstrap/compiler-modules.list"
 ALLOWED_IMPORTS = {
-    "mois.compiler": {"mois.compiler.runtime", "mois.compiler.backend", "mois.compiler.project"},
-    "mois.compiler.backend": {"mois.compiler.runtime"},
-    "mois.compiler.project": {"mois.compiler.runtime"},
+    "mois.compiler.core": set(),
+    "mois.compiler.frontend": {"mois.compiler.core"},
+    "mois.compiler.codegen": {"mois.compiler.core", "mois.compiler.frontend"},
+    "mois.compiler.semantic": {"mois.compiler.core", "mois.compiler.frontend", "mois.compiler.codegen"},
+    "mois.compiler.analysis": {"mois.compiler.core", "mois.compiler.pipeline", "mois.compiler.runtime"},
+    "mois.compiler.diagnostics": {"mois.compiler.core", "mois.compiler.frontend", "mois.compiler.codegen"},
     "mois.compiler.runtime": set(),
+    "mois.compiler.vm": set(),
+    "mois.compiler.backend": set(),
+    "mois.compiler.backend.native": {"mois.compiler.backend"},
+    "mois.compiler.project": {"mois.compiler.backend", "mois.compiler.analysis", "mois.compiler.pipeline", "mois.compiler.vm", "mois.compiler.runtime"},
+    "mois.compiler.source": set(),
+    "mois.compiler.pipeline": {"mois.compiler.core", "mois.compiler.frontend", "mois.compiler.codegen", "mois.compiler.semantic", "mois.compiler.analysis", "mois.compiler.diagnostics", "mois.compiler.vm", "mois.compiler.runtime"},
+    "mois.compiler.app": {"mois.compiler.backend", "mois.compiler.backend.native", "mois.compiler.analysis", "mois.compiler.project", "mois.compiler.pipeline", "mois.compiler.vm", "mois.compiler.runtime"},
 }
 PHASE_FILES = {
     "Lex.moi", "Parse.moi", "ParseDecl.moi", "ScopeParse.moi",
@@ -19,7 +29,7 @@ PHASE_FILES = {
     "BorrowCheck.moi", "Emit.moi", "EmitExpr.moi", "EmitStmt.moi",
     "CompilationPipeline.moi",
 }
-DATA_FILES = {"Unit.moi", "ProjectReport.moi"}
+DATA_FILES = {"Unit.moi", "ProjectReport.moi", "AnalysisResult.moi"}
 
 
 def fail(message: str) -> None:
@@ -43,7 +53,7 @@ def main() -> None:
         rows.append((fields[0], scopes))
 
     paths = [path for path, _ in rows]
-    if not rows or rows[0][0] != "bootstrap/src/Unit.moi":
+    if not rows or rows[0][0] != "bootstrap/src/core/Unit.moi":
         fail("Unit.moi must remain the first joined source")
     if len(paths) != len(set(paths)):
         fail("manifest contains duplicate source paths")
@@ -52,7 +62,7 @@ def main() -> None:
     if not root_paths or not native_paths:
         fail("manifest must define both root and native source sets")
     source_paths = {
-        str(path.relative_to(ROOT)) for path in (ROOT / "bootstrap/src").glob("*.moi")
+        str(path.relative_to(ROOT)) for path in (ROOT / "bootstrap/src").rglob("*.moi")
     }
     if set(root_paths) != source_paths:
         missing = sorted(source_paths - set(root_paths))
@@ -63,7 +73,7 @@ def main() -> None:
     if native_paths != [path for path in root_paths if "native" in scopes_by_path[path]]:
         fail("native scope changes the canonical module order")
 
-    source_join = (ROOT / "bootstrap/src/SourceJoin.moi").read_text()
+    source_join = (ROOT / "bootstrap/src/source/SourceJoin.moi").read_text()
     if '"bootstrap/compiler-modules.list"' not in source_join:
         fail("SourceJoin must read the shared module manifest")
     makefile = (ROOT / "Makefile").read_text()
@@ -75,12 +85,16 @@ def main() -> None:
     ):
         fail("native build must consume source paths from the shared manifest")
 
-    for source in (ROOT / "bootstrap/src").glob("*.moi"):
+    for source in (ROOT / "bootstrap/src").rglob("*.moi"):
         content = source.read_text()
         package_match = re.search(r"^package ([^\s]+)", content, re.MULTILINE)
         if package_match is None:
             continue
         package = package_match.group(1)
+        relative_directory = source.parent.relative_to(ROOT / "bootstrap/src")
+        expected_package = "mois.compiler." + ".".join(relative_directory.parts)
+        if package != expected_package:
+            fail(f"{source.relative_to(ROOT)} declares {package}; expected {expected_package}")
         imports = set(re.findall(r"^import (mois\.compiler(?:\.[\w]+)?)$", content, re.MULTILINE))
         unexpected = imports - ALLOWED_IMPORTS.get(package, set())
         if unexpected:

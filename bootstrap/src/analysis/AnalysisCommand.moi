@@ -1,0 +1,75 @@
+package mois.compiler.analysis
+import mois.compiler.runtime
+
+import builtin.io.console
+
+// CLI adapter for external editor processes. The in-process AnalysisApi stays
+// data-only; this adapter owns JSON serialization and process exit status.
+class AnalysisCommand {
+    public method run(path: string): int {
+        let source = readSource(path)
+        let result = AnalysisResult()
+        let api = AnalysisApi()
+        api.analyze(source, result)
+        printJson(result)
+        return result.status
+    }
+
+    private method printJson(result: AnalysisResult): unit {
+        Console.print("{\"schemaVersion\":1,\"status\":")
+        if result.status == 0 { Console.print("\"ok\"") } else { Console.print("\"error\"") }
+        Console.print(",\"tokens\":[")
+        var index = 0
+        while index < result.tokenKinds.len() {
+            if index > 0 { Console.print(",") }
+            Console.print("{\"kind\":")
+            Console.print(result.tokenKinds[index])
+            Console.print(",\"start\":")
+            Console.print(result.tokenStarts[index])
+            Console.print(",\"length\":")
+            Console.print(result.tokenLengths[index])
+            Console.print(",\"line\":")
+            Console.print(result.tokenLines[index])
+            Console.print("}")
+            index = index + 1
+        }
+        Console.print("],\"symbols\":[")
+        index = 0
+        while index < result.symbolKinds.len() {
+            if index > 0 { Console.print(",") }
+            Console.print("{\"kind\":")
+            Console.print(result.symbolKinds[index])
+            Console.print(",\"start\":")
+            Console.print(result.symbolStarts[index])
+            Console.print(",\"length\":")
+            Console.print(result.symbolLengths[index])
+            Console.print(",\"owner\":")
+            Console.print(result.symbolOwners[index])
+            Console.print(",\"arity\":")
+            Console.print(result.symbolArities[index])
+            Console.print("}")
+            index = index + 1
+        }
+        Console.print("],\"diagnostics\":[")
+        index = 0
+        while index < result.diagnosticCodes.len() {
+            if index > 0 { Console.print(",") }
+            Console.print("{\"code\":")
+            Console.print(result.diagnosticCodes[index])
+            Console.print(",\"severity\":")
+            Console.print(result.diagnosticSeverities[index])
+            Console.print(",\"message\":\"")
+            Console.print(result.diagnosticMessages[index])
+            Console.print("\"")
+            Console.print(",\"start\":")
+            Console.print(result.diagnosticStarts[index])
+            Console.print(",\"end\":")
+            Console.print(result.diagnosticEnds[index])
+            Console.print(",\"line\":")
+            Console.print(result.diagnosticLines[index])
+            Console.print("}")
+            index = index + 1
+        }
+        Console.printline("]}")
+    }
+}

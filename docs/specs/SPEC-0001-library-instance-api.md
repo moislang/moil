@@ -69,7 +69,7 @@ executor and natively.
 Recorded on 2026-11-21, decided by Inhegas (Engineering Lead):
 
 1. **Linking the library into the compiler.** The compiler gets the library
-   through `bootstrap/src/SourceJoin.moi`, the path it already uses to
+   through `bootstrap/src/source/SourceJoin.moi`, the path it already uses to
    assemble its own sources: `ownSource()` appends each library file with
    `appendFile`, in dependency order (the seed resolves a field type only
    when its class was declared earlier, as noted in the `Makefile`). The

@@ -1,0 +1,228 @@
+package mois.compiler.analysis
+import mois.compiler.core
+
+// Versioned, data-only result returned by the public frontend analysis API.
+// Token kinds follow CompilerState's documented token table in Unit.moi.
+class AnalysisResult {
+    public var status: int
+    public var tokenKinds: int[]
+    public var tokenStarts: int[]
+    public var tokenLengths: int[]
+    public var tokenLines: int[]
+    // 1 function, 2 struct, 3 field, 4 method. Owners are symbol indexes or -1.
+    public var symbolKinds: int[]
+    public var symbolStarts: int[]
+    public var symbolLengths: int[]
+    public var symbolOwners: int[]
+    public var symbolArities: int[]
+    public var diagnosticCodes: int[]
+    public var diagnosticMessages: string[]
+    // 1 error, 2 warning. Offsets are zero-based byte offsets into the source.
+    public var diagnosticSeverities: int[]
+    public var diagnosticStarts: int[]
+    public var diagnosticEnds: int[]
+    public var diagnosticLines: int[]
+
+    public method reset(): unit {
+        status = 0
+        tokenKinds = []
+        tokenStarts = []
+        tokenLengths = []
+        tokenLines = []
+        symbolKinds = []
+        symbolStarts = []
+        symbolLengths = []
+        symbolOwners = []
+        symbolArities = []
+        diagnosticCodes = []
+        diagnosticMessages = []
+        diagnosticSeverities = []
+        diagnosticStarts = []
+        diagnosticEnds = []
+        diagnosticLines = []
+    }
+
+    public method capture(source: int[], bg: CompilerState, cx: CompilerContext, failure: int): unit {
+        reset()
+        status = failure
+        var index = 0
+        while index < bg.tk.len() {
+            tokenKinds.push(bg.tk[index])
+            tokenStarts.push(bg.ts[index])
+            tokenLengths.push(bg.tn[index])
+            tokenLines.push(bg.tl[index])
+            index = index + 1
+        }
+
+        index = 0
+        while index < bg.st_ns.len() {
+            var kind = 2
+            if bg.st_kind[index] == 1 { kind = 5 }
+            if bg.st_kind[index] == 2 { kind = 6 }
+            if bg.st_kind[index] == 3 { kind = 7 }
+            if bg.st_kind[index] == 4 { kind = 8 }
+            symbolKinds.push(kind)
+            symbolStarts.push(bg.st_ns[index])
+            symbolLengths.push(nameLength(bg, bg.st_ns[index]))
+            symbolOwners.push(-1)
+            symbolArities.push(0)
+            index = index + 1
+        }
+        index = 0
+        while index < bg.fn_ns.len() {
+            if bg.fn_own[index] < 0 {
+                symbolKinds.push(1)
+                symbolStarts.push(bg.fn_ns[index])
+                symbolLengths.push(nameLength(bg, bg.fn_ns[index]))
+                symbolOwners.push(-1)
+                symbolArities.push(bg.fn_ar[index])
+            } else {
+                symbolKinds.push(4)
+                symbolStarts.push(bg.fn_ns[index])
+                symbolLengths.push(nameLength(bg, bg.fn_ns[index]))
+                symbolOwners.push(bg.fn_own[index])
+                var arity = bg.fn_ar[index]
+                if bg.fn_static[index] == 0 { arity = arity - 1 }
+                symbolArities.push(arity)
+            }
+            index = index + 1
+        }
+        index = 0
+        while index < bg.fd_ns.len() {
+            symbolKinds.push(3)
+            symbolStarts.push(bg.fd_ns[index])
+            symbolLengths.push(bg.fd_nl[index])
+            symbolOwners.push(bg.fd_st[index])
+            symbolArities.push(0)
+            index = index + 1
+        }
+        index = 0
+        while index < bg.va_ns.len() {
+            symbolKinds.push(9)
+            symbolStarts.push(bg.va_ns[index])
+            symbolLengths.push(bg.va_nl[index])
+            symbolOwners.push(bg.va_en[index])
+            symbolArities.push(0)
+            index = index + 1
+        }
+
+        if failure != 0 {
+            addFailure(source, bg, cx)
+        } else {
+            index = 0
+            while index < bg.warningCodes.len() {
+                diagnosticCodes.push(8000 + bg.warningCodes[index])
+                diagnosticMessages.push("comparison between different types")
+                diagnosticSeverities.push(2)
+                diagnosticStarts.push(lineStart(bg, bg.warningLines[index]))
+                diagnosticEnds.push(lineEnd(bg, bg.warningLines[index]))
+                diagnosticLines.push(bg.warningLines[index])
+                index = index + 1
+            }
+        }
+    }
+
+    private method nameLength(bg: CompilerState, start: int): int {
+        var index = 0
+        while index < bg.ts.len() {
+            if bg.ts[index] == start { return bg.tn[index] }
+            index = index + 1
+        }
+        return 0
+    }
+
+    private method lineStart(bg: CompilerState, line: int): int {
+        var index = 0
+        while index < bg.tl.len() {
+            if bg.tl[index] == line { return bg.ts[index] }
+            index = index + 1
+        }
+        return 0
+    }
+
+    private method lineEnd(bg: CompilerState, line: int): int {
+        var index = 0
+        while index < bg.tl.len() {
+            if bg.tl[index] == line { return bg.ts[index] + bg.tn[index] }
+            index = index + 1
+        }
+        return 0
+    }
+
+    private method addFailure(source: int[], bg: CompilerState, cx: CompilerContext): unit {
+        var code = 3001
+        if cx.error_phase == 1 { code = 1001 }
+        if cx.error_phase == 2 { code = 2001 }
+        if cx.error_phase == 4 { code = 4001 }
+        if cx.error_phase == 5 { code = 4002 }
+        if cx.error_phase == 6 { code = 4003 }
+        if cx.error_phase == 7 { code = 4004 }
+        if cx.error_phase == 8 { code = 4005 }
+        if cx.error_phase == 9 { code = 4006 }
+        if cx.error_phase == 10 { code = 4007 }
+        if cx.error_phase == 11 { code = 4008 }
+        if cx.error_phase == 12 { code = 4009 }
+        if cx.error_phase == 13 { code = 4010 }
+        if cx.error_phase == 14 { code = 4011 }
+        if cx.error_phase == 20 { code = 5001 }
+        if cx.error_phase == 21 { code = 5002 }
+        if cx.error_phase == 30 { code = 4012 }
+
+        var start = cx.error_start
+        var end = cx.error_end
+        var line = cx.error_line
+        if cx.error_phase == 2 && cx.error_token >= 0 && cx.error_token < bg.tk.len() {
+            start = bg.ts[cx.error_token]
+            end = start + bg.tn[cx.error_token]
+            line = bg.tl[cx.error_token]
+        }
+        if cx.error_phase == 1 {
+            start = 0
+            line = 1
+            while start < source.len() && line < cx.error_line {
+                if source[start] == 10 { line = line + 1 }
+                start = start + 1
+            }
+            end = start
+            while end < source.len() && source[end] != 10 { end = end + 1 }
+        }
+        if start < 0 {
+            start = 0
+            var currentLine = 1
+            while start < source.len() && currentLine < line {
+                if source[start] == 10 { currentLine = currentLine + 1 }
+                start = start + 1
+            }
+            end = start
+            while end < source.len() && source[end] != 10 { end = end + 1 }
+        }
+        if end < start { end = start }
+        diagnosticCodes.push(code)
+        diagnosticMessages.push(errorMessage(code))
+        diagnosticSeverities.push(1)
+        diagnosticStarts.push(start)
+        diagnosticEnds.push(end)
+        diagnosticLines.push(line)
+    }
+
+    private method errorMessage(code: int): string {
+        if code == 1001 { return "lexical error" }
+        if code == 2001 { return "parse error" }
+        if code == 3001 { return "unsupported construct or invalid lowering" }
+        if code == 4001 { return "annotation type does not match initializer" }
+        if code == 4002 { return "assignment type does not match local binding" }
+        if code == 4003 { return "assignment type does not match field" }
+        if code == 4004 { return "match is not exhaustive" }
+        if code == 4005 { return "cannot assign to immutable binding" }
+        if code == 4006 { return "argument count does not match function signature" }
+        if code == 4007 { return "argument type does not match parameter" }
+        if code == 4008 { return "operator operands have incompatible types" }
+        if code == 4009 { return "invalid unary or index operand type" }
+        if code == 4010 { return "condition must have type bool" }
+        if code == 4011 { return "return type does not match declaration" }
+        if code == 4012 { return "type does not satisfy declared contract" }
+        if code == 5001 { return "use of a moved value" }
+        if code == 5002 { return "cannot move a field or array element" }
+        return "compiler analysis error"
+    }
+}

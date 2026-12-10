@@ -1,0 +1,20 @@
+package mois.compiler.project
+
+// Immutable value view of a qualified package name at the Project boundary.
+class PackageName {
+    private var value: int[]
+
+    public method bytes(): int[] {
+        var result: int[] = []
+        var index = 0
+        while index < value.len() {
+            result.push(value[index])
+            index = index + 1
+        }
+        return result
+    }
+
+    public method length(): int {
+        return value.len()
+    }
+}
