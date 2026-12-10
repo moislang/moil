@@ -33,12 +33,12 @@ jobs:
             runner: windows-2025
             shell: msys2 {0}
             msystem: MINGW64
-            packages: make diffutils mingw-w64-x86_64-gcc zip
+            packages: make diffutils python mingw-w64-x86_64-gcc zip
           - platform: windows-aarch64
             runner: windows-11-arm
             shell: msys2 {0}
             msystem: CLANGARM64
-            packages: make diffutils mingw-w64-clang-aarch64-clang zip
+            packages: make diffutils python mingw-w64-clang-aarch64-clang zip
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     defaults:
@@ -71,7 +71,7 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Build and verify the Moil CLI
-        run: make -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli
+        run: bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli
         env:
           MOIL: ${{ steps.moil.outputs.moil }}
       - name: Package CLI

@@ -2,7 +2,7 @@ package mois.compiler
 
 // Frontend borrow checker (SPEC-0002, slices B1 and B2). A separate pass
 // after parsing and before emission; the emitters are not changed.
-// SNV5001 is use of a moved (or maybe-moved) local; SNV5002 is a move of
+// MOISL5001 is use of a moved (or maybe-moved) local; MOISL5002 is a move of
 // a movable value out of a field or array element. Arrays and objects are
 // movable; ints, bools, strings and enums are copied. A call argument is
 // not a move.

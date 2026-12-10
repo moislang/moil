@@ -8,6 +8,10 @@
   [ADR-0007](../decisions/ADR-0007-object-model.md),
   [`subset.md`](../roadmap/subset.md) (Semantics and Runtime rows)
 
+Diagnostic identifiers were migrated from the historical `SNV` prefix to
+`MOISL` on 2026-12-10; warning identifiers use `MOISW`. Historical probe and
+evidence records retain the prefixes emitted at the time.
+
 ## Goal
 
 1. Reject ownership errors in the seed's frontend, with stable codes and

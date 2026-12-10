@@ -17,12 +17,24 @@ This file started with no technical results. Entries must record observed facts,
 
 ## 2026-12-09 — compiler architecture boundaries
 
-- Repository state: existing local compiler fixes were preserved; this architecture slice adds a shared scoped module manifest, `SourceFile`/`SourceSpan`/`Diagnostic`/`CompileResult` contracts, compiler/project diagnostic presentation adapters and a CI architecture gate.
+- Superseded by the 2026-12-10 entry below: the initial architecture slice introduced borrowed `SourceFile` and returned `CompileResult` contracts the pinned bootstrap backend could not lower.
+- Repository state: the original architecture slice added a shared scoped module manifest, compiler/project diagnostic presentation adapters and a CI architecture gate.
 - Host and tools: macOS workspace; installed `snl v0.3.0`; installed `moil` has the older single-file CLI and rejects `check` as a path.
 - Commands passed: `make bootstrap-architecture`; `python3 scripts/validate-planning-docs.py`; `git diff --check`; `make MOIL=snl MOIL_SOURCE_EXT=snl LIBRARY_ROOT_SOURCES= bootstrap-check` (compiler modules only, excluding library sources).
 - Observed result: final architecture validation found 59 root modules and 58 native modules; the staged `.snl` project passed reference parsing and type checking. The manifest filter order matched the Makefile's `native` scope.
 - Commands not passed: default `make bootstrap-check` stops at `error: cannot read 'check'`; `make MOIL=snl MOIL_SOURCE_EXT=snl LIBRARY_ROOT_SOURCES= bootstrap-build` reaches SnBC emission but the reference backend rejects field/borrow patterns with `SNOVA0400`; `make MOIL=snl bootstrap-seed-stage` stops at `SNV3001` in the existing `nativeTargetIndex` path before validating the new phase contracts.
 - Limitations: no stage image, SnBC behavioral differential, fixed point or native artifact was verified for this revision. The architecture gate checks source ordering and dependency rules; it does not prove compiler runtime behavior. Repeat bootstrap and artifact gates after a compatible `moil` root/build is available.
+
+## 2026-12-10 — bootstrap compatibility and Moislang diagnostic identifiers
+
+- Repository revision: local changes based on `647132e` (not committed at observation time).
+- Host and tools: Apple Silicon macOS; reference `snl v0.3.0` at `/Users/yurimoinhos/.snova/bin/snl`.
+- Cause: the refactor changed the self-hosted compilation boundary to borrowed `SourceFile` values and returned `CompileResult` structs. The pinned v0.3.x backend cannot lower those patterns, producing `SNOVA0400` and cascading root-project type failures. The committed stage seed is older and cannot be assumed to compile the current source set.
+- Implementation: restored a backend-compatible byte-array compilation boundary in `CompilationPipeline.moi`; kept CLI orchestration in `Compiler.moi`/`ProjectCommand.moi` and diagnostic presentation in `DiagnosticFormatter.moi`. Removed the unsupported DTO modules and updated the scoped module manifest/architecture gate. Compiler-owned errors now use `MOISL####`, warnings use `MOISW####`. `scripts/run-platform-build.sh` translates only the pinned reference compiler's historical `SNOVA` prefix in workflow logs and returns the original `make` exit status.
+- Commands passed: `MOIL=/Users/yurimoinhos/.snova/bin/snl MOIL_SOURCE_EXT=snl bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli`; same environment with `bootstrap-diagnostics`; `python3 scripts/validate-planning-docs.py`; `git diff --check`.
+- Observed result: architecture gate reported 55 root modules and 54 native modules. The root project checked and built, smoke passed, stage 1 and stage 2 images compared byte-for-byte, VM differential fixtures passed, OOP/contract diagnostics passed, the target CLI reported `aarch64-apple-darwin`, `aarch64-unknown-linux-gnu`, and `x86_64-unknown-linux-gnu`, and all diagnostic fixtures matched `MOISL` identifiers.
+- SHA-256: stage 1 and stage 2 `5e0cc7b7bc57b2c65617dd7c5a8512d75fe2185248f3d9c40cedc7a9c8ac6a0f`; generated `build/bootstrap/mois-bootstrap` `57c4e36a722a6b73cc9741cbb78caaad3979195ac6fb18d4afb8c18c99b1a4be`.
+- Limitations: this validates the Darwin host using the pinned reference compiler and its bundled host runtime. GitHub-hosted Linux/macOS/Windows jobs and downloadable release artifacts were not run here. The wrapper's legacy-prefix translation is a logging adapter; it does not change the pinned compiler binary.
 
 ## 2026-11-21 — Mois seed and restricted fixed point
 

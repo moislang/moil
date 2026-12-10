@@ -2,81 +2,248 @@ package mois.compiler
 
 import builtin.io.console
 
-func printDiagnosticLocation(diagnostic: Diagnostic): unit {
-    Console.print(" at line ")
-    Console.print(diagnostic.line)
-    Console.print(", span ")
-    Console.print(diagnostic.span.startByte)
-    Console.print("..")
-    Console.print(diagnostic.span.endByte)
+func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+    if cx.error_phase == 1 {
+        Console.print("error[MOISL1001]: lexical error at line ")
+        Console.print(cx.error_line)
+        Console.print(", span ")
+        var start = 0
+        var line = 1
+        while start < src.len() && line < cx.error_line {
+            if src[start] == 10 { line = line + 1 }
+            start = start + 1
+        }
+        var end = start
+        while end < src.len() && src[end] != 10 { end = end + 1 }
+        Console.print(start)
+        Console.print("..")
+        Console.print(end)
+        Console.printline("")
+        return
+    }
+    if cx.error_phase == 2 {
+        var errorLine = 1
+        var start = 0
+        var end = 0
+        if cx.error_token >= 0 && cx.error_token < bg.tl.len() {
+            errorLine = bg.tl[cx.error_token]
+            start = bg.ts[cx.error_token]
+            end = start + bg.tn[cx.error_token]
+        }
+        Console.print("error[MOISL2001]: parse error at line ")
+        Console.print(errorLine)
+        Console.print(", span ")
+        Console.print(start)
+        Console.print("..")
+        Console.print(end)
+        Console.printline("")
+        return
+    }
+    if cx.error_phase == 4 {
+        Console.print("error[MOISL4001]: annotation type does not match initializer at line ")
+        Console.print(cx.error_line)
+        Console.print(", span ")
+        Console.print(cx.error_start)
+        Console.print("..")
+        Console.print(cx.error_start + 1)
+        Console.printline("")
+        return
+    }
+    if cx.error_phase == 5 {
+        Console.print("error[MOISL4002]: assignment type does not match local binding at line ")
+        Console.print(cx.error_line)
+        Console.print(", span ")
+        Console.print(cx.error_start)
+        Console.print("..")
+        Console.print(cx.error_start + 1)
+        Console.printline("")
+        return
+    }
+    if cx.error_phase == 6 {
+        Console.print("error[MOISL4003]: assignment type does not match field at line ")
+        Console.print(cx.error_line)
+        Console.print(", span ")
+        Console.print(cx.error_start)
+        Console.print("..")
+        Console.print(cx.error_start + 1)
+        Console.printline("")
+        return
+    }
+    if cx.error_phase == 7 {
+        reportNonExhaustive(src, bg, cx)
+        return
+    }
+    if cx.error_phase == 9 {
+        reportArity(cx)
+        return
+    }
+    if cx.error_phase == 10 {
+        reportArgType(cx)
+        return
+    }
+    if cx.error_phase == 11 {
+        reportBinOpType(cx)
+        return
+    }
+    if cx.error_phase == 12 {
+        reportUnaryOrIndexType(cx)
+        return
+    }
+    if cx.error_phase == 13 {
+        reportNonBoolCondition(cx)
+        return
+    }
+    if cx.error_phase == 14 {
+        reportReturnType(cx)
+        return
+    }
+    if cx.error_phase == 20 {
+        reportMovedValue(cx)
+        return
+    }
+    if cx.error_phase == 21 {
+        reportFieldOrElementMove(cx)
+        return
+    }
+    if cx.error_phase == 30 {
+        Console.print("error[MOISL4012]: type does not satisfy declared contract at line ")
+        Console.print(cx.error_line)
+        Console.print(", span ")
+        Console.print(cx.error_start)
+        Console.print("..")
+        Console.print(cx.error_end)
+        Console.printline("")
+        return
+    }
+    if cx.error_phase == 8 {
+        Console.print("error[MOISL4005]: cannot assign to immutable binding at line ")
+        Console.print(cx.error_line)
+        Console.print(", span ")
+        Console.print(cx.error_start)
+        Console.print("..")
+        Console.print(cx.error_start + 1)
+        Console.printline("")
+        return
+    }
+    Console.print("error[MOISL3001]: unsupported construct or invalid lowering at line ")
+    Console.print(cx.error_line)
+    Console.print(", function #")
+    Console.print(cx.error_token)
     Console.printline("")
 }
 
-// Presentation adapter. Compiler phases construct Diagnostic values and do
-// not write to the console.
-public func printDiagnostic(diagnostic: Diagnostic, source: int[]): unit {
-    if diagnostic.code == 4004 {
-        let ownerStart = diagnostic.detailStart
-        let ownerLength = diagnostic.detailLength
-        Console.print("error[SNV4004]: non-exhaustive match on `")
-        printSourceSpan(source, ownerStart, ownerLength)
-        Console.print("`: missing variant `")
-        printSourceSpan(source, diagnostic.relatedStart, diagnostic.relatedLength)
-        Console.print("`")
-        printDiagnosticLocation(diagnostic)
-        return
-    }
-    Console.print("error[SNV")
-    Console.print(diagnostic.code)
-    Console.print("]: ")
-    if diagnostic.code == 1001 { Console.print("lexical error") }
-    else if diagnostic.code == 2001 { Console.print("parse error") }
-    else if diagnostic.code == 3001 {
-        Console.print("unsupported construct or invalid lowering at line ")
-        Console.print(diagnostic.line)
-        Console.print(", function #")
-        Console.print(diagnostic.token)
-        Console.printline("")
-        return
-    }
-    else if diagnostic.code == 4001 { Console.print("annotation type does not match initializer") }
-    else if diagnostic.code == 4002 { Console.print("assignment type does not match local binding") }
-    else if diagnostic.code == 4003 { Console.print("assignment type does not match field") }
-    else if diagnostic.code == 4005 { Console.print("cannot assign to immutable binding") }
-    else if diagnostic.code == 4006 {
-        Console.print("expected ")
-        Console.print(diagnostic.expected)
-        Console.print(" argument(s), found ")
-        Console.print(diagnostic.found)
-    }
-    else if diagnostic.code == 4007 { Console.print("argument type does not match parameter") }
-    else if diagnostic.code == 4008 { Console.print("operator cannot be applied to these operand types") }
-    else if diagnostic.code == 4009 {
-        if diagnostic.found == 1 { Console.print("index must be an integer type") }
-        else { Console.print("invalid operand type for unary operator") }
-    }
-    else if diagnostic.code == 4010 { Console.print("condition must be bool") }
-    else if diagnostic.code == 4011 { Console.print("returned type does not match the function's declared return type") }
-    else if diagnostic.code == 4012 { Console.print("type does not satisfy declared contract") }
-    else if diagnostic.code == 4013 {
-        if diagnostic.found == 1 { Console.print("entry function `main` was not found") }
-        if diagnostic.found == 2 { Console.print("entry function `main` is declared more than once") }
-        if diagnostic.found == 3 { Console.print("entry function `main` must not have parameters") }
-    }
-    else if diagnostic.code == 4014 { Console.print("duplicate top-level function declaration") }
-    else if diagnostic.code == 5001 { Console.print("use of a moved value") }
-    else if diagnostic.code == 5002 { Console.print("cannot move a value out of a field or array element") }
-    printDiagnosticLocation(diagnostic)
-}
-
-public func printWarnings(result: CompileResult): unit {
+func reportWarnings(bg: CompilerState): unit {
     var index = 0
-    while index < result.warningCodes.len() {
-        Console.print("warning[SNW000")
-        Console.print(result.warningCodes[index])
+    while index < bg.warningCodes.len() {
+        Console.print("warning[MOISW000")
+        Console.print(bg.warningCodes[index])
         Console.print("]: comparison between different types at line ")
-        Console.print(result.warningLines[index])
+        Console.print(bg.warningLines[index])
         Console.printline("")
         index = index + 1
     }
+}
+
+func reportNonExhaustive(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+    let variant = cx.error_start
+    let st = bg.va_en[variant]
+    Console.print("error[MOISL4004]: non-exhaustive match on `")
+    printSourceSpan(src, bg.st_ns[st], bg.st_nl[st])
+    Console.print("`: missing variant `")
+    printSourceSpan(src, bg.va_ns[variant], bg.va_nl[variant])
+    Console.print("` at line ")
+    Console.print(bg.tl[cx.error_token])
+    Console.print(", span ")
+    Console.print(bg.ts[cx.error_token])
+    Console.print("..")
+    Console.print(bg.ts[cx.error_token] + bg.tn[cx.error_token])
+    Console.printline("")
+}
+
+func reportArity(cx: CompilerContext): unit {
+    Console.print("error[MOISL4006]: expected ")
+    Console.print(cx.error_expected)
+    Console.print(" argument(s), found ")
+    Console.print(cx.error_found)
+    Console.print(" at line ")
+    Console.print(cx.error_line)
+    Console.print(", span ")
+    Console.print(cx.error_start)
+    Console.print("..")
+    Console.print(cx.error_start + 1)
+    Console.printline("")
+}
+
+func reportArgType(cx: CompilerContext): unit {
+    Console.print("error[MOISL4007]: argument type does not match parameter at line ")
+    Console.print(cx.error_line)
+    Console.print(", span ")
+    Console.print(cx.error_start)
+    Console.print("..")
+    Console.print(cx.error_start + 1)
+    Console.printline("")
+}
+
+func reportBinOpType(cx: CompilerContext): unit {
+    Console.print("error[MOISL4008]: operator cannot be applied to these operand types at line ")
+    Console.print(cx.error_line)
+    Console.print(", span ")
+    Console.print(cx.error_start)
+    Console.print("..")
+    Console.print(cx.error_start + 1)
+    Console.printline("")
+}
+
+func reportUnaryOrIndexType(cx: CompilerContext): unit {
+    if cx.error_found == 1 {
+        Console.print("error[MOISL4009]: index must be an integer type at line ")
+    } else {
+        Console.print("error[MOISL4009]: invalid operand type for unary operator at line ")
+    }
+    Console.print(cx.error_line)
+    Console.print(", span ")
+    Console.print(cx.error_start)
+    Console.print("..")
+    Console.print(cx.error_start + 1)
+    Console.printline("")
+}
+
+func reportNonBoolCondition(cx: CompilerContext): unit {
+    Console.print("error[MOISL4010]: condition must be bool at line ")
+    Console.print(cx.error_line)
+    Console.print(", span ")
+    Console.print(cx.error_start)
+    Console.print("..")
+    Console.print(cx.error_start + 1)
+    Console.printline("")
+}
+
+func reportReturnType(cx: CompilerContext): unit {
+    Console.print("error[MOISL4011]: returned type does not match the function's declared return type at line ")
+    Console.print(cx.error_line)
+    Console.print(", span ")
+    Console.print(cx.error_start)
+    Console.print("..")
+    Console.print(cx.error_start + 1)
+    Console.printline("")
+}
+
+func reportMovedValue(cx: CompilerContext): unit {
+    Console.print("error[MOISL5001]: use of a moved value at line ")
+    Console.print(cx.error_line)
+    Console.print(", span ")
+    Console.print(cx.error_start)
+    Console.print("..")
+    Console.print(cx.error_start + 1)
+    Console.printline("")
+}
+
+func reportFieldOrElementMove(cx: CompilerContext): unit {
+    Console.print("error[MOISL5002]: cannot move a value out of a field or array element at line ")
+    Console.print(cx.error_line)
+    Console.print(", span ")
+    Console.print(cx.error_start)
+    Console.print("..")
+    Console.print(cx.error_start + 1)
+    Console.printline("")
 }

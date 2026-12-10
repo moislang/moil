@@ -12,6 +12,7 @@ on:
   pull_request:
     paths:
       - 'packaging/**'
+      - 'scripts/run-platform-build.sh'
       - '.github/actions/setup-snl/**'
       - '.github/workflows/release-windows.yml'
   workflow_dispatch:
@@ -46,7 +47,7 @@ jobs:
           msystem: MINGW64
           update: false
           cache: true
-          install: make diffutils mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils
+          install: make diffutils python mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils
       - id: moil
         uses: ./.github/actions/setup-snl
 
@@ -79,7 +80,7 @@ jobs:
           echo "Building $version (MSI $base.$build)"
 
       - name: Build and test moil
-        run: make -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli
+        run: bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli
         env:
           MOIL: ${{ steps.moil.outputs.moil }}
 

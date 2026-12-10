@@ -2,7 +2,6 @@ package mois.compiler
 
 import mois.compiler.runtime
 import mois.compiler.backend
-
 // Run mode is recognized by the SNBC magic of the first argument. The
 // second argument is the reserved word `run`; the rest belong to the program.
 func isImageBytes(data: int[]): bool {
@@ -70,14 +69,11 @@ func main(): int {
         userEnd = src.len()
         if argc >= 3 { appendNativeRuntime(src) }
     }
-    let input = SourceFile { sourceId: 0, path: [], bytes: src, userEnd: userEnd }
-    let compilation = compileSource(&input)
-    if compilation.status != 0 {
-        printDiagnostic(compilation.diagnostic, &input.bytes)
+    var image: int[] = []
+    var failure: int[] = []
+    if compileSource(src, image, userEnd, failure) != 0 {
         return 1
     }
-    let image = &compilation.image
-    printWarnings(compilation)
     if validateImage(image) == 0 {
         Console.printline("invalid generated SnBC image")
         return 1

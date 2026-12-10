@@ -1,8 +1,4 @@
 bootstrap/src/Unit.moi|root|native
-bootstrap/src/SourceFile.moi|root|native
-bootstrap/src/SourceSpan.moi|root|native
-bootstrap/src/Diagnostic.moi|root|native
-bootstrap/src/CompileResult.moi|root|native
 bootstrap/src/DiagnosticFormatter.moi|root|native
 bootstrap/src/Lex.moi|root|native
 bootstrap/src/Parse.moi|root|native

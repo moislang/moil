@@ -1,6 +1,6 @@
 package mois.compiler
 
-// Match exhaustiveness (SNV4004), the rule of moisc's
+// Match exhaustiveness (MOISL4004), the rule of moisc's
 // sn_check_match_exhaustiveness: a match whose subject has a known enum type
 // needs a wildcard or binding arm, or a variant pattern for every variant of
 // the enum. Subjects with another or unknown static type are not checked.
@@ -45,7 +45,7 @@ func matchCheckExhaustive(src: int[], bg: CompilerState, cx: CompilerContext, su
     }
 }
 
-// SNV4006: a call's argument count differs from the callee's parameter count
+// MOISL4006: a call's argument count differs from the callee's parameter count
 // (moil check MOISL0131). `passed` counts the receiver of an instance method,
 // as fn_ar does; `receiver` is 1 then, so messages show source counts.
 // `nameStart` is the byte offset of the called name.
@@ -81,7 +81,7 @@ func arityFail(src: int[], cx: CompilerContext, expected: int, found: int, nameS
     cx.error_line = sourceLine(src, nameStart, cx.user_end)
 }
 
-// SNV4007: an argument's known type does not match the parameter (or
+// MOISL4007: an argument's known type does not match the parameter (or
 // constructor field, or `push` element type). Corresponds to MOISL0132.
 // The span is the opening `(` of the call, the column `moil check` reports.
 func typeFail(src: int[], cx: CompilerContext, phase: int, start: int): unit {
@@ -152,7 +152,7 @@ func fieldTypeByIndex(bg: CompilerState, st: int, index: int): int {
     return 0
 }
 
-// User-program argument type check (SNV4007). Calls in the appended
+// User-program argument type check (MOISL4007). Calls in the appended
 // native runtime are exempt: the language requires a type on every
 // parameter and has no untyped or union payload, so Primitive.tagged
 // must keep `payload: int` even when Runtime.address passes a string.
@@ -177,7 +177,7 @@ func emitArgsChecked(src: int[], bg: CompilerState, cx: CompilerContext, code: i
     }
 }
 
-// SNV4008 / SNV4009: operator and index operand types (MOISL0133 / MOISL0134).
+// MOISL4008 / MOISL4009: operator and index operand types (MOISL0133 / MOISL0134).
 // The span is the operator or the opening `[`, the column `moil check` reports.
 func isBoolType(ty: int): bool {
     if ty == -2 { return true }
@@ -310,7 +310,7 @@ func callResultType(bg: CompilerState, fn: int): int {
     return bg.fn_return_ty[fn]
 }
 
-// SNV4011: a return's known type does not match the function's declared
+// MOISL4011: a return's known type does not match the function's declared
 // return type (moil check MOISL0136). A bare `return` has type unit. The
 // span is the `return` keyword, or the expression of a function shorthand.
 func checkReturnType(src: int[], bg: CompilerState, cx: CompilerContext, nd: int, got: int): int {

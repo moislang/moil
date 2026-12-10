@@ -51,16 +51,21 @@ ordinary module resolution.
 ## First migration slice
 
 `bootstrap/src/CompilationPipeline.moi` owns the compile sequence, entry
-validation and SnBC image serialization. `SourceFile`, `SourceSpan`,
-`Diagnostic` and `CompileResult` define input, location, error and result
-contracts; `DiagnosticFormatter.moi` presents returned diagnostics.
-Project resolution returns a data-only `ProjectReport`; CLI formatting lives
-in `ProjectDiagnosticFormatter.moi`.
+validation and SnBC image serialization. Its root-compatible contract accepts
+the source byte array and writes the image and failure line to output arrays;
+the pinned `moil v0.3.x` backend cannot lower borrowed `SourceFile` values or
+returned `CompileResult` structs. `DiagnosticFormatter.moi` owns compiler error
+and warning presentation, while `ProjectDiagnosticFormatter.moi` owns project
+diagnostic presentation. Project resolution returns a data-only `ProjectReport`.
 `bootstrap/compiler-modules.list` is the ordered manifest for both self-host
 and native source joins, with an explicit scope for root-only `HostShim`.
 This is a responsibility boundary, not full phase isolation: frontend
 functions still exchange `CompilerState`, `CompilerContext` and parallel
 arrays, and emission still lowers directly to SnBC.
+
+Compiler-owned diagnostics use the `MOISL` prefix and warnings use `MOISW`.
+The workflow adapter maps the pinned reference compiler's historical `SNOVA`
+prefix to `MOISL` while retaining the message and exit status.
 
 ## Evaluation
 

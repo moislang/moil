@@ -10,6 +10,7 @@ on:
     branches: [master]
     paths:
       - 'bootstrap/**'
+      - 'scripts/run-platform-build.sh'
       - 'scripts/test-native-linux-aarch64.py'
       - 'Makefile'
       - '.gitattributes'
@@ -18,6 +19,7 @@ on:
   pull_request:
     paths:
       - 'bootstrap/**'
+      - 'scripts/run-platform-build.sh'
       - 'scripts/test-native-linux-aarch64.py'
       - 'Makefile'
       - '.gitattributes'
@@ -80,7 +82,7 @@ jobs:
       - id: moil
         uses: ./.github/actions/setup-snl
       - name: Build and test the Mois CLI
-        run: make -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli
+        run: bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli
         env:
           MOIL: ${{ steps.moil.outputs.moil }}
       - name: Native fixtures and moil for aarch64-apple-darwin
@@ -108,8 +110,8 @@ jobs:
   linux-aarch64-native:
     name: Linux ARM64 native (ELF)
     needs: cli
-    # Runs even if another platform failed; it needs only the Linux x86_64 artifact.
-    if: ${{ !cancelled() && (inputs.native_target == '' || inputs.native_target == 'all' || inputs.native_target == 'aarch64-unknown-linux-gnu') }}
+    # The Linux x86_64 artifact exists only when the CLI matrix passed.
+    if: ${{ !cancelled() && needs.cli.result == 'success' && (inputs.native_target == '' || inputs.native_target == 'all' || inputs.native_target == 'aarch64-unknown-linux-gnu') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     steps:

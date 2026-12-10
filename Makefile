@@ -108,13 +108,13 @@ bootstrap-oop: bootstrap-build
 	$(COMPILER_BUNDLE) bootstrap/fixtures/TraitDispatch.moi $(BUILD_DIR)/TraitDispatch.mlbc
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/TraitDispatch.mlbc run; test "$$?" -eq 86
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InterfaceMissingMethod.moi $(BUILD_DIR)/InterfaceMissingMethod.mlbc > $(BUILD_DIR)/interface-missing.txt; then echo "expected missing interface method"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/interface-missing.txt | grep -Fqx "error[SNV4012]: type does not satisfy declared contract at line 4, span 72..76"
+	tr '\r' '\n' < $(BUILD_DIR)/interface-missing.txt | grep -Fqx "error[MOISL4012]: type does not satisfy declared contract at line 4, span 72..76"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InterfaceWrongSignature.moi $(BUILD_DIR)/InterfaceWrongSignature.mlbc > $(BUILD_DIR)/interface-signature.txt; then echo "expected interface signature mismatch"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/interface-signature.txt | grep -Fqx "error[SNV4012]: type does not satisfy declared contract at line 4, span 72..76"
+	tr '\r' '\n' < $(BUILD_DIR)/interface-signature.txt | grep -Fqx "error[MOISL4012]: type does not satisfy declared contract at line 4, span 72..76"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/TraitMissingMethod.moi $(BUILD_DIR)/TraitMissingMethod.mlbc > $(BUILD_DIR)/trait-missing.txt; then echo "expected missing trait method"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/trait-missing.txt | grep -Fqx "error[SNV4012]: type does not satisfy declared contract at line 4, span 68..72"
+	tr '\r' '\n' < $(BUILD_DIR)/trait-missing.txt | grep -Fqx "error[MOISL4012]: type does not satisfy declared contract at line 4, span 68..72"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/TraitWrongArity.moi $(BUILD_DIR)/TraitWrongArity.mlbc > $(BUILD_DIR)/trait-arity.txt; then echo "expected trait arity mismatch"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/trait-arity.txt | grep -Fqx "error[SNV4012]: type does not satisfy declared contract at line 4, span 68..72"
+	tr '\r' '\n' < $(BUILD_DIR)/trait-arity.txt | grep -Fqx "error[MOISL4012]: type does not satisfy declared contract at line 4, span 68..72"
 
 # Native interface and trait calls use a type-id indexed dispatch table.
 bootstrap-oop-native: bootstrap-build
@@ -128,103 +128,103 @@ bootstrap-oop-native: bootstrap-build
 
 bootstrap-diagnostics: bootstrap-build
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidLex.moi $(BUILD_DIR)/invalidLex.mlbc > $(BUILD_DIR)/lexical-error.txt; then echo "expected lexical failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/lexical-error.txt | grep -Fqx "error[SNV1001]: lexical error at line 4, span 46..58"
+	tr '\r' '\n' < $(BUILD_DIR)/lexical-error.txt | grep -Fqx "error[MOISL1001]: lexical error at line 4, span 46..58"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidParse.moi $(BUILD_DIR)/invalidParse.mlbc > $(BUILD_DIR)/parse-error.txt; then echo "expected parse failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/parse-error.txt | grep -Fqx "error[SNV2001]: parse error at line 5, span 59..59"
+	tr '\r' '\n' < $(BUILD_DIR)/parse-error.txt | grep -Fqx "error[MOISL2001]: parse error at line 5, span 59..59"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidRuntimeArity.moi $(BUILD_DIR)/invalidRuntimeArity.mlbc > $(BUILD_DIR)/runtime-arity-error.txt; then echo "expected runtime arity failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/runtime-arity-error.txt | grep -Fqx "error[SNV3001]: unsupported construct or invalid lowering at line 6, function #0"
+	tr '\r' '\n' < $(BUILD_DIR)/runtime-arity-error.txt | grep -Fqx "error[MOISL3001]: unsupported construct or invalid lowering at line 6, function #0"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidStaticCall.moi $(BUILD_DIR)/invalidStaticCall.mlbc > $(BUILD_DIR)/static-call-error.txt; then echo "expected static call failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/static-call-error.txt | grep -Fqx "error[SNV3001]: unsupported construct or invalid lowering at line 14, function #1"
+	tr '\r' '\n' < $(BUILD_DIR)/static-call-error.txt | grep -Fqx "error[MOISL3001]: unsupported construct or invalid lowering at line 14, function #1"
 	$(COMPILER_BUNDLE) bootstrap/fixtures/TypedLet.moi $(BUILD_DIR)/typedLet.mlbc
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/typedLet.mlbc run; test "$$?" -eq 42
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidTypedLet.moi $(BUILD_DIR)/invalidTypedLet.mlbc > $(BUILD_DIR)/typed-let-error.txt; then echo "expected typed let mismatch"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/typed-let-error.txt | grep -Fqx "error[SNV4001]: annotation type does not match initializer at line 4, span 54..55"
+	tr '\r' '\n' < $(BUILD_DIR)/typed-let-error.txt | grep -Fqx "error[MOISL4001]: annotation type does not match initializer at line 4, span 54..55"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidTypedAssignment.moi $(BUILD_DIR)/invalidTypedAssignment.mlbc > $(BUILD_DIR)/typed-assignment-error.txt; then echo "expected typed assignment mismatch"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/typed-assignment-error.txt | grep -Fqx "error[SNV4002]: assignment type does not match local binding at line 5, span 70..71"
+	tr '\r' '\n' < $(BUILD_DIR)/typed-assignment-error.txt | grep -Fqx "error[MOISL4002]: assignment type does not match local binding at line 5, span 70..71"
 	$(COMPILER_BUNDLE) bootstrap/fixtures/FieldAssignment.moi $(BUILD_DIR)/fieldAssignment.mlbc
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/fieldAssignment.mlbc run; test "$$?" -eq 42
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidFieldAssignment.moi $(BUILD_DIR)/invalidFieldAssignment.mlbc > $(BUILD_DIR)/field-assignment-error.txt; then echo "expected field assignment mismatch"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/field-assignment-error.txt | grep -Fqx "error[SNV4003]: assignment type does not match field at line 9, span 129..130"
+	tr '\r' '\n' < $(BUILD_DIR)/field-assignment-error.txt | grep -Fqx "error[MOISL4003]: assignment type does not match field at line 9, span 129..130"
 	$(COMPILER_BUNDLE) bootstrap/fixtures/MatchExhaustive.moi $(BUILD_DIR)/matchExhaustive.mlbc
 	@$(MOIL) run-snbc $(BUILD_DIR)/matchExhaustive.mlbc; test "$$?" -eq 42
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMatchExpression.moi $(BUILD_DIR)/invalidMatchExpression.mlbc > $(BUILD_DIR)/match-expression-error.txt; then echo "expected non-exhaustive match"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/match-expression-error.txt | grep -Fqx 'error[SNV4004]: non-exhaustive match on `Signal`: missing variant `Wait` at line 11, span 130..135'
+	tr '\r' '\n' < $(BUILD_DIR)/match-expression-error.txt | grep -Fqx 'error[MOISL4004]: non-exhaustive match on `Signal`: missing variant `Wait` at line 11, span 130..135'
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMatchStatement.moi $(BUILD_DIR)/invalidMatchStatement.mlbc > $(BUILD_DIR)/match-statement-error.txt; then echo "expected non-exhaustive match"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/match-statement-error.txt | grep -Fqx 'error[SNV4004]: non-exhaustive match on `Signal`: missing variant `Go` at line 12, span 136..141'
+	tr '\r' '\n' < $(BUILD_DIR)/match-statement-error.txt | grep -Fqx 'error[MOISL4004]: non-exhaustive match on `Signal`: missing variant `Go` at line 12, span 136..141'
 	$(COMPILER_BUNDLE) bootstrap/fixtures/ImmutableBindings.moi $(BUILD_DIR)/immutableBindings.mlbc
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/immutableBindings.mlbc run; test "$$?" -eq 42
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidImmutableLet.moi $(BUILD_DIR)/invalidImmutableLet.mlbc > $(BUILD_DIR)/immutable-let-error.txt; then echo "expected immutable binding failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/immutable-let-error.txt | grep -Fqx "error[SNV4005]: cannot assign to immutable binding at line 5, span 68..69"
+	tr '\r' '\n' < $(BUILD_DIR)/immutable-let-error.txt | grep -Fqx "error[MOISL4005]: cannot assign to immutable binding at line 5, span 68..69"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidImmutableParam.moi $(BUILD_DIR)/invalidImmutableParam.mlbc > $(BUILD_DIR)/immutable-param-error.txt; then echo "expected immutable parameter failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/immutable-param-error.txt | grep -Fqx "error[SNV4005]: cannot assign to immutable binding at line 4, span 60..61"
+	tr '\r' '\n' < $(BUILD_DIR)/immutable-param-error.txt | grep -Fqx "error[MOISL4005]: cannot assign to immutable binding at line 4, span 60..61"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidImmutableFor.moi $(BUILD_DIR)/invalidImmutableFor.mlbc > $(BUILD_DIR)/immutable-for-error.txt; then echo "expected immutable for binding failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/immutable-for-error.txt | grep -Fqx "error[SNV4005]: cannot assign to immutable binding at line 6, span 97..98"
+	tr '\r' '\n' < $(BUILD_DIR)/immutable-for-error.txt | grep -Fqx "error[MOISL4005]: cannot assign to immutable binding at line 6, span 97..98"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidCallArity.moi $(BUILD_DIR)/invalidCallArity.mlbc > $(BUILD_DIR)/call-arity-error.txt; then echo "expected arity failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/call-arity-error.txt | grep -Fqx "error[SNV4006]: expected 2 argument(s), found 1 at line 8, span 123..124"
+	tr '\r' '\n' < $(BUILD_DIR)/call-arity-error.txt | grep -Fqx "error[MOISL4006]: expected 2 argument(s), found 1 at line 8, span 123..124"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMethodArity.moi $(BUILD_DIR)/invalidMethodArity.mlbc > $(BUILD_DIR)/method-arity-error.txt; then echo "expected arity failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/method-arity-error.txt | grep -Fqx "error[SNV4006]: expected 1 argument(s), found 2 at line 13, span 232..233"
+	tr '\r' '\n' < $(BUILD_DIR)/method-arity-error.txt | grep -Fqx "error[MOISL4006]: expected 1 argument(s), found 2 at line 13, span 232..233"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidConstructorArity.moi $(BUILD_DIR)/invalidConstructorArity.mlbc > $(BUILD_DIR)/constructor-arity-error.txt; then echo "expected arity failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/constructor-arity-error.txt | grep -Fqx "error[SNV4006]: expected 2 argument(s), found 3 at line 9, span 109..110"
+	tr '\r' '\n' < $(BUILD_DIR)/constructor-arity-error.txt | grep -Fqx "error[MOISL4006]: expected 2 argument(s), found 3 at line 9, span 109..110"
 	$(COMPILER_BUNDLE) bootstrap/fixtures/ArgTypes.moi $(BUILD_DIR)/argTypes.mlbc
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/argTypes.mlbc run; test "$$?" -eq 42
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidArgType.moi $(BUILD_DIR)/invalidArgType.mlbc > $(BUILD_DIR)/arg-type-error.txt; then echo "expected argument type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/arg-type-error.txt | grep -Fqx "error[SNV4007]: argument type does not match parameter at line 8, span 118..119"
+	tr '\r' '\n' < $(BUILD_DIR)/arg-type-error.txt | grep -Fqx "error[MOISL4007]: argument type does not match parameter at line 8, span 118..119"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidConstructorType.moi $(BUILD_DIR)/invalidConstructorType.mlbc > $(BUILD_DIR)/constructor-type-error.txt; then echo "expected constructor type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/constructor-type-error.txt | grep -Fqx "error[SNV4007]: argument type does not match parameter at line 8, span 97..98"
+	tr '\r' '\n' < $(BUILD_DIR)/constructor-type-error.txt | grep -Fqx "error[MOISL4007]: argument type does not match parameter at line 8, span 97..98"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMethodArgType.moi $(BUILD_DIR)/invalidMethodArgType.mlbc > $(BUILD_DIR)/method-arg-type-error.txt; then echo "expected method argument type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/method-arg-type-error.txt | grep -Fqx "error[SNV4007]: argument type does not match parameter at line 13, span 235..236"
+	tr '\r' '\n' < $(BUILD_DIR)/method-arg-type-error.txt | grep -Fqx "error[MOISL4007]: argument type does not match parameter at line 13, span 235..236"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidPushType.moi $(BUILD_DIR)/invalidPushType.mlbc > $(BUILD_DIR)/push-type-error.txt; then echo "expected push type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/push-type-error.txt | grep -Fqx "error[SNV4007]: argument type does not match parameter at line 5, span 80..81"
+	tr '\r' '\n' < $(BUILD_DIR)/push-type-error.txt | grep -Fqx "error[MOISL4007]: argument type does not match parameter at line 5, span 80..81"
 	$(COMPILER_BUNDLE) bootstrap/fixtures/Hello.moi $(BUILD_DIR)/hello.s native
 	test -s $(BUILD_DIR)/hello.s
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidArgType.moi $(BUILD_DIR)/invalidArgType.s native > $(BUILD_DIR)/arg-type-native-error.txt; then echo "expected argument type failure in native mode"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/arg-type-native-error.txt | grep -Fqx "error[SNV4007]: argument type does not match parameter at line 8, span 118..119"
+	tr '\r' '\n' < $(BUILD_DIR)/arg-type-native-error.txt | grep -Fqx "error[MOISL4007]: argument type does not match parameter at line 8, span 118..119"
 	$(COMPILER_BUNDLE) bootstrap/fixtures/OperatorTypes.moi $(BUILD_DIR)/operatorTypes.mlbc
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/operatorTypes.mlbc run; test "$$?" -eq 42
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidBinaryType.moi $(BUILD_DIR)/invalidBinaryType.mlbc > $(BUILD_DIR)/binary-type-error.txt; then echo "expected binary operator type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/binary-type-error.txt | grep -Fqx "error[SNV4008]: operator cannot be applied to these operand types at line 6, span 107..108"
+	tr '\r' '\n' < $(BUILD_DIR)/binary-type-error.txt | grep -Fqx "error[MOISL4008]: operator cannot be applied to these operand types at line 6, span 107..108"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidCompareType.moi $(BUILD_DIR)/invalidCompareType.mlbc > $(BUILD_DIR)/compare-type-error.txt; then echo "expected comparison type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/compare-type-error.txt | grep -Fqx "error[SNV4008]: operator cannot be applied to these operand types at line 5, span 79..80"
+	tr '\r' '\n' < $(BUILD_DIR)/compare-type-error.txt | grep -Fqx "error[MOISL4008]: operator cannot be applied to these operand types at line 5, span 79..80"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidStringOrder.moi $(BUILD_DIR)/invalidStringOrder.mlbc > $(BUILD_DIR)/string-order-error.txt; then echo "expected string ordering type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/string-order-error.txt | grep -Fqx "error[SNV4008]: operator cannot be applied to these operand types at line 4, span 57..58"
+	tr '\r' '\n' < $(BUILD_DIR)/string-order-error.txt | grep -Fqx "error[MOISL4008]: operator cannot be applied to these operand types at line 4, span 57..58"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidBoolOrder.moi $(BUILD_DIR)/invalidBoolOrder.mlbc > $(BUILD_DIR)/bool-order-error.txt; then echo "expected bool ordering type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/bool-order-error.txt | grep -Fqx "error[SNV4008]: operator cannot be applied to these operand types at line 4, span 58..59"
+	tr '\r' '\n' < $(BUILD_DIR)/bool-order-error.txt | grep -Fqx "error[MOISL4008]: operator cannot be applied to these operand types at line 4, span 58..59"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidUnaryNeg.moi $(BUILD_DIR)/invalidUnaryNeg.mlbc > $(BUILD_DIR)/unary-neg-error.txt; then echo "expected unary type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/unary-neg-error.txt | grep -Fqx "error[SNV4009]: invalid operand type for unary operator at line 5, span 81..82"
+	tr '\r' '\n' < $(BUILD_DIR)/unary-neg-error.txt | grep -Fqx "error[MOISL4009]: invalid operand type for unary operator at line 5, span 81..82"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidUnaryNot.moi $(BUILD_DIR)/invalidUnaryNot.mlbc > $(BUILD_DIR)/unary-not-error.txt; then echo "expected unary type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/unary-not-error.txt | grep -Fqx "error[SNV4009]: invalid operand type for unary operator at line 5, span 72..73"
+	tr '\r' '\n' < $(BUILD_DIR)/unary-not-error.txt | grep -Fqx "error[MOISL4009]: invalid operand type for unary operator at line 5, span 72..73"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidIndexType.moi $(BUILD_DIR)/invalidIndexType.mlbc > $(BUILD_DIR)/index-type-error.txt; then echo "expected index type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/index-type-error.txt | grep -Fqx "error[SNV4009]: index must be an integer type at line 5, span 79..80"
+	tr '\r' '\n' < $(BUILD_DIR)/index-type-error.txt | grep -Fqx "error[MOISL4009]: index must be an integer type at line 5, span 79..80"
 	$(COMPILER_BUNDLE) bootstrap/fixtures/BoolConditions.moi $(BUILD_DIR)/boolConditions.mlbc
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/boolConditions.mlbc run; test "$$?" -eq 42
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidIfCondition.moi $(BUILD_DIR)/invalidIfCondition.mlbc > $(BUILD_DIR)/if-condition-error.txt; then echo "expected non-bool if condition"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/if-condition-error.txt | grep -Fqx "error[SNV4010]: condition must be bool at line 5, span 72..73"
+	tr '\r' '\n' < $(BUILD_DIR)/if-condition-error.txt | grep -Fqx "error[MOISL4010]: condition must be bool at line 5, span 72..73"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidWhileCondition.moi $(BUILD_DIR)/invalidWhileCondition.mlbc > $(BUILD_DIR)/while-condition-error.txt; then echo "expected non-bool while condition"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/while-condition-error.txt | grep -Fqx "error[SNV4010]: condition must be bool at line 5, span 75..76"
+	tr '\r' '\n' < $(BUILD_DIR)/while-condition-error.txt | grep -Fqx "error[MOISL4010]: condition must be bool at line 5, span 75..76"
 	$(COMPILER_BUNDLE) bootstrap/fixtures/ReturnTypes.moi $(BUILD_DIR)/returnTypes.mlbc
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/returnTypes.mlbc run; test "$$?" -eq 42
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidReturnType.moi $(BUILD_DIR)/invalidReturnType.mlbc > $(BUILD_DIR)/return-type-error.txt; then echo "expected return type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/return-type-error.txt | grep -Fqx "error[SNV4011]: returned type does not match the function's declared return type at line 4, span 50..51"
+	tr '\r' '\n' < $(BUILD_DIR)/return-type-error.txt | grep -Fqx "error[MOISL4011]: returned type does not match the function's declared return type at line 4, span 50..51"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidReturnInUnit.moi $(BUILD_DIR)/invalidReturnInUnit.mlbc > $(BUILD_DIR)/return-unit-error.txt; then echo "expected unit return type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/return-unit-error.txt | grep -Fqx "error[SNV4011]: returned type does not match the function's declared return type at line 4, span 51..52"
+	tr '\r' '\n' < $(BUILD_DIR)/return-unit-error.txt | grep -Fqx "error[MOISL4011]: returned type does not match the function's declared return type at line 4, span 51..52"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidBareReturn.moi $(BUILD_DIR)/invalidBareReturn.mlbc > $(BUILD_DIR)/bare-return-error.txt; then echo "expected bare return type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/bare-return-error.txt | grep -Fqx "error[SNV4011]: returned type does not match the function's declared return type at line 4, span 50..51"
+	tr '\r' '\n' < $(BUILD_DIR)/bare-return-error.txt | grep -Fqx "error[MOISL4011]: returned type does not match the function's declared return type at line 4, span 50..51"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMethodReturnType.moi $(BUILD_DIR)/invalidMethodReturnType.mlbc > $(BUILD_DIR)/method-return-error.txt; then echo "expected method return type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/method-return-error.txt | grep -Fqx "error[SNV4011]: returned type does not match the function's declared return type at line 5, span 79..80"
+	tr '\r' '\n' < $(BUILD_DIR)/method-return-error.txt | grep -Fqx "error[MOISL4011]: returned type does not match the function's declared return type at line 5, span 79..80"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidCallResultType.moi $(BUILD_DIR)/invalidCallResultType.mlbc > $(BUILD_DIR)/call-result-error.txt; then echo "expected call result type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/call-result-error.txt | grep -Fqx "error[SNV4001]: annotation type does not match initializer at line 8, span 94..95"
+	tr '\r' '\n' < $(BUILD_DIR)/call-result-error.txt | grep -Fqx "error[MOISL4001]: annotation type does not match initializer at line 8, span 94..95"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMatchCall.moi $(BUILD_DIR)/invalidMatchCall.mlbc > $(BUILD_DIR)/match-call-error.txt; then echo "expected non-exhaustive match on a call"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/match-call-error.txt | grep -Fqx 'error[SNV4004]: non-exhaustive match on `Signal`: missing variant `Wait` at line 14, span 150..155'
+	tr '\r' '\n' < $(BUILD_DIR)/match-call-error.txt | grep -Fqx 'error[MOISL4004]: non-exhaustive match on `Signal`: missing variant `Wait` at line 14, span 150..155'
 	$(COMPILER_BUNDLE) bootstrap/fixtures/MoveSemantics.moi $(BUILD_DIR)/moveSemantics.mlbc
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/moveSemantics.mlbc run; test "$$?" -eq 11
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidUseAfterMove.moi $(BUILD_DIR)/invalidUseAfterMove.mlbc > $(BUILD_DIR)/use-after-move-error.txt; then echo "expected use after move"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/use-after-move-error.txt | grep -Fqx "error[SNV5001]: use of a moved value at line 6, span 93..94"
+	tr '\r' '\n' < $(BUILD_DIR)/use-after-move-error.txt | grep -Fqx "error[MOISL5001]: use of a moved value at line 6, span 93..94"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidConditionalMove.moi $(BUILD_DIR)/invalidConditionalMove.mlbc > $(BUILD_DIR)/conditional-move-error.txt; then echo "expected use after conditional move"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/conditional-move-error.txt | grep -Fqx "error[SNV5001]: use of a moved value at line 8, span 119..120"
+	tr '\r' '\n' < $(BUILD_DIR)/conditional-move-error.txt | grep -Fqx "error[MOISL5001]: use of a moved value at line 8, span 119..120"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidFieldMove.moi $(BUILD_DIR)/invalidFieldMove.mlbc > $(BUILD_DIR)/field-move-error.txt; then echo "expected field move"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/field-move-error.txt | grep -Fqx "error[SNV5002]: cannot move a value out of a field or array element at line 9, span 156..157"
+	tr '\r' '\n' < $(BUILD_DIR)/field-move-error.txt | grep -Fqx "error[MOISL5002]: cannot move a value out of a field or array element at line 9, span 156..157"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidElementMove.moi $(BUILD_DIR)/invalidElementMove.mlbc > $(BUILD_DIR)/element-move-error.txt; then echo "expected element move"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/element-move-error.txt | grep -Fqx "error[SNV5002]: cannot move a value out of a field or array element at line 9, span 163..164"
+	tr '\r' '\n' < $(BUILD_DIR)/element-move-error.txt | grep -Fqx "error[MOISL5002]: cannot move a value out of a field or array element at line 9, span 163..164"
 	$(COMPILER_BUNDLE) bootstrap/fixtures/VmArrayPop.moi $(BUILD_DIR)/vmArrayPop.mlbc
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/vmArrayPop.mlbc run; test "$$?" -eq 42
 	$(COMPILER_BUNDLE) bootstrap/fixtures/VmArrayPopEmpty.moi $(BUILD_DIR)/vmArrayPopEmpty.mlbc
@@ -233,7 +233,7 @@ bootstrap-diagnostics: bootstrap-build
 	$(COMPILER_BUNDLE) bootstrap/fixtures/VmArrayPopString.moi $(BUILD_DIR)/vmArrayPopString.mlbc
 	test "$$( $(COMPILER_BUNDLE) $(BUILD_DIR)/vmArrayPopString.mlbc run)" = "popped"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/WarnMismatch.moi $(BUILD_DIR)/warnMismatch.mlbc > $(BUILD_DIR)/warn-mismatch.txt; then echo "expected comparison type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/warn-mismatch.txt | grep -Fqx "error[SNV4008]: operator cannot be applied to these operand types at line 10, span 171..172"
+	tr '\r' '\n' < $(BUILD_DIR)/warn-mismatch.txt | grep -Fqx "error[MOISL4008]: operator cannot be applied to these operand types at line 10, span 171..172"
 	$(COMPILER_BUNDLE) bootstrap/fixtures/WarnCompare.moi $(BUILD_DIR)/warnCompare.mlbc > $(BUILD_DIR)/warn-compare.txt
 	test ! -s $(BUILD_DIR)/warn-compare.txt
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/warnCompare.mlbc run; test "$$?" -eq 7

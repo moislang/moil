@@ -316,7 +316,7 @@ func findStruct(src: int[], bg: CompilerState, s: int, n: int): int {
     return -1
 }
 
-// Array-of-T encoding used by SNV4007 (`push`) and later index element
+// Array-of-T encoding used by MOISL4007 (`push`) and later index element
 // types: a known primitive or unit T becomes T-20; a known struct T
 // (st+1) becomes T+10000. Unknown stays 0.
 func arrayOf(elem: int): int {

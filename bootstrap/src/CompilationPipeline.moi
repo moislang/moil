@@ -1,5 +1,8 @@
 package mois.compiler
 
+import mois.compiler.runtime
+import mois.compiler.backend
+
 func writeImage(src: int[], bg: CompilerState, cx: CompilerContext, image: int[]): unit {
     image.push(83)
     image.push(78)
@@ -33,163 +36,16 @@ func writeImage(src: int[], bg: CompilerState, cx: CompilerContext, image: int[]
         i = i + 1
     }
 }
-
 // Line of the first compile error in `src` (SPEC-0003 maps it back to a
 // project file): the token line for parse errors, else the recorded line.
 func failureLine(bg: CompilerState, cx: CompilerContext): int {
     if cx.error_phase == 2 && cx.error_token >= 0 && cx.error_token < bg.tl.len() { return bg.tl[cx.error_token] }
-    if cx.error_phase == 7 && cx.error_token >= 0 && cx.error_token < bg.tl.len() { return bg.tl[cx.error_token] }
     return cx.error_line
-}
-
-// Exactly one top-level, zero-argument main is required for an executable.
-// The parser records the last matching declaration, so validate the symbol
-// table before using its index in the generated image.
-func validateEntryFunction(src: int[], bg: CompilerState, cx: CompilerContext): int {
-    var entry = -1
-    var index = 0
-    while index < bg.fn_ns.len() {
-        if bg.fn_own[index] < 0 && isWord(src, bg.fn_ns[index], bg.fn_nl[index], 4, 109, 97, 105, 110, 0, 0, 0, 0, 0, 0, 0, 0) {
-            if entry >= 0 {
-                cx.failed = 1
-                cx.error_phase = 15
-                cx.error_found = 2
-                cx.error_start = bg.fn_ns[index]
-                cx.error_end = cx.error_start + bg.fn_nl[index]
-                cx.error_line = sourceLine(src, cx.error_start, cx.user_end)
-                return 1
-            }
-            entry = index
-        }
-        index = index + 1
-    }
-    if entry < 0 {
-        cx.failed = 1
-        cx.error_phase = 15
-        cx.error_found = 1
-        cx.error_start = 0
-        cx.error_end = 0
-        cx.error_line = 1
-        return 1
-    }
-    if bg.fn_ar[entry] != 0 {
-        cx.failed = 1
-        cx.error_phase = 15
-        cx.error_found = 3
-        cx.error_start = bg.fn_ns[entry]
-        cx.error_end = cx.error_start + bg.fn_nl[entry]
-        cx.error_line = sourceLine(src, cx.error_start, cx.user_end)
-        return 1
-    }
-    cx.main_idx = entry
-    return 0
 }
 
 // Returns 0 and fills `image`, or 1 after printing a diagnostic; `failure`
 // then receives the failing line of `src`.
-func diagnosticCode(cx: CompilerContext): int {
-    if cx.error_phase == 1 { return 1001 }
-    if cx.error_phase == 2 { return 2001 }
-    if cx.error_phase == 4 { return 4001 }
-    if cx.error_phase == 5 { return 4002 }
-    if cx.error_phase == 6 { return 4003 }
-    if cx.error_phase == 7 { return 4004 }
-    if cx.error_phase == 8 { return 4005 }
-    if cx.error_phase == 9 { return 4006 }
-    if cx.error_phase == 10 { return 4007 }
-    if cx.error_phase == 11 { return 4008 }
-    if cx.error_phase == 12 { return 4009 }
-    if cx.error_phase == 13 { return 4010 }
-    if cx.error_phase == 14 { return 4011 }
-    if cx.error_phase == 15 { return 4013 }
-    if cx.error_phase == 16 { return 4014 }
-    if cx.error_phase == 20 { return 5001 }
-    if cx.error_phase == 21 { return 5002 }
-    if cx.error_phase == 30 { return 4012 }
-    return 3001
-}
-
-func copyInts(values: int[]): int[] {
-    var copy: int[] = []
-    var index = 0
-    while index < values.len() {
-        copy.push(values[index])
-        index = index + 1
-    }
-    return copy
-}
-
-func failedCompile(source: &SourceFile, bg: CompilerState, cx: CompilerContext): CompileResult {
-    var start = cx.error_start
-    var end = start + 1
-    var line = cx.error_line
-    var detailStart = 0
-    var detailLength = 0
-    var relatedStart = 0
-    var relatedLength = 0
-    if cx.error_phase == 1 {
-        start = 0
-        line = 1
-        while start < source.bytes.len() && line < cx.error_line {
-            if source.bytes[start] == 10 { line = line + 1 }
-            start = start + 1
-        }
-        end = start
-        while end < source.bytes.len() && source.bytes[end] != 10 { end = end + 1 }
-    }
-    if cx.error_phase == 2 && cx.error_token >= 0 && cx.error_token < bg.tl.len() {
-        line = bg.tl[cx.error_token]
-        start = bg.ts[cx.error_token]
-        end = start + bg.tn[cx.error_token]
-    }
-    if cx.error_phase == 7 && cx.error_token >= 0 && cx.error_token < bg.tl.len() {
-        line = bg.tl[cx.error_token]
-        start = bg.ts[cx.error_token]
-        end = start + bg.tn[cx.error_token]
-    }
-    if cx.error_phase == 7 && cx.error_start >= 0 && cx.error_start < bg.va_ns.len() {
-        let variant = cx.error_start
-        let owner = bg.va_en[variant]
-        detailStart = bg.st_ns[owner]
-        detailLength = bg.st_nl[owner]
-        relatedStart = bg.va_ns[variant]
-        relatedLength = bg.va_nl[variant]
-    }
-    if cx.error_phase == 15 || cx.error_phase == 16 || cx.error_phase == 30 { end = cx.error_end }
-    if start < 0 { start = 0 }
-    if end < start { end = start }
-    let span = SourceSpan { sourceId: source.sourceId, startByte: start, endByte: end }
-    let diagnostic = Diagnostic {
-        code: diagnosticCode(cx), severity: 1, phase: cx.error_phase, line: line,
-        span: span, token: cx.error_token, expected: cx.error_expected,
-        found: cx.error_found,
-        detailStart: detailStart, detailLength: detailLength,
-        relatedStart: relatedStart, relatedLength: relatedLength
-    }
-    var noImage: int[] = []
-    return CompileResult {
-        status: 1, image: noImage, failureLine: failureLine(bg, cx),
-        diagnostic: diagnostic, warningCodes: copyInts(bg.warningCodes),
-        warningLines: copyInts(bg.warningLines)
-    }
-}
-
-func successfulCompile(source: &SourceFile, image: int[], bg: CompilerState): CompileResult {
-    let span = SourceSpan { sourceId: source.sourceId, startByte: 0, endByte: 0 }
-    let diagnostic = Diagnostic {
-        code: 0, severity: 0, phase: 0, line: 0, span: span, token: -1,
-        expected: 0, found: 0, detailStart: 0,
-        detailLength: 0, relatedStart: 0, relatedLength: 0
-    }
-    return CompileResult {
-        status: 0, image: image, failureLine: 0, diagnostic: diagnostic,
-        warningCodes: copyInts(bg.warningCodes), warningLines: copyInts(bg.warningLines)
-    }
-}
-
-func compileSource(source: &SourceFile): CompileResult {
-    let src = source.bytes
-    let userEnd = source.userEnd
+func compileSource(src: int[], image: int[], userEnd: int, failure: int[]): int {
     var bg = CompilerState {
         tk: [], ts: [], tn: [], tv: [], tl: [],
         nk: [], na: [], nb: [], nc: [], nd: [],
@@ -216,32 +72,41 @@ func compileSource(source: &SourceFile): CompileResult {
     }
     lexAll(src, bg, cx)
     if cx.failed != 0 {
-        return failedCompile(source, bg, cx)
+        reportFailure(src, bg, cx)
+        failure.push(failureLine(bg, cx))
+        return 1
     }
     parseFile(src, bg, cx)
     if cx.failed != 0 {
-        return failedCompile(source, bg, cx)
-    }
-    if validateEntryFunction(src, bg, cx) != 0 {
-        return failedCompile(source, bg, cx)
+        reportFailure(src, bg, cx)
+        failure.push(failureLine(bg, cx))
+        return 1
     }
     if bg.fn_ns.len() == 0 {
         fail(cx)
-        return failedCompile(source, bg, cx)
+        reportFailure(src, bg, cx)
+        failure.push(failureLine(bg, cx))
+        return 1
     }
     if borrowCheck(src, bg, cx) != 0 {
-        return failedCompile(source, bg, cx)
+        reportFailure(src, bg, cx)
+        failure.push(failureLine(bg, cx))
+        return 1
     }
     cx.phase = 3
     emitUnit(src, bg, cx)
     if cx.failed != 0 {
-        return failedCompile(source, bg, cx)
+        reportFailure(src, bg, cx)
+        failure.push(failureLine(bg, cx))
+        return 1
     }
     if bg.fn_loc.len() != bg.fn_ns.len() {
         fail(cx)
-        return failedCompile(source, bg, cx)
+        reportFailure(src, bg, cx)
+        failure.push(failureLine(bg, cx))
+        return 1
     }
-    var image: int[] = []
+    reportWarnings(bg)
     writeImage(src, bg, cx, image)
-    return successfulCompile(source, image, bg)
+    return 0
 }

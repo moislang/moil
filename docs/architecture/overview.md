@@ -103,7 +103,7 @@ joined-source build. Its logical ownership is:
 |---|---|---|
 | Driver | `Compiler.moi`, `ProjectCommand.moi` | CLI dispatch, run/build modes and project command coordination |
 | Source and projects | `ProjectText.moi`, `SourceHeader.moi`, `ProjectProperties.moi`, `ProjectModel.moi`, `ProjectListing.moi`, `ProjectLoader.moi`, `ProjectResolver.moi`, `ProjectIndexer.moi`, `ProjectReport.moi` | Read project inputs, resolve module closure, collect project diagnostics and index results |
-| Compilation pipeline | `CompilationPipeline.moi`, `SourceFile.moi`, `SourceSpan.moi`, `Diagnostic.moi`, `CompileResult.moi`, `DiagnosticFormatter.moi`, `ProjectDiagnosticFormatter.moi` | Compile sequencing, typed input/result/diagnostic contracts, entry validation, diagnostic presentation adapters and SnBC image writing |
+| Compilation pipeline | `CompilationPipeline.moi`, `DiagnosticFormatter.moi`, `ProjectDiagnosticFormatter.moi` | Compile sequencing through the root-compatible byte-array contract, entry validation, diagnostic presentation adapters and SnBC image writing |
 | Syntax and semantics | `Lex.moi`, `Parse.moi`, `ParseDecl.moi`, `ScopeParse.moi`, `ScopeMatch.moi`, `BorrowCheck.moi`, `MatchCheck.moi` | Tokenization, parsing and current semantic checks |
 | Lowering and execution | `Emit.moi`, `EmitExpr.moi`, `EmitStmt.moi`, `ScopeEmit.moi`, `Runtime.moi`, `Vm*.moi`, `Image*.moi` | Lower to SnBC and execute/read the image |
 | Native backend | `Native*.moi`, `ProcessorArchitecture.moi`, `OperatingSystemRuntime.moi`, `CallingConvention.moi`, `ExecutableFormat.moi` | Resolve target contracts and emit native artifacts |

@@ -19,7 +19,7 @@ PHASE_FILES = {
     "BorrowCheck.moi", "Emit.moi", "EmitExpr.moi", "EmitStmt.moi",
     "CompilationPipeline.moi",
 }
-DATA_FILES = {"Unit.moi", "Diagnostic.moi", "CompileResult.moi", "ProjectReport.moi"}
+DATA_FILES = {"Unit.moi", "ProjectReport.moi"}
 
 
 def fail(message: str) -> None:

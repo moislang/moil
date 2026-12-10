@@ -98,18 +98,12 @@ class ProjectCommand {
             return 1
         }
         let unit = closure.join(model, text)
-        let input = SourceFile {
-            sourceId: 0, path: model.filePath(entryFile), bytes: unit, userEnd: unit.len()
-        }
-        let compilation = compileSource(&input)
-        if compilation.status != 0 {
-            printDiagnostic(compilation.diagnostic, &input.bytes)
-            let failure = [compilation.failureLine]
+        var image: int[] = []
+        var failure: int[] = []
+        if compileSource(unit, image, unit.len(), failure) != 0 {
             printLocation(model, failure, text)
             return 1
         }
-        let image = &compilation.image
-        printWarnings(compilation)
         if validateImage(image) == 0 {
             Console.printline("invalid generated SnBC image")
             return 1

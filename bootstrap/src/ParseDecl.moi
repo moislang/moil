@@ -113,7 +113,7 @@ func parseBlock(src: int[], bg: CompilerState, cx: CompilerContext): int {
 }
 
 // Records the statement's first line on every node it creates, so lowering
-// failures (SNV3001) can report the statement instead of the last line.
+// failures (MOISL3001) can report the statement instead of the last line.
 func parseStmt(src: int[], bg: CompilerState, cx: CompilerContext): int {
     let saved = bg.parse_line
     if cx.pos < bg.tl.len() { bg.parse_line = bg.tl[cx.pos] }

@@ -25,7 +25,7 @@ func projectDiagnosticMessage(code: int): string {
 }
 
 public func describeProjectDiagnostic(report: ProjectReport, text: ProjectText): unit {
-    Console.print("error[SNV")
+    Console.print("error[MOISL")
     Console.print(report.diagnosticCode())
     Console.print("]: ")
     Console.print(projectDiagnosticMessage(report.diagnosticCode()))
