@@ -2,6 +2,7 @@ package mois.compiler.app
 import mois.compiler.backend.native
 import mois.compiler.analysis
 import mois.compiler.project
+import mois.compiler.source
 import mois.compiler.pipeline
 import mois.compiler.vm
 
@@ -35,7 +36,7 @@ func nativeTargetIndex(resolver: NativeTargetResolver, scratchPath: string, argc
     return -2
 }
 
-func main(): int {
+func compilerMain(): int {
     let argc = cliArgumentCount()
     let resolver = NativeTargetResolver()
     let scratchPath = vmScratchPath()
@@ -79,6 +80,9 @@ func main(): int {
         if isImageBytes(src) {
             return runImage(src, 2)
         }
+        let text = ProjectText()
+        let sugar = FileFunctionSugar()
+        src = sugar.transform(src, text.bytesOf(sourcePath()))
         userEnd = src.len()
         if argc >= 3 { appendNativeRuntime(src) }
     }

@@ -1,0 +1,66 @@
+# Compiler analysis API
+
+`AnalysisApi` is the public, data-only frontend boundary for editor tooling.
+It reuses the compiler lexer, parser, ownership checks, and lowering checks;
+it does not maintain an editor-specific parser. The in-process Mois contract
+is `AnalysisApi.analyze(source, result)`. The CLI adapter is:
+
+```sh
+moil analyze path/to/File.moi
+```
+
+The command writes one JSON object to stdout and exits `0` when the source is
+accepted by the current compiler subset or `1` when it has a diagnostic. A
+malformed invocation exits `2`. It does not write an image. The CLI accepts a
+file path, so an editor can analyze an unsaved buffer by writing it to a
+temporary `.moi` file. The direct in-process contract accepts source bytes and
+does not require a temporary file.
+
+## JSON schema version 1
+
+The response has `schemaVersion`, `status`, `tokens`, `symbols`, and
+`diagnostics`. Offsets and lengths are zero-based UTF-8 byte counts. Lines are
+one-based. Consumers must convert byte offsets to their protocol's position
+encoding (for example, LSP UTF-16 code units).
+
+```json
+{
+  "schemaVersion": 1,
+  "status": "ok",
+  "tokens": [{"kind": 9, "start": 18, "length": 4, "line": 2}],
+  "symbols": [{"kind": 1, "start": 23, "length": 4, "owner": -1, "arity": 0}],
+  "diagnostics": []
+}
+```
+
+Token kinds are the compiler's stable lexical ids: `0` EOF, `1` identifier,
+`2` integer, `3` string, `4`/`5` booleans, `6` package, `7` import, `8` struct,
+`9` func, `10` public, `11` let, `12` var, `13` return, `14` if, `15` else,
+`16` while, `17`/`18` parentheses, `19`/`20` braces, `21`/`22` brackets,
+`23` colon, `24` semicolon, `25` comma, `26` dot, `27` assignment, `28`/`29`
+equality, `30`–`33` comparisons, `34`–`38` arithmetic, `39`–`41` bitwise,
+`42` unary not, `43`/`44` logical and/or, `45`/`46` shifts, `47` break,
+`48` continue, `49` null, `50` class, `51` enum, `52` trait, `53` match,
+`54` async, `55` await, `56` pulsar, `57` for, `58` defer, `59` in,
+`60` method, `61` private, `62` arrow, `63` question mark, `64` static,
+and `65` interface.
+
+Symbol kinds are `1` top-level function, `2` struct, `3` field, `4` method,
+`5` class, `6` trait, `7` enum, `8` interface, and `9` enum variant. `owner` is
+`-1` for top-level declarations; for fields, methods, and variants it is the
+zero-based type index in the parser's type list. `arity` excludes an instance
+method's implicit receiver.
+
+Diagnostic `code` is the numeric suffix of the compiler code (`1001` means
+`MOISL1001`; `8001` means `MOISW0001`). Severity is `1` error or `2` warning.
+Each diagnostic has a stable `message`, byte `start` and `end`, and one-based
+`line`. The first compiler error is returned; warnings are returned together
+when there is no error.
+
+## Current boundary
+
+The API reports the compiler's current accepted subset. Project import
+resolution and a full checked-type/symbol graph are not exposed yet. It returns
+lexical tokens and declaration names, not AST nodes or inferred types. The CLI
+adapter is one-shot; the direct Mois API is the intended in-process boundary
+for future compiler consumers. Schema changes require a new `schemaVersion`.

@@ -1,4 +1,5 @@
 package mois.compiler.project
+import mois.compiler.source
 
 // Import closure and joined unit (SPEC-0003). Starting at the entry, every
 // import is resolved against the root with the longest package prefix:
@@ -149,23 +150,25 @@ class ProjectResolver {
         var line = 1
         var position = 0
         while position < model.orderCount() {
-            model.recordUnit(unit.len(), line)
             let projectPath = model.filePath(model.orderFile(position))
             let sourcePath = projectPath.bytes()
             let source = text.readFile(sourcePath)
+            let sugar = FileFunctionSugar()
+            let transformed = sugar.transform(source, sourcePath)
+            model.recordUnit(unit.len(), line)
             var starts: int[] = []
             var counts: int[] = []
             var lines: int[] = []
             let header = SourceHeader(-1, 0, 0, 0, starts, counts, lines, 0, 0)
-            header.scan(source)
+            header.scan(transformed)
             var index = 0
-            while index < source.len() {
-                let code = source[index]
+            while index < transformed.len() {
+                let code = transformed[index]
                 if index < header.headerEnd && code != 10 { unit.push(32) } else { unit.push(code) }
                 if code == 10 { line = line + 1 }
                 index = index + 1
             }
-            if source.len() == 0 || source[source.len() - 1] != 10 {
+            if transformed.len() == 0 || transformed[transformed.len() - 1] != 10 {
                 unit.push(10)
                 line = line + 1
             }

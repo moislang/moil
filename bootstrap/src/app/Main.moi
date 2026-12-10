@@ -1,0 +1,8 @@
+package mois.compiler.app
+
+// Keep the executable entrypoint in its own module. The C seed's project
+// bundler discovers main() while lowering the root project; keeping this
+// declaration small makes the selected entry explicit and stable.
+func main(): int {
+    return compilerMain()
+}
