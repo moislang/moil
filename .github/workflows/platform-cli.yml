@@ -15,6 +15,7 @@ on:
       - 'Makefile'
       - '.gitattributes'
       - '.github/actions/setup-snl/**'
+      - '.github/actions/setup-toolchain/**'
       - '.github/workflows/platform-cli.yml'
   pull_request:
     paths:
@@ -24,6 +25,7 @@ on:
       - 'Makefile'
       - '.gitattributes'
       - '.github/actions/setup-snl/**'
+      - '.github/actions/setup-toolchain/**'
       - '.github/workflows/platform-cli.yml'
   workflow_dispatch:
     inputs:
