@@ -423,7 +423,9 @@ func isGenericTypeCode(ty: int): bool {
 }
 
 func genericTypeBase(bg: CompilerState, ty: int): int {
-    if isGenericTypeCode(ty) == false { return ty - 1 }
+    // Avoid comparing a boolean result to `false`: the historical native
+    // runner on Linux/Windows can mis-evaluate that form after nested calls.
+    if ty < 2000000 || ty >= 2010000 { return ty - 1 }
     let instance = ty - 2000000
     if instance < 0 || instance >= bg.ti_base.len() { return -1 }
     return bg.ti_base[instance]

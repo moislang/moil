@@ -219,9 +219,7 @@ func emitStruct(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
 
 func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], lhs: int, rhs: int): unit {
     if lhs < 0 {
-        cx.failed = 1
-        cx.error_phase = 15
-        cx.error_token = 300000 + lhs
+        fail(cx)
         return
     }
     if bg.nk[lhs] == 4 {
@@ -229,9 +227,7 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         let rhs_ty = cx.expr_ty
         let slot = findLocal(src, bg, cx, bg.na[lhs], bg.nb[lhs])
         if slot < 0 {
-            cx.failed = 1
-            cx.error_phase = 15
-            cx.error_token = 400000 + slot
+            fail(cx)
             return
         }
         if localMutable(bg, cx, slot) == 0 {
@@ -281,9 +277,7 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         let st = genericTypeBase(bg, ty)
         let fi = fieldIndex(src, bg, st, bg.nc[lhs], bg.nd[lhs])
         if fi < 0 {
-            cx.failed = 1
-            cx.error_phase = 15
-            cx.error_token = 100000 + ty * 1000 + st
+            fail(cx)
             return
         }
         let fieldType = substituteGenericType(bg, st, fieldTypeAt(src, bg, st, bg.nc[lhs], bg.nd[lhs]), ty)
@@ -336,9 +330,7 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         cx.expr_ty = rhs_ty
         return
     }
-    cx.failed = 1
-    cx.error_phase = 15
-    cx.error_token = 200000 + bg.nk[lhs]
+    fail(cx)
 }
 
 func emitMember(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
@@ -347,9 +339,7 @@ func emitMember(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
     let st = genericTypeBase(bg, ty)
     let fi = fieldIndex(src, bg, st, bg.nc[nd], bg.nd[nd])
     if fi < 0 {
-        cx.failed = 1
-        cx.error_phase = 15
-        cx.error_token = 900000 + ty * 1000 + st
+        fail(cx)
         return
     }
     code.push(37)

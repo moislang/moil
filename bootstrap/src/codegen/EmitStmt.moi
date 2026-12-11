@@ -5,9 +5,7 @@ import mois.compiler.frontend
 func emitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
     if cx.failed != 0 { return }
     if nd < 0 {
-        cx.failed = 1
-        cx.error_phase = 15
-        cx.error_token = 600000
+        fail(cx)
         return
     }
     let k = bg.nk[nd]
@@ -146,9 +144,7 @@ func emitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
         emitAssign(src, bg, cx, code, fat, fb, bg.nb[nd], bg.nc[nd])
         return
     }
-    cx.failed = 1
-    cx.error_phase = 15
-    cx.error_token = 500000 + k
+    fail(cx)
 }
 
 func emitStmt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
@@ -161,9 +157,7 @@ func emitStmt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
 func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
     if cx.failed != 0 { return }
     if nd < 0 {
-        cx.failed = 1
-        cx.error_phase = 15
-        cx.error_token = 800000
+        fail(cx)
         return
     }
     let k = bg.nk[nd]
@@ -259,9 +253,7 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         cx.locals = saved
         return
     }
-    cx.failed = 1
-    cx.error_phase = 15
-    cx.error_token = 700000 + k
+    fail(cx)
 }
 
 func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit {
