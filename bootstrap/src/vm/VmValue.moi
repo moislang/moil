@@ -165,6 +165,21 @@ func arrayPush(array: VmArray, tag: int, value: int): unit {
     array.values.push(value)
 }
 
+func arraySet(array: VmArray, index: int, tag: int, value: int): bool {
+    if index < 0 || index >= array.values.len() { return false }
+    if array.mixed == 0 && tag != 1 {
+        var current = 0
+        while current < array.values.len() {
+            array.tags.push(1)
+            current = current + 1
+        }
+        array.mixed = 1
+    }
+    if array.mixed != 0 { array.tags[index] = tag }
+    array.values[index] = value
+    return true
+}
+
 func vmNewArray(vm: VmState, count: int): int {
     if count > vm.stackTop - vm.floor {
         vmFail(vm, 1, 0)

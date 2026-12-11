@@ -18,9 +18,10 @@ class NativeImage {
     }
 
     public method signed32(offset: int): int {
-        let value = u32(offset)
-        if value >= 2147483648 { return value - 4294967296 }
-        return value
+        if bytes[offset + 3] >= 128 {
+            return -((255 - bytes[offset]) + (255 - bytes[offset + 1]) * 256 + (255 - bytes[offset + 2]) * 65536 + (255 - bytes[offset + 3]) * 16777216 + 1)
+        }
+        return u32(offset)
     }
 
     public method mainFunction(): int {

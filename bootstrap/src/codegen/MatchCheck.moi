@@ -140,7 +140,7 @@ func integerWidth(ty: int): int {
 func isUnsignedIntegerType(ty: int): bool { return ty <= -9 && ty >= -12 }
 
 func integerLiteralType(value: int): int {
-    if value < -2147483648 || value > 2147483647 { return -1 }
+    if value < -2147483647 - 1 || value > 2147483647 { return -1 }
     return -7
 }
 
@@ -163,7 +163,7 @@ func integerLiteralFits(src: int[], start: int, targetType: int): bool {
     if unsigned {
         limit = 255
         if width == 16 { limit = 65535 }
-        if width == 32 { limit = 4294967295 }
+        if width == 32 { limit = 65535 * 65536 + 65535 }
     } else if negative { limit = limit + 1 }
     while index < src.len() && src[index] >= 48 && src[index] <= 57 {
         digits = digits + 1
@@ -557,11 +557,15 @@ func checkReturnType(src: int[], bg: CompilerState, cx: CompilerContext, nd: int
     if cx.ret_ty == 0 { return 0 }
     if isArrayType(cx.ret_ty) && isIntType(elementType(cx.ret_ty)) && integerArrayLiteralFits(src, exprStart(bg, bg.nb[nd]), elementType(cx.ret_ty)) { return 0 }
     if integerWidth(cx.ret_ty) > 0 && got == 0 {
+        cx.error_expected = cx.ret_ty
+        cx.error_found = got
         typeFail(src, cx, 14, exprStart(bg, bg.nb[nd]))
         return 1
     }
     if integerWidth(cx.ret_ty) > 0 && integerWidth(cx.ret_ty) <= 32 && integerWidth(got) > integerWidth(cx.ret_ty) && integerLiteralFits(src, exprStart(bg, bg.nb[nd]), cx.ret_ty) { return 0 }
     if incompatibleTypes(src, bg, cx.ret_ty, got) {
+        cx.error_expected = cx.ret_ty
+        cx.error_found = got
         var start = tokenStart(bg, bg.nd[nd])
         if start == 0 { start = exprStart(bg, bg.nb[nd]) }
         typeFail(src, cx, 14, start)

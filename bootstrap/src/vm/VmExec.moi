@@ -9,14 +9,14 @@ func vmFrameLimit(): int {
 }
 
 func vmSigned32(value: int): int {
-    if value >= 2147483648 { return value - 4294967296 }
+    if value >= 32768 * 65536 { return value - 65536 * 65536 }
     return value
 }
 
 func vmConstInt(data: int[], at: int): int {
     let low = codeU32(data, at)
     let high = vmSigned32(codeU32(data, at + 4))
-    return high * 4294967296 + low
+    return high * 65536 * 65536 + low
 }
 
 func vmEnterLocals(vm: VmState, callee: int, argumentCount: int): unit {
@@ -95,6 +95,25 @@ func vmHostBytes(vm: VmState, array: VmArray): int[] {
         index = index + 1
     }
     return bytes
+}
+
+func vmSetIndex(vm: VmState): unit {
+    let valueTag = vmTopTag(vm)
+    let value = vmPop(vm)
+    let indexTag = vmTopTag(vm)
+    let index = vmPop(vm)
+    let arrayTagValue = vmTopTag(vm)
+    let arrayHandle = vmPop(vm)
+    if vm.failed != 0 { return }
+    if valueTag == 0 || indexTag != 1 || arrayTagValue != 4 {
+        vmFail(vm, 2, 41)
+        return
+    }
+    if arraySet(vm.arrays[arrayHandle], index, valueTag, value) == false {
+        vmFail(vm, 13, index)
+        return
+    }
+    vmPush(vm, valueTag, value)
 }
 
 // READ_BYTES (47), WRITE_BYTES (48), ARRAY_LEN (49) e ARRAY_PUSH (50).

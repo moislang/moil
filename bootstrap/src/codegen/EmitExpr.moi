@@ -85,13 +85,13 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
     if ck == 4 && isWord(src, ns, nl, 10, 114, 101, 97, 100, 95, 98, 121, 116, 101, 115, 0, 0) && consCount(bg, args) == 1 {
         emitExpr(src, bg, cx, code, fat, fb, consFirst(bg, args))
         code.push(47)
-        cx.expr_ty = 0
+        cx.expr_ty = arrayOf(-7)
         return
     }
     if ck == 4 && isWord(src, ns, nl, 11, 119, 114, 105, 116, 101, 95, 98, 121, 116, 101, 115, 0) && consCount(bg, args) == 2 {
         emitForward(src, bg, cx, code, fat, fb, args, 0)
         code.push(48)
-        cx.expr_ty = 0
+        cx.expr_ty = -4
         return
     }
     if ck == 10 {
@@ -216,13 +216,13 @@ func emitStruct(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
 }
 
 func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], lhs: int, rhs: int): unit {
-    emitExpr(src, bg, cx, code, fat, fb, rhs)
-    let rhs_ty = cx.expr_ty
     if lhs < 0 {
         fail(cx)
         return
     }
     if bg.nk[lhs] == 4 {
+        emitExpr(src, bg, cx, code, fat, fb, rhs)
+        let rhs_ty = cx.expr_ty
         let slot = findLocal(src, bg, cx, bg.na[lhs], bg.nb[lhs])
         if slot < 0 {
             fail(cx)
@@ -268,6 +268,8 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         return
     }
     if bg.nk[lhs] == 10 {
+        emitExpr(src, bg, cx, code, fat, fb, rhs)
+        let rhs_ty = cx.expr_ty
         emitExpr(src, bg, cx, code, fat, fb, bg.nb[lhs])
         let ty = cx.expr_ty
         var st = -1
@@ -301,6 +303,32 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         code.push(38)
         pushU32(code, fi)
         cx.expr_ty = fieldType
+        return
+    }
+    if bg.nk[lhs] == 9 {
+        emitExpr(src, bg, cx, code, fat, fb, bg.nb[lhs])
+        let arrayType = cx.expr_ty
+        emitExpr(src, bg, cx, code, fat, fb, bg.nc[lhs])
+        if cx.expr_ty != 0 && isIntType(cx.expr_ty) == false {
+            typeFail(src, cx, 12, tokenStart(bg, bg.nd[lhs]))
+            return
+        }
+        emitExpr(src, bg, cx, code, fat, fb, rhs)
+        let rhs_ty = cx.expr_ty
+        if isArrayType(arrayType) {
+            let element = elementType(arrayType)
+            if element != 0 && rhs_ty != 0 && element != rhs_ty &&
+                integerWidth(element) == 0 && incompatibleTypes(src, bg, element, rhs_ty) {
+                typeFail(src, cx, 10, exprStart(bg, rhs))
+                return
+            }
+            if integerWidth(element) > 0 && rhs_ty == 0 && integerLiteralFits(src, exprStart(bg, rhs), element) == false {
+                typeFail(src, cx, 10, exprStart(bg, rhs))
+                return
+            }
+        }
+        code.push(41)
+        cx.expr_ty = rhs_ty
         return
     }
     fail(cx)

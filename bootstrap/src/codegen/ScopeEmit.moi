@@ -244,7 +244,7 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
                             code.push(59)
                             pushU32(code, internSpan(src, ns, nl, bg))
                             pushU32(code, consCount(bg, args) + 1)
-                            cx.expr_ty = 0
+                            cx.expr_ty = substituteGenericType(bg, st, callResultType(bg, m), ty)
                             return 1
                         }
                         scopeCallOp(code, m, consCount(bg, args) + 1, bg.fn_async[m])

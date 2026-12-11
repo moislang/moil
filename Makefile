@@ -18,7 +18,7 @@ SDK_VERSION = $(shell xcrun --show-sdk-version)
 STAGE1_IMAGE := $(BUILD_DIR)/stage1.mlbc
 STAGE2_IMAGE := $(BUILD_DIR)/stage2.mlbc
 SMOKE_SOURCE := bootstrap/fixtures/Hello.moi
-# Committed SnBC seed (ADR-0009): the first stage runs it with `moil run-snbc`
+# Committed SnBC seed (ADR-0009): the first stage runs it with `moil run-mlbc`
 # instead of `moil check`/`moil build`.
 SEED_IMAGE := bootstrap/seed/compiler.mlbc
 SEED_HASH_FILE := bootstrap/seed/compiler.mlbc.sha256
@@ -72,17 +72,17 @@ bootstrap-self-host: bootstrap-build
 	SNL_OUTPUT=$(STAGE1_IMAGE) $(COMPILER_BUNDLE) --self-build
 
 bootstrap-fixed-point: bootstrap-self-host
-	MOIL_SELF_BUILD=1 SNL_OUTPUT=$(STAGE2_IMAGE) $(MOIL) run-snbc $(STAGE1_IMAGE)
+	MOIL_SELF_BUILD=1 SNL_OUTPUT=$(STAGE2_IMAGE) $(MOIL) run-mlbc $(STAGE1_IMAGE)
 	cmp $(STAGE1_IMAGE) $(STAGE2_IMAGE)
 
-# ADR-0009 slice 1: the committed seed image, run by `moil run-snbc` only,
+# ADR-0009 slice 1: the committed seed image, run by `moil run-mlbc` only,
 # compiles the current sources (stage 1); stage 1 compiles them again
 # (stage 2). Neither `moil check` nor `moil build` is involved in this chain.
 bootstrap-seed-stage:
 	mkdir -p $(BUILD_DIR)
 	$(SHA256) -c $(SEED_HASH_FILE)
-	MOIL_SELF_BUILD=1 SNL_OUTPUT=$(SEED_STAGE1_IMAGE) $(MOIL) run-snbc $(SEED_IMAGE)
-	MOIL_SELF_BUILD=1 SNL_OUTPUT=$(SEED_STAGE2_IMAGE) $(MOIL) run-snbc $(SEED_STAGE1_IMAGE)
+	MOIL_SELF_BUILD=1 SNL_OUTPUT=$(SEED_STAGE1_IMAGE) $(MOIL) run-mlbc $(SEED_IMAGE)
+	MOIL_SELF_BUILD=1 SNL_OUTPUT=$(SEED_STAGE2_IMAGE) $(MOIL) run-mlbc $(SEED_STAGE1_IMAGE)
 
 # Fixed point of the seed chain, plus a differential against the transitional
 # `moil build` path: both roots must produce the same stage-1 image.
@@ -102,7 +102,7 @@ bootstrap-seed-refresh: bootstrap-fixed-point
 
 bootstrap-smoke: bootstrap-build
 	$(COMPILER_BUNDLE) $(SMOKE_SOURCE) $(BUILD_DIR)/hello.mlbc
-	test "$$( $(MOIL) run-snbc $(BUILD_DIR)/hello.mlbc)" = "mois bootstrap ok"
+	test "$$( $(MOIL) run-mlbc $(BUILD_DIR)/hello.mlbc)" = "mois bootstrap ok"
 
 # Project resolution (SPEC-0003). The SnBC compiler bundle has no directory
 # listing (HostShim.moi), so this gate is the same on every host; the listing
@@ -160,7 +160,7 @@ bootstrap-diagnostics: bootstrap-build
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidFieldAssignment.moi $(BUILD_DIR)/invalidFieldAssignment.mlbc > $(BUILD_DIR)/field-assignment-error.txt; then echo "expected field assignment mismatch"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/field-assignment-error.txt | grep -Fqx "error[MOISL4003]: assignment type does not match field at line 9, span 129..130"
 	$(COMPILER_BUNDLE) bootstrap/fixtures/MatchExhaustive.moi $(BUILD_DIR)/matchExhaustive.mlbc
-	@$(MOIL) run-snbc $(BUILD_DIR)/matchExhaustive.mlbc; test "$$?" -eq 42
+	@$(MOIL) run-mlbc $(BUILD_DIR)/matchExhaustive.mlbc; test "$$?" -eq 42
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMatchExpression.moi $(BUILD_DIR)/invalidMatchExpression.mlbc > $(BUILD_DIR)/match-expression-error.txt; then echo "expected non-exhaustive match"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/match-expression-error.txt | grep -Fqx 'error[MOISL4004]: non-exhaustive match on `Signal`: missing variant `Wait` at line 11, span 130..135'
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMatchStatement.moi $(BUILD_DIR)/invalidMatchStatement.mlbc > $(BUILD_DIR)/match-statement-error.txt; then echo "expected non-exhaustive match"; exit 1; fi
@@ -258,13 +258,13 @@ bootstrap-image-check: bootstrap-self-host
 	@if $(COMPILER_BUNDLE) $(BUILD_DIR)/truncated.mlbc > $(BUILD_DIR)/image-error.txt; then echo "expected image failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/image-error.txt | grep -Fqx "invalid SnBC image"
 
-# Diferencial: stdout e código de saída da VM Mois contra `moil run-snbc`.
-# vmEquality e vmHostText têm saída esperada fixa porque o run-snbc v0.3.0
+# Diferencial: stdout e código de saída da VM Mois contra `moil run-mlbc`.
+# vmEquality e vmHostText têm saída esperada fixa porque o run-mlbc v0.3.0
 # compara strings por identidade e não repassa argumentos (ver evidence.md).
 bootstrap-vm: bootstrap-build
 	@for fixture in $(VM_DIFF_FIXTURES); do \
 		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
-		$(MOIL) run-snbc $(BUILD_DIR)/$$fixture.mlbc > $(BUILD_DIR)/$$fixture.ref.txt; referenceExit=$$?; \
+		$(MOIL) run-mlbc $(BUILD_DIR)/$$fixture.mlbc > $(BUILD_DIR)/$$fixture.ref.txt; referenceExit=$$?; \
 		$(COMPILER_BUNDLE) $(BUILD_DIR)/$$fixture.mlbc run > $(BUILD_DIR)/$$fixture.vm.txt; vmExit=$$?; \
 		test "$$referenceExit" -eq "$$vmExit" || { echo "$$fixture: exit $$vmExit != $$referenceExit"; exit 1; }; \
 		cmp $(BUILD_DIR)/$$fixture.ref.txt $(BUILD_DIR)/$$fixture.vm.txt || exit 1; \
@@ -300,7 +300,7 @@ bootstrap-vm-self: bootstrap-self-host
 # Native backend (ADR-0005, ADR-0006): the Mois compiler emits aarch64
 # assembly for the program plus the Mois runtime in bootstrap/runtime; the
 # system `as`/`ld` only assemble and link. Numeric fixtures must match the
-# exit status of the Mois executor and of `moil run-snbc`; runtime fixtures
+# exit status of the Mois executor and of `moil run-mlbc`; runtime fixtures
 # must match the Mois executor's stdout and exit status.
 NATIVE_LINK = as -arch arm64 $(BUILD_DIR)/$$fixture.s -o $(BUILD_DIR)/$$fixture.o && \
 	ld -arch arm64 -platform_version macos $(SDK_VERSION) $(SDK_VERSION) -syslibroot $(SDK_PATH) -lSystem -e _main $(BUILD_DIR)/$$fixture.o -o $(BUILD_DIR)/$$fixture.native
@@ -312,7 +312,7 @@ bootstrap-native: bootstrap-build
 		$(BUILD_DIR)/$$fixture.native; nativeExit=$$?; \
 		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
 		$(COMPILER_BUNDLE) $(BUILD_DIR)/$$fixture.mlbc run > /dev/null; vmExit=$$?; \
-		$(MOIL) run-snbc $(BUILD_DIR)/$$fixture.mlbc > /dev/null; referenceExit=$$?; \
+		$(MOIL) run-mlbc $(BUILD_DIR)/$$fixture.mlbc > /dev/null; referenceExit=$$?; \
 		test "$$nativeExit" -eq "$$vmExit" -a "$$nativeExit" -eq "$$referenceExit" || { echo "$$fixture: native $$nativeExit vm $$vmExit ref $$referenceExit"; exit 1; }; \
 		echo "native differential ok: $$fixture (exit $$nativeExit)"; \
 	done
@@ -531,7 +531,7 @@ bootstrap-prerelease:
 
 # Mois data-structure library (bootstrap/library): each fixture is joined
 # with the library in dependency order (the seed resolves a field type only
-# when its class was declared earlier) and must match `moil run-snbc`. Every
+# when its class was declared earlier) and must match `moil run-mlbc`. Every
 # library module uses an instance API and is staged for the root build. Each
 # fixture also runs natively and must free every block before exit.
 LIBRARY_FIXTURES := LibrarySearch LibrarySorting LibraryIntArray LibraryBinaryHeap LibraryBinaryTree LibraryIntMap
@@ -543,7 +543,7 @@ bootstrap-library: bootstrap-build
 		for source in $$(find $(LIBRARY_ROOT) -type f -name '*.moi' -print | sort); do printf '\n' >> $$joined; grep -v '^package ' "$$source" >> $$joined; done; \
 		$(MOIL) check $$joined > /dev/null || exit 1; \
 		$(COMPILER_BUNDLE) $$joined $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
-		$(MOIL) run-snbc $(BUILD_DIR)/$$fixture.mlbc > $(BUILD_DIR)/$$fixture.ref.txt; referenceExit=$$?; \
+		$(MOIL) run-mlbc $(BUILD_DIR)/$$fixture.mlbc > $(BUILD_DIR)/$$fixture.ref.txt; referenceExit=$$?; \
 		$(COMPILER_BUNDLE) $(BUILD_DIR)/$$fixture.mlbc run > $(BUILD_DIR)/$$fixture.vm.txt; vmExit=$$?; \
 		test "$$referenceExit" -eq "$$vmExit" || { echo "$$fixture: exit $$vmExit != $$referenceExit"; exit 1; }; \
 		cmp $(BUILD_DIR)/$$fixture.ref.txt $(BUILD_DIR)/$$fixture.vm.txt || exit 1; \
@@ -559,7 +559,7 @@ bootstrap-library: bootstrap-build
 
 # Library modules with an instance API (ADR-0007), which `moil build` v0.3.0,
 # the current root, can build. Each fixture is joined with these modules only.
-# The `moil build` executable, `moil run-snbc` and the Mois executor must agree
+# The `moil build` executable, `moil run-mlbc` and the Mois executor must agree
 # on stdout and exit status for the image compiled by the Mois compiler, and
 # match bootstrap/fixtures/expected/<fixture>.stdout and .status, captured from
 # the fixture before its migration (SPEC-0001). Needs no native toolchain, so
@@ -574,7 +574,7 @@ bootstrap-library-root: bootstrap-build
 		$(MOIL) build $$joined -o $(BUILD_DIR)/$$fixture.root > /dev/null || exit 1; \
 		$(BUILD_DIR)/$$fixture.root > $(BUILD_DIR)/$$fixture.root.txt; rootExit=$$?; \
 		$(COMPILER_BUNDLE) $$joined $(BUILD_DIR)/$$fixture.root.mlbc || exit 1; \
-		$(MOIL) run-snbc $(BUILD_DIR)/$$fixture.root.mlbc > $(BUILD_DIR)/$$fixture.root.ref.txt; referenceExit=$$?; \
+		$(MOIL) run-mlbc $(BUILD_DIR)/$$fixture.root.mlbc > $(BUILD_DIR)/$$fixture.root.ref.txt; referenceExit=$$?; \
 		$(COMPILER_BUNDLE) $(BUILD_DIR)/$$fixture.root.mlbc run > $(BUILD_DIR)/$$fixture.root.vm.txt; vmExit=$$?; \
 		test "$$rootExit" -eq "$$referenceExit" -a "$$rootExit" -eq "$$vmExit" || { echo "$$fixture: root $$rootExit ref $$referenceExit vm $$vmExit"; exit 1; }; \
 		cmp $(BUILD_DIR)/$$fixture.root.txt $(BUILD_DIR)/$$fixture.root.ref.txt || exit 1; \

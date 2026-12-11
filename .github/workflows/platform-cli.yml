@@ -1,9 +1,8 @@
 name: Platform CLI builds
 
-# Fast path: every job uses the official moil v0.3.0 binary
-# (.github/actions/setup-snl), never a source build. Linux ARM64 has no
-# official moil, so the Linux x86_64 job emits its assembly and expected VM
-# results, and the ARM64 job only assembles, links and runs them.
+# Fast path: each platform downloads the pinned native compiler from the
+# separate moi-toolchain release. Linux ARM64 has no packaged CLI, so the
+# Linux x86_64 job emits assembly and expected VM results for its runner.
 
 on:
   push:
@@ -81,8 +80,6 @@ jobs:
           update: false
           cache: true
           install: make diffutils python mingw-w64-x86_64-gcc
-      - id: moil
-        uses: ./.github/actions/setup-snl
       - id: toolchain
         uses: ./.github/actions/setup-toolchain
         with:
@@ -103,17 +100,17 @@ jobs:
       - name: Build and test the Mois CLI
         run: bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli
         env:
-          MOIL: ${{ steps.moil.outputs.moil }}
+          MOIL: ${{ steps.toolchain.outputs.moil }}
       - name: Native fixtures and moil for aarch64-apple-darwin
         if: runner.os == 'macOS' && env.NATIVE_SELECTED_DARWIN == 'true'
         run: make bootstrap-native-target NATIVE_TARGET=aarch64-apple-darwin
         env:
-          MOIL: ${{ steps.moil.outputs.moil }}
+          MOIL: ${{ steps.toolchain.outputs.moil }}
       - name: Emit aarch64-unknown-linux-gnu assembly and VM results
         if: runner.os == 'Linux' && env.NATIVE_SELECTED_LINUX == 'true'
         run: make bootstrap-native-linux-aarch64-emit
         env:
-          MOIL: ${{ steps.moil.outputs.moil }}
+          MOIL: ${{ steps.toolchain.outputs.moil }}
       - if: runner.os == 'Linux' && env.NATIVE_SELECTED_LINUX == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
