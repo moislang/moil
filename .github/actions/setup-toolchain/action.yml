@@ -1,0 +1,37 @@
+name: Set up Moislang toolchain
+description: Download a pinned release of the separate moi-toolchain repository
+outputs:
+  moil:
+    description: Path to the moi-toolchain compiler
+    value: ${{ steps.install.outputs.moil }}
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: bash
+      env:
+        TOOLCHAIN_VERSION: v0.4.1
+      run: |
+        set -euo pipefail
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          macOS-ARM64) asset=snovac-darwin-aarch64.tar.gz; sha=2608ce708b1ac24d2050b5b029d68d10985ad6b7cd2aec840587a7995b5519ac; exe=moil ;;
+          Linux-X64)   asset=snovac-linux-x86_64.tar.gz;   sha=d9d409fa7e4dec684b555778f32923203fd765d598999d2a91803ceb218cc9ce; exe=moil ;;
+          Windows-X64) asset=snovac-windows-x86_64.zip;    sha=9659b38da1e97c2e0b9b8411702db6993d886915908101864fbd7dd46f764177; exe=moil.exe ;;
+          *) echo "::error::moi-toolchain $TOOLCHAIN_VERSION has no binary for $RUNNER_OS-$RUNNER_ARCH"; exit 1 ;;
+        esac
+        dir="$RUNNER_TEMP/moi-toolchain-$TOOLCHAIN_VERSION"
+        if command -v cygpath > /dev/null; then dir=$(cygpath -u "$dir"); fi
+        mkdir -p "$dir"
+        url="https://github.com/moislang/moi-toolchain/releases/download/$TOOLCHAIN_VERSION/$asset"
+        curl -fsSL --retry 3 -o "$dir/$asset" "$url"
+        if command -v sha256sum > /dev/null; then actual=$(sha256sum "$dir/$asset" | cut -d' ' -f1); else actual=$(shasum -a 256 "$dir/$asset" | cut -d' ' -f1); fi
+        if [ "$actual" != "$sha" ]; then echo "::error::$asset SHA-256 $actual, expected $sha"; exit 1; fi
+        case "$asset" in
+          *.zip) if command -v unzip > /dev/null; then unzip -q -o "$dir/$asset" -d "$dir"; else pwsh -NoProfile -Command "Expand-Archive -Force -Path '$(cygpath -w "$dir/$asset")' -DestinationPath '$(cygpath -w "$dir")'"; fi ;;
+          *) tar -xzf "$dir/$asset" -C "$dir" ;;
+        esac
+        moil_exe="$dir/bin/$exe"
+        if command -v cygpath > /dev/null; then moil_exe=$(cygpath -m "$moil_exe"); fi
+        "$moil_exe" --version
+        echo "moil=$moil_exe" >> "$GITHUB_OUTPUT"
+        echo "$(dirname "$moil_exe")" >> "$GITHUB_PATH"

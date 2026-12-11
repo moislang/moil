@@ -81,6 +81,21 @@ jobs:
           install: make diffutils python mingw-w64-x86_64-gcc
       - id: moil
         uses: ./.github/actions/setup-snl
+      - id: toolchain
+        uses: ./.github/actions/setup-toolchain
+      - name: Check self-hosted sources with the pinned toolchain
+        run: make toolchain-bootstrap-check
+        env:
+          MOIL_TOOLCHAIN: ${{ steps.toolchain.outputs.moil }}
+      - name: Check fixed-width types with the pinned toolchain
+        run: make toolchain-check
+        env:
+          MOIL_TOOLCHAIN: ${{ steps.toolchain.outputs.moil }}
+      - name: Verify native types and features with the pinned toolchain
+        if: runner.os == 'macOS'
+        run: make toolchain-native-types
+        env:
+          MOIL_TOOLCHAIN: ${{ steps.toolchain.outputs.moil }}
       - name: Build and test the Mois CLI
         run: bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli
         env:

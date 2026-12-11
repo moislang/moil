@@ -1,0 +1,28 @@
+package bootstrap.fixture
+
+class Counter {
+    var value: int32
+
+    public method add(delta: int32): int32 {
+        value = value + delta
+        return value
+    }
+}
+
+func main(): int {
+    let narrow: int8 = 12
+    let medium: int16 = 300
+    let initial: int32 = 12
+    let counter = Counter(initial)
+    let twenty: int32 = 20
+    let twentyTwo: int32 = 22
+    let values: int32[] = [twenty, twentyTwo]
+    let sum: int32 = counter.add(values[0] + values[1])
+    let expected: int32 = 54
+    let expectedNarrow: int8 = 12
+    let expectedMedium: int16 = 300
+    if narrow == expectedNarrow && medium == expectedMedium && sum == expected {
+        return 42
+    }
+    return 1
+}

@@ -1,6 +1,16 @@
 package mois.compiler.analysis.result
 import mois.compiler.core
 
+func emptyIntArray(): int[] {
+    var values: int[] = []
+    return values
+}
+
+func emptyStringArray(): string[] {
+    var values: string[] = []
+    return values
+}
+
 // Versioned, data-only result returned by the public frontend analysis API.
 // Token kinds follow CompilerState's documented token table in Unit.moi.
 class AnalysisResult {
@@ -25,36 +35,21 @@ class AnalysisResult {
 
     public method reset(): unit {
         status = 0
-        tokenKinds = [0]
-        tokenKinds.pop()
-        tokenStarts = [0]
-        tokenStarts.pop()
-        tokenLengths = [0]
-        tokenLengths.pop()
-        tokenLines = [0]
-        tokenLines.pop()
-        symbolKinds = [0]
-        symbolKinds.pop()
-        symbolStarts = [0]
-        symbolStarts.pop()
-        symbolLengths = [0]
-        symbolLengths.pop()
-        symbolOwners = [0]
-        symbolOwners.pop()
-        symbolArities = [0]
-        symbolArities.pop()
-        diagnosticCodes = [0]
-        diagnosticCodes.pop()
-        diagnosticMessages = [""]
-        diagnosticMessages.pop()
-        diagnosticSeverities = [0]
-        diagnosticSeverities.pop()
-        diagnosticStarts = [0]
-        diagnosticStarts.pop()
-        diagnosticEnds = [0]
-        diagnosticEnds.pop()
-        diagnosticLines = [0]
-        diagnosticLines.pop()
+        tokenKinds = emptyIntArray()
+        tokenStarts = emptyIntArray()
+        tokenLengths = emptyIntArray()
+        tokenLines = emptyIntArray()
+        symbolKinds = emptyIntArray()
+        symbolStarts = emptyIntArray()
+        symbolLengths = emptyIntArray()
+        symbolOwners = emptyIntArray()
+        symbolArities = emptyIntArray()
+        diagnosticCodes = emptyIntArray()
+        diagnosticMessages = emptyStringArray()
+        diagnosticSeverities = emptyIntArray()
+        diagnosticStarts = emptyIntArray()
+        diagnosticEnds = emptyIntArray()
+        diagnosticLines = emptyIntArray()
     }
 
     public method capture(source: int[], bg: CompilerState, cx: CompilerContext, failure: int): unit {
