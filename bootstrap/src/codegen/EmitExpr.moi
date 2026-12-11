@@ -278,7 +278,9 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         }
         let fi = fieldIndex(src, bg, st, bg.nc[lhs], bg.nd[lhs])
         if fi < 0 {
-            fail(cx)
+            cx.failed = 1
+            cx.error_phase = 15
+            cx.error_token = 100000 + ty * 1000 + st
             return
         }
         let fieldType = substituteGenericType(bg, st, fieldTypeAt(src, bg, st, bg.nc[lhs], bg.nd[lhs]), ty)
@@ -331,7 +333,9 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         cx.expr_ty = rhs_ty
         return
     }
-    fail(cx)
+    cx.failed = 1
+    cx.error_phase = 15
+    cx.error_token = 200000 + bg.nk[lhs]
 }
 
 func emitMember(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
