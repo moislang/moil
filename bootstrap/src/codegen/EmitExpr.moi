@@ -353,7 +353,9 @@ func emitMember(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
     }
     let fi = fieldIndex(src, bg, st, bg.nc[nd], bg.nd[nd])
     if fi < 0 {
-        fail(cx)
+        cx.failed = 1
+        cx.error_phase = 15
+        cx.error_token = 900000 + ty * 1000 + st
         return
     }
     code.push(37)
