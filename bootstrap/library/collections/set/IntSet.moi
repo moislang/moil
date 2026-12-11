@@ -1,0 +1,35 @@
+package mois.library.collections.set
+
+import mois.library.collections.map.IntMap
+
+// Integer set backed by a hash map with a fixed bucket count.
+class IntSet {
+    var entries: IntMap
+
+    public method initialize(bucketCount: int): unit {
+        initializeMap(entries, bucketCount)
+    }
+
+    public method count(): int {
+        return countOf(entries)
+    }
+
+    // Returns true only when value was newly inserted.
+    public method add(value: int): bool {
+        return storeIn(entries, value)
+    }
+
+    public method contains(value: int): bool {
+        return containsIn(entries, value)
+    }
+
+    public method remove(value: int): bool {
+        return removeFrom(entries, value)
+    }
+
+    private method initializeMap(map: IntMap, bucketCount: int): unit { map.initialize(bucketCount) }
+    private method countOf(map: IntMap): int { return map.count() }
+    private method storeIn(map: IntMap, value: int): bool { return map.store(value, 1) }
+    private method containsIn(map: IntMap, value: int): bool { return map.containsKey(value) }
+    private method removeFrom(map: IntMap, value: int): bool { return map.remove(value) }
+}

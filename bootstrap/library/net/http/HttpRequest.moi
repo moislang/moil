@@ -1,0 +1,27 @@
+package mois.library.net.http
+
+import mois.library.net.uri.Uri
+
+// Immutable-by-convention request data; transport is supplied by HttpClient.
+class HttpRequest {
+    var requestVerb: string
+    var requestUri: Uri
+    var requestHeaders: HttpHeaders
+    var requestBody: HttpBody
+
+    public method initialize(verb: string, uri: Uri, headers: HttpHeaders, body: HttpBody): bool {
+        if verb == "" || validUri(uri) == false { return false }
+        requestVerb = verb
+        requestUri = uri
+        requestHeaders = headers
+        requestBody = body
+        return true
+    }
+
+    public method verb(): string { return requestVerb }
+    public method uri(): Uri { return requestUri }
+    public method headers(): HttpHeaders { return requestHeaders }
+    public method body(): HttpBody { return requestBody }
+
+    private method validUri(value: Uri): bool { return value.isValid() }
+}

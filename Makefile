@@ -518,14 +518,13 @@ bootstrap-prerelease:
 # when its class was declared earlier) and must match `moil run-snbc`. Every
 # library module uses an instance API and is staged for the root build. Each
 # fixture also runs natively and must free every block before exit.
-LIBRARY_SOURCES := collections/array/IntCell collections/array/IntArray algorithms/search/BinarySearch algorithms/search/LinearSearch algorithms/sorting/Sorting collections/heap/BinaryHeap collections/tree/TreeNode collections/tree/BinaryTree collections/map/MapEntry collections/map/IntMap
 LIBRARY_FIXTURES := LibrarySearch LibrarySorting LibraryIntArray LibraryBinaryHeap LibraryBinaryTree LibraryIntMap
 
 bootstrap-library: bootstrap-build
 	@for fixture in $(LIBRARY_FIXTURES); do \
 		joined=$(BUILD_DIR)/$$fixture.joined.moi; \
 		cat bootstrap/fixtures/$$fixture.moi > $$joined; \
-		for name in $(LIBRARY_SOURCES); do printf '\n' >> $$joined; grep -v '^package ' bootstrap/library/$$name.moi >> $$joined; done; \
+		for source in $$(find $(LIBRARY_ROOT) -type f -name '*.moi' -print | sort); do printf '\n' >> $$joined; grep -v '^package ' "$$source" >> $$joined; done; \
 		$(MOIL) check $$joined > /dev/null || exit 1; \
 		$(COMPILER_BUNDLE) $$joined $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
 		$(MOIL) run-snbc $(BUILD_DIR)/$$fixture.mlbc > $(BUILD_DIR)/$$fixture.ref.txt; referenceExit=$$?; \

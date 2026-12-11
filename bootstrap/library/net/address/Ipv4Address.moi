@@ -1,0 +1,89 @@
+package mois.library.net.address
+
+import mois.library.net.bytes.ByteBuffer
+
+// IPv4 address value represented as four unsigned octets. Socket operations
+// are intentionally outside this type and await a supported network runtime.
+class Ipv4Address {
+    var first: int
+    var second: int
+    var third: int
+    var fourth: int
+    var initialized: int
+
+    public method initialize(octet1: int, octet2: int, octet3: int, octet4: int): bool {
+        if invalid(octet1) || invalid(octet2) || invalid(octet3) || invalid(octet4) { return false }
+        first = octet1
+        second = octet2
+        third = octet3
+        fourth = octet4
+        initialized = 1
+        return true
+    }
+
+    // Parses ASCII dotted-decimal bytes (for example 127.0.0.1). The input
+    // must contain exactly four decimal octets and no whitespace.
+    public method parseAscii(bytes: ByteBuffer): bool {
+        if byteBufferValid(bytes) == false { return false }
+        var first = -1
+        var second = -1
+        var third = -1
+        var parts = 0
+        var value = 0
+        var digits = 0
+        var index = 0
+        while index < byteBufferCount(bytes) {
+            let current = byteBufferAt(bytes, index)
+            if current >= 48 && current <= 57 {
+                digits = digits + 1
+                if digits > 3 { return false }
+                value = value * 10 + current - 48
+                if value > 255 { return false }
+            } else if current == 46 {
+                if digits == 0 || parts >= 3 { return false }
+                if parts == 0 { first = value }
+                else if parts == 1 { second = value }
+                else { third = value }
+                parts = parts + 1
+                value = 0
+                digits = 0
+            } else {
+                return false
+            }
+            index = index + 1
+        }
+        if digits == 0 || parts != 3 { return false }
+        return initialize(first, second, third, value)
+    }
+
+    private method byteBufferValid(value: ByteBuffer): bool { return value.isValid() }
+    private method byteBufferCount(value: ByteBuffer): int { return value.count() }
+    private method byteBufferAt(value: ByteBuffer, index: int): int { return value.at(index) }
+
+    public method isValid(): bool {
+        if initialized == 0 { return false }
+        if invalid(first) { return false }
+        if invalid(second) { return false }
+        if invalid(third) { return false }
+        if invalid(fourth) { return false }
+        return true
+    }
+
+    public method octet(index: int, missing: int): int {
+        if initialized == 0 { return missing }
+        if index == 0 { return first }
+        if index == 1 { return second }
+        if index == 2 { return third }
+        if index == 3 { return fourth }
+        return missing
+    }
+
+    public method packed(): int {
+        if isValid() { return first * 16777216 + second * 65536 + third * 256 + fourth }
+        return -1
+    }
+
+    private method invalid(value: int): bool {
+        return value < 0 || value > 255
+    }
+}

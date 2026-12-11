@@ -57,7 +57,7 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
                 pushU32(code, callId)
                 pushU32(code, argc)
                 cx.expr_ty = -3
-                if callId == 6 { cx.expr_ty = -1 }
+                if callId == 6 { cx.expr_ty = -7 }
                 if callId == 4 || callId == 2 { cx.expr_ty = -2 }
                 return
             }
@@ -100,7 +100,7 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
         if argc == 0 && (isWord(src, ns, nl, 3, 108, 101, 110, 0, 0, 0, 0, 0, 0, 0, 0, 0) || isWord(src, ns, nl, 6, 108, 101, 110, 103, 116, 104, 0, 0, 0, 0, 0, 0)) {
             emitExpr(src, bg, cx, code, fat, fb, recv)
             code.push(49)
-            cx.expr_ty = -1
+            cx.expr_ty = -7
             return
         }
         if argc == 1 && isWord(src, ns, nl, 4, 112, 117, 115, 104, 0, 0, 0, 0, 0, 0, 0, 0) {
@@ -108,10 +108,10 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
             let recvType = cx.expr_ty
             emitExpr(src, bg, cx, code, fat, fb, consFirst(bg, args))
             if isArrayType(recvType) {
-                if checkArgType(src, bg, cx, elementType(recvType), cx.expr_ty, tokenStart(bg, paren)) != 0 { return }
+                if checkArgType(src, bg, cx, elementType(recvType), cx.expr_ty, exprStart(bg, consFirst(bg, args))) != 0 { return }
             }
             code.push(50)
-            cx.expr_ty = -1
+            cx.expr_ty = -7
             return
         }
         if argc == 1 && isWord(src, ns, nl, 3, 103, 101, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0) {
@@ -189,7 +189,7 @@ func emitStruct(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
             let val = fieldValue(src, bg, bg.nc[nd], bg.fd_ns[i], bg.fd_nl[i])
             let wanted = substituteGenericType(bg, st, bg.fd_ty[i], resultType)
             if val >= 0 {
-                if bg.fd_ty[i] == -1 && bg.nk[val] == 3 {
+                if integerWidth(bg.fd_ty[i]) > 0 && bg.nk[val] == 3 {
                     fail(cx)
                     return
                 } else {
@@ -241,7 +241,13 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
             return
         }
         let currentType = localTypeOf(bg, cx, slot)
-        if currentType != 0 && rhs_ty != 0 && currentType != rhs_ty {
+        if (integerWidth(currentType) > 0 || (isArrayType(currentType) && isIntType(elementType(currentType)))) && rhs_ty == 0 && (isArrayType(currentType) == false || integerArrayLiteralFits(src, exprStart(bg, rhs), elementType(currentType)) == false) {
+            typeFail(src, cx, 10, exprStart(bg, rhs))
+            return
+        }
+        let fitsInteger = integerWidth(currentType) > 0 && integerWidth(currentType) <= 32 && integerWidth(rhs_ty) > integerWidth(currentType) && integerLiteralFits(src, exprStart(bg, rhs), currentType)
+        let fitsIntegerArray = isArrayType(currentType) && isIntType(elementType(currentType)) && integerArrayLiteralFits(src, exprStart(bg, rhs), elementType(currentType))
+        if currentType != 0 && rhs_ty != 0 && currentType != rhs_ty && fitsInteger == false && fitsIntegerArray == false && incompatibleTypes(src, bg, currentType, rhs_ty) {
             cx.failed = 1
             cx.error_phase = 5
             cx.error_start = bg.na[lhs]
@@ -255,8 +261,10 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         }
         code.push(9)
         pushU32(code, slot)
-        if currentType == 0 { setLocalTy(bg, cx, slot, rhs_ty) }
-        cx.expr_ty = rhs_ty
+        if currentType == 0 {
+            setLocalTy(bg, cx, slot, rhs_ty)
+            cx.expr_ty = rhs_ty
+        } else { cx.expr_ty = currentType }
         return
     }
     if bg.nk[lhs] == 10 {
@@ -272,7 +280,13 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
             return
         }
         let fieldType = substituteGenericType(bg, st, fieldTypeAt(src, bg, st, bg.nc[lhs], bg.nd[lhs]), ty)
-        if fieldType != 0 && rhs_ty != 0 && fieldType != rhs_ty {
+        if (integerWidth(fieldType) > 0 || (isArrayType(fieldType) && isIntType(elementType(fieldType)))) && rhs_ty == 0 && (isArrayType(fieldType) == false || integerArrayLiteralFits(src, exprStart(bg, rhs), elementType(fieldType)) == false) {
+            typeFail(src, cx, 10, exprStart(bg, rhs))
+            return
+        }
+        let fitsInteger = integerWidth(fieldType) > 0 && integerWidth(fieldType) <= 32 && integerWidth(rhs_ty) > integerWidth(fieldType) && integerLiteralFits(src, exprStart(bg, rhs), fieldType)
+        let fitsIntegerArray = isArrayType(fieldType) && isIntType(elementType(fieldType)) && integerArrayLiteralFits(src, exprStart(bg, rhs), elementType(fieldType))
+        if fieldType != 0 && rhs_ty != 0 && fieldType != rhs_ty && fitsInteger == false && fitsIntegerArray == false && incompatibleTypes(src, bg, fieldType, rhs_ty) {
             cx.failed = 1
             cx.error_phase = 6
             cx.error_start = bg.nc[lhs]

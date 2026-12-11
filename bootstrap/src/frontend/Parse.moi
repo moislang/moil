@@ -93,11 +93,12 @@ func parseArgs(src: int[], bg: CompilerState, cx: CompilerContext): int {
 
 func parseArray(src: int[], bg: CompilerState, cx: CompilerContext): int {
     if cx.failed != 0 { return -1 }
+    let start = tokenStart(bg, cx.pos)
     bump(cx)
     var head = -1
     if atTok(bg, cx, 22) {
         bump(cx)
-        return node(bg, 8, 0, -1, head, -1)
+        return node(bg, 8, start, -1, head, -1)
     }
     var go = 1
     while go == 1 {
@@ -117,7 +118,7 @@ func parseArray(src: int[], bg: CompilerState, cx: CompilerContext): int {
         }
     }
     expectTok(bg, cx, 22)
-    return node(bg, 8, 0, -1, head, -1)
+    return node(bg, 8, start, -1, head, -1)
 }
 
 func parseStructLit(src: int[], bg: CompilerState, cx: CompilerContext, lhs: int): int {
@@ -384,7 +385,20 @@ func elementType(ty: int): int {
 
 func typeCode(src: int[], bg: CompilerState, s: int, n: int): int {
     if isWord(src, s, n, 4, 117, 110, 105, 116, 0, 0, 0, 0, 0, 0, 0, 0) { return -4 }
-    if isWord(src, s, n, 3, 105, 110, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0) { return -1 }
+    if n >= 3 && src[s] == 105 && src[s + 1] == 110 && src[s + 2] == 116 {
+        if n == 3 { return -7 }
+        if n == 4 && src[s + 3] == 56 { return -5 }
+        if n == 5 && src[s + 3] == 49 && src[s + 4] == 54 { return -6 }
+        if n == 5 && src[s + 3] == 51 && src[s + 4] == 50 { return -7 }
+        if n == 5 && src[s + 3] == 54 && src[s + 4] == 52 { return -1 }
+    }
+    if n >= 4 && src[s] == 117 && src[s + 1] == 105 && src[s + 2] == 110 && src[s + 3] == 116 {
+        if n == 4 { return -11 }
+        if n == 5 && src[s + 4] == 56 { return -9 }
+        if n == 6 && src[s + 4] == 49 && src[s + 5] == 54 { return -10 }
+        if n == 6 && src[s + 4] == 51 && src[s + 5] == 50 { return -11 }
+        if n == 6 && src[s + 4] == 54 && src[s + 5] == 52 { return -12 }
+    }
     if isWord(src, s, n, 4, 98, 111, 111, 108, 0, 0, 0, 0, 0, 0, 0, 0) { return -2 }
     if isWord(src, s, n, 6, 115, 116, 114, 105, 110, 103, 0, 0, 0, 0, 0, 0) { return -3 }
     if isWord(src, s, n, 4, 117, 110, 105, 116, 0, 0, 0, 0, 0, 0, 0, 0) { return -4 }

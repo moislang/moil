@@ -1,0 +1,45 @@
+package mois.library.net.bytes
+
+// Signed byte sequence. The int8 array representation follows the network
+// octets' two's-complement bit pattern; callers can convert to unsigned 0..255.
+class ByteBuffer {
+    var storage: int[]
+
+    public method initialize(values: int[]): bool {
+        storage = values
+        return isValid()
+    }
+
+    public method isValid(): bool {
+        var index = 0
+        while index < storage.len() {
+            if storage[index] < -128 || storage[index] > 127 { return false }
+            index = index + 1
+        }
+        return true
+    }
+
+    public method count(): int { return storage.len() }
+
+    public method at(index: int): int {
+        if index < 0 || index >= storage.len() { return -1 }
+        let value = storage[index]
+        if value < -128 || value > 127 { return -1 }
+        return value
+    }
+
+    public method values(): int[] {
+        var result: int[] = []
+        var index = 0
+        while index < storage.len() {
+            let value = at(index)
+            if value < 0 {
+                var empty: int[] = []
+                return empty
+            }
+            result.push(value)
+            index = index + 1
+        }
+        return result
+    }
+}

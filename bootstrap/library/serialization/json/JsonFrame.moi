@@ -1,0 +1,42 @@
+package mois.library.serialization.json
+
+// Internal writer scope. A frame is retained for the writer's lifetime so
+// nested siblings can refer back to their parent without array mutation.
+class JsonFrame {
+    var kind: int
+    var itemCount: int
+    var waitingForValue: int
+    var parent: int
+
+    public method configure(frameKind: int, parentIndex: int): unit {
+        kind = frameKind
+        itemCount = 0
+        waitingForValue = 0
+        parent = parentIndex
+    }
+
+    public method prepareValue(): int {
+        if kind == 1 && waitingForValue == 0 { return -1 }
+        var comma = 0
+        if itemCount > 0 { comma = 1 }
+        itemCount = itemCount + 1
+        waitingForValue = 0
+        return comma
+    }
+
+    public method prepareKey(): int {
+        if kind != 1 || waitingForValue != 0 { return -1 }
+        var comma = 0
+        if itemCount > 0 { comma = 1 }
+        waitingForValue = 1
+        return comma
+    }
+
+    public method canClose(): bool {
+        return waitingForValue == 0
+    }
+
+    public method frameKind(): int { return kind }
+
+    public method parentIndex(): int { return parent }
+}

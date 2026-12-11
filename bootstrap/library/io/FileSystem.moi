@@ -1,0 +1,27 @@
+package mois.library.io
+
+import builtin.runtime
+
+// File operations already supported by the Mois runtime. Paths are host paths;
+// byte arrays are UTF-8 when callers choose to interpret them as text.
+class FileSystem {
+    public method readBytes(path: string): int[] {
+        return read_bytes(path)
+    }
+
+    public method writeBytes(path: string, bytes: int[]): unit {
+        write_bytes(path, bytes)
+    }
+
+    public method readText(path: string): string {
+        return Runtime.readText(path)
+    }
+
+    public method writeText(path: string, text: string): bool {
+        return Runtime.writeText(path, text)
+    }
+
+    public method exists(path: string): bool {
+        return Runtime.fileExists(path)
+    }
+}

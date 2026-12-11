@@ -1,6 +1,7 @@
 package mois.compiler.vm
 
 import builtin.runtime
+import mois.compiler.runtime
 
 // Frame limit equal to SN_VM_FRAMES_MAX of the reference runtime.
 func vmFrameLimit(): int {

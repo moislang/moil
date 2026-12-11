@@ -279,10 +279,14 @@ func scopeParseClass(src: int[], bg: CompilerState, cx: CompilerContext, kind: i
     let ns = bg.ts[cx.pos]
     let nl = bg.tn[cx.pos]
     bump(cx)
-    let st = bg.st_ns.len()
-    bg.st_ns.push(ns)
-    bg.st_nl.push(nl)
-    bg.st_kind.push(kind)
+    var st = findStruct(src, bg, ns, nl)
+    if st < 0 || bg.st_kind[st] != kind {
+        st = bg.st_ns.len()
+        bg.st_ns.push(ns)
+        bg.st_nl.push(nl)
+        bg.st_kind.push(kind)
+        bg.st_tp_count.push(0)
+    }
     scopeParseTypeParameters(src, bg, cx, st)
     var parameterCount = 0
     var parameterIndex = 0
@@ -290,7 +294,7 @@ func scopeParseClass(src: int[], bg: CompilerState, cx: CompilerContext, kind: i
         if bg.tp_scope[parameterIndex] == st { parameterCount = parameterCount + 1 }
         parameterIndex = parameterIndex + 1
     }
-    bg.st_tp_count.push(parameterCount)
+    bg.st_tp_count[st] = parameterCount
     scopeSkipToBrace(src, bg, cx, st)
     scopeParseTypeBody(src, bg, cx, st)
 }

@@ -280,7 +280,15 @@ func parseFunc(src: int[], bg: CompilerState, cx: CompilerContext): unit {
             cx.error_phase = 16
             cx.error_start = ns
             cx.error_end = ns + nl
-            cx.error_line = sourceLine(src, ns, cx.user_end)
+            var line = 1
+            var byteIndex = 0
+            var limit = ns
+            if cx.user_end > 0 && ns >= cx.user_end { limit = cx.user_end }
+            while byteIndex < limit {
+                if src[byteIndex] == 10 { line = line + 1 }
+                byteIndex = byteIndex + 1
+            }
+            cx.error_line = line
         }
         previous = previous + 1
     }
@@ -301,10 +309,8 @@ func parseFunc(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         fail(cx)
         return
     }
-    if cx.decl_owner < 0 {
-        if isWord(src, ns, nl, 4, 109, 97, 105, 110, 0, 0, 0, 0, 0, 0, 0, 0) {
-            cx.main_idx = fi
-        }
+    if isWord(src, ns, nl, 4, 109, 97, 105, 110, 0, 0, 0, 0, 0, 0, 0, 0) {
+        cx.main_idx = fi
     }
     expectTok(bg, cx, 17)
     let arity = parseParams(src, bg, cx, fi)
@@ -384,4 +390,3 @@ func parseFile(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     }
     scopeValidateImplementations(src, bg, cx)
 }
-

@@ -1,17 +1,21 @@
 package mois.library.collections.map
 
-import mois.library.collections.array
+import mois.library.collections.array.IntCell
+import mois.library.collections.map.MapEntry
 
 // Hash map from int keys to int payloads with separate chaining over an
 // entry arena. Each bucket head is an IntCell holding an arena index (-1 for
-// an empty bucket). The bucket count is fixed by initialize; there is no
-// removal. Lookups are O(1) on average while the load stays low.
+// an empty bucket). The bucket count is fixed by initialize; entries are
+// removed from their chains but retained in the arena. Lookups are O(1) on
+// average while the load stays low.
 class IntMap {
     var heads: IntCell[]
     var entries: MapEntry[]
+    var size: int
 
     // Creates bucketCount empty buckets (at least 1). Call once before use.
     public method initialize(bucketCount: int): unit {
+        size = 0
         var count = bucketCount
         if count < 1 { count = 1 }
         var index = 0
@@ -22,7 +26,7 @@ class IntMap {
     }
 
     public method count(): int {
-        return entries.len()
+        return size
     }
 
     private method bucketIndex(key: int): int {
@@ -51,6 +55,7 @@ class IntMap {
         let bucket = bucketIndex(key)
         entries.push(MapEntry(key, payload, readHead(heads[bucket])))
         assignHead(heads[bucket], entries.len() - 1)
+        size = size + 1
         return true
     }
 
@@ -62,6 +67,28 @@ class IntMap {
 
     public method containsKey(key: int): bool {
         return entryIndex(key) >= 0
+    }
+
+    // Removes key and returns true when it existed.
+    public method remove(key: int): bool {
+        let bucket = bucketIndex(key)
+        var previous = -1
+        var current = readHead(heads[bucket])
+        while current >= 0 {
+            if entryKey(entries[current]) == key {
+                let next = entryNext(entries[current])
+                if previous < 0 {
+                    assignHead(heads[bucket], next)
+                } else {
+                    replaceEntryNext(entries[previous], next)
+                }
+                size = size - 1
+                return true
+            }
+            previous = current
+            current = entryNext(entries[current])
+        }
+        return false
     }
 
     // IntCell has an instance API (SPEC-0001 slice 3); bucket heads are
@@ -81,4 +108,5 @@ class IntMap {
     private method entryValue(entry: MapEntry): int { return entry.readValue() }
     private method entryNext(entry: MapEntry): int { return entry.readNextIndex() }
     private method replaceEntryValue(entry: MapEntry, value: int): unit { entry.replaceValue(value) }
+    private method replaceEntryNext(entry: MapEntry, nextIndex: int): unit { entry.replaceNext(nextIndex) }
 }

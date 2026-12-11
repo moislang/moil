@@ -96,11 +96,6 @@ func typeFail(src: int[], cx: CompilerContext, phase: int, start: int): unit {
     cx.error_line = sourceLine(src, start, cx.user_end)
 }
 
-func tokenStart(bg: CompilerState, token: int): int {
-    if token >= 0 && token < bg.ts.len() { return bg.ts[token] }
-    return 0
-}
-
 func typesClash(want: int, got: int): bool {
     if want == 0 { return false }
     if got == 0 { return false }
@@ -126,8 +121,94 @@ func implementsContract(src: int[], bg: CompilerState, contractType: int, concre
 }
 
 func incompatibleTypes(src: int[], bg: CompilerState, want: int, got: int): bool {
+    let wantedWidth = integerWidth(want)
+    let actualWidth = integerWidth(got)
+    if wantedWidth > 0 && actualWidth > 0 { return wantedWidth < actualWidth }
     if typesClash(want, got) == false { return false }
     return implementsContract(src, bg, want, got) == false
+}
+
+func integerWidth(ty: int): int {
+    if ty == -5 { return 8 }
+    if ty == -6 { return 16 }
+    if ty == -7 { return 32 }
+    if ty == -1 { return 64 }
+    if isUnsignedIntegerType(ty) { return 8 << (0 - ty - 9) }
+    return 0
+}
+
+func isUnsignedIntegerType(ty: int): bool { return ty <= -9 && ty >= -12 }
+
+func integerLiteralType(value: int): int {
+    if value < -2147483648 || value > 2147483647 { return -1 }
+    return -7
+}
+
+// Checks decimal literal narrowing before its value enters a fixed-width type.
+func integerLiteralFits(src: int[], start: int, targetType: int): bool {
+    if start < 0 || start >= src.len() { return false }
+    let width = integerWidth(targetType)
+    if width == 0 { return false }
+    var negative = false
+    if start > 0 && src[start - 1] == 45 { negative = true }
+    let unsigned = isUnsignedIntegerType(targetType)
+    if width > 32 { return unsigned == false || negative == false }
+    if unsigned && negative { return false }
+    var index = start
+    var digits = 0
+    var value: int = 0
+    var limit: int = 127
+    if width == 16 { limit = 32767 }
+    if width == 32 { limit = 2147483647 }
+    if unsigned {
+        limit = 255
+        if width == 16 { limit = 65535 }
+        if width == 32 { limit = 4294967295 }
+    } else if negative { limit = limit + 1 }
+    while index < src.len() && src[index] >= 48 && src[index] <= 57 {
+        digits = digits + 1
+        if digits > 10 { return false }
+        value = value * 10 + src[index] - 48
+        if value > limit { return false }
+        index = index + 1
+    }
+    if digits == 0 { return false }
+    if index < src.len() {
+        while index < src.len() && (src[index] == 32 || src[index] == 9) { index = index + 1 }
+        if index < src.len() {
+            let next = src[index]
+            if next != 44 && next != 41 && next != 93 && next != 59 && next != 125 && next != 10 && next != 13 { return false }
+        }
+    }
+    return true
+}
+
+func skipByteSpace(src: int[], index: int): int {
+    var at = index
+    while at < src.len() && (src[at] == 32 || src[at] == 9 || src[at] == 10 || src[at] == 13) { at = at + 1 }
+    return at
+}
+
+func integerArrayLiteralFits(src: int[], start: int, elementType: int): bool {
+    if start < 0 || start >= src.len() || src[start] != 91 { return false }
+    if integerWidth(elementType) == 0 { return false }
+    var index = skipByteSpace(src, start + 1)
+    if index < src.len() && src[index] == 93 { return true }
+    var reading = true
+    while reading {
+        if index < src.len() && src[index] == 45 { index = index + 1 }
+        let digitsStart = index
+        while index < src.len() && src[index] >= 48 && src[index] <= 57 {
+            index = index + 1
+        }
+        if index == digitsStart || integerLiteralFits(src, digitsStart, elementType) == false { return false }
+        index = skipByteSpace(src, index)
+        if index >= src.len() { return false }
+        if src[index] == 93 { return true }
+        if src[index] != 44 { return false }
+        index = skipByteSpace(src, index + 1)
+    }
+    return false
 }
 
 func paramTypeAt(bg: CompilerState, fn: int, index: int): int {
@@ -163,6 +244,13 @@ func fieldTypeByIndex(bg: CompilerState, st: int, index: int): int {
 func checkArgType(src: int[], bg: CompilerState, cx: CompilerContext, want: int, got: int, start: int): int {
     if cx.failed != 0 { return 1 }
     if cx.user_end > 0 && start >= cx.user_end { return 0 }
+    if isArrayType(want) && isIntType(elementType(want)) && integerArrayLiteralFits(src, start, elementType(want)) { return 0 }
+    if integerWidth(want) > 0 && got == 0 {
+        typeFail(src, cx, 10, start)
+        return 1
+    }
+    if integerWidth(want) > 0 && integerWidth(want) <= 32 && integerWidth(got) > integerWidth(want) && integerLiteralFits(src, start, want) { return 0 }
+    if isArrayType(want) && isIntType(elementType(want)) && got == 0 { typeFail(src, cx, 10, start); return 1 }
     if incompatibleTypes(src, bg, want, got) {
         typeFail(src, cx, 10, start)
         return 1
@@ -176,7 +264,7 @@ func emitArgsChecked(src: int[], bg: CompilerState, cx: CompilerContext, code: i
     while i < argc {
         emitExpr(src, bg, cx, code, fat, fb, scopeArgAt(bg, args, i))
         if cx.failed != 0 { return }
-        if checkArgType(src, bg, cx, paramTypeAt(bg, fn, i), cx.expr_ty, start) != 0 { return }
+        if checkArgType(src, bg, cx, paramTypeAt(bg, fn, i), cx.expr_ty, exprStart(bg, scopeArgAt(bg, args, i))) != 0 { return }
         i = i + 1
     }
 }
@@ -205,7 +293,7 @@ func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerConte
                 typeFail(src, cx, 10, start)
                 return 0
             }
-        } else if checkArgType(src, bg, cx, wanted, cx.expr_ty, start) != 0 { return 0 }
+        } else if checkArgType(src, bg, cx, wanted, cx.expr_ty, exprStart(bg, scopeArgAt(bg, args, i))) != 0 { return 0 }
         i = i + 1
     }
     if genericCount == 0 { return 0 }
@@ -317,8 +405,7 @@ func isBoolType(ty: int): bool {
 }
 
 func isIntType(ty: int): bool {
-    if ty == -1 { return true }
-    return false
+    return integerWidth(ty) > 0
 }
 
 func isStringType(ty: int): bool {
@@ -376,6 +463,7 @@ func checkBinaryTypes(src: int[], cx: CompilerContext, op: int, left: int, right
         return 0
     }
     if isEqOp(op) {
+        if isIntType(left) && isIntType(right) { return 0 }
         if typesClash(left, right) {
             typeFail(src, cx, 11, start)
             return 1
@@ -404,11 +492,29 @@ func binaryExprType(op: int, left: int, right: int): int {
     if isCompareOp(op) { return -2 }
     if isAddOp(op) {
         if left == 0 || right == 0 { return 0 }
-        if isIntType(left) && isIntType(right) { return -1 }
+        if isIntType(left) && isIntType(right) { return promotedIntegerType(left, right) }
         if isStringType(left) && isStringType(right) { return -3 }
         return 0
     }
     if left == 0 || right == 0 { return 0 }
+    if isIntType(left) && isIntType(right) { return promotedIntegerType(left, right) }
+    return -7
+}
+
+func promotedIntegerType(left: int, right: int): int {
+    let leftWidth = integerWidth(left)
+    let rightWidth = integerWidth(right)
+    var width = leftWidth
+    if rightWidth > width { width = rightWidth }
+    let unsigned = isUnsignedIntegerType(left) || isUnsignedIntegerType(right)
+    if width <= 32 {
+        if unsigned { return -11 }
+        return -7
+    }
+    if width <= 64 {
+        if unsigned { return -12 }
+        return -1
+    }
     return -1
 }
 
@@ -420,6 +526,7 @@ func exprStart(bg: CompilerState, nd: int): int {
     if k == 5 { return tokenStart(bg, bg.nd[nd]) }
     if k == 6 { return exprStart(bg, bg.nb[nd]) }
     if k == 7 { return exprStart(bg, bg.nb[nd]) }
+    if k == 8 { return bg.na[nd] }
     if k == 9 { return exprStart(bg, bg.nb[nd]) }
     if k == 10 { return exprStart(bg, bg.nb[nd]) }
     if k == 11 { return bg.na[nd] }
@@ -448,6 +555,12 @@ func callResultType(bg: CompilerState, fn: int): int {
 func checkReturnType(src: int[], bg: CompilerState, cx: CompilerContext, nd: int, got: int): int {
     if cx.failed != 0 { return 1 }
     if cx.ret_ty == 0 { return 0 }
+    if isArrayType(cx.ret_ty) && isIntType(elementType(cx.ret_ty)) && integerArrayLiteralFits(src, exprStart(bg, bg.nb[nd]), elementType(cx.ret_ty)) { return 0 }
+    if integerWidth(cx.ret_ty) > 0 && got == 0 {
+        typeFail(src, cx, 14, exprStart(bg, bg.nb[nd]))
+        return 1
+    }
+    if integerWidth(cx.ret_ty) > 0 && integerWidth(cx.ret_ty) <= 32 && integerWidth(got) > integerWidth(cx.ret_ty) && integerLiteralFits(src, exprStart(bg, bg.nb[nd]), cx.ret_ty) { return 0 }
     if incompatibleTypes(src, bg, cx.ret_ty, got) {
         var start = tokenStart(bg, bg.nd[nd])
         if start == 0 { start = exprStart(bg, bg.nb[nd]) }

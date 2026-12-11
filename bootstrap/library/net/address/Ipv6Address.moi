@@ -1,0 +1,34 @@
+package mois.library.net.address
+
+import mois.library.net.bytes.ByteBuffer
+
+// IPv6 address represented by its sixteen network-order octets.
+class Ipv6Address {
+    var octets: ByteBuffer
+    var initialized: int
+
+    public method initialize(bytes: ByteBuffer): bool {
+        if bufferCount(bytes) != 16 || bufferValid(bytes) == false { return false }
+        var index = 0
+        while index < 16 {
+            if bufferAt(bytes, index) < -128 || bufferAt(bytes, index) > 127 { return false }
+            index = index + 1
+        }
+        octets = bytes
+        initialized = 1
+        return true
+    }
+
+    public method isValid(): bool { return initialized == 1 }
+    public method byteAt(index: int): int {
+        if initialized == 0 || index < 0 || index >= 16 { return -1 }
+        let value = bufferAt(octets, index)
+        if value < 0 { return value + 256 }
+        return value
+    }
+    public method bytes(): ByteBuffer { return octets }
+
+    private method bufferCount(value: ByteBuffer): int { return value.count() }
+    private method bufferAt(value: ByteBuffer, index: int): int { return value.at(index) }
+    private method bufferValid(value: ByteBuffer): bool { return value.isValid() }
+}

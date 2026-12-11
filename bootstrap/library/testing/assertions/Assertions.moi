@@ -1,0 +1,36 @@
+package mois.library.testing.assertions
+
+// Non-terminating assertions for test programs. The caller decides how to
+// report a completed suite and select its process exit code.
+class Assertions {
+    var passed: int
+    var failed: int
+
+    public method assertTrue(condition: bool): bool {
+        if condition {
+            passed = passed + 1
+            return true
+        }
+        failed = failed + 1
+        return false
+    }
+
+    public method assertFalse(condition: bool): bool {
+        if condition { return assertTrue(false) }
+        return assertTrue(true)
+    }
+
+    public method assertEqualInt(expected: int, actual: int): bool {
+        return assertTrue(expected == actual)
+    }
+
+    public method assertNotEqualInt(left: int, right: int): bool {
+        return assertTrue(left != right)
+    }
+
+    public method passedCount(): int { return passed }
+
+    public method failedCount(): int { return failed }
+
+    public method isSuccessful(): bool { return failed == 0 }
+}

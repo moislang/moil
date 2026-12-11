@@ -152,7 +152,7 @@ func scopeEmitCtor(src: int[], bg: CompilerState, cx: CompilerContext, code: int
             if argi < argc {
                 emitExpr(src, bg, cx, code, fat, fb, scopeArgAt(bg, args, argi))
                 let wanted = substituteGenericType(bg, st, bg.fd_ty[i], resultType)
-                if checkArgType(src, bg, cx, wanted, cx.expr_ty, parenStart) != 0 { return }
+                if checkArgType(src, bg, cx, wanted, cx.expr_ty, exprStart(bg, scopeArgAt(bg, args, argi))) != 0 { return }
                 argi = argi + 1
             } else {
                 if bg.fd_init[i] >= 0 {

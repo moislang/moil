@@ -1,5 +1,7 @@
 package mois.library.collections.tree
 
+import mois.library.collections.tree.TreeNode
+
 // Binary search tree from int keys to int payloads over a node arena.
 // Operations are O(height); the tree is not rebalanced, so sorted
 // insertions degrade to a list. Keys are unique: inserting an existing key

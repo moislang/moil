@@ -1,0 +1,22 @@
+package mois.library.net.http
+
+// HTTP status code and reason phrase.
+class HttpStatus {
+    var statusCode: int
+    var statusReason: string
+
+    public method initialize(code: int, reason: string): bool {
+        if code < 100 || code > 599 { return false }
+        statusCode = code
+        statusReason = reason
+        return true
+    }
+
+    public method code(): int { return statusCode }
+    public method reason(): string { return statusReason }
+    public method isInformational(): bool { return statusCode >= 100 && statusCode < 200 }
+    public method isSuccessful(): bool { return statusCode >= 200 && statusCode < 300 }
+    public method isRedirect(): bool { return statusCode >= 300 && statusCode < 400 }
+    public method isClientError(): bool { return statusCode >= 400 && statusCode < 500 }
+    public method isServerError(): bool { return statusCode >= 500 && statusCode < 600 }
+}

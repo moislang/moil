@@ -1,5 +1,7 @@
 # Feature specifications
 
+- [SPEC-0003: Standard library package domains](SPEC-0003-standard-library-domains.md)
+
 A specification is the second step of the growth rule in
 [`stages.md`](../roadmap/stages.md): probe → **specification** → fixture →
 minimal implementation → differential → build of the next stage. It fixes

@@ -1,0 +1,229 @@
+package mois.library.serialization.json
+
+import mois.library.serialization.json.JsonFrame
+
+// Streaming JSON encoder backed by UTF-8 bytes. Call initialize once, then
+// emit one root value with writeKey/writeString/writeInteger/writeBoolean/
+// writeNull and balanced begin/end object or array calls.
+class JsonWriter {
+    var output: int[]
+    var frames: JsonFrame[]
+    var currentFrame: int
+    var rootWritten: int
+    var valid: int
+
+    public method initialize(): unit {
+        var emptyOutput: int[] = []
+        var emptyFrames: JsonFrame[] = []
+        output = emptyOutput
+        frames = emptyFrames
+        currentFrame = -1
+        rootWritten = 0
+        valid = 1
+    }
+
+    public method writeKey(key: int[]): bool {
+        if currentFrame < 0 || valid == 0 {
+            valid = 0
+            return false
+        }
+        let frame = frameAt(currentFrame)
+        let separator = prepareKey(frame)
+        if separator < 0 {
+            valid = 0
+            return false
+        }
+        if separator == 1 { output.push(44) }
+        appendQuoted(key)
+        output.push(58)
+        return true
+    }
+
+    public method writeString(value: int[]): bool {
+        if beforeValue() {
+            appendQuoted(value)
+            return true
+        }
+        return false
+    }
+
+    public method writeInteger(value: int): bool {
+        if beforeValue() {
+            appendInteger(value)
+            return true
+        }
+        return false
+    }
+
+    public method writeBoolean(value: bool): bool {
+        if beforeValue() {
+            if value {
+                appendAscii([116, 114, 117, 101])
+            } else {
+                appendAscii([102, 97, 108, 115, 101])
+            }
+            return true
+        }
+        return false
+    }
+
+    public method writeNull(): bool {
+        if beforeValue() {
+            appendAscii([110, 117, 108, 108])
+            return true
+        }
+        return false
+    }
+
+    public method beginObject(): bool {
+        if beforeValue() {
+            output.push(123)
+            let frame = JsonFrame()
+            frame.configure(1, currentFrame)
+            frames.push(frame)
+            currentFrame = frames.len() - 1
+            return true
+        }
+        return false
+    }
+
+    public method endObject(): bool {
+        if canClose(1) {
+            output.push(125)
+            currentFrame = parentOf(frameAt(currentFrame))
+            return true
+        }
+        return false
+    }
+
+    public method beginArray(): bool {
+        if beforeValue() {
+            output.push(91)
+            let frame = JsonFrame()
+            frame.configure(2, currentFrame)
+            frames.push(frame)
+            currentFrame = frames.len() - 1
+            return true
+        }
+        return false
+    }
+
+    public method endArray(): bool {
+        if canClose(2) {
+            output.push(93)
+            currentFrame = parentOf(frameAt(currentFrame))
+            return true
+        }
+        return false
+    }
+
+    public method isValid(): bool {
+        if valid == 0 || rootWritten == 0 || currentFrame >= 0 { return false }
+        return true
+    }
+
+    public method bytes(): int[] {
+        var copy: int[] = []
+        var index = 0
+        while index < output.len() {
+            copy.push(output[index])
+            index = index + 1
+        }
+        return copy
+    }
+
+    private method beforeValue(): bool {
+        if valid == 0 { return false }
+        if currentFrame < 0 {
+            if rootWritten != 0 {
+                valid = 0
+                return false
+            }
+            rootWritten = 1
+            return true
+        }
+        let frame = frameAt(currentFrame)
+        let separator = prepareValue(frame)
+        if separator < 0 {
+            valid = 0
+            return false
+        }
+        if separator == 1 { output.push(44) }
+        return true
+    }
+
+    private method appendQuoted(value: int[]): unit {
+        output.push(34)
+        var index = 0
+        while index < value.len() {
+            let byte = value[index]
+            if byte == 34 || byte == 92 {
+                output.push(92)
+                output.push(byte)
+            } else if byte == 8 || byte == 9 || byte == 10 || byte == 12 || byte == 13 || byte < 32 {
+                output.push(92)
+                output.push(117)
+                output.push(48)
+                output.push(48)
+                appendHex(byte / 16)
+                appendHex(byte % 16)
+            } else {
+                output.push(byte)
+            }
+            index = index + 1
+        }
+        output.push(34)
+    }
+
+    private method appendHex(value: int): unit {
+        if value < 10 { output.push(48 + value) } else { output.push(87 + value) }
+    }
+
+    private method appendInteger(value: int): unit {
+        var digits: int[] = []
+        var rest = value
+        if rest == 0 { digits.push(48) }
+        while rest != 0 {
+            var digit = rest % 10
+            if digit < 0 { digit = 0 - digit }
+            digits.push(48 + digit)
+            rest = rest / 10
+        }
+        if value < 0 { output.push(45) }
+        var index = digits.len() - 1
+        while index >= 0 {
+            output.push(digits[index])
+            index = index - 1
+        }
+    }
+
+    private method appendAscii(value: int[]): unit {
+        var index = 0
+        while index < value.len() {
+            output.push(value[index])
+            index = index + 1
+        }
+    }
+
+    private method canClose(expectedKind: int): bool {
+        if currentFrame < 0 || valid == 0 {
+            valid = 0
+            return false
+        }
+        let frame = frameAt(currentFrame)
+        if frameKind(frame) != expectedKind {
+            valid = 0
+            return false
+        }
+        if frameCanClose(frame) { return true }
+        valid = 0
+        return false
+    }
+
+    private method frameAt(index: int): JsonFrame { return frames[index] }
+    private method prepareValue(frame: JsonFrame): int { return frame.prepareValue() }
+    private method prepareKey(frame: JsonFrame): int { return frame.prepareKey() }
+    private method frameCanClose(frame: JsonFrame): bool { return frame.canClose() }
+    private method frameKind(frame: JsonFrame): int { return frame.frameKind() }
+    private method parentOf(frame: JsonFrame): int { return frame.parentIndex() }
+}

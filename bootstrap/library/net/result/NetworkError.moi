@@ -1,0 +1,10 @@
+package mois.library.net.result
+
+// Stable network error categories shared by DNS, sockets and HTTP.
+class NetworkError {
+    var code: int
+    var detail: string
+
+    public method errorCode(): int { return code }
+    public method message(): string { return detail }
+}

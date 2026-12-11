@@ -1,0 +1,18 @@
+package mois.library.net.http
+
+// Parsed HTTP response components, independent of connection implementation.
+class HttpResponse {
+    var responseStatus: HttpStatus
+    var responseHeaders: HttpHeaders
+    var responseBody: HttpBody
+
+    public method initialize(status: HttpStatus, headers: HttpHeaders, body: HttpBody): unit {
+        responseStatus = status
+        responseHeaders = headers
+        responseBody = body
+    }
+
+    public method status(): HttpStatus { return responseStatus }
+    public method headers(): HttpHeaders { return responseHeaders }
+    public method body(): HttpBody { return responseBody }
+}

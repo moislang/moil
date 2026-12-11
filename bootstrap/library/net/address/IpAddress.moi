@@ -1,0 +1,45 @@
+package mois.library.net.address
+
+import mois.library.net.bytes.ByteBuffer
+
+// IP value with a family tag and sixteen octets. IPv4 uses the first four.
+// This representation avoids requiring class inheritance for the common type.
+class IpAddress {
+    var family: int
+    var octets: int[]
+
+    public method initializeV4(first: int, second: int, third: int, fourth: int): bool {
+        if invalid(first) || invalid(second) || invalid(third) || invalid(fourth) { return false }
+        family = 4
+        octets = [first, second, third, fourth]
+        return true
+    }
+
+    public method initializeV6(bytes: ByteBuffer): bool {
+        if bufferCount(bytes) != 16 || bufferValid(bytes) == false { return false }
+        var unsignedOctets: int[] = []
+        var index = 0
+        while index < 16 {
+            var value = bufferAt(bytes, index)
+            if value < -128 || value > 127 { return false }
+            if value < 0 { value = value + 256 }
+            unsignedOctets.push(value)
+            index = index + 1
+        }
+        family = 6
+        octets = unsignedOctets
+        return true
+    }
+
+    public method addressFamily(): int { return family }
+    public method byteCount(): int { return octets.len() }
+    public method byteAt(index: int): int {
+        if index < 0 || index >= octets.len() { return -1 }
+        return octets[index]
+    }
+
+    private method invalid(value: int): bool { return value < 0 || value > 255 }
+    private method bufferCount(value: ByteBuffer): int { return value.count() }
+    private method bufferAt(value: ByteBuffer, index: int): int { return value.at(index) }
+    private method bufferValid(value: ByteBuffer): bool { return value.isValid() }
+}

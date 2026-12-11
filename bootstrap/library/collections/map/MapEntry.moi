@@ -25,4 +25,8 @@ class MapEntry {
     public method replaceValue(newPayload: int): unit {
         payload = newPayload
     }
+
+    public method replaceNext(newNext: int): unit {
+        next = newNext
+    }
 }

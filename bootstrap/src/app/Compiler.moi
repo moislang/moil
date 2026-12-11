@@ -1,4 +1,6 @@
 package mois.compiler.app
+import builtin.io.console
+import builtin.runtime
 import mois.compiler.backend.native
 import mois.compiler.analysis
 import mois.compiler.analysis.result
@@ -81,9 +83,6 @@ func compilerMain(): int {
         if isImageBytes(src) {
             return runImage(src, 2)
         }
-        let text = ProjectText()
-        let sugar = FileFunctionSugar()
-        src = sugar.transform(src, text.bytesOf(sourcePath()))
         userEnd = src.len()
         if argc >= 3 { appendNativeRuntime(src) }
     }

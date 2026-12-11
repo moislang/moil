@@ -1,0 +1,38 @@
+package mois.library.collections.stack
+
+import mois.library.collections.array.IntArray
+
+// LIFO integer stack. Inject an IntArray so ownership stays with the caller.
+class IntStack {
+    var storage: IntArray
+
+    public method initialize(backing: IntArray): unit {
+        storage = backing
+    }
+
+    public method count(): int {
+        return countOf(storage)
+    }
+
+    public method isEmpty(): bool {
+        return emptyOf(storage)
+    }
+
+    public method push(value: int): unit {
+        appendTo(storage, value)
+    }
+
+    public method peek(missing: int): int {
+        return valueAt(storage, countOf(storage) - 1, missing)
+    }
+
+    public method removeTop(missing: int): int {
+        return removeLast(storage, missing)
+    }
+
+    private method countOf(array: IntArray): int { return array.count() }
+    private method emptyOf(array: IntArray): bool { return array.isEmpty() }
+    private method appendTo(array: IntArray, value: int): unit { array.append(value) }
+    private method valueAt(array: IntArray, index: int, missing: int): int { return array.at(index, missing) }
+    private method removeLast(array: IntArray, missing: int): int { return array.removeLast(missing) }
+}

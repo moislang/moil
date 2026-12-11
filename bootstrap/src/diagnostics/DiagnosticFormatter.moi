@@ -2,6 +2,7 @@ package mois.compiler.diagnostics
 import mois.compiler.core
 import mois.compiler.frontend
 import mois.compiler.codegen
+import mois.compiler.vm
 
 import builtin.io.console
 

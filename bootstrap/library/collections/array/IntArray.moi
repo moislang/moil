@@ -1,5 +1,7 @@
 package mois.library.collections.array
 
+import mois.library.collections.array.IntCell
+
 // Growable integer array with random-access writes and removal at the end.
 // The logical size is a field; cells past the size are kept and reused, so
 // removing and appending again does not allocate. Instance API (ADR-0007,

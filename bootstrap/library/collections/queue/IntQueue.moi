@@ -1,0 +1,45 @@
+package mois.library.collections.queue
+
+// FIFO integer queue. Dequeue is amortized O(1); a consumed prefix is copied
+// only after at least 16 items and once it occupies at least half the buffer.
+class IntQueue {
+    var values: int[]
+    var head: int
+
+    public method count(): int {
+        return values.len() - head
+    }
+
+    public method isEmpty(): bool {
+        return head >= values.len()
+    }
+
+    public method enqueue(value: int): unit {
+        values.push(value)
+    }
+
+    public method peek(missing: int): int {
+        if isEmpty() { return missing }
+        return values[head]
+    }
+
+    public method dequeue(missing: int): int {
+        if isEmpty() { return missing }
+        let value = values[head]
+        head = head + 1
+        compactIfNeeded()
+        return value
+    }
+
+    private method compactIfNeeded(): unit {
+        if head < 16 || head * 2 < values.len() { return }
+        var remaining: int[] = []
+        var index = head
+        while index < values.len() {
+            remaining.push(values[index])
+            index = index + 1
+        }
+        values = remaining
+        head = 0
+    }
+}

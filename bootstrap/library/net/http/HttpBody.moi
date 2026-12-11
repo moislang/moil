@@ -1,0 +1,24 @@
+package mois.library.net.http
+
+import mois.library.net.bytes.ByteBuffer
+
+// HTTP message body stored as bytes. Text decoding remains the caller's choice.
+class HttpBody {
+    var content: ByteBuffer
+
+    public method initialize(bytes: ByteBuffer): bool {
+        if isValid(bytes) == false { return false }
+        content = bytes
+        return true
+    }
+    public method length(): int { return byteCount(content) }
+    public method byteAt(index: int): int {
+        if index < 0 || index >= byteCount(content) { return -1 }
+        return byteAtIndex(content, index)
+    }
+    public method bytes(): ByteBuffer { return content }
+
+    private method isValid(value: ByteBuffer): bool { return value.isValid() }
+    private method byteCount(value: ByteBuffer): int { return value.count() }
+    private method byteAtIndex(value: ByteBuffer, index: int): int { return value.at(index) }
+}

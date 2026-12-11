@@ -1,0 +1,24 @@
+package mois.library.net.uri
+
+// Ordered query key/value pairs. Duplicate keys are retained in insertion order.
+class QueryParameters {
+    var names: string[]
+    var contents: string[]
+
+    public method count(): int { return names.len() }
+
+    public method add(name: string, value: string): unit {
+        names.push(name)
+        contents.push(value)
+    }
+
+    public method nameAt(index: int): string {
+        if index < 0 || index >= names.len() { return "" }
+        return names[index]
+    }
+
+    public method valueAt(index: int): string {
+        if index < 0 || index >= contents.len() { return "" }
+        return contents[index]
+    }
+}

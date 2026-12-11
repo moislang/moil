@@ -78,6 +78,8 @@ struct CompilerState {
     public var fn_static: int[]
     public var fn_return_ty: int[]
     public var st_kind: int[]
+    // 5 marks a filename-derived class placeholder populated by a `class`
+    // declaration with the same name when one exists.
     public var st_tp_count: int[]
     // Interned generic type applications use codes starting at 2,000,000.
     public var ti_base: int[]
@@ -218,6 +220,11 @@ func pushTok(bg: CompilerState, k: int, s: int, n: int, v: int, line: int): unit
     bg.tn.push(n)
     bg.tv.push(v)
     bg.tl.push(line)
+}
+
+func tokenStart(bg: CompilerState, token: int): int {
+    if token >= 0 && token < bg.ts.len() { return bg.ts[token] }
+    return 0
 }
 
 func node(bg: CompilerState, k: int, a: int, b: int, c: int, d: int): int {

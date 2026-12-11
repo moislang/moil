@@ -1,0 +1,31 @@
+package mois.library.net.uri
+
+import mois.library.net.address.Port
+
+// Parsed resource identifier. This value does not perform DNS or open a socket.
+class Uri {
+    var uriScheme: string
+    var uriHost: string
+    var uriPath: string
+    var uriQuery: string
+    var uriPort: Port
+    var initialized: int
+
+    public method initialize(scheme: string, host: string, path: string, query: string, port: Port): bool {
+        if scheme == "" || host == "" { return false }
+        uriScheme = scheme
+        uriHost = host
+        uriPath = path
+        uriQuery = query
+        uriPort = port
+        initialized = 1
+        return true
+    }
+
+    public method isValid(): bool { return initialized == 1 }
+    public method scheme(): string { return uriScheme }
+    public method host(): string { return uriHost }
+    public method path(): string { return uriPath }
+    public method query(): string { return uriQuery }
+    public method port(): Port { return uriPort }
+}

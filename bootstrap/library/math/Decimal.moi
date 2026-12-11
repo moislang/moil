@@ -1,0 +1,188 @@
+package mois.library.math
+
+// Arbitrary-precision base-10 decimal. Digits are little-endian (least
+// significant digit first); value = sign * coefficient * 10^-scale.
+// Arithmetic returns new values and preserves BigDecimal-style scale rules.
+class Decimal {
+    var digits: int[]
+    var scaleValue: int
+    var signValue: int
+    var initialized: bool
+
+    public method initialize(coefficient: int[], decimalScale: int, sign: int): bool {
+        initialized = false
+        if coefficient.len() == 0 || (sign < -1 || sign > 1) { return false }
+        var copied: int[] = []
+        var index = 0
+        var nonZero = false
+        while index < coefficient.len() {
+            if coefficient[index] < 0 || coefficient[index] > 9 { return false }
+            copied.push(coefficient[index])
+            if coefficient[index] != 0 { nonZero = true }
+            index = index + 1
+        }
+        if nonZero == false && sign != 0 { return false }
+        if nonZero && sign == 0 { return false }
+        digits = copied
+        scaleValue = decimalScale
+        signValue = sign
+        initialized = true
+        return true
+    }
+
+    public method isValid(): bool { return initialized }
+    public method scale(): int { return scaleValue }
+    public method signum(): int { return signValue }
+    public method precision(): int {
+        if initialized == false { return 0 }
+        var length = digits.len()
+        while length > 1 && digits[length - 1] == 0 { length = length - 1 }
+        return length
+    }
+
+    // Returns a new sum at the larger operand scale; false validity encodes
+    // invalid operands. Coefficients are unbounded arrays of decimal digits.
+    public method add(other: Decimal): Decimal {
+        if initialized == false || other.isValid() == false { return invalidValue() }
+        let resultScale = maximum(scaleValue, other.scale())
+        let left = scaledDigits(digits, resultScale - scaleValue)
+        let right = scaledDigits(other.digits, resultScale - other.scale())
+        var result: int[] = []
+        var resultSign = signValue
+        if signValue == other.signum() {
+            result = addMagnitude(left, right)
+        } else {
+            let order = compareMagnitude(left, right)
+            if order == 0 { result = [0]; resultSign = 0 }
+            else if order > 0 { result = subtractMagnitude(left, right); resultSign = signValue }
+            else { result = subtractMagnitude(right, left); resultSign = other.signum() }
+        }
+        return Decimal(result, resultScale, resultSign, true)
+    }
+
+    public method subtract(other: Decimal): Decimal {
+        if initialized == false || other.isValid() == false { return invalidValue() }
+        let negated = Decimal(other.digits, other.scale(), 0 - other.signum(), true)
+        return add(negated)
+    }
+
+    public method multiply(other: Decimal): Decimal {
+        if initialized == false || other.isValid() == false { return invalidValue() }
+        let result = multiplyMagnitude(digits, other.digits)
+        return Decimal(result, scaleValue + other.scale(), signValue * other.signum(), true)
+    }
+
+    // Numeric comparison ignores representational scale differences.
+    public method compare(other: Decimal): int {
+        if initialized == false || other.isValid() == false { return -2 }
+        if signValue < other.signum() { return -1 }
+        if signValue > other.signum() { return 1 }
+        if signValue == 0 { return 0 }
+        let commonScale = maximum(scaleValue, other.scale())
+        let order = compareMagnitude(scaledDigits(digits, commonScale - scaleValue), scaledDigits(other.digits, commonScale - other.scale()))
+        if signValue < 0 { return 0 - order }
+        return order
+    }
+
+    private method invalidValue(): Decimal {
+        var empty: int[] = []
+        return Decimal(empty, 0, 0, false)
+    }
+    private method maximum(left: int, right: int): int {
+        if left > right { return left }
+        return right
+    }
+
+    private method scaledDigits(value: int[], zeros: int): int[] {
+        var result: int[] = []
+        var index = 0
+        while index < value.len() { result.push(value[index]); index = index + 1 }
+        var count = 0
+        while count < zeros { result.push(0); count = count + 1 }
+        return result
+    }
+
+    private method addMagnitude(left: int[], right: int[]): int[] {
+        var result: int[] = []
+        var carry = 0
+        var index = 0
+        var count = left.len()
+        if right.len() > count { count = right.len() }
+        while index < count {
+            var sum = carry
+            if index < left.len() { sum = sum + left[index] }
+            if index < right.len() { sum = sum + right[index] }
+            result.push(sum % 10)
+            carry = sum / 10
+            index = index + 1
+        }
+        if carry > 0 { result.push(carry) }
+        return result
+    }
+
+    private method subtractMagnitude(left: int[], right: int[]): int[] {
+        var result: int[] = []
+        var borrow = 0
+        var index = 0
+        while index < left.len() {
+            var digit = left[index] - borrow
+            if index < right.len() { digit = digit - right[index] }
+            borrow = 0
+            if digit < 0 { digit = digit + 10; borrow = 1 }
+            result.push(digit)
+            index = index + 1
+        }
+        return trimMagnitude(result)
+    }
+
+    private method multiplyMagnitude(left: int[], right: int[]): int[] {
+        var result: int[] = []
+        var index = 0
+        while index < left.len() + right.len() { result.push(0); index = index + 1 }
+        var i = 0
+        while i < left.len() {
+            var carry = 0
+            var j = 0
+            while j < right.len() {
+                let at = i + j
+                let product = result[at] + left[i] * right[j] + carry
+                result[at] = product % 10
+                carry = product / 10
+                j = j + 1
+            }
+            var at = i + right.len()
+            while carry > 0 {
+                let sum = result[at] + carry
+                result[at] = sum % 10
+                carry = sum / 10
+                at = at + 1
+            }
+            i = i + 1
+        }
+        return trimMagnitude(result)
+    }
+
+    private method compareMagnitude(left: int[], right: int[]): int {
+        let a = trimMagnitude(left)
+        let b = trimMagnitude(right)
+        if a.len() < b.len() { return -1 }
+        if a.len() > b.len() { return 1 }
+        var index = a.len() - 1
+        while index >= 0 {
+            if a[index] < b[index] { return -1 }
+            if a[index] > b[index] { return 1 }
+            index = index - 1
+        }
+        return 0
+    }
+
+    private method trimMagnitude(value: int[]): int[] {
+        var length = value.len()
+        while length > 1 && value[length - 1] == 0 { length = length - 1 }
+        var result: int[] = []
+        var index = 0
+        while index < length { result.push(value[index]); index = index + 1 }
+        if result.len() == 0 { result.push(0) }
+        return result
+    }
+}

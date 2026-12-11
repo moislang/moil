@@ -1,0 +1,91 @@
+package mois.library.math
+
+// Signed 128-bit two's-complement value stored as eight base-2^16 limbs.
+// Arithmetic mutates this value and wraps modulo 2^128.
+class Int128 {
+    var limb0: int
+    var limb1: int
+    var limb2: int
+    var limb3: int
+    var limb4: int
+    var limb5: int
+    var limb6: int
+    var limb7: int
+    var initialized: bool
+
+    public method initialize(a0: int, a1: int, a2: int, a3: int, a4: int, a5: int, a6: int, a7: int): bool {
+        initialized = false
+        if invalid(a0) || invalid(a1) || invalid(a2) || invalid(a3) || invalid(a4) || invalid(a5) || invalid(a6) || invalid(a7) { return false }
+        limb0 = a0; limb1 = a1; limb2 = a2; limb3 = a3
+        limb4 = a4; limb5 = a5; limb6 = a6; limb7 = a7
+        initialized = true
+        return true
+    }
+
+    public method isValid(): bool { return initialized }
+
+    public method limb(index: int): int {
+        if index == 0 { return limb0 }
+        if index == 1 { return limb1 }
+        if index == 2 { return limb2 }
+        if index == 3 { return limb3 }
+        if index == 4 { return limb4 }
+        if index == 5 { return limb5 }
+        if index == 6 { return limb6 }
+        if index == 7 { return limb7 }
+        return -1
+    }
+
+    // Adds another signed bit pattern with modulo-2^128 wraparound.
+    public method add(other: Int128): bool {
+        if initialized == false || other.isValid() == false { return false }
+        var carry = 0
+        var index = 0
+        while index < 8 {
+            let sum = limb(index) + other.limb(index) + carry
+            setLimb(index, sum % 65536)
+            carry = sum / 65536
+            index = index + 1
+        }
+        return true
+    }
+
+    public method subtract(other: Int128): bool {
+        if initialized == false || other.isValid() == false { return false }
+        var borrow = 0
+        var index = 0
+        while index < 8 {
+            var difference = limb(index) - other.limb(index) - borrow
+            borrow = 0
+            if difference < 0 { difference = difference + 65536; borrow = 1 }
+            setLimb(index, difference)
+            index = index + 1
+        }
+        return true
+    }
+
+    // Signed comparison: -1, 0 or 1; -2 means invalid input.
+    public method compare(other: Int128): int {
+        if initialized == false || other.isValid() == false { return -2 }
+        let negative = limb7 >= 32768
+        let otherNegative = other.limb(7) >= 32768
+        if negative && otherNegative == false { return -1 }
+        if negative == false && otherNegative { return 1 }
+        var index = 7
+        while index >= 0 {
+            if limb(index) < other.limb(index) { return -1 }
+            if limb(index) > other.limb(index) { return 1 }
+            index = index - 1
+        }
+        return 0
+    }
+
+    private method setLimb(index: int, value: int): unit {
+        if index == 0 { limb0 = value } else if index == 1 { limb1 = value }
+        else if index == 2 { limb2 = value } else if index == 3 { limb3 = value }
+        else if index == 4 { limb4 = value } else if index == 5 { limb5 = value }
+        else if index == 6 { limb6 = value } else if index == 7 { limb7 = value }
+    }
+
+    private method invalid(value: int): bool { return value < 0 || value > 65535 }
+}

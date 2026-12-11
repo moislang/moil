@@ -1,0 +1,26 @@
+package mois.library.net.http
+
+// Ordered HTTP fields. Repeated fields are preserved as separate entries.
+class HttpHeaders {
+    var fieldNames: string[]
+    var fieldValues: string[]
+
+    public method count(): int { return fieldNames.len() }
+
+    public method add(name: string, value: string): bool {
+        if name == "" { return false }
+        fieldNames.push(name)
+        fieldValues.push(value)
+        return true
+    }
+
+    public method nameAt(index: int): string {
+        if index < 0 || index >= fieldNames.len() { return "" }
+        return fieldNames[index]
+    }
+
+    public method valueAt(index: int): string {
+        if index < 0 || index >= fieldValues.len() { return "" }
+        return fieldValues[index]
+    }
+}

@@ -1,0 +1,23 @@
+package mois.library.net.result
+
+// Explicit success or failure value. A result contains either a value or an
+// error; callers must inspect isSuccess before reading either payload.
+class NetworkResult<T> {
+    var successful: bool
+    var resultValue: T
+    var resultError: NetworkError
+
+    public method initializeSuccess(value: T): unit {
+        successful = true
+        resultValue = value
+    }
+
+    public method initializeFailure(error: NetworkError): unit {
+        successful = false
+        resultError = error
+    }
+
+    public method isSuccess(): bool { return successful }
+    public method value(): T { return resultValue }
+    public method error(): NetworkError { return resultError }
+}

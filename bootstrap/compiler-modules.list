@@ -36,7 +36,6 @@ bootstrap/src/backend/NativeTargetResolver.moi|root|native
 bootstrap/src/backend/native/NativeBoundary.moi|root|native
 bootstrap/src/backend/native/NativeBackend.moi|root|native
 bootstrap/src/source/SourceJoin.moi|root|native
-bootstrap/src/source/FileFunctionSugar.moi|root|native
 bootstrap/src/pipeline/CompilationPipeline.moi|root|native
 bootstrap/src/analysis/AnalysisApi.moi|root|native
 bootstrap/src/analysis/AnalysisCommand.moi|root|native
