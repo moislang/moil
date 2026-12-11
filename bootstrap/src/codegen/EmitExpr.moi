@@ -278,10 +278,7 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         let rhs_ty = cx.expr_ty
         emitExpr(src, bg, cx, code, fat, fb, bg.nb[lhs])
         let ty = cx.expr_ty
-        var st = -1
-        if ty > 0 {
-            st = genericTypeBase(bg, ty)
-        }
+        let st = genericTypeBase(bg, ty)
         let fi = fieldIndex(src, bg, st, bg.nc[lhs], bg.nd[lhs])
         if fi < 0 {
             cx.failed = 1
@@ -347,15 +344,10 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
 func emitMember(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
     emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
     let ty = cx.expr_ty
-    var st = -1
-    if ty > 0 {
-        st = genericTypeBase(bg, ty)
-    }
+    let st = genericTypeBase(bg, ty)
     let fi = fieldIndex(src, bg, st, bg.nc[nd], bg.nd[nd])
     if fi < 0 {
-        cx.failed = 1
-        cx.error_phase = 15
-        cx.error_token = 900000 + ty * 1000 + st
+        fail(cx)
         return
     }
     code.push(37)
