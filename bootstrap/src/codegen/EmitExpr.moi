@@ -217,7 +217,9 @@ func emitStruct(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
 
 func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], lhs: int, rhs: int): unit {
     if lhs < 0 {
-        fail(cx)
+        cx.failed = 1
+        cx.error_phase = 15
+        cx.error_token = 300000 + lhs
         return
     }
     if bg.nk[lhs] == 4 {
@@ -225,7 +227,9 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         let rhs_ty = cx.expr_ty
         let slot = findLocal(src, bg, cx, bg.na[lhs], bg.nb[lhs])
         if slot < 0 {
-            fail(cx)
+            cx.failed = 1
+            cx.error_phase = 15
+            cx.error_token = 400000 + slot
             return
         }
         if localMutable(bg, cx, slot) == 0 {
