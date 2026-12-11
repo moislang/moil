@@ -60,12 +60,15 @@ jobs:
           - platform: Linux x86_64
             runner: ubuntu-24.04
             shell: bash
+            artifact: linux-x86_64
           - platform: macOS ARM64
             runner: macos-15
             shell: bash
+            artifact: macos-arm64
           - platform: Windows x86_64
             runner: windows-2025
             shell: msys2 {0}
+            artifact: windows-x86_64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     defaults:
@@ -97,6 +100,23 @@ jobs:
         run: make toolchain-native-types
         env:
           MOIL_TOOLCHAIN: ${{ steps.toolchain.outputs.moil }}
+      - name: Build standalone Moil CLI
+        run: make bootstrap-build
+        env:
+          MOIL: ${{ steps.toolchain.outputs.moil }}
+      - name: Package standalone Moil CLI for Linux and macOS
+        if: runner.os != 'Windows'
+        run: tar -czf "build/bootstrap/moil-${{ matrix.artifact }}.tar.gz" -C build/bootstrap mois-bootstrap
+      - name: Stage standalone Moil CLI for Windows
+        if: runner.os == 'Windows'
+        run: cp build/bootstrap/mois-bootstrap.exe "build/bootstrap/moil-${{ matrix.artifact }}.exe"
+      - name: Upload standalone Moil CLI
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: moislang-cli-${{ matrix.artifact }}
+          path: build/bootstrap/moil-${{ matrix.artifact }}.*
+          if-no-files-found: error
+          retention-days: 30
       - name: Build and test the Mois CLI
         run: bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli
         env:

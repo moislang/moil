@@ -123,8 +123,10 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
         }
         if argc == 0 && isWord(src, ns, nl, 3, 112, 111, 112, 0, 0, 0, 0, 0, 0, 0, 0, 0) {
             emitExpr(src, bg, cx, code, fat, fb, recv)
+            let recvType = cx.expr_ty
             code.push(58)
-            cx.expr_ty = 0
+            if isArrayType(recvType) { cx.expr_ty = elementType(recvType) }
+            else { cx.expr_ty = 0 }
             return
         }
     }
