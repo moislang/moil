@@ -82,6 +82,7 @@ func vmErrorText(failureCode: int): string {
     if failureCode == 8 { return "field assignment rejected at index " }
     if failureCode == 11 { return "pop from empty array" }
     if failureCode == 12 { return "method not found for concrete type " }
+    if failureCode == 14 { return "division by zero" }
     return "invalid SnBC image"
 }
 

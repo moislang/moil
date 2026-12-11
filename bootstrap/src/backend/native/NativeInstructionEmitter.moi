@@ -129,7 +129,7 @@ class NativeInstructionEmitter {    public var functionIndex: int
     // x1 = right); they are not heap values, so nothing is released. Any
     // other pair calls Value.binary, which borrows both operands; owned
     // operands are released after the call. Division and remainder by zero
-    // give 0, as in the SnBC runtime; aarch64 sdiv already returns 0.
+    // call the common runtime failure path before the target instruction.
     private method binary(output: NativeAssembly, stack: NativeOwnership, opcode: int, label: string): unit {
         let rightOrigin = stack.popSlot()
         let leftOrigin = stack.popSlot()
@@ -141,8 +141,17 @@ class NativeInstructionEmitter {    public var functionIndex: int
         }
         requireNumeric(output, stack, "x2", label + "_slow")
         requireNumeric(output, stack, "x3", label + "_slow")
+        if opcode == 15 || opcode == 16 {
+            output.line("cmp x1, #0")
+            output.line("b.eq " + label + "_division_by_zero")
+        }
         arithmetic(output, stack, opcode)
         output.line("b " + label + "_done")
+        if opcode == 15 || opcode == 16 {
+            output.label(label + "_division_by_zero")
+            output.callFail(14, opcode)
+            output.line("brk #0")
+        }
         output.label(label + "_slow")
         output.line("mov " + stack.stash(21) + ", x0")
         output.line("mov " + stack.stash(22) + ", x2")

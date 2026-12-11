@@ -8,11 +8,9 @@ func vmIntBinary(op: int, left: int, right: int): int {
     if op == 13 { return left - right }
     if op == 14 { return left * right }
     if op == 15 {
-        if right == 0 { return 0 }
         return left / right
     }
     if op == 16 {
-        if right == 0 { return 0 }
         return left % right
     }
     if op == 19 { return left & right }
@@ -112,6 +110,10 @@ func vmBinary(vm: VmState, op: int): unit {
     }
     if op >= 26 && op <= 29 {
         vmPush(vm, 2, vmCompare(op, leftValue, rightValue))
+        return
+    }
+    if (op == 15 || op == 16) && rightValue == 0 {
+        vmFail(vm, 14, op)
         return
     }
     vmPush(vm, 1, vmIntBinary(op, leftValue, rightValue))

@@ -56,6 +56,7 @@ func cellArith(left: VmCell, right: VmCell, opcode: int): bool {
         return true
     }
     if left.tag != 1 && left.tag != 2 || right.tag != 1 && right.tag != 2 { return false }
+    if (opcode == 15 || opcode == 16) && rightValue == 0 { return false }
     if opcode >= 26 {
         left.tag = 2
         left.value = vmCompare(opcode, leftValue, rightValue)
