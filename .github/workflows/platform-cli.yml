@@ -83,6 +83,8 @@ jobs:
         uses: ./.github/actions/setup-snl
       - id: toolchain
         uses: ./.github/actions/setup-toolchain
+        with:
+          token: ${{ secrets.SNL_SOURCE_TOKEN }}
       - name: Check self-hosted sources with the pinned toolchain
         run: make toolchain-bootstrap-check
         env:
