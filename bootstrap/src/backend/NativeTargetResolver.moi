@@ -31,6 +31,13 @@ class NativeTargetResolver {
         if equalsAsciiFile(value, scratchPath, [45, 45, 114, 111, 111, 116, 45, 112, 97, 99, 107, 97, 103, 101]) { return 8 }
         if equalsAsciiFile(value, scratchPath, [45, 111]) { return 9 }
         if equalsAsciiFile(value, scratchPath, [97, 110, 97, 108, 121, 122, 101]) { return 10 }
+        if equalsAsciiFile(value, scratchPath, [45, 45, 115, 99, 104, 101, 109, 97, 45, 118, 101, 114, 115, 105, 111, 110]) { return 11 }
+        return 0
+    }
+
+    public method analysisSchemaVersion(value: string, scratchPath: string): int {
+        if equalsAsciiFile(value, scratchPath, [49]) { return 1 }
+        if equalsAsciiFile(value, scratchPath, [50]) { return 2 }
         return 0
     }
 

@@ -7,17 +7,19 @@ import builtin.io.console
 // CLI adapter for external editor processes. The in-process AnalysisApi stays
 // data-only; this adapter owns JSON serialization and process exit status.
 class AnalysisCommand {
-    public method run(path: string): int {
+    public method run(path: string, schemaVersion: int): int {
         let source = readSource(path)
         let result = AnalysisResult()
         let api = AnalysisApi()
         api.analyzeAtPath(source, path, result)
-        printJson(result)
+        printJson(result, schemaVersion)
         return result.status
     }
 
-    private method printJson(result: AnalysisResult): unit {
-        Console.print("{\"schemaVersion\":1,\"status\":")
+    private method printJson(result: AnalysisResult, schemaVersion: int): unit {
+        Console.print("{\"schemaVersion\":")
+        Console.print(schemaVersion)
+        Console.print(",\"status\":")
         if result.status == 0 { Console.print("\"ok\"") } else { Console.print("\"error\"") }
         Console.print(",\"tokens\":[")
         var index = 0
@@ -53,8 +55,17 @@ class AnalysisCommand {
         }
         Console.print("],\"diagnostics\":[")
         index = 0
-        while index < result.diagnosticCodes.len() {
-            if index > 0 { Console.print(",") }
+        var firstDiagnostic = 0
+        var diagnosticCount = result.diagnosticCodes.len()
+        if schemaVersion == 1 && result.status != 0 {
+            while firstDiagnostic < diagnosticCount && result.diagnosticSeverities[firstDiagnostic] != 1 {
+                firstDiagnostic = firstDiagnostic + 1
+            }
+            diagnosticCount = firstDiagnostic + 1
+        }
+        index = firstDiagnostic
+        while index < diagnosticCount {
+            if index > firstDiagnostic { Console.print(",") }
             Console.print("{\"code\":")
             Console.print(result.diagnosticCodes[index])
             Console.print(",\"severity\":")
@@ -70,6 +81,23 @@ class AnalysisCommand {
             Console.print(result.diagnosticLines[index])
             Console.print("}")
             index = index + 1
+        }
+        if schemaVersion == 2 {
+            Console.print("],\"relatedDiagnostics\":[")
+            index = 0
+            while index < result.relatedDiagnosticIndexes.len() {
+                if index > 0 { Console.print(",") }
+                Console.print("{\"diagnostic\":")
+                Console.print(result.relatedDiagnosticIndexes[index])
+                Console.print(",\"message\":\"")
+                Console.print(result.relatedMessages[index])
+                Console.print("\",\"start\":")
+                Console.print(result.relatedStarts[index])
+                Console.print(",\"end\":")
+                Console.print(result.relatedEnds[index])
+                Console.print("}")
+                index = index + 1
+            }
         }
         Console.printline("]}")
     }

@@ -7,6 +7,7 @@ is `AnalysisApi.analyze(source, result)`. The CLI adapter is:
 
 ```sh
 moil analyze path/to/File.moi
+moil analyze path/to/File.moi --schema-version 2
 ```
 
 The command writes one JSON object to stdout and exits `0` when the source is
@@ -54,8 +55,51 @@ method's implicit receiver.
 Diagnostic `code` is the numeric suffix of the compiler code (`1001` means
 `MOISL1001`; `8001` means `MOISW0001`). Severity is `1` error or `2` warning.
 Each diagnostic has a stable `message`, byte `start` and `end`, and one-based
-`line`. The first compiler error is returned; warnings are returned together
-when there is no error.
+`line`. The default CLI output preserves the version 1 shape and reports only
+the first error; warnings are returned together when there is no error.
+
+## JSON schema version 2
+
+Pass `--schema-version 2` to `moil analyze`. The direct API exposes the same
+tables through `AnalysisResult` and supports
+`analyzeAtPathWithLimit(source, path, maxDiagnostics, result)`. A nonpositive
+limit uses the default of 100 diagnostics. `status` is `error` if at least one
+error was recorded. Tokens, declaration symbols and their canonical identity
+retain the version 1 meanings.
+
+Version 2 adds `relatedDiagnostics` and can return multiple diagnostics in
+source order. After lexical errors, analysis still parses the valid token
+stream and retains declarations it can recover. Each related entry contains
+`diagnostic` (an index into
+`diagnostics`), `message`, byte `start` and byte `end`. The table is currently
+empty: producers for secondary spans are still pending. Lexical recovery
+continues after invalid bytes; parser recovery synchronizes at statement and
+declaration boundaries, `;`, `}` and EOF. The build still stops at its first
+error. Independent borrow errors in separate functions are collected during
+analysis, while dependent checks after malformed syntax are skipped.
+
+For the four UTF-8 bytes `#\n@\n`, the current CLI produces:
+
+```json
+{
+  "schemaVersion": 2,
+  "status": "error",
+  "tokens": [{"kind": 0, "start": 4, "length": 0, "line": 3}],
+  "symbols": [],
+  "diagnostics": [
+    {"code": 1001, "severity": 1, "message": "lexical error", "start": 0, "end": 1, "line": 1},
+    {"code": 1001, "severity": 1, "message": "lexical error", "start": 2, "end": 3, "line": 2}
+  ],
+  "relatedDiagnostics": []
+}
+```
+
+The compiler currently reports specific expected-token messages for some
+parse errors; other parser, lexical and semantic messages still use fixed text.
+Recovery is bounded by `maxDiagnostics` for returned entries, but does not
+yet expose the internal error nodes or all later semantic errors. Source
+offsets and lines use the same UTF-8 byte and one-based conventions as
+version 1.
 
 ## Current boundary
 

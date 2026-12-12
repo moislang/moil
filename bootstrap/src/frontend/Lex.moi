@@ -243,8 +243,20 @@ func lexAll(src: int[], bg: CompilerState, cx: CompilerContext): unit {
             if lx.i >= src.len() {
                 go = 0
             } else {
+                let origin = lx.i
                 cx.line = lx.line
                 lexOne(src, bg, cx, lx)
+                if cx.failed != 0 && cx.analysisMode != 0 {
+                    cx.error_start = origin
+                    cx.error_end = lx.i
+                    if cx.error_end <= origin { cx.error_end = origin + 1 }
+                    recordAnalysisError(cx)
+                    cx.failed = 0
+                    if lx.i <= origin { lx.i = origin + 1 }
+                    if isDigit(src[origin]) {
+                        while lx.i < src.len() && isDigit(src[lx.i]) { lx.i = lx.i + 1 }
+                    }
+                }
             }
         }
     }

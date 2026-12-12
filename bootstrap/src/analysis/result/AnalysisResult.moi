@@ -15,6 +15,7 @@ func emptyStringArray(): string[] {
 // Token kinds follow CompilerState's documented token table in Unit.moi.
 class AnalysisResult {
     public var status: int
+    public var maxDiagnostics: int
     public var tokenKinds: int[]
     public var tokenStarts: int[]
     public var tokenLengths: int[]
@@ -41,9 +42,14 @@ class AnalysisResult {
     public var diagnosticStarts: int[]
     public var diagnosticEnds: int[]
     public var diagnosticLines: int[]
+    public var relatedDiagnosticIndexes: int[]
+    public var relatedMessages: string[]
+    public var relatedStarts: int[]
+    public var relatedEnds: int[]
 
     public method reset(): unit {
         status = 0
+        maxDiagnostics = 100
         tokenKinds = emptyIntArray()
         tokenStarts = emptyIntArray()
         tokenLengths = emptyIntArray()
@@ -63,6 +69,10 @@ class AnalysisResult {
         diagnosticStarts = emptyIntArray()
         diagnosticEnds = emptyIntArray()
         diagnosticLines = emptyIntArray()
+        relatedDiagnosticIndexes = emptyIntArray()
+        relatedMessages = emptyStringArray()
+        relatedStarts = emptyIntArray()
+        relatedEnds = emptyIntArray()
     }
 
     public method setSymbolPath(path: string): unit {
@@ -75,7 +85,9 @@ class AnalysisResult {
     }
 
     public method capture(source: int[], bg: CompilerState, cx: CompilerContext, failure: int): unit {
+        let requestedLimit = maxDiagnostics
         reset()
+        maxDiagnostics = requestedLimit
         status = failure
         var index = 0
         while index < bg.tk.len() {
@@ -146,19 +158,71 @@ class AnalysisResult {
             index = index + 1
         }
 
-        if failure != 0 {
+        let pendingPhase = cx.error_phase
+        let pendingToken = cx.error_token
+        let pendingStart = cx.error_start
+        let pendingEnd = cx.error_end
+        let pendingLine = cx.error_line
+        let pendingExpected = cx.error_expected
+        index = 0
+        while index < cx.analysisErrorPhases.len() {
+            cx.error_phase = cx.analysisErrorPhases[index]
+            cx.error_token = cx.analysisErrorTokens[index]
+            cx.error_start = cx.analysisErrorStarts[index]
+            cx.error_end = cx.analysisErrorEnds[index]
+            cx.error_line = cx.analysisErrorLines[index]
+            cx.error_expected = cx.analysisErrorExpected[index]
             addFailure(source, bg, cx)
-        } else {
-            index = 0
-            while index < bg.warningCodes.len() {
+            index = index + 1
+        }
+        cx.error_phase = pendingPhase
+        cx.error_token = pendingToken
+        cx.error_start = pendingStart
+        cx.error_end = pendingEnd
+        cx.error_line = pendingLine
+        cx.error_expected = pendingExpected
+        if failure != 0 && cx.failed != 0 { addFailure(source, bg, cx) }
+        index = 0
+        while index < bg.warningCodes.len() {
+            if diagnosticCodes.len() < maxDiagnostics {
                 diagnosticCodes.push(8000 + bg.warningCodes[index])
                 diagnosticMessages.push("comparison between different types")
                 diagnosticSeverities.push(2)
                 diagnosticStarts.push(lineStart(bg, bg.warningLines[index]))
                 diagnosticEnds.push(lineEnd(bg, bg.warningLines[index]))
                 diagnosticLines.push(bg.warningLines[index])
-                index = index + 1
             }
+            index = index + 1
+        }
+        orderDiagnostics()
+    }
+
+    private method orderDiagnostics(): unit {
+        var index = 1
+        while index < diagnosticCodes.len() {
+            var at = index
+            while at > 0 && diagnosticStarts[at] < diagnosticStarts[at - 1] {
+                let code = diagnosticCodes[at]
+                let message = diagnosticMessages[at]
+                let severity = diagnosticSeverities[at]
+                let start = diagnosticStarts[at]
+                let end = diagnosticEnds[at]
+                let line = diagnosticLines[at]
+                diagnosticCodes[at] = diagnosticCodes[at - 1]
+                diagnosticMessages[at] = diagnosticMessages[at - 1]
+                diagnosticSeverities[at] = diagnosticSeverities[at - 1]
+                diagnosticStarts[at] = diagnosticStarts[at - 1]
+                diagnosticEnds[at] = diagnosticEnds[at - 1]
+                diagnosticLines[at] = diagnosticLines[at - 1]
+                diagnosticCodes[at - 1] = code
+                diagnosticMessages[at - 1] = message
+                diagnosticSeverities[at - 1] = severity
+                diagnosticStarts[at - 1] = start
+                diagnosticEnds[at - 1] = end
+                diagnosticLines[at - 1] = line
+                at = at - 1
+            }
+            index = index + 1
         }
     }
 
@@ -214,6 +278,7 @@ class AnalysisResult {
     }
 
     private method addFailure(source: int[], bg: CompilerState, cx: CompilerContext): unit {
+        if diagnosticCodes.len() >= maxDiagnostics { return }
         var code = 3001
         if cx.error_phase == 1 { code = 1001 }
         if cx.error_phase == 2 { code = 2001 }
@@ -245,8 +310,13 @@ class AnalysisResult {
             start = bg.ts[cx.error_token]
             end = start + bg.tn[cx.error_token]
             line = bg.tl[cx.error_token]
+            if cx.error_expected == 1 && cx.error_token > 0 && bg.tk[cx.error_token - 1] == 26 {
+                start = bg.ts[cx.error_token - 1] + bg.tn[cx.error_token - 1]
+                end = start
+                line = bg.tl[cx.error_token - 1]
+            }
         }
-        if cx.error_phase == 1 {
+        if cx.error_phase == 1 && cx.error_start < 0 {
             start = 0
             line = 1
             while start < source.len() && line < cx.error_line {
@@ -268,7 +338,15 @@ class AnalysisResult {
         }
         if end < start { end = start }
         diagnosticCodes.push(code)
-        diagnosticMessages.push(errorMessage(code))
+        var message = errorMessage(code)
+        if code == 2001 {
+            if cx.error_expected == 1 { message = "expected identifier" }
+            if cx.error_expected == 18 { message = "expected ')'" }
+            if cx.error_expected == 20 { message = "expected '}'" }
+            if cx.error_expected == 22 { message = "expected ']'" }
+            if cx.error_expected == 19 { message = "expected '{'" }
+        }
+        diagnosticMessages.push(message)
         diagnosticSeverities.push(1)
         diagnosticStarts.push(start)
         diagnosticEnds.push(end)

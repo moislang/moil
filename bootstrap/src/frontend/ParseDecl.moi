@@ -100,11 +100,18 @@ func parseBlock(src: int[], bg: CompilerState, cx: CompilerContext): int {
                 go = 0
             } else {
                 if kindOf(bg, cx) == 0 {
+                    cx.error_expected = 20
                     fail(cx)
                     go = 0
                 } else {
+                    let origin = cx.pos
                     let st = parseStmt(src, bg, cx)
-                    head = node(bg, 13, 0, st, head, -1)
+                    if cx.failed != 0 && cx.analysisMode != 0 {
+                        head = node(bg, 13, 0, node(bg, 37, tokenStart(bg, origin), tokenStart(bg, cx.pos), -1, -1), head, -1)
+                        recoverAnalysis(src, bg, cx, 1, origin)
+                    } else {
+                        head = node(bg, 13, 0, st, head, -1)
+                    }
                 }
             }
         }
@@ -368,9 +375,13 @@ func predeclareTypes(src: int[], bg: CompilerState, cx: CompilerContext): unit {
                 let start = bg.ts[index + 1]
                 let length = bg.tn[index + 1]
                 if findLocalStruct(src, bg, start, length) >= 0 {
+                    let previousPos = cx.pos
                     cx.pos = index + 1
                     fail(cx)
-                    return
+                    if cx.analysisMode == 0 { return }
+                    recordAnalysisError(cx)
+                    cx.failed = 0
+                    cx.pos = previousPos
                 } else {
                     bg.st_ns.push(start)
                     bg.st_nl.push(length)
@@ -390,8 +401,10 @@ func parseFile(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     predeclareTypes(src, bg, cx)
     if cx.failed != 0 { return }
     if atTok(bg, cx, 6) {
+        let origin = cx.pos
         bump(cx)
         parseDotted(src, bg, cx)
+        if cx.failed != 0 && cx.analysisMode != 0 { recoverAnalysis(src, bg, cx, 0, origin) }
     }
     var go = 1
     while go == 1 {
@@ -399,8 +412,10 @@ func parseFile(src: int[], bg: CompilerState, cx: CompilerContext): unit {
             go = 0
         } else {
             if atTok(bg, cx, 7) {
+                let origin = cx.pos
                 bump(cx)
                 parseDotted(src, bg, cx)
+                if cx.failed != 0 && cx.analysisMode != 0 { recoverAnalysis(src, bg, cx, 0, origin) }
             } else {
                 go = 0
             }
@@ -414,6 +429,7 @@ func parseFile(src: int[], bg: CompilerState, cx: CompilerContext): unit {
             if kindOf(bg, cx) == 0 {
                 go = 0
             } else {
+                let origin = cx.pos
                 scopeTakeMods(src, bg, cx)
                 if atTok(bg, cx, 8) {
                     parseStruct(src, bg, cx)
@@ -423,12 +439,16 @@ func parseFile(src: int[], bg: CompilerState, cx: CompilerContext): unit {
                     } else {
                         if parseScopeDecl(src, bg, cx) == 0 {
                             fail(cx)
-                            go = 0
+                            if cx.analysisMode == 0 { go = 0 }
                         }
                     }
+                }
+                if cx.failed != 0 && cx.analysisMode != 0 {
+                    let errorNode = node(bg, 37, tokenStart(bg, origin), tokenStart(bg, cx.pos), -1, -1)
+                    recoverAnalysis(src, bg, cx, 0, origin)
                 }
             }
         }
     }
-    scopeValidateImplementations(src, bg, cx)
+    if cx.analysisErrorPhases.len() == 0 { scopeValidateImplementations(src, bg, cx) }
 }

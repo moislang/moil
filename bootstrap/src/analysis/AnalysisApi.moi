@@ -13,9 +13,14 @@ class AnalysisApi {
     // it with the symbol's kind, owner name, name and arity; table indexes
     // and byte offsets are navigation data, not identity.
     public method analyzeAtPath(source: int[], path: string, result: AnalysisResult): int {
+        return analyzeAtPathWithLimit(source, path, 100, result)
+    }
+
+    public method analyzeAtPathWithLimit(source: int[], path: string, maxDiagnostics: int, result: AnalysisResult): int {
         var image: int[] = []
         var failure: int[] = []
         result.reset()
+        if maxDiagnostics > 0 { result.maxDiagnostics = maxDiagnostics }
         let status = compileSource(source, image, source.len(), failure, 1, result)
         result.setSymbolPath(path)
         return status

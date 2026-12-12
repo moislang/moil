@@ -52,6 +52,7 @@ func borrowFail(src: int[], cx: CompilerContext, phase: int, start: int): unit {
     cx.failed = 1
     cx.error_phase = phase
     cx.error_start = start
+    cx.error_end = start + 1
     cx.error_line = sourceLine(src, start, cx.user_end)
 }
 
@@ -500,11 +501,17 @@ func definitelyReturnsList(bg: CompilerState, head: int): bool {
 
 func borrowCheck(src: int[], bg: CompilerState, cx: CompilerContext): int {
     var fi = 0
+    var found = 0
     while fi < bg.fn_ns.len() {
         if cx.failed != 0 { return 1 }
         borrowCheckFunc(src, bg, cx, fi)
+        if cx.failed != 0 && cx.analysisMode != 0 {
+            recordAnalysisError(cx)
+            cx.failed = 0
+            found = 1
+        }
         fi = fi + 1
     }
     if cx.failed != 0 { return 1 }
-    return 0
+    return found
 }

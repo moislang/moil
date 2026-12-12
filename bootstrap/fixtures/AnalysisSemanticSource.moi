@@ -1,0 +1,13 @@
+package bootstrap.fixture
+
+func first(): int {
+    var firstArray = [1, 2]
+    var moved = firstArray
+    return firstArray.len()
+}
+
+func second(): int {
+    var secondArray = [3, 4]
+    var moved = secondArray
+    return secondArray.len()
+}

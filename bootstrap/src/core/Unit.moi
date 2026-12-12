@@ -295,6 +295,15 @@ struct CompilerContext {
     // so a diagnostic in the appendix is not reported as a line past
     // the end of the user file.
     public var user_end: int
+    // Analysis-only recovery. Build mode keeps the first-error contract.
+    public var analysisMode: int
+    public var analysisLimit: int
+    public var analysisErrorPhases: int[]
+    public var analysisErrorTokens: int[]
+    public var analysisErrorStarts: int[]
+    public var analysisErrorEnds: int[]
+    public var analysisErrorLines: int[]
+    public var analysisErrorExpected: int[]
 }
 
 struct LexerCursor {
@@ -309,6 +318,17 @@ func fail(cx: CompilerContext): unit {
         cx.error_token = cx.pos
         cx.error_line = cx.line
     }
+}
+
+func recordAnalysisError(cx: CompilerContext): unit {
+    if cx.failed == 0 || cx.analysisMode == 0 { return }
+    if cx.analysisErrorPhases.len() >= cx.analysisLimit { return }
+    cx.analysisErrorPhases.push(cx.error_phase)
+    cx.analysisErrorTokens.push(cx.error_token)
+    cx.analysisErrorStarts.push(cx.error_start)
+    cx.analysisErrorEnds.push(cx.error_end)
+    cx.analysisErrorLines.push(cx.error_line)
+    cx.analysisErrorExpected.push(cx.error_expected)
 }
 
 func isBoolType(ty: int): bool {

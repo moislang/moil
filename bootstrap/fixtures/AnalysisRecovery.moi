@@ -1,0 +1,32 @@
+package mois.compiler.app
+
+import mois.compiler.analysis
+import mois.compiler.analysis.result
+
+func main(): int {
+    let api = AnalysisApi()
+    let source = read_bytes("bootstrap/fixtures/AnalysisRecoverySource.moi")
+    let result = AnalysisResult()
+    if api.analyzeAtPathWithLimit(source, "recovery.moi", 2, result) != 1 { return 1 }
+    if result.diagnosticCodes.len() != 2 { return 2 }
+    if result.diagnosticCodes[0] != 2001 || result.diagnosticCodes[1] != 2001 { return 3 }
+    if result.diagnosticStarts[0] >= result.diagnosticStarts[1] { return 4 }
+    let lexical = AnalysisResult()
+    if api.analyzeAtPath(read_bytes("bootstrap/fixtures/AnalysisLexSource.moi"), "lex.moi", lexical) != 1 { return 5 }
+    if lexical.diagnosticCodes.len() != 2 { return 6 }
+    if lexical.diagnosticCodes[0] != 1001 || lexical.diagnosticCodes[1] != 1001 { return 7 }
+    if lexical.diagnosticStarts[0] >= lexical.diagnosticStarts[1] { return 8 }
+    if lexical.symbolKinds.len() != 2 { return 17 }
+    let unfinished = AnalysisResult()
+    if api.analyzeAtPath(read_bytes("bootstrap/fixtures/AnalysisUnfinishedSource.moi"), "unfinished.moi", unfinished) != 1 { return 9 }
+    if unfinished.diagnosticCodes.len() < 1 { return 10 }
+    let valid = AnalysisResult()
+    if api.analyzeAtPath(read_bytes("bootstrap/fixtures/Hello.moi"), "Hello.moi", valid) != 0 { return 11 }
+    if valid.diagnosticCodes.len() != 0 { return 12 }
+    let semantic = AnalysisResult()
+    if api.analyzeAtPath(read_bytes("bootstrap/fixtures/AnalysisSemanticSource.moi"), "semantic.moi", semantic) != 1 { return 13 }
+    if semantic.diagnosticCodes.len() != 2 { return 14 }
+    if semantic.diagnosticCodes[0] != 5001 || semantic.diagnosticCodes[1] != 5001 { return 15 }
+    if semantic.diagnosticStarts[0] >= semantic.diagnosticStarts[1] { return 16 }
+    return 42
+}

@@ -15,3 +15,4 @@ Each specification has an explicit status (`Proposed`, `Accepted`,
 
 - [SPEC-0001: instance-based library API](SPEC-0001-library-instance-api.md)
 - [SPEC-0002: frontend borrow checker and weak references](SPEC-0002-borrow-checker-weak-references.md)
+- [SPEC-0004: compiler analysis recovery and diagnostic tables](SPEC-0004-analysis-recovery.md)

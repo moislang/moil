@@ -1,0 +1,12 @@
+package bootstrap.fixture
+
+func first(): int {
+    let x = value.
+    let y = (1 + 2;
+    return 1
+}
+
+func second(): int {
+    let z = (3 + 4;
+    return 2
+}

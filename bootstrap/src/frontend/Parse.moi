@@ -22,7 +22,43 @@ func expectTok(bg: CompilerState, cx: CompilerContext, k: int): unit {
         bump(cx)
         return
     }
+    cx.error_expected = k
     fail(cx)
+}
+
+func analysisDeclarationStart(src: int[], bg: CompilerState, cx: CompilerContext): bool {
+    let k = kindOf(bg, cx)
+    if k == 1 && isWord(src, bg.ts[cx.pos], bg.tn[cx.pos], 4, 105, 109, 112, 108, 0, 0, 0, 0, 0, 0, 0, 0) { return true }
+    return k == 7 || k == 8 || k == 9 || k == 50 || k == 51 || k == 52 || k == 60 || k == 65 || k == 10 || k == 61 || k == 64 || k == 54 || k == 56
+}
+
+func analysisStatementStart(k: int): bool {
+    return k == 11 || k == 12 || k == 13 || k == 14 || k == 16 || k == 19 || k == 47 || k == 48 || k == 53 || k == 57 || k == 58
+}
+
+// Stop at a boundary at the same brace depth. The caller resumes the shared
+// parser; no separate editor grammar is involved.
+func recoverAnalysis(src: int[], bg: CompilerState, cx: CompilerContext, statement: int, origin: int): unit {
+    recordAnalysisError(cx)
+    cx.failed = 0
+    cx.error_expected = 0
+    var depth = 0
+    if cx.pos <= origin && kindOf(bg, cx) != 0 && (kindOf(bg, cx) != 20 || statement == 0) { bump(cx) }
+    var go = 1
+    while go == 1 && kindOf(bg, cx) != 0 {
+        let k = kindOf(bg, cx)
+        if k == 19 { depth = depth + 1; bump(cx) }
+        else if k == 20 {
+            if depth == 0 {
+                if statement == 0 { bump(cx) }
+                go = 0
+            }
+            else { depth = depth - 1; bump(cx) }
+        } else if depth == 0 && k == 24 { bump(cx); go = 0 }
+        else if depth == 0 && analysisDeclarationStart(src, bg, cx) { go = 0 }
+        else if depth == 0 && statement != 0 && analysisStatementStart(k) { go = 0 }
+        else { bump(cx) }
+    }
 }
 
 func acceptTok(bg: CompilerState, cx: CompilerContext, k: int): unit {
@@ -239,6 +275,7 @@ func parsePostfix(src: int[], bg: CompilerState, cx: CompilerContext, lhs: int):
             if atTok(bg, cx, 26) {
                 bump(cx)
                 if kindOf(bg, cx) != 1 {
+                    cx.error_expected = 1
                     fail(cx)
                     go = 0
                 } else {
