@@ -70,6 +70,50 @@ class AnalysisNames {
         return false
     }
 
+    // Returns declaration targets visible at a byte offset. Local bindings
+    // appear nearest first; a nearer binding hides an outer binding of the
+    // same name. Remaining declaration symbols keep their existing order.
+    public method visibleAt(offset: int, globalKinds: int[], globalStarts: int[], globalLengths: int[]): int[] {
+        var visible: int[] = []
+        if offset >= 0 && offset <= sourceBytes.len() {
+            var scopeOffset = offset
+            if scopeOffset == sourceBytes.len() && scopeOffset > 0 { scopeOffset = scopeOffset - 1 }
+            let scope = scopeAt(scopeOffset)
+            var local = localStarts.len()
+            while local > 0 {
+                local = local - 1
+                if localStarts[local] <= offset && isAncestor(localScopes[local], scope) {
+                    var hidden = false
+                    var index = 0
+                    while index < visible.len() {
+                        let otherLocal = visible[index] - globalStarts.len()
+                        if otherLocal >= 0 && sameName(localStarts[local], localLengths[local],
+                                                       localStarts[otherLocal], localLengths[otherLocal]) { hidden = true }
+                        index = index + 1
+                    }
+                    if hidden == false { visible.push(globalStarts.len() + local) }
+                }
+            }
+            var global = 0
+            while global < globalStarts.len() {
+                var hidden = false
+                let symbolKind = globalKinds[global]
+                if symbolKind != 1 && symbolKind != 2 && symbolKind != 5 &&
+                   symbolKind != 6 && symbolKind != 7 && symbolKind != 8 { hidden = true }
+                var index = 0
+                while index < visible.len() {
+                    let otherLocal = visible[index] - globalStarts.len()
+                    if otherLocal >= 0 && sameName(globalStarts[global], globalLengths[global],
+                                                   localStarts[otherLocal], localLengths[otherLocal]) { hidden = true }
+                    index = index + 1
+                }
+                if hidden == false { visible.push(global) }
+                global = global + 1
+            }
+        }
+        return visible
+    }
+
     private method orderLocals(): unit {
         var index = 1
         while index < localStarts.len() {

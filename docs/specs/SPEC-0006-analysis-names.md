@@ -20,8 +20,10 @@ identifier expressions against parameters and `let`/`var` declarations in
 lexical scopes, then unambiguous source-local declarations. It preserves
 shadowing and marks ambiguous globals unresolved. It does not infer types or
 resolve member, type or import uses, `for`/`match` bindings, trait
-implementations or method overrides. The planned `visibleAt` query is not
-part of this schema slice.
+implementations or method overrides. A standalone `AnalysisNames` object can
+calculate visible targets at a byte offset, including shadowing, but the
+predecessor cannot invoke the method through `AnalysisResult.names`; a usable
+public result-level `visibleAt` remains pending.
 
 ## Gate
 

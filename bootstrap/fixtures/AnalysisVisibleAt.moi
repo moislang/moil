@@ -1,0 +1,31 @@
+package mois.compiler.app
+
+import mois.compiler.analysis.result
+
+func matches(values: int[], first: int, second: int, third: int, fourth: int): bool {
+    if values.len() != 4 { return false }
+    return values[0] == first && values[1] == second &&
+           values[2] == third && values[3] == fourth
+}
+
+func main(): int {
+    let graph = AnalysisNames()
+    graph.sourceBytes = read_bytes("bootstrap/fixtures/AnalysisNamesSource.moi")
+    graph.scopeStarts = [0, 56, 95, 159]
+    graph.scopeEnds = [248, 76, 247, 223]
+    graph.scopeParents = [-1, 0, 0, 2]
+    graph.localKinds = [12, 10, 11, 10]
+    graph.localStarts = [39, 105, 128, 173]
+    graph.localLengths = [5, 5, 5, 5]
+    graph.localScopes = [1, 2, 2, 3]
+    let globalKinds: int[] = [1, 1]
+    let globalStarts: int[] = [32, 83]
+    let globalLengths: int[] = [6, 4]
+    let outer = graph.visibleAt(154, globalKinds, globalStarts, globalLengths)
+    if matches(outer, 4, 3, 0, 1) == false { return 2 }
+    let inner = graph.visibleAt(212, globalKinds, globalStarts, globalLengths)
+    if matches(inner, 5, 4, 0, 1) == false { return 3 }
+    let missing = graph.visibleAt(249, globalKinds, globalStarts, globalLengths)
+    if missing.len() != 0 { return 4 }
+    return 42
+}
