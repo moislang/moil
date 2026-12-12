@@ -33,3 +33,21 @@ class ProjectSourceUnit {
         return ProjectSourceImport(name, start, start + count, importLines[index])
     }
 }
+
+// File-local import bindings after closure resolution. Each import keeps its
+// source-order ordinal; target indexes refer to Project.filePathStart.
+// A builtin import has zero targets and remains distinguishable by its name.
+class ProjectSourceBindings {
+    public var fileIndex: int
+    public var targetStarts: int[]
+    public var targetCounts: int[]
+    public var targetFiles: int[]
+
+    public method targetCount(importIndex: int): int {
+        return targetCounts[importIndex]
+    }
+
+    public method targetAt(importIndex: int, targetIndex: int): int {
+        return targetFiles[targetStarts[importIndex] + targetIndex]
+    }
+}

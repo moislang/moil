@@ -1,0 +1,4 @@
+package bootstrap.fixture
+import bootstrap.fixture.ProjectBindingsPackage
+
+func members(): int { return 2 }

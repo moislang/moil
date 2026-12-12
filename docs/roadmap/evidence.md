@@ -558,3 +558,9 @@ This file started with no technical results. Entries must record observed facts,
 - `make bootstrap-analysis-syntax MOIL="$MOIL_PREDECESSOR"` passed on Darwin arm64. Its CLI build succeeded and `cmp` matched the three schema 3 fixtures byte for byte: nested declarations and doc comments, array/match syntax, and an incomplete source with two diagnostics and error nodes.
 - `bootstrap-check`, `bootstrap-analysis-identity`, `bootstrap-analysis-recovery`, `bootstrap-fixed-point` and `bootstrap-native-self` passed on the schema 3 source snapshot. The fixed point compared `stage1.mlbc` with `stage2.mlbc` (both SHA-256 `46e1fa7a08a4b3af6c91d6c07a5bdc3e1b4a52c6872d3f5d21d45b01247286c7`); native self-host compared three assemblies (all SHA-256 `ee7d1cddeefee1e77dff7a36af5f68ef450e85a86ae3f10f319e6cbe8c6e3bc1`).
 - The direct result exposes 10 integer arrays in `AnalysisSyntax`. Schema 3 adds full declaration ranges and raw doc spans while retaining schema 1 and 2 CLI output. Declaration nodes, precise ranges for all malformed constructs, name uses and types remain outside this slice.
+
+## 2026-12-12 — file-local import bindings
+
+- `ProjectResolver.sourceBindings` maps source-order imports to resolved file indexes while retaining the import span in its own file. Builtin imports have zero file targets; after an unresolved import, target arrays remain aligned with later imports.
+- `scripts/test-project-source-bindings.sh "$MOIL_PREDECESSOR"` passed in an isolated Git snapshot containing this project slice (`project source bindings ok`, fixture status 42). The fixture checks a resolved type import, a builtin import, a package import with two ordered targets and a missing import with its local diagnostic span. A manifest supplies the package listing for portability.
+- The project build still calls `join`; full per-file semantic compilation remains pending.

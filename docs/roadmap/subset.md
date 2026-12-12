@@ -28,6 +28,10 @@ execution. Other accepted expressions can still use direct emission.
 Git clones of one commit on one host. Its report records provenance and marks
 independent DDC as unproven.
 
+Project source units now expose import-to-file bindings with file-local spans
+and deterministic target indexes. The build still compiles a joined buffer;
+per-file semantic compilation is a later step.
+
 The semantic pass now reports `MOISL4019` before emission when an explicit
 non-`unit` function can finish without returning a value. It follows block
 order and requires both `if` arms to return; loops are treated as possibly

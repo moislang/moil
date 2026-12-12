@@ -1,0 +1,71 @@
+package mois.compiler.app
+
+import mois.compiler.project
+
+func main(): int {
+    var pool: int[] = []
+    var rootPackageStart: int[] = []
+    var rootPackageCount: int[] = []
+    var rootDirStart: int[] = []
+    var rootDirCount: int[] = []
+    var rootLibrary: int[] = []
+    var filePathStart: int[] = []
+    var filePathCount: int[] = []
+    var filePackageStart: int[] = []
+    var filePackageCount: int[] = []
+    var visited: int[] = []
+    var order: int[] = []
+    var unitStart: int[] = []
+    var unitLine: int[] = []
+    let model = Project(pool, rootPackageStart, rootPackageCount, rootDirStart,
+        rootDirCount, rootLibrary, filePathStart, filePathCount,
+        filePackageStart, filePackageCount, visited, order, unitStart, unitLine)
+    let text = ProjectText("")
+    let packageName = PackageName(text.bytesOf("bootstrap.fixture"))
+    model.addRoot(packageName, ProjectPath(text.bytesOf("bootstrap/fixtures")), 0)
+    let firstPath = ProjectPath(text.bytesOf("bootstrap/fixtures/ProjectSourceUnitA.moi"))
+    let secondPath = ProjectPath(text.bytesOf("bootstrap/fixtures/ProjectSourceUnitB.moi"))
+    let missingPath = ProjectPath(text.bytesOf("bootstrap/fixtures/ProjectSourceBindingMissing.moi"))
+    let packagePath = ProjectPath(text.bytesOf("bootstrap/fixtures/ProjectSourceBindingPackage.moi"))
+    let first = model.addFile(firstPath, packageName, text)
+    let second = model.addFile(secondPath, packageName, text)
+    let missing = model.addFile(missingPath, packageName, text)
+    let packageFile = model.addFile(packagePath, packageName, text)
+    model.appendOrder(second)
+    model.appendOrder(first)
+    model.appendOrder(missing)
+    model.appendOrder(packageFile)
+    let resolver = ProjectResolver()
+    let sourceOrder = resolver.sourceOrder(model, text)
+    var reportPath: int[] = []
+    let report = ProjectReport(0, 0, 0, 0, reportPath)
+    let bindings = resolver.sourceBindings(model, text, sourceOrder, 1, report)
+    let boundUnit = resolver.sourceUnit(model, text, sourceOrder, 1)
+    if report.failed() || bindings.fileIndex != first { return 1 }
+    if boundUnit.importCount() != 1 || bindings.targetStarts.len() != 1 { return 2 }
+    if bindings.targetCount(0) != 1 || bindings.targetAt(0, 0) != second { return 3 }
+    let importEntry = boundUnit.importAt(0)
+    if importEntry.line != 2 || importEntry.start >= importEntry.end { return 4 }
+    if text.negate(text.same(importEntry.name, text.bytesOf("bootstrap.fixture.ProjectSourceUnitB"))) { return 5 }
+    var missingReportPath: int[] = []
+    let missingReport = ProjectReport(0, 0, 0, 0, missingReportPath)
+    let unresolved = resolver.sourceBindings(model, text, sourceOrder, 2, missingReport)
+    let unresolvedUnit = resolver.sourceUnit(model, text, sourceOrder, 2)
+    if unresolved.fileIndex != missing { return 6 }
+    if missingReport.diagnosticCode() != 6009 || missingReport.diagnosticLine() != 3 { return 7 }
+    let missingEntry = unresolvedUnit.importAt(1)
+    if missingReport.diagnosticStart() != missingEntry.start || missingReport.diagnosticEnd() != missingEntry.end { return 8 }
+    if text.negate(text.same(missingReport.diagnosticPath(), missingPath.bytes())) { return 9 }
+    if unresolved.targetStarts.len() != 3 || unresolved.targetCounts.len() != 3 { return 10 }
+    if unresolved.targetCount(0) != 0 || unresolved.targetCount(1) != 0 || unresolved.targetCount(2) != 0 { return 11 }
+    var packageReportPath: int[] = []
+    let packageReport = ProjectReport(0, 0, 0, 0, packageReportPath)
+    let packageBindings = resolver.sourceBindings(model, text, sourceOrder, 3, packageReport)
+    if packageReport.failed() || packageBindings.fileIndex != packageFile { return 12 }
+    if packageBindings.targetCount(0) != 2 { return 13 }
+    let firstMember = model.filePath(packageBindings.targetAt(0, 0))
+    let secondMember = model.filePath(packageBindings.targetAt(0, 1))
+    if text.negate(text.same(firstMember.bytes(), text.bytesOf("bootstrap/fixtures/ProjectBindingsPackage/First.moi"))) { return 14 }
+    if text.negate(text.same(secondMember.bytes(), text.bytesOf("bootstrap/fixtures/ProjectBindingsPackage/Second.moi"))) { return 15 }
+    return 42
+}

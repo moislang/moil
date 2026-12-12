@@ -219,6 +219,33 @@ class ProjectResolver {
         return ProjectSourceUnit(fileIndex, path, packageBytes, source, importStarts, importCounts, importLines)
     }
 
+    // Preserve each import's source span and its resolved file targets without
+    // assembling a synthetic source buffer. Package imports can name several
+    // files; type imports name one. The closure is expected to be visited first.
+    public method sourceBindings(model: Project, text: ProjectText, order: int[], position: int, report: ProjectReport): ProjectSourceBindings {
+        let unit = sourceUnit(model, text, order, position)
+        var targetStarts: int[] = []
+        var targetCounts: int[] = []
+        var targetFiles: int[] = []
+        var importIndex = 0
+        while importIndex < unit.importCount() {
+            let importEntry = unit.importAt(importIndex)
+            targetStarts.push(targetFiles.len())
+            var files: int[] = []
+            if report.passing() && text.negate(text.startsWith(importEntry.name, text.builtinPrefix())) {
+                files = resolveImport(model, importEntry.name, unit.path, importEntry.line, importEntry.start, text, report)
+            }
+            var targetIndex = 0
+            while targetIndex < files.len() {
+                targetFiles.push(files[targetIndex])
+                targetIndex = targetIndex + 1
+            }
+            targetCounts.push(files.len())
+            importIndex = importIndex + 1
+        }
+        return ProjectSourceBindings(unit.fileIndex, targetStarts, targetCounts, targetFiles)
+    }
+
     // File-local package and import scope for the joined compiler pipeline.
     public method compilerScope(model: Project, text: ProjectText): CompilerScope {
         var bytes: int[] = []

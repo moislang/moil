@@ -1,0 +1,6 @@
+package bootstrap.fixture
+import builtin.runtime
+import bootstrap.fixture.Missing
+import bootstrap.fixture.ProjectSourceUnitB
+
+func missing(): int { return 0 }
