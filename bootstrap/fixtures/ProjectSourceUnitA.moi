@@ -1,0 +1,4 @@
+package bootstrap.fixture
+import bootstrap.fixture.ProjectSourceUnitB
+
+func first(): int { return 1 }

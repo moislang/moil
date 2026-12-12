@@ -106,7 +106,7 @@ The `bootstrap/src/` directory layout and logical ownership are:
 |---|---|---|
 | Application | `app/Compiler.moi` | CLI dispatch and compiler command coordination |
 | Project aggregate | `project/Project.moi`, `project/ProjectPath.moi`, `project/PackageName.moi` | Own project roots, discovered files, package identities, paths and dependency order |
-| Project services | `project/ProjectCommand.moi`, `ProjectLoader.moi`, `ProjectResolver.moi`, `ProjectIndexer.moi`, `ProjectProperties.moi`, `ProjectListing.moi`, `ProjectText.moi`, `ProjectReport.moi` | Load project inputs, resolve module closure, join sources, index files and report project diagnostics |
+| Project services | `project/ProjectCommand.moi`, `ProjectLoader.moi`, `ProjectResolver.moi`, `ProjectSourceUnit.moi`, `ProjectIndexer.moi`, `ProjectProperties.moi`, `ProjectListing.moi`, `ProjectText.moi`, `ProjectReport.moi` | Load project inputs, resolve module closure, expose [file-local source units](project-source-units.md), join sources for the current build, index files and report project diagnostics |
 | Compilation pipeline | `pipeline/CompilationPipeline.moi`, `diagnostics/DiagnosticFormatter.moi` | Compile sequencing through the root-compatible byte-array contract, validation and SnBC image writing |
 | Frontend | `frontend/Lex.moi`, `Parse.moi`, `ParseDecl.moi`, `ScopeParse.moi` | Tokenization and parsing |
 | Semantics | `semantic/ScopeMatch.moi`, `ScopeEmit.moi`, `BorrowCheck.moi`, `MatchCheck.moi` | Resolve scoped behavior and perform current semantic checks |

@@ -58,6 +58,7 @@ bootstrap/src/project/ProjectProperties.moi|root|native
 bootstrap/src/project/Project.moi|root|native
 bootstrap/src/project/ProjectListing.moi|root|native
 bootstrap/src/project/ProjectLoader.moi|root|native
+bootstrap/src/project/ProjectSourceUnit.moi|root|native
 bootstrap/src/project/ProjectResolver.moi|root|native
 bootstrap/src/project/ProjectIndexer.moi|root|native
 bootstrap/src/project/ProjectCommand.moi|root|native

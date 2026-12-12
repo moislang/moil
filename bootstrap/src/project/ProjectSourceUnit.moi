@@ -1,0 +1,35 @@
+package mois.compiler.project
+
+// One import as written in a source file. Spans are local UTF-8 byte offsets.
+class ProjectSourceImport {
+    public var name: int[]
+    public var start: int
+    public var end: int
+    public var line: int
+}
+
+// Resolved source before the transitional joined compilation unit is built.
+// The file path and package are byte strings to preserve exact identity.
+class ProjectSourceUnit {
+    public var fileIndex: int
+    public var path: int[]
+    public var packageName: int[]
+    public var source: int[]
+    public var importStarts: int[]
+    public var importCounts: int[]
+    public var importLines: int[]
+
+    public method importCount(): int { return importStarts.len() }
+
+    public method importAt(index: int): ProjectSourceImport {
+        let start = importStarts[index]
+        let count = importCounts[index]
+        var name: int[] = []
+        var at = 0
+        while at < count {
+            name.push(source[start + at])
+            at = at + 1
+        }
+        return ProjectSourceImport(name, start, start + count, importLines[index])
+    }
+}

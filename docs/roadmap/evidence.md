@@ -521,3 +521,10 @@ This file started with no technical results. Entries must record observed facts,
 - `python3 scripts/differential-corpus.py --candidate-repo "$MOIL_REPO" --candidate "$MOIL_CANDIDATE" --reference-repo "$REFERENCE_REPO" --reference "$MOIL_REFERENCE" --output-dir "$REPORT_DIR" --warmups 1 --samples 3` completed all 11 manifest cases: eight runtime parity checks, two declared diagnostic-code differences and one explicitly versioned equality divergence.
 - The JSON report records Git revisions, dirty state, source/compiler/manifest hashes, artifact sizes and hashes, and compile/runtime timing samples. It contains no local compiler paths or private remote URL. The run used dirty development checkouts; `--require-clean` remains the gate for publishable benchmark results.
 - The corpus is an initial sample, not broad language compatibility. Process startup is included in timings and peak RSS is not instrumented.
+
+## 2026-12-12 — per-file source snapshots and further analysis diagnostics
+
+- `ProjectResolver.sourceOrder` and `sourceUnit` now expose exact source bytes, path, package and import spans for each resolved file without joining buffers. `scripts/test-project-source-units.sh "$MOIL_PREDECESSOR"` built the fixture and returned `project source units ok` (fixture status 42).
+- `make bootstrap-analysis-recovery MOIL="$MOIL_PREDECESSOR"` passed with an additional fixture that reports independent `MOISL4001` and `MOISL4005` errors from separate functions; the build path still reports its first error. `bootstrap-check` passed with 64 root and 63 native modules.
+- On the integrated frozen sources, `make bootstrap-fixed-point MOIL="$MOIL_PREDECESSOR"` compared identical stage images (SHA-256 `115df26744672211ad7a44fe2b33b875385b88727d30d8ba73daf05907da17a8`), and `make bootstrap-native-self MOIL="$MOIL_PREDECESSOR"` compared three identical assemblies (SHA-256 `c0bb7f3df1db2cabcd548d79e182500d39eff219eb0905758d70ba79d78f0928`).
+- The source-unit API is preparatory: the project build still compiles a joined buffer. Analysis can collect one emission-time error per function; semantic failures within a function and related spans remain open.

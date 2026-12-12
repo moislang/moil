@@ -1,0 +1,47 @@
+package mois.compiler.app
+
+import mois.compiler.project
+
+func main(): int {
+    var pool: int[] = []
+    var rootPackageStart: int[] = []
+    var rootPackageCount: int[] = []
+    var rootDirStart: int[] = []
+    var rootDirCount: int[] = []
+    var rootLibrary: int[] = []
+    var filePathStart: int[] = []
+    var filePathCount: int[] = []
+    var filePackageStart: int[] = []
+    var filePackageCount: int[] = []
+    var visited: int[] = []
+    var order: int[] = []
+    var unitStart: int[] = []
+    var unitLine: int[] = []
+    let model = Project(pool, rootPackageStart, rootPackageCount, rootDirStart,
+        rootDirCount, rootLibrary, filePathStart, filePathCount,
+        filePackageStart, filePackageCount, visited, order, unitStart, unitLine)
+    let text = ProjectText("")
+    let packageName = PackageName(text.bytesOf("bootstrap.fixture"))
+    let firstPath = ProjectPath(text.bytesOf("bootstrap/fixtures/ProjectSourceUnitA.moi"))
+    let secondPath = ProjectPath(text.bytesOf("bootstrap/fixtures/ProjectSourceUnitB.moi"))
+    let first = model.addFile(firstPath, packageName, text)
+    let second = model.addFile(secondPath, packageName, text)
+    model.appendOrder(second)
+    model.appendOrder(first)
+    let resolver = ProjectResolver()
+    let sourceOrder = resolver.sourceOrder(model, text)
+    if sourceOrder.len() != 2 { return 1 }
+    let secondUnit = resolver.sourceUnit(model, text, sourceOrder, 0)
+    let firstUnit = resolver.sourceUnit(model, text, sourceOrder, 1)
+    if secondUnit.fileIndex != second || firstUnit.fileIndex != first { return 2 }
+    if secondUnit.importCount() != 0 || firstUnit.importCount() != 1 { return 3 }
+    let importEntry = firstUnit.importAt(0)
+    if text.negate(text.same(importEntry.name, text.bytesOf("bootstrap.fixture.ProjectSourceUnitB"))) { return 4 }
+    if importEntry.start < 0 || importEntry.end > firstUnit.source.len() { return 5 }
+    if text.compareRange(firstUnit.source, importEntry.start, importEntry.end - importEntry.start,
+        importEntry.name, 0, importEntry.name.len()) != 0 { return 6 }
+    if importEntry.line != 2 { return 7 }
+    if text.negate(text.same(firstUnit.packageName, text.bytesOf("bootstrap.fixture"))) { return 8 }
+    if text.negate(text.same(firstUnit.path, firstPath.bytes())) { return 9 }
+    return 42
+}

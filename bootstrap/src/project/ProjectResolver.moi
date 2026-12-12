@@ -187,6 +187,38 @@ class ProjectResolver {
         return order
     }
 
+    // Typed, file-local input to the future per-file compiler pipeline.
+    // This does not rewrite headers or combine source buffers. The existing
+    // build path still calls join until the frontend accepts these units.
+    public method sourceOrder(model: Project, text: ProjectText): int[] {
+        return emissionOrder(model, text)
+    }
+
+    public method sourceUnit(model: Project, text: ProjectText, order: int[], position: int): ProjectSourceUnit {
+        let fileIndex = order[position]
+        let projectPath = model.filePath(fileIndex)
+        let path = projectPath.bytes()
+        let packageName = model.filePackage(fileIndex)
+        let packageBytes = packageName.bytes()
+        let source = text.readFile(path)
+        var starts: int[] = []
+        var counts: int[] = []
+        var lines: int[] = []
+        let header = SourceHeader(-1, 0, 0, 0, starts, counts, lines, 0, 0)
+        header.scan(source)
+        var importStarts: int[] = []
+        var importCounts: int[] = []
+        var importLines: int[] = []
+        var imported = 0
+        while imported < header.importCount() {
+            importStarts.push(header.importStart(imported))
+            importCounts.push(header.importLength(imported))
+            importLines.push(header.importLine(imported))
+            imported = imported + 1
+        }
+        return ProjectSourceUnit(fileIndex, path, packageBytes, source, importStarts, importCounts, importLines)
+    }
+
     // File-local package and import scope for the joined compiler pipeline.
     public method compilerScope(model: Project, text: ProjectText): CompilerScope {
         var bytes: int[] = []
