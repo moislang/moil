@@ -515,3 +515,9 @@ This file started with no technical results. Entries must record observed facts,
 - `make bootstrap-fixed-point MOIL="$MOIL_PREDECESSOR"` passed on the frozen worktree: `cmp stage1.mlbc stage2.mlbc` succeeded, and both images have SHA-256 `3cc7f1862b68442a5b2abc8442acdb68740ddebe2e77d44ec8aab96376ded953`.
 - `make bootstrap-native-self MOIL="$MOIL_PREDECESSOR"` passed: the predecessor, stage 2 and stage 3 assembly comparisons succeeded; all three assemblies have SHA-256 `160e01bebf9631ea0fbd2301b3633eed7c6a8e9919b7deb9fa69103812a0c6a1`.
 - Schema 2 does not yet expose syntax nodes or collect all semantic failures.
+
+## 2026-12-12 — initial differential corpus and timing samples
+
+- `python3 scripts/differential-corpus.py --candidate-repo "$MOIL_REPO" --candidate "$MOIL_CANDIDATE" --reference-repo "$REFERENCE_REPO" --reference "$MOIL_REFERENCE" --output-dir "$REPORT_DIR" --warmups 1 --samples 3` completed all 11 manifest cases: eight runtime parity checks, two declared diagnostic-code differences and one explicitly versioned equality divergence.
+- The JSON report records Git revisions, dirty state, source/compiler/manifest hashes, artifact sizes and hashes, and compile/runtime timing samples. It contains no local compiler paths or private remote URL. The run used dirty development checkouts; `--require-clean` remains the gate for publishable benchmark results.
+- The corpus is an initial sample, not broad language compatibility. Process startup is included in timings and peak RSS is not instrumented.

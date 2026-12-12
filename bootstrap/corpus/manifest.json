@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "cases": [
+    {"name": "hello", "category": "io", "source": "bootstrap/fixtures/Hello.moi", "mode": "run", "exit": 0, "stdout": "mois bootstrap ok\n"},
+    {"name": "numeric", "category": "arithmetic", "source": "bootstrap/fixtures/NumericVm.moi", "mode": "run", "exit": 48, "stdout": ""},
+    {"name": "flow", "category": "control-flow", "source": "bootstrap/fixtures/NumericFlow.moi", "mode": "run", "exit": 48, "stdout": ""},
+    {"name": "calls", "category": "functions", "source": "bootstrap/fixtures/VmCalls.moi", "mode": "run", "exit": 16, "stdout": "610\n6\n"},
+    {"name": "enum-match", "category": "enums-and-match", "source": "bootstrap/fixtures/VmEnumMatch.moi", "mode": "run", "exit": 147, "stdout": "111\n1114\n1169\n2\n"},
+    {"name": "array-write", "category": "arrays", "source": "bootstrap/fixtures/VmArraySet.moi", "mode": "run", "exit": 42, "stdout": ""},
+    {"name": "operators", "category": "operators", "source": "bootstrap/fixtures/OperatorTypes.moi", "mode": "run", "exit": 42, "stdout": ""},
+    {"name": "immutable-bindings", "category": "bindings", "source": "bootstrap/fixtures/ImmutableBindings.moi", "mode": "run", "exit": 42, "stdout": ""},
+    {"name": "equality-gap", "category": "equality", "source": "bootstrap/fixtures/VmEquality.moi", "mode": "known-divergence", "referenceExit": 0, "candidateExit": 0, "referenceStdout": "false\ntrue\nfalse\nfalse\ntrue\n", "candidateStdout": "true\ntrue\ntrue\ntrue\ntrue\n"},
+    {"name": "missing-brace", "category": "syntax", "source": "bootstrap/fixtures/InvalidParse.moi", "mode": "reject", "referenceCode": "MOISL0008", "candidateCode": "MOISL2001"},
+    {"name": "typed-binding", "category": "types", "source": "bootstrap/fixtures/InvalidTypedLet.moi", "mode": "reject", "referenceCode": "MOISL0138", "candidateCode": "MOISL4001"}
+  ]
+}
