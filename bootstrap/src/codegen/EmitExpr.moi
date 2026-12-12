@@ -255,7 +255,13 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         }
         let fitsInteger = integerWidth(currentType) > 0 && integerWidth(currentType) <= 32 && integerWidth(rhs_ty) > integerWidth(currentType) && integerLiteralFits(src, exprStart(bg, rhs), currentType)
         let fitsIntegerArray = isArrayType(currentType) && isIntType(elementType(currentType)) && integerArrayLiteralFits(src, exprStart(bg, rhs), elementType(currentType))
-        if currentType != 0 && rhs_ty != 0 && currentType != rhs_ty && fitsInteger == false && fitsIntegerArray == false && incompatibleTypes(src, bg, currentType, rhs_ty) {
+        var assignmentMismatch = 0
+        if currentType != 0 && rhs_ty != 0 && currentType != rhs_ty {
+            if incompatibleTypes(src, bg, currentType, rhs_ty) { assignmentMismatch = 1 }
+        }
+        if fitsInteger { assignmentMismatch = 0 }
+        if fitsIntegerArray { assignmentMismatch = 0 }
+        if assignmentMismatch != 0 {
             cx.failed = 1
             cx.error_phase = 5
             cx.error_start = bg.na[lhs]
@@ -294,7 +300,13 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         }
         let fitsInteger = integerWidth(fieldType) > 0 && integerWidth(fieldType) <= 32 && integerWidth(rhs_ty) > integerWidth(fieldType) && integerLiteralFits(src, exprStart(bg, rhs), fieldType)
         let fitsIntegerArray = isArrayType(fieldType) && isIntType(elementType(fieldType)) && integerArrayLiteralFits(src, exprStart(bg, rhs), elementType(fieldType))
-        if fieldType != 0 && rhs_ty != 0 && fieldType != rhs_ty && fitsInteger == false && fitsIntegerArray == false && incompatibleTypes(src, bg, fieldType, rhs_ty) {
+        var assignmentMismatch = 0
+        if fieldType != 0 && rhs_ty != 0 && fieldType != rhs_ty {
+            if incompatibleTypes(src, bg, fieldType, rhs_ty) { assignmentMismatch = 1 }
+        }
+        if fitsInteger { assignmentMismatch = 0 }
+        if fitsIntegerArray { assignmentMismatch = 0 }
+        if assignmentMismatch != 0 {
             cx.failed = 1
             cx.error_phase = 6
             cx.error_start = bg.nc[lhs]
