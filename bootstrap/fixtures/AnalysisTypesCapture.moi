@@ -1,0 +1,31 @@
+package mois.compiler.app
+
+import mois.compiler.analysis
+import mois.compiler.analysis.result
+
+func main(): int {
+    let source = read_bytes("bootstrap/fixtures/AnalysisTypesSource.moi")
+    let result = AnalysisResult()
+    let api = AnalysisApi()
+    if api.analyzeAtPath(source, "fixtures/AnalysisTypesSource.moi", result) != 0 { return 1 }
+    if result.types.functionReturns.len() != 3 { return 2 }
+    if result.types.functionReturns[0] != -7 || result.types.functionReturns[1] != -7 ||
+       result.types.functionReturns[2] != -7 { return 3 }
+    var staticCount = 0
+    var functionIndex = 0
+    while functionIndex < result.types.functionStatic.len() {
+        if result.types.functionStatic[functionIndex] != 0 { staticCount = staticCount + 1 }
+        functionIndex = functionIndex + 1
+    }
+    if staticCount != 1 { return 4 }
+    if result.types.parameterTypes.len() != 2 { return 5 }
+    if result.types.parameterTypes[0] != -7 || result.types.parameterTypes[1] != -2 { return 6 }
+    if result.types.parameterFunctions[0] != result.types.parameterFunctions[1] { return 7 }
+    if result.types.functionStatic[result.types.parameterFunctions[0]] != 0 { return 13 }
+    if result.types.fieldTypes.len() != 1 || result.types.fieldTypes[0] != -7 { return 8 }
+    if result.types.localTypes.len() != 3 { return 9 }
+    if result.types.localTypes[0] != -7 { return 10 }
+    if result.types.localTypes[1] != 1 { return 11 }
+    if result.types.localTypes[2] != -7 { return 12 }
+    return 42
+}

@@ -179,10 +179,31 @@ scope from that index. Unresolved and ambiguous globals use `-1`.
 
 This first name slice resolves direct identifiers within one source file.
 Members, type names, imports, `for`/`match` bindings, trait/interface links
-and overrides are not resolved here. The table does not yet provide
-`visibleAt(offset)`; consumers can inspect the scope and local arrays. The
+and overrides are not resolved here. A standalone `AnalysisNames` object can
+compute `visibleAt(offset, globalKinds, globalStarts, globalLengths)` with
+shadowing, but the predecessor cannot call that method through
+`AnalysisResult.names`; the result does not yet expose a usable wrapper.
+Consumers can inspect the scope and local arrays. The
 current matching is lexical and does not establish type or package aware
 resolution.
+
+## In-process type preview
+
+`AnalysisResult.types` holds an `AnalysisTypes` data object with parallel
+tables for function names, return type IDs and `static` flags; parameter
+names, types and owning function indexes; field names and types; and local
+names and declared or emission-inferred types. `typeTextBytes(typeId)` on a
+standalone `AnalysisTypes` object returns a UTF-8 spelling as `int[]`.
+Unknown or invalid IDs print `?`. IDs are local to one analysis result; named
+types currently print their source spelling without a package qualifier.
+
+This preview does not change CLI schema 4. It does not yet provide the
+planned `typeText(typeId): string`, `typeAt(offset)` or `membersOf(typeId)`.
+The current predecessor cannot convert arbitrary UTF-8 bytes to `string` in
+memory, and calling a method through the nested `result.types` field is not
+supported by that stage. A separately constructed `AnalysisTypes` object can
+perform the text query. `for`/`match` binding types and full expression types
+remain outside this slice.
 
 ## Current boundary
 

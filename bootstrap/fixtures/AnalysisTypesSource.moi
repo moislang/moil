@@ -1,0 +1,21 @@
+package mois.compiler.app
+
+struct Box {
+    var value: int
+}
+
+class Offset {
+    public static method one(): int { return 1 }
+}
+
+func helper(value: int, flag: bool): int {
+    let total: int = value
+    if flag { return total }
+    return 0
+}
+
+func main(): int {
+    let box: Box = Box(3)
+    var inferred = helper(box.value, true)
+    return inferred + Offset.one() + 38
+}

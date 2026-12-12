@@ -32,6 +32,13 @@ Project source units now expose import-to-file bindings with file-local spans
 and deterministic target indexes. The build still compiles a joined buffer;
 per-file semantic compilation is a later step.
 
+A standalone `AnalysisNames` object can compute visible names with shadowing;
+the predecessor cannot call that method through `AnalysisResult.names`, so the
+result-level `visibleAt` contract is still pending. `AnalysisResult.types`
+previews function signatures and field/local types. Its `typeTextBytes` method
+prints UTF-8 bytes on a standalone type object; `typeText` as `string`,
+expression types and member lookup remain future work.
+
 The semantic pass now reports `MOISL4019` before emission when an explicit
 non-`unit` function can finish without returning a value. It follows block
 order and requires both `if` arms to return; loops are treated as possibly

@@ -1,0 +1,6 @@
+package mois.compiler.app
+
+func main(): int {
+    let wrong: int = true
+    return 42
+}

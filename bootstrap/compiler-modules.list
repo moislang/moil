@@ -3,6 +3,7 @@ bootstrap/src/core/SymbolResolve.moi|root|native
 bootstrap/src/ir/TypedIr.moi|root|native
 bootstrap/src/analysis/result/AnalysisSyntax.moi|root|native
 bootstrap/src/analysis/result/AnalysisNames.moi|root|native
+bootstrap/src/analysis/result/AnalysisTypes.moi|root|native
 bootstrap/src/analysis/result/AnalysisResult.moi|root|native
 bootstrap/src/diagnostics/DiagnosticFormatter.moi|root|native
 bootstrap/src/frontend/Lex.moi|root|native

@@ -1,0 +1,36 @@
+package mois.compiler.app
+
+import mois.compiler.analysis.result
+
+func sameTypeBytes(left: int[], right: int[]): bool {
+    if left.len() != right.len() { return false }
+    var index = 0
+    while index < left.len() {
+        if left[index] != right[index] { return false }
+        index = index + 1
+    }
+    return true
+}
+
+func main(): int {
+    let types = AnalysisTypes()
+    types.reset()
+    types.sourceBytes = [66, 111, 120, 84]
+    types.structureStarts = [0]
+    types.structureLengths = [3]
+    types.parameterTypeStarts = [3]
+    types.parameterTypeLengths = [1]
+    types.genericBases = [0]
+    types.genericArgStarts = [0]
+    types.genericArgCounts = [1]
+    types.genericArgs = [-7]
+
+    if sameTypeBytes(types.typeTextBytes(-7), [105, 110, 116, 51, 50]) {} else { return 1 }
+    if sameTypeBytes(types.typeTextBytes(-27), [105, 110, 116, 51, 50, 91, 93]) {} else { return 2 }
+    if sameTypeBytes(types.typeTextBytes(1), [66, 111, 120]) {} else { return 3 }
+    if sameTypeBytes(types.typeTextBytes(1000000), [84]) {} else { return 4 }
+    if sameTypeBytes(types.typeTextBytes(2000000), [66, 111, 120, 60, 105, 110, 116, 51, 50, 62]) {} else { return 5 }
+    if sameTypeBytes(types.typeTextBytes(2010000), [66, 111, 120, 60, 105, 110, 116, 51, 50, 62, 91, 93]) {} else { return 6 }
+    if sameTypeBytes(types.typeTextBytes(0), [63]) {} else { return 7 }
+    return 42
+}

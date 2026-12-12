@@ -34,7 +34,7 @@ LIBRARY_ROOT := bootstrap/library
 LIBRARY_ROOT_FIXTURES := LibrarySearch LibrarySorting LibraryIntArray LibraryBinaryHeap LibraryBinaryTree LibraryIntMap
 ROOT_PROJECT := $(BUILD_DIR)/root-project
 
-.PHONY: toolchain-bootstrap-check toolchain-check toolchain-native-types bootstrap-target-cli bootstrap-native-target bootstrap-native-self-target bootstrap-native-self-emit bootstrap-native-self-run bootstrap-native-linux-aarch64-emit bootstrap-native-linux-aarch64-run bootstrap-root-project bootstrap-architecture bootstrap-check bootstrap-build bootstrap-self-host bootstrap-fixed-point bootstrap-seed-stage bootstrap-seed-fixed-point bootstrap-seed-refresh bootstrap-smoke bootstrap-diagnostics bootstrap-generics bootstrap-analysis-identity bootstrap-analysis-recovery bootstrap-analysis-syntax bootstrap-analysis-names bootstrap-decimal-scale bootstrap-decimal-divide-to-scale bootstrap-typed-cfg-unary-negation bootstrap-project-source-bindings bootstrap-self-imports bootstrap-self-project-closure bootstrap-image-check bootstrap-vm bootstrap-vm-self bootstrap-native bootstrap-native-self bootstrap-library bootstrap-library-root bootstrap-project bootstrap-project-listing
+.PHONY: toolchain-bootstrap-check toolchain-check toolchain-native-types bootstrap-target-cli bootstrap-native-target bootstrap-native-self-target bootstrap-native-self-emit bootstrap-native-self-run bootstrap-native-linux-aarch64-emit bootstrap-native-linux-aarch64-run bootstrap-root-project bootstrap-architecture bootstrap-check bootstrap-build bootstrap-self-host bootstrap-fixed-point bootstrap-seed-stage bootstrap-seed-fixed-point bootstrap-seed-refresh bootstrap-smoke bootstrap-diagnostics bootstrap-generics bootstrap-analysis-identity bootstrap-analysis-recovery bootstrap-analysis-syntax bootstrap-analysis-names bootstrap-analysis-visible-at bootstrap-analysis-types bootstrap-decimal-scale bootstrap-decimal-divide-to-scale bootstrap-typed-cfg-unary-negation bootstrap-project-source-bindings bootstrap-self-imports bootstrap-self-project-closure bootstrap-image-check bootstrap-vm bootstrap-vm-self bootstrap-native bootstrap-native-self bootstrap-library bootstrap-library-root bootstrap-project bootstrap-project-listing
 
 # Exercise the pinned compiler from the separate moi-toolchain repository.
 # The fixture covers fixed-width values, typed collections, and native method calls.
@@ -96,6 +96,12 @@ bootstrap-analysis-syntax:
 
 bootstrap-analysis-names:
 	sh scripts/test-analysis-names.sh $(MOIL) $(BUILD_DIR)/analysis-names
+
+bootstrap-analysis-visible-at:
+	sh scripts/test-analysis-visible-at.sh $(MOIL) $(BUILD_DIR)/analysis-visible-at
+
+bootstrap-analysis-types:
+	sh scripts/test-analysis-types.sh $(MOIL) $(BUILD_DIR)/analysis-types
 
 bootstrap-decimal-scale:
 	$(MAKE) bootstrap-root-project BUILD_DIR=$(BUILD_DIR)/decimal-scale

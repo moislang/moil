@@ -1,0 +1,14 @@
+package mois.compiler.app
+
+import mois.compiler.analysis
+import mois.compiler.analysis.result
+
+func main(): int {
+    let source = read_bytes("bootstrap/fixtures/AnalysisTypesInvalidSource.moi")
+    let result = AnalysisResult()
+    let api = AnalysisApi()
+    if api.analyzeAtPath(source, "fixtures/AnalysisTypesInvalidSource.moi", result) != 1 { return 1 }
+    if result.diagnosticCodes.len() == 0 || result.diagnosticCodes[0] != 4001 { return 2 }
+    if result.types.localTypes.len() != 1 || result.types.localTypes[0] != -7 { return 3 }
+    return 42
+}

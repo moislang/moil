@@ -1,0 +1,247 @@
+package mois.compiler.analysis.result
+import mois.compiler.core
+
+func emptyTypeInts(): int[] {
+    var values: int[] = []
+    return values
+}
+
+// Declared and emission-inferred types, copied from the build's compiler state.
+// Type codes are snapshot-local; typeTextBytes gives a stable UTF-8 spelling.
+class AnalysisTypes {
+    public var sourceBytes: int[]
+    public var structureStarts: int[]
+    public var structureLengths: int[]
+    public var parameterTypeStarts: int[]
+    public var parameterTypeLengths: int[]
+    public var genericBases: int[]
+    public var genericArgStarts: int[]
+    public var genericArgCounts: int[]
+    public var genericArgs: int[]
+    public var functionStarts: int[]
+    public var functionLengths: int[]
+    public var functionReturns: int[]
+    public var functionStatic: int[]
+    public var parameterStarts: int[]
+    public var parameterLengths: int[]
+    public var parameterTypes: int[]
+    public var parameterFunctions: int[]
+    public var fieldStarts: int[]
+    public var fieldLengths: int[]
+    public var fieldTypes: int[]
+    public var localStarts: int[]
+    public var localLengths: int[]
+    public var localTypes: int[]
+
+    public method reset(): unit {
+        sourceBytes = emptyTypeInts()
+        structureStarts = emptyTypeInts()
+        structureLengths = emptyTypeInts()
+        parameterTypeStarts = emptyTypeInts()
+        parameterTypeLengths = emptyTypeInts()
+        genericBases = emptyTypeInts()
+        genericArgStarts = emptyTypeInts()
+        genericArgCounts = emptyTypeInts()
+        genericArgs = emptyTypeInts()
+        functionStarts = emptyTypeInts()
+        functionLengths = emptyTypeInts()
+        functionReturns = emptyTypeInts()
+        functionStatic = emptyTypeInts()
+        parameterStarts = emptyTypeInts()
+        parameterLengths = emptyTypeInts()
+        parameterTypes = emptyTypeInts()
+        parameterFunctions = emptyTypeInts()
+        fieldStarts = emptyTypeInts()
+        fieldLengths = emptyTypeInts()
+        fieldTypes = emptyTypeInts()
+        localStarts = emptyTypeInts()
+        localLengths = emptyTypeInts()
+        localTypes = emptyTypeInts()
+    }
+
+    private method appendSpan(output: int[], start: int, length: int): unit {
+        if start < 0 || length <= 0 || start + length > sourceBytes.len() { output.push(63); return }
+        var index = 0
+        while index < length {
+            output.push(sourceBytes[start + index])
+            index = index + 1
+        }
+    }
+
+    private method appendPrimitive(output: int[], ty: int): unit {
+        var word: int[] = [63]
+        if ty == -1 { word = [105, 110, 116, 54, 52] }
+        if ty == -2 { word = [98, 111, 111, 108] }
+        if ty == -3 { word = [115, 116, 114, 105, 110, 103] }
+        if ty == -4 { word = [117, 110, 105, 116] }
+        if ty == -5 { word = [105, 110, 116, 56] }
+        if ty == -6 { word = [105, 110, 116, 49, 54] }
+        if ty == -7 { word = [105, 110, 116, 51, 50] }
+        if ty == -9 { word = [117, 105, 110, 116, 56] }
+        if ty == -10 { word = [117, 105, 110, 116, 49, 54] }
+        if ty == -11 { word = [117, 105, 110, 116, 51, 50] }
+        if ty == -12 { word = [117, 105, 110, 116, 54, 52] }
+        var index = 0
+        while index < word.len() { output.push(word[index]); index = index + 1 }
+    }
+
+    private method appendType(output: int[], ty: int, depth: int): unit {
+        if depth >= 16 { output.push(63); return }
+        if ty <= -21 {
+            appendType(output, ty + 20, depth + 1)
+            output.push(91)
+            output.push(93)
+            return
+        }
+        if ty >= 4000000 && ty < 5000000 {
+            appendType(output, ty - 3000000, depth + 1)
+            output.push(91)
+            output.push(93)
+            return
+        }
+        if ty >= 2010000 && ty < 3010000 {
+            appendType(output, ty - 10000, depth + 1)
+            output.push(91)
+            output.push(93)
+            return
+        }
+        if ty >= 10000 && ty < 1000000 {
+            appendType(output, ty - 10000, depth + 1)
+            output.push(91)
+            output.push(93)
+            return
+        }
+        if ty >= 2000000 && ty < 2010000 {
+            let instance = ty - 2000000
+            if instance < 0 || instance >= genericBases.len() { output.push(63); return }
+            let base = genericBases[instance]
+            if base < 0 || base >= structureStarts.len() { output.push(63); return }
+            appendSpan(output, structureStarts[base], structureLengths[base])
+            output.push(60)
+            var arg = 0
+            while arg < genericArgCounts[instance] {
+                if arg > 0 { output.push(44); output.push(32) }
+                let argument = genericArgs[genericArgStarts[instance] + arg]
+                appendType(output, argument, depth + 1)
+                arg = arg + 1
+            }
+            output.push(62)
+            return
+        }
+        if ty >= 1000000 && ty < 2000000 {
+            let parameter = ty - 1000000
+            if parameter < 0 || parameter >= parameterTypeStarts.len() { output.push(63); return }
+            appendSpan(output, parameterTypeStarts[parameter], parameterTypeLengths[parameter])
+            return
+        }
+        if ty > 0 {
+            let structure = ty - 1
+            if structure < 0 || structure >= structureStarts.len() { output.push(63); return }
+            appendSpan(output, structureStarts[structure], structureLengths[structure])
+            return
+        }
+        appendPrimitive(output, ty)
+    }
+
+    public method typeTextBytes(typeId: int): int[] {
+        var output: int[] = []
+        appendType(output, typeId, 0)
+        return output
+    }
+
+    private method localType(bg: CompilerState, start: int, length: int, declaredType: int): int {
+        if declaredType != 0 { return declaredType }
+        var result = 0
+        var index = 0
+        while index < bg.loc_ns.len() {
+            if bg.loc_ns[index] == start && bg.loc_nl[index] == length && bg.loc_ty[index] != 0 {
+                result = bg.loc_ty[index]
+            }
+            index = index + 1
+        }
+        return result
+    }
+
+    private method orderLocals(): unit {
+        var index = 1
+        while index < localStarts.len() {
+            var at = index
+            while at > 0 && localStarts[at] < localStarts[at - 1] {
+                let priorStart = localStarts[at - 1]
+                localStarts[at - 1] = localStarts[at]
+                localStarts[at] = priorStart
+                let priorLength = localLengths[at - 1]
+                localLengths[at - 1] = localLengths[at]
+                localLengths[at] = priorLength
+                let priorType = localTypes[at - 1]
+                localTypes[at - 1] = localTypes[at]
+                localTypes[at] = priorType
+                at = at - 1
+            }
+            index = index + 1
+        }
+    }
+
+    public method capture(source: int[], bg: CompilerState): unit {
+        reset()
+        var index = 0
+        while index < source.len() { sourceBytes.push(source[index]); index = index + 1 }
+        index = 0
+        while index < bg.st_ns.len() {
+            structureStarts.push(bg.st_ns[index])
+            structureLengths.push(bg.st_nl[index])
+            index = index + 1
+        }
+        index = 0
+        while index < bg.tp_ns.len() {
+            parameterTypeStarts.push(bg.tp_ns[index])
+            parameterTypeLengths.push(bg.tp_nl[index])
+            index = index + 1
+        }
+        index = 0
+        while index < bg.ti_base.len() {
+            genericBases.push(bg.ti_base[index])
+            genericArgStarts.push(bg.ti_arg_start[index])
+            genericArgCounts.push(bg.ti_arg_count[index])
+            index = index + 1
+        }
+        index = 0
+        while index < bg.ti_arg.len() { genericArgs.push(bg.ti_arg[index]); index = index + 1 }
+        index = 0
+        while index < bg.fn_ns.len() {
+            functionStarts.push(bg.fn_ns[index])
+            functionLengths.push(bg.fn_nl[index])
+            functionReturns.push(bg.fn_return_ty[index])
+            functionStatic.push(bg.fn_static[index])
+            index = index + 1
+        }
+        index = 0
+        while index < bg.par_ns.len() {
+            parameterStarts.push(bg.par_ns[index])
+            parameterLengths.push(bg.par_nl[index])
+            parameterTypes.push(bg.par_ty[index])
+            parameterFunctions.push(bg.par_fn[index])
+            index = index + 1
+        }
+        index = 0
+        while index < bg.fd_ns.len() {
+            fieldStarts.push(bg.fd_ns[index])
+            fieldLengths.push(bg.fd_nl[index])
+            fieldTypes.push(bg.fd_ty[index])
+            index = index + 1
+        }
+        index = 0
+        while index < bg.nk.len() {
+            if bg.nk[index] == 21 || bg.nk[index] == 36 {
+                let start = bg.na[index]
+                let length = bg.nb[index]
+                let ty = localType(bg, start, length, bg.nd[index])
+                localStarts.push(start)
+                localLengths.push(length)
+                localTypes.push(ty)
+            }
+            index = index + 1
+        }
+        orderLocals()
+    }
+}
