@@ -528,3 +528,15 @@ This file started with no technical results. Entries must record observed facts,
 - `make bootstrap-analysis-recovery MOIL="$MOIL_PREDECESSOR"` passed with an additional fixture that reports independent `MOISL4001` and `MOISL4005` errors from separate functions; the build path still reports its first error. `bootstrap-check` passed with 64 root and 63 native modules.
 - On the integrated frozen sources, `make bootstrap-fixed-point MOIL="$MOIL_PREDECESSOR"` compared identical stage images (SHA-256 `115df26744672211ad7a44fe2b33b875385b88727d30d8ba73daf05907da17a8`), and `make bootstrap-native-self MOIL="$MOIL_PREDECESSOR"` compared three identical assemblies (SHA-256 `c0bb7f3df1db2cabcd548d79e182500d39eff219eb0905758d70ba79d78f0928`).
 - The source-unit API is preparatory: the project build still compiles a joined buffer. Analysis can collect one emission-time error per function; semantic failures within a function and related spans remain open.
+
+## 2026-12-12 — decimal mixed-scale alignment
+
+- `Decimal` and `UnsignedDecimal` store coefficient digits least significant first. Aligning a coefficient to a larger scale now inserts zero digits before the coefficient, so mixed-scale addition, subtraction and comparison preserve value.
+- `make bootstrap-decimal-scale MOIL="$MOIL_PREDECESSOR"` passed on Darwin arm64. The fixture covers signed and unsigned mixed-scale operations, cancellation and unsigned underflow; its executable returned the required status 42. The compiler is obtained from a pinned Git checkout and supplied through `MOIL_PREDECESSOR`.
+- This gate does not cover division, rounding contexts, parsing or formatting.
+
+## 2026-12-12 — expanded differential corpus
+
+- `python3 scripts/differential-corpus.py --candidate-repo "$MOIL_REPO" --candidate "$MOIL_CANDIDATE" --reference-repo "$REFERENCE_REPO" --reference "$MOIL_REFERENCE" --output-dir "$REPORT_DIR" --warmups 1 --samples 3` completed 31 cases: 14 runtime parities, 16 rejection checks and one versioned known divergence.
+- Report schema 2 records host and target metadata plus direct-process peak RSS samples alongside timing and artifact provenance. `python3 -m py_compile scripts/differential-corpus.py` passed.
+- This run used development checkouts. It does not establish a clean benchmark baseline or a regression threshold; `--require-clean` remains available for publishable measurements.

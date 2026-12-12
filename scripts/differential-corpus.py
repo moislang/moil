@@ -52,13 +52,26 @@ def provenance(repo: Path, binary: Path, requireClean: bool) -> dict[str, object
 
 def execute(command: list[str]) -> dict[str, object]:
     started = time.perf_counter_ns()
-    result = subprocess.run(command, capture_output=True, check=False)
-    duration = time.perf_counter_ns() - started
+    with tempfile.TemporaryFile() as stdoutFile, tempfile.TemporaryFile() as stderrFile:
+        process = subprocess.Popen(command, stdout=stdoutFile, stderr=stderrFile)
+        if hasattr(os, "wait4"):
+            _, waitStatus, usage = os.wait4(process.pid, 0)
+            process.returncode = os.waitstatus_to_exitcode(waitStatus)
+            peakRssBytes = usage.ru_maxrss * (1024 if sys.platform.startswith("linux") else 1)
+        else:
+            process.wait()
+            peakRssBytes = None
+        duration = time.perf_counter_ns() - started
+        stdoutFile.seek(0)
+        stderrFile.seek(0)
+        stdout = stdoutFile.read()
+        stderr = stderrFile.read()
     return {
-        "status": result.returncode,
-        "stdout": result.stdout,
-        "stderr": result.stderr,
+        "status": process.returncode,
+        "stdout": stdout,
+        "stderr": stderr,
         "durationNs": duration,
+        "peakRssBytes": peakRssBytes,
     }
 
 
@@ -68,6 +81,15 @@ def summary(samples: list[int]) -> dict[str, object]:
         "minNs": min(samples),
         "medianNs": int(statistics.median(samples)),
         "maxNs": max(samples),
+    }
+
+
+def memorySummary(samples: list[int]) -> dict[str, object]:
+    return {
+        "samplesBytes": samples,
+        "minBytes": min(samples),
+        "medianBytes": int(statistics.median(samples)),
+        "maxBytes": max(samples),
     }
 
 
@@ -96,6 +118,7 @@ def runCase(
         raise ValueError(f"source escapes candidate checkout: {case['source']}")
     sourceHash = fileDigest(source)
     compileTimes: dict[str, list[int]] = {"reference": [], "candidate": []}
+    compileMemory: dict[str, list[int]] = {"reference": [], "candidate": []}
     artifacts: dict[str, Path] = {}
     artifactHashes: dict[str, list[str]] = {"reference": [], "candidate": []}
     rejectionCodes: dict[str, str | None] = {}
@@ -112,6 +135,8 @@ def runCase(
             checkResult(case, role, result, artifact)
             if iteration >= warmups:
                 compileTimes[role].append(result["durationNs"])
+                if result["peakRssBytes"] is not None:
+                    compileMemory[role].append(result["peakRssBytes"])
                 if artifact.exists():
                     artifactHashes[role].append(fileDigest(artifact))
                 else:
@@ -128,12 +153,14 @@ def runCase(
         "source": case["source"],
         "sourceSha256": sourceHash,
         "compile": {role: summary(values) for role, values in compileTimes.items()},
+        "compilePeakRssBytes": {
+            role: memorySummary(values) if values else None for role, values in compileMemory.items()
+        },
         "artifact": {
             role: {"bytes": path.stat().st_size, "sha256": fileDigest(path)}
             for role, path in artifacts.items()
         },
         "diagnosticCodes": rejectionCodes,
-        "peakRssBytes": None,
     }
     if case["mode"] == "reject":
         if fileDigest(source) != sourceHash:
@@ -141,6 +168,7 @@ def runCase(
         return report
 
     runtimeTimes: dict[str, list[int]] = {"reference": [], "candidate": []}
+    runtimeMemory: dict[str, list[int]] = {"reference": [], "candidate": []}
     observed: dict[str, dict[str, object]] = {}
     for iteration in range(warmups + samples):
         for role, command in (
@@ -154,6 +182,8 @@ def runCase(
             observed[role] = output
             if iteration >= warmups:
                 runtimeTimes[role].append(result["durationNs"])
+                if result["peakRssBytes"] is not None:
+                    runtimeMemory[role].append(result["peakRssBytes"])
     if case["mode"] == "run":
         if observed["candidate"] != observed["reference"]:
             raise RuntimeError(f"{case['name']}: candidate runtime differs from reference")
@@ -171,6 +201,9 @@ def runCase(
             for role in ("reference", "candidate")
         }
     report["runtime"] = {role: summary(values) for role, values in runtimeTimes.items()}
+    report["runtimePeakRssBytes"] = {
+        role: memorySummary(values) if values else None for role, values in runtimeMemory.items()
+    }
     if fileDigest(source) != sourceHash:
         raise RuntimeError(f"{case['name']}: source changed during the differential")
     return report
@@ -214,8 +247,16 @@ def main() -> int:
         if current["revision"] != original["revision"] or current["binarySha256"] != original["binarySha256"]:
             raise RuntimeError(f"{role} compiler or Git revision changed during the differential")
     report = {
-        "schemaVersion": 1,
-        "host": {"system": platform.system(), "machine": platform.machine(), "python": platform.python_version()},
+        "schemaVersion": 2,
+        "host": {
+            "system": platform.system(),
+            "release": platform.release(),
+            "machine": platform.machine(),
+            "python": platform.python_version(),
+            "logicalCpuCount": os.cpu_count(),
+            "peakRssMethod": "wait4.ru_maxrss" if hasattr(os, "wait4") else None,
+        },
+        "targets": {"reference": "native-bundle", "candidate": "snbc-executor"},
         "manifestSha256": manifestHash,
         "warmups": args.warmups,
         "samples": args.samples,
