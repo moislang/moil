@@ -87,6 +87,23 @@ the previous toolchain, so this is not yet a standalone distribution.
 
 ## Current subset
 
+### Module manifest on hosts without directory listing
+
+Project imports normally use the host directory listing. When the host reports
+that listing is unavailable, set `MOIS_MODULE_MANIFEST` to a UTF-8 text file
+containing one `.moi` path per line. Paths are relative to the compiler's
+working directory and must name existing files. Empty lines and lines starting
+with `#` are ignored. The resolver uses only paths directly inside the
+requested package folder and visits them in manifest order. This preserves
+declaration order required by the current seed; ordinary host listings are
+sorted by name. The manifest does not override a working host listing.
+
+For example, `bootstrap/fixtures/projects/app/modules.list` lets the SnBC
+compiler resolve `com.example.services` for the `Tool.moi` fixture. The
+compiler's own self-build still uses `compiler-modules.list` for source order;
+this project fallback is a step toward resolving that source set through the
+same module loader.
+
 The compiler modules share the `mois.compiler` package where appropriate;
 `Compiler.moi` imports the `mois.compiler.runtime` and `mois.compiler.backend`
 packages, and `make bootstrap-check` validates these cross-file imports. Module

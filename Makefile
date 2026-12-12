@@ -8,9 +8,10 @@ ifeq ($(OS),Windows_NT)
 COMPILER_BUNDLE := $(BUILD_DIR)/mois-bootstrap.exe
 endif
 VM_STAGE_IMAGE := $(BUILD_DIR)/vm-stage.mlbc
-VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite GenericIdentity StaticMethods VmEnumMatch
+VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall StaticMethods VmEnumMatch
 NATIVE_FIXTURES := NumericVm NumericFlow NativeCalls
-NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite GenericIdentity VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm
+NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm
+GENERIC_FIXTURES := GenericArray GenericBox GenericTraitBound GenericBoundDispatch GenericClassBound
 # Programs that end normally must free every block before exit.
 NATIVE_OWNERSHIP_FIXTURES := Hello VmCalls VmComposite VmArraySet VmEquality NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmEnumMatch VmVariantValue
 SDK_PATH = $(shell xcrun --show-sdk-path)
@@ -33,7 +34,7 @@ LIBRARY_ROOT := bootstrap/library
 LIBRARY_ROOT_FIXTURES := LibrarySearch LibrarySorting LibraryIntArray LibraryBinaryHeap LibraryBinaryTree LibraryIntMap
 ROOT_PROJECT := $(BUILD_DIR)/root-project
 
-.PHONY: toolchain-bootstrap-check toolchain-check toolchain-native-types bootstrap-target-cli bootstrap-native-target bootstrap-native-self-target bootstrap-native-self-emit bootstrap-native-self-run bootstrap-native-linux-aarch64-emit bootstrap-native-linux-aarch64-run bootstrap-root-project bootstrap-architecture bootstrap-check bootstrap-build bootstrap-self-host bootstrap-fixed-point bootstrap-seed-stage bootstrap-seed-fixed-point bootstrap-seed-refresh bootstrap-smoke bootstrap-diagnostics bootstrap-image-check bootstrap-vm bootstrap-vm-self bootstrap-native bootstrap-native-self bootstrap-library bootstrap-library-root bootstrap-project bootstrap-project-listing
+.PHONY: toolchain-bootstrap-check toolchain-check toolchain-native-types bootstrap-target-cli bootstrap-native-target bootstrap-native-self-target bootstrap-native-self-emit bootstrap-native-self-run bootstrap-native-linux-aarch64-emit bootstrap-native-linux-aarch64-run bootstrap-root-project bootstrap-architecture bootstrap-check bootstrap-build bootstrap-self-host bootstrap-fixed-point bootstrap-seed-stage bootstrap-seed-fixed-point bootstrap-seed-refresh bootstrap-smoke bootstrap-diagnostics bootstrap-generics bootstrap-analysis-identity bootstrap-self-imports bootstrap-image-check bootstrap-vm bootstrap-vm-self bootstrap-native bootstrap-native-self bootstrap-library bootstrap-library-root bootstrap-project bootstrap-project-listing
 
 # Exercise the pinned compiler from the separate moi-toolchain repository.
 # The fixture covers fixed-width values, typed collections, and native method calls.
@@ -64,12 +65,21 @@ bootstrap-root-project:
 bootstrap-check: bootstrap-architecture bootstrap-root-project
 	$(MOIL) check --project $(ROOT_PROJECT)
 
+bootstrap-analysis-identity:
+	$(MAKE) bootstrap-root-project BUILD_DIR=$(BUILD_DIR)/identity
+	cp bootstrap/fixtures/AnalysisIdentity.moi $(BUILD_DIR)/identity/root-project/Main.moi
+	$(MOIL) build --project $(BUILD_DIR)/identity/root-project -o $(BUILD_DIR)/identity/analysis-identity
+	@output=$$($(BUILD_DIR)/identity/analysis-identity); status=$$?; test "$$status" -eq 42 && test "$$output" = "fixtures/Hello.moi"
+
 bootstrap-build: bootstrap-check
 	mkdir -p $(BUILD_DIR)
 	$(MOIL) build --project $(ROOT_PROJECT) -o $(COMPILER_BUNDLE)
 
 bootstrap-self-host: bootstrap-build
 	SNL_OUTPUT=$(STAGE1_IMAGE) $(COMPILER_BUNDLE) --self-build
+
+bootstrap-self-imports: bootstrap-build
+	sh scripts/test-self-imports.sh $(COMPILER_BUNDLE) $(BUILD_DIR)
 
 bootstrap-fixed-point: bootstrap-self-host
 	MOIL_SELF_BUILD=1 SNL_OUTPUT=$(STAGE2_IMAGE) $(MOIL) run-mlbc $(STAGE1_IMAGE)
@@ -184,17 +194,17 @@ bootstrap-diagnostics: bootstrap-build
 	$(COMPILER_BUNDLE) bootstrap/fixtures/ArgTypes.moi $(BUILD_DIR)/argTypes.mlbc
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/argTypes.mlbc run; test "$$?" -eq 42
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidArgType.moi $(BUILD_DIR)/invalidArgType.mlbc > $(BUILD_DIR)/arg-type-error.txt; then echo "expected argument type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/arg-type-error.txt | grep -Fqx "error[MOISL4007]: argument type does not match parameter at line 8, span 118..119"
+	tr '\r' '\n' < $(BUILD_DIR)/arg-type-error.txt | grep -Fqx "error[MOISL4007]: argument type does not match parameter at line 8, span 119..120"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidConstructorType.moi $(BUILD_DIR)/invalidConstructorType.mlbc > $(BUILD_DIR)/constructor-type-error.txt; then echo "expected constructor type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/constructor-type-error.txt | grep -Fqx "error[MOISL4007]: argument type does not match parameter at line 8, span 97..98"
+	tr '\r' '\n' < $(BUILD_DIR)/constructor-type-error.txt | grep -Fqx "error[MOISL4007]: argument type does not match parameter at line 8, span 98..99"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMethodArgType.moi $(BUILD_DIR)/invalidMethodArgType.mlbc > $(BUILD_DIR)/method-arg-type-error.txt; then echo "expected method argument type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/method-arg-type-error.txt | grep -Fqx "error[MOISL4007]: argument type does not match parameter at line 13, span 235..236"
+	tr '\r' '\n' < $(BUILD_DIR)/method-arg-type-error.txt | grep -Fqx "error[MOISL4007]: argument type does not match parameter at line 13, span 236..237"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidPushType.moi $(BUILD_DIR)/invalidPushType.mlbc > $(BUILD_DIR)/push-type-error.txt; then echo "expected push type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/push-type-error.txt | grep -Fqx "error[MOISL4007]: argument type does not match parameter at line 5, span 80..81"
+	tr '\r' '\n' < $(BUILD_DIR)/push-type-error.txt | grep -Fqx "error[MOISL4007]: argument type does not match parameter at line 5, span 81..82"
 	$(COMPILER_BUNDLE) bootstrap/fixtures/Hello.moi $(BUILD_DIR)/hello.s native
 	test -s $(BUILD_DIR)/hello.s
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidArgType.moi $(BUILD_DIR)/invalidArgType.s native > $(BUILD_DIR)/arg-type-native-error.txt; then echo "expected argument type failure in native mode"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/arg-type-native-error.txt | grep -Fqx "error[MOISL4007]: argument type does not match parameter at line 8, span 118..119"
+	tr '\r' '\n' < $(BUILD_DIR)/arg-type-native-error.txt | grep -Fqx "error[MOISL4007]: argument type does not match parameter at line 8, span 119..120"
 	$(COMPILER_BUNDLE) bootstrap/fixtures/OperatorTypes.moi $(BUILD_DIR)/operatorTypes.mlbc
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/operatorTypes.mlbc run; test "$$?" -eq 42
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidBinaryType.moi $(BUILD_DIR)/invalidBinaryType.mlbc > $(BUILD_DIR)/binary-type-error.txt; then echo "expected binary operator type failure"; exit 1; fi
@@ -306,6 +316,28 @@ bootstrap-vm-self: bootstrap-self-host
 # must match the Mois executor's stdout and exit status.
 NATIVE_LINK = as -arch arm64 $(BUILD_DIR)/$$fixture.s -o $(BUILD_DIR)/$$fixture.o && \
 	ld -arch arm64 -platform_version macos $(SDK_VERSION) $(SDK_VERSION) -syslibroot $(SDK_PATH) -lSystem -e _main $(BUILD_DIR)/$$fixture.o -o $(BUILD_DIR)/$$fixture.native
+
+bootstrap-generics: bootstrap-build
+	@for fixture in $(GENERIC_FIXTURES); do \
+		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
+		$(COMPILER_BUNDLE) $(BUILD_DIR)/$$fixture.mlbc run >/dev/null; test "$$?" -eq 42 || exit 1; \
+		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.s native || exit 1; \
+		$(NATIVE_LINK) || exit 1; \
+		$(BUILD_DIR)/$$fixture.native >/dev/null; test "$$?" -eq 42 || exit 1; \
+		echo "generic vm/native ok: $$fixture"; \
+	done
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericInference.moi $(BUILD_DIR)/invalidGenericInference.mlbc > $(BUILD_DIR)/generic-inference-error.txt; then echo "expected generic inference failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/generic-inference-error.txt | grep -Fqx "error[MOISL4007]: argument type does not match parameter at line 8, span 117..118"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericBoxField.moi $(BUILD_DIR)/invalidGenericBoxField.mlbc > $(BUILD_DIR)/generic-box-error.txt; then echo "expected generic field type failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/generic-box-error.txt | grep -Fqx "error[MOISL4003]: assignment type does not match field at line 9, span 126..127"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericTraitBound.moi $(BUILD_DIR)/invalidGenericTraitBound.mlbc > $(BUILD_DIR)/generic-bound-error.txt; then echo "expected inferred generic bound failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/generic-bound-error.txt | grep -Fqx "error[MOISL4016]: type argument does not satisfy trait bound at line 15, span 184..185"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericExplicitBound.moi $(BUILD_DIR)/invalidGenericExplicitBound.mlbc > $(BUILD_DIR)/generic-explicit-bound-error.txt; then echo "expected explicit generic bound failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/generic-explicit-bound-error.txt | grep -Fqx "error[MOISL4016]: type argument does not satisfy trait bound at line 15, span 191..192"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericUnboundMethod.moi $(BUILD_DIR)/invalidGenericUnboundMethod.mlbc > $(BUILD_DIR)/generic-unbound-method-error.txt; then echo "expected unbound method failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/generic-unbound-method-error.txt | grep -Fqx "error[MOISL4017]: method on generic type parameter requires a trait bound at line 5, span 189..190"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericClassBound.moi $(BUILD_DIR)/invalidGenericClassBound.mlbc > $(BUILD_DIR)/generic-class-bound-error.txt; then echo "expected generic class bound failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/generic-class-bound-error.txt | grep -Fqx "error[MOISL4016]: type argument does not satisfy trait bound at line 15, span 185..186"
 
 bootstrap-native: bootstrap-build
 	@for fixture in $(NATIVE_FIXTURES); do \
@@ -526,7 +558,7 @@ bootstrap-reproducible:
 # Complete the local release gates serially because they share BUILD_DIR.
 # This assembles a local artifact only; publishing remains a separate action.
 bootstrap-prerelease:
-	@set -e; for gate in bootstrap-check bootstrap-smoke bootstrap-image-check bootstrap-vm bootstrap-diagnostics bootstrap-oop bootstrap-native bootstrap-oop-native bootstrap-library bootstrap-seed-fixed-point bootstrap-fixed-point bootstrap-vm-self bootstrap-native-self bootstrap-reproducible; do \
+	@set -e; for gate in bootstrap-check bootstrap-analysis-identity bootstrap-self-imports bootstrap-smoke bootstrap-image-check bootstrap-vm bootstrap-diagnostics bootstrap-generics bootstrap-oop bootstrap-native bootstrap-oop-native bootstrap-library bootstrap-seed-fixed-point bootstrap-fixed-point bootstrap-vm-self bootstrap-native-self bootstrap-reproducible; do \
 		$(MAKE) -j1 --no-print-directory $$gate; \
 	done
 	python3 scripts/package-prerelease.py $(MOIS_RELEASE_VERSION)

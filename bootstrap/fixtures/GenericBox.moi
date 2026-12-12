@@ -1,0 +1,10 @@
+package bootstrap.fixture
+
+class Box<T> {
+    var value: T
+}
+
+func main(): int {
+    let box: Box<int> = Box<int>(42)
+    return box.value
+}

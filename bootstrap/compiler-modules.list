@@ -1,4 +1,5 @@
 bootstrap/src/core/Unit.moi|root|native
+bootstrap/src/ir/TypedIr.moi|root|native
 bootstrap/src/analysis/result/AnalysisResult.moi|root|native
 bootstrap/src/diagnostics/DiagnosticFormatter.moi|root|native
 bootstrap/src/frontend/Lex.moi|root|native

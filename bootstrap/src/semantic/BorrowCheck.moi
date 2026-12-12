@@ -1,6 +1,9 @@
 package mois.compiler.semantic
 import mois.compiler.core
 import mois.compiler.frontend
+// Transitional dependency: expression type helpers still live in codegen.
+// This pass runs before emission, but phase isolation requires moving those
+// helpers into a shared semantic type module.
 import mois.compiler.codegen
 
 // Frontend borrow checker (SPEC-0002, slices B1 and B2). A separate pass
@@ -219,13 +222,15 @@ func borrowExpr(src: int[], bg: CompilerState, cx: CompilerContext, frame: Borro
         return frame.ty[idx]
     }
     if k == 5 {
-        return borrowExpr(src, bg, cx, frame, bg.nb[nd], 0)
+        let operand = borrowExpr(src, bg, cx, frame, bg.nb[nd], 0)
+        if bg.na[nd] == 42 { return -2 }
+        return operand
     }
     if k == 6 {
-        borrowExpr(src, bg, cx, frame, bg.nb[nd], 0)
+        let left = borrowExpr(src, bg, cx, frame, bg.nb[nd], 0)
         if cx.failed != 0 { return 0 }
-        borrowExpr(src, bg, cx, frame, bg.nc[nd], 0)
-        return 0
+        let right = borrowExpr(src, bg, cx, frame, bg.nc[nd], 0)
+        return binaryExprType(bg.na[nd], left, right)
     }
     if k == 7 {
         borrowExpr(src, bg, cx, frame, bg.nb[nd], 0)
@@ -355,6 +360,11 @@ func borrowStmt(src: int[], bg: CompilerState, cx: CompilerContext, frame: Borro
     }
     if k == 21 || k == 36 {
         var ty = bg.nd[nd]
+        if ty == 0 && bg.nc[nd] < 0 {
+            borrowFail(src, cx, 15, bg.na[nd])
+            cx.error_end = bg.na[nd] + 1
+            return
+        }
         if bg.nc[nd] >= 0 {
             let got = borrowExpr(src, bg, cx, frame, bg.nc[nd], 1)
             if cx.failed != 0 { return }
@@ -374,8 +384,13 @@ func borrowStmt(src: int[], bg: CompilerState, cx: CompilerContext, frame: Borro
         return
     }
     if k == 24 {
-        borrowExpr(src, bg, cx, frame, bg.nb[nd], 0)
+        let conditionType = borrowExpr(src, bg, cx, frame, bg.nb[nd], 0)
         if cx.failed != 0 { return }
+        if conditionType != 0 && isBoolType(conditionType) == false {
+            borrowFail(src, cx, 13, exprStart(bg, bg.nb[nd]))
+            cx.error_end = cx.error_start + 1
+            return
+        }
         let n = frame.n
         let entry = borrowSnapshot(frame)
         borrowStmt(src, bg, cx, frame, bg.nc[nd])
@@ -389,8 +404,13 @@ func borrowStmt(src: int[], bg: CompilerState, cx: CompilerContext, frame: Borro
         return
     }
     if k == 25 {
-        borrowExpr(src, bg, cx, frame, bg.nb[nd], 0)
+        let conditionType = borrowExpr(src, bg, cx, frame, bg.nb[nd], 0)
         if cx.failed != 0 { return }
+        if conditionType != 0 && isBoolType(conditionType) == false {
+            borrowFail(src, cx, 13, exprStart(bg, bg.nb[nd]))
+            cx.error_end = cx.error_start + 1
+            return
+        }
         let n = frame.n
         let entry = borrowSnapshot(frame)
         borrowStmt(src, bg, cx, frame, bg.nc[nd])

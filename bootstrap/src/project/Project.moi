@@ -169,4 +169,20 @@ class Project {
     public method unitFirstLine(position: int): int {
         return unitLine[position]
     }
+
+    // Joined-unit offsets are temporary; the path plus this file-local
+    // offset remains the same when import traversal changes order.
+    public method unitPositionAtByte(offset: int): int {
+        var found = 0
+        var position = 0
+        while position < unitStart.len() {
+            if unitStart[position] <= offset { found = position }
+            position = position + 1
+        }
+        return found
+    }
+
+    public method unitFirstByte(position: int): int {
+        return unitStart[position]
+    }
 }

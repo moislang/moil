@@ -51,6 +51,8 @@ if [ "$mode" = portable ]; then
     if [ "$status" -ne 42 ]; then echo "app-qualified: exit $status, expected 42"; failures=$((failures + 1)); fi
     expect tool-no-listing 1 "error[MOISL6010]: directory listing is not available on this host at line 4, span 57..77 in $projects/app/tools/Tool.moi" \
         "$compiler" run $projects/app/tools/Tool.moi
+    expect tool-manifest 41 "hello from services" env MOIS_MODULE_MANIFEST=$projects/app/modules.list \
+        "$compiler" run $projects/app/tools/Tool.moi first
     expect root-flag-mismatch 1 "error[MOISL6015]: --root-package does not match root.package in moislang.properties in $projects/app/moislang.properties" \
         "$compiler" run $projects/app/App.moi --root-package com.other
     expect root-flag-invalid 1 "error[MOISL6014]: invalid package name" \
@@ -81,6 +83,8 @@ if [ "$mode" = portable ]; then
         "$compiler" build $invalid/main-outside-entry/Main.moi -o "$out/x.mlbc"
     expect compile-error 1 "note: unit line 6 is line 6 of $invalid/compile-error/Broken.moi" \
         "$compiler" build $invalid/compile-error/Main.moi -o "$out/x.mlbc"
+    expect compile-error-entry 1 "note: source span 74..75 in $invalid/compile-error-entry/Main.moi" \
+        "$compiler" build $invalid/compile-error-entry/Main.moi -o "$out/x.mlbc"
     expect usage 2 - "$compiler" build
 elif [ "$mode" = listing ]; then
     expect app-index 0 - "$compiler" index $projects/app

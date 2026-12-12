@@ -21,6 +21,9 @@ class AnalysisResult {
     public var tokenLines: int[]
     // 1 function, 2 struct, 3 field, 4 method. Owners are symbol indexes or -1.
     public var symbolKinds: int[]
+    // Identity is (caller-supplied file path, kind, start, length),
+    // independent of symbol table order.
+    public var symbolPaths: string[]
     public var symbolStarts: int[]
     public var symbolLengths: int[]
     public var symbolOwners: int[]
@@ -40,6 +43,7 @@ class AnalysisResult {
         tokenLengths = emptyIntArray()
         tokenLines = emptyIntArray()
         symbolKinds = emptyIntArray()
+        symbolPaths = emptyStringArray()
         symbolStarts = emptyIntArray()
         symbolLengths = emptyIntArray()
         symbolOwners = emptyIntArray()
@@ -50,6 +54,15 @@ class AnalysisResult {
         diagnosticStarts = emptyIntArray()
         diagnosticEnds = emptyIntArray()
         diagnosticLines = emptyIntArray()
+    }
+
+    public method setSymbolPath(path: string): unit {
+        symbolPaths = emptyStringArray()
+        var index = 0
+        while index < symbolKinds.len() {
+            symbolPaths.push(path)
+            index = index + 1
+        }
     }
 
     public method capture(source: int[], bg: CompilerState, cx: CompilerContext, failure: int): unit {
@@ -174,6 +187,7 @@ class AnalysisResult {
         if cx.error_phase == 12 { code = 4009 }
         if cx.error_phase == 13 { code = 4010 }
         if cx.error_phase == 14 { code = 4011 }
+        if cx.error_phase == 15 { code = 4015 }
         if cx.error_phase == 20 { code = 5001 }
         if cx.error_phase == 21 { code = 5002 }
         if cx.error_phase == 30 { code = 4012 }
@@ -231,6 +245,7 @@ class AnalysisResult {
         if code == 4010 { return "condition must have type bool" }
         if code == 4011 { return "return type does not match declaration" }
         if code == 4012 { return "type does not satisfy declared contract" }
+        if code == 4015 { return "binding requires a type or initializer" }
         if code == 5001 { return "use of a moved value" }
         if code == 5002 { return "cannot move a field or array element" }
         return "compiler analysis error"

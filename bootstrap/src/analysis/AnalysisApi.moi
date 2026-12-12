@@ -6,10 +6,18 @@ import mois.compiler.analysis.result
 // as build and returns structured results instead of an image.
 class AnalysisApi {
     public method analyze(source: int[], result: AnalysisResult): int {
+        return analyzeAtPath(source, "", result)
+    }
+
+    // Callers provide a consistent path for each file. Keeping it separate
+    // from table indexes makes identity stable across parse order changes.
+    public method analyzeAtPath(source: int[], path: string, result: AnalysisResult): int {
         var image: int[] = []
         var failure: int[] = []
         result.reset()
-        return compileSource(source, image, source.len(), failure, 1, result)
+        let status = compileSource(source, image, source.len(), failure, 1, result)
+        result.setSymbolPath(path)
+        return status
     }
 
 }

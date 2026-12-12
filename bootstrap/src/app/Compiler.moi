@@ -77,7 +77,9 @@ func compilerMain(): int {
     var src: int[] = []
     var userEnd = 0
     if argc == 0 || (argc == 1 && resolver.optionKind(Runtime.argument(0), scratchPath) == 3) {
-        src = ownSource()
+        var sourceFailure: int[] = []
+        src = ownSource(sourceFailure)
+        if sourceFailure.len() != 0 { return 1 }
         userEnd = src.len()
     } else {
         src = readSource(sourcePath())

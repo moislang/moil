@@ -16,3 +16,4 @@ separately in the linked code and roadmap.
 - [ADR-0009: committed SnBC seed for the first bootstrap stage (proposed)](ADR-0009-committed-snbc-seed.md)
 - [ADR-0010: Windows distribution through an MSI and winget (proposed)](ADR-0010-windows-msi-and-winget.md)
 - [ADR-0012: modular compiler architecture by phase](ADR-0012-modular-compiler-architecture.md)
+- [ADR-0013: typed intermediate representation (proposed)](ADR-0013-typed-ir.md)

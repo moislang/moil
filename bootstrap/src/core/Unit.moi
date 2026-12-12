@@ -20,6 +20,52 @@ import builtin.runtime
 // 34 + 35 - 36 * 37 / 38 % 39 & 40 | 41 ^ 42 !
 // 43 && 44 || 45 << 46 >>
 
+// First typed IR operation: a validated integer constant with source origin.
+class TypedIrInteger {
+    public var node: int
+    public var value: int
+    public var ty: int
+    public var start: int
+}
+
+class TypedIrIntegerBinary {
+    public var node: int
+    public var op: int
+    public var left: int
+    public var right: int
+    public var ty: int
+    public var start: int
+}
+
+class TypedIrDirectCall {
+    public var node: int
+    public var target: int
+    public var ty: int
+    public var start: int
+}
+
+class TypedIrReturnBlock {
+    public var functionIndex: int
+    public var block: int
+    public var expression: int
+    public var ty: int
+    public var start: int
+}
+
+class TypedIrLocalReturnBlock {
+    public var functionIndex: int
+    public var block: int
+    public var binding: int
+    public var initializer: int
+    public var expression: int
+    public var ty: int
+}
+
+func integerLiteralType(value: int): int {
+    if value < -2147483647 - 1 || value > 2147483647 { return -1 }
+    return -7
+}
+
 struct CompilerState {
     public var tk: int[]
     public var ts: int[]
@@ -31,6 +77,17 @@ struct CompilerState {
     public var nb: int[]
     public var nc: int[]
     public var nd: int[]
+    public var ir_integers: TypedIrInteger[]
+    // Node-to-operation lookup keeps emission linear in the source size.
+    public var ir_integer_index: int[]
+    public var ir_integer_binaries: TypedIrIntegerBinary[]
+    public var ir_integer_binary_index: int[]
+    public var ir_direct_calls: TypedIrDirectCall[]
+    public var ir_direct_call_index: int[]
+    public var ir_return_blocks: TypedIrReturnBlock[]
+    public var ir_return_block_index: int[]
+    public var ir_local_return_blocks: TypedIrLocalReturnBlock[]
+    public var ir_local_return_block_index: int[]
     public var loc_slot: int[]
     public var loc_ns: int[]
     public var loc_nl: int[]
@@ -54,6 +111,8 @@ struct CompilerState {
     public var tp_ns: int[]
     public var tp_nl: int[]
     public var tp_ty: int[]
+    // Trait bound for each type parameter (trait index + 1, or 0).
+    public var tp_bound: int[]
     public var fn_ns: int[]
     public var fn_nl: int[]
     public var fn_ar: int[]

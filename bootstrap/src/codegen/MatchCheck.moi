@@ -139,11 +139,6 @@ func integerWidth(ty: int): int {
 
 func isUnsignedIntegerType(ty: int): bool { return ty <= -9 && ty >= -12 }
 
-func integerLiteralType(value: int): int {
-    if value < -2147483647 - 1 || value > 2147483647 { return -1 }
-    return -7
-}
-
 // Checks decimal literal narrowing before its value enters a fixed-width type.
 func integerLiteralFits(src: int[], start: int, targetType: int): bool {
     if start < 0 || start >= src.len() { return false }
@@ -307,7 +302,23 @@ func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerConte
             i = i + 1
         }
         if found < 0 { typeFail(src, cx, 10, start); return 0 }
-        values.push(inferredValues[found])
+        let inferred = inferredValues[found]
+        var declaration = 0
+        var current = 0
+        while declaration < bg.tp_scope.len() {
+            if bg.tp_scope[declaration] == methodScope {
+                if current == parameter {
+                    let bound = bg.tp_bound[declaration]
+                    if bound > 0 && implementsContract(src, bg, bound, inferred) == false {
+                        typeFail(src, cx, 17, start)
+                        return 0
+                    }
+                }
+                current = current + 1
+            }
+            declaration = declaration + 1
+        }
+        values.push(inferred)
         parameter = parameter + 1
     }
     return internGenericType(bg, methodScope, values)
@@ -324,6 +335,20 @@ func typeParameterIndex(bg: CompilerState, owner: int, ty: int): int {
         index = index + 1
     }
     return -1
+}
+
+func genericInstanceSatisfiesBounds(src: int[], bg: CompilerState, owner: int, instance: int): bool {
+    var parameter = 0
+    var declaration = 0
+    while declaration < bg.tp_scope.len() {
+        if bg.tp_scope[declaration] == owner {
+            let bound = bg.tp_bound[declaration]
+            if bound > 0 && implementsContract(src, bg, bound, genericTypeArg(bg, instance, parameter)) == false { return false }
+            parameter = parameter + 1
+        }
+        declaration = declaration + 1
+    }
+    return true
 }
 
 func inferGenericType(src: int[], bg: CompilerState, owner: int, want: int, got: int, keys: int[], values: int[]): int {
@@ -391,7 +416,23 @@ func emitArgsAndInferGeneric(src: int[], bg: CompilerState, cx: CompilerContext,
             index = index + 1
         }
         if found < 0 { typeFail(src, cx, 10, start); return 0 }
-        values.push(inferredValues[found])
+        let inferred = inferredValues[found]
+        var declaration = 0
+        var current = 0
+        while declaration < bg.tp_scope.len() {
+            if bg.tp_scope[declaration] == owner {
+                if current == parameter {
+                    let bound = bg.tp_bound[declaration]
+                    if bound > 0 && implementsContract(src, bg, bound, inferred) == false {
+                        typeFail(src, cx, 17, start)
+                        return 0
+                    }
+                }
+                current = current + 1
+            }
+            declaration = declaration + 1
+        }
+        values.push(inferred)
         parameter = parameter + 1
     }
     return internGenericType(bg, owner, values)

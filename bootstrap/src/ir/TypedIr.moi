@@ -1,0 +1,334 @@
+package mois.compiler.ir
+import mois.compiler.core
+
+// A first backend-independent IR slice. Each integer literal is lowered once
+// to a typed constant and verified before any bytecode is emitted.
+func irNode(op: TypedIrInteger): int { return op.node }
+func irValue(op: TypedIrInteger): int { return op.value }
+func irType(op: TypedIrInteger): int { return op.ty }
+func irStart(op: TypedIrInteger): int { return op.start }
+func irBinaryNode(op: TypedIrIntegerBinary): int { return op.node }
+func irBinaryOp(op: TypedIrIntegerBinary): int { return op.op }
+func irBinaryLeft(op: TypedIrIntegerBinary): int { return op.left }
+func irBinaryRight(op: TypedIrIntegerBinary): int { return op.right }
+func irBinaryType(op: TypedIrIntegerBinary): int { return op.ty }
+func irBinaryStart(op: TypedIrIntegerBinary): int { return op.start }
+func irCallNode(op: TypedIrDirectCall): int { return op.node }
+func irCallTarget(op: TypedIrDirectCall): int { return op.target }
+func irCallType(op: TypedIrDirectCall): int { return op.ty }
+func irCallStart(op: TypedIrDirectCall): int { return op.start }
+func irReturnFunction(op: TypedIrReturnBlock): int { return op.functionIndex }
+func irReturnBlock(op: TypedIrReturnBlock): int { return op.block }
+func irReturnExpression(op: TypedIrReturnBlock): int { return op.expression }
+func irReturnType(op: TypedIrReturnBlock): int { return op.ty }
+func irReturnStart(op: TypedIrReturnBlock): int { return op.start }
+func irLocalFunction(op: TypedIrLocalReturnBlock): int { return op.functionIndex }
+func irLocalBlock(op: TypedIrLocalReturnBlock): int { return op.block }
+func irLocalBinding(op: TypedIrLocalReturnBlock): int { return op.binding }
+func irLocalInitializer(op: TypedIrLocalReturnBlock): int { return op.initializer }
+func irLocalExpression(op: TypedIrLocalReturnBlock): int { return op.expression }
+func irLocalType(op: TypedIrLocalReturnBlock): int { return op.ty }
+
+func typedIrIntegerAt(bg: CompilerState, nodeId: int): int {
+    if nodeId < 0 || nodeId >= bg.ir_integer_index.len() { return -1 }
+    return bg.ir_integer_index[nodeId]
+}
+
+func typedIrIntegerBinaryAt(bg: CompilerState, nodeId: int): int {
+    if nodeId < 0 || nodeId >= bg.ir_integer_binary_index.len() { return -1 }
+    return bg.ir_integer_binary_index[nodeId]
+}
+
+func typedIrDirectCallAt(bg: CompilerState, nodeId: int): int {
+    if nodeId < 0 || nodeId >= bg.ir_direct_call_index.len() { return -1 }
+    return bg.ir_direct_call_index[nodeId]
+}
+
+func typedIrDirectCallTarget(src: int[], bg: CompilerState, nodeId: int): int {
+    if nodeId < 0 || bg.nk[nodeId] != 7 || bg.nc[nodeId] >= 0 { return -1 }
+    let callee = bg.nb[nodeId]
+    if callee < 0 || bg.nk[callee] != 4 { return -1 }
+    var fi = 0
+    while fi < bg.fn_ns.len() {
+        if bg.fn_own[fi] < 0 && bg.fn_ar[fi] == 0 &&
+           spanEq(src, bg.fn_ns[fi], bg.fn_nl[fi], bg.na[callee], bg.nb[callee]) {
+            if fi >= bg.fn_return_ty.len() { return -1 }
+            let ty = bg.fn_return_ty[fi]
+            if ty != -7 && ty != -1 { return -1 }
+            var parameter = 0
+            while parameter < bg.tp_scope.len() {
+                if bg.tp_scope[parameter] == 0 - fi - 1 { return -1 }
+                parameter = parameter + 1
+            }
+            return fi
+        }
+        fi = fi + 1
+    }
+    return -1
+}
+
+func typedIrExpressionType(bg: CompilerState, nodeId: int): int {
+    let integer = typedIrIntegerAt(bg, nodeId)
+    if integer >= 0 { return irType(bg.ir_integers[integer]) }
+    let binary = typedIrIntegerBinaryAt(bg, nodeId)
+    if binary >= 0 { return irBinaryType(bg.ir_integer_binaries[binary]) }
+    let call = typedIrDirectCallAt(bg, nodeId)
+    if call >= 0 { return irCallType(bg.ir_direct_calls[call]) }
+    return 0
+}
+
+func typedIrExpressionStart(bg: CompilerState, nodeId: int): int {
+    let integer = typedIrIntegerAt(bg, nodeId)
+    if integer >= 0 { return irStart(bg.ir_integers[integer]) }
+    let binary = typedIrIntegerBinaryAt(bg, nodeId)
+    if binary >= 0 { return irBinaryStart(bg.ir_integer_binaries[binary]) }
+    let call = typedIrDirectCallAt(bg, nodeId)
+    if call >= 0 { return irCallStart(bg.ir_direct_calls[call]) }
+    return -1
+}
+
+func typedIrReturnBlockAt(bg: CompilerState, functionIndex: int): int {
+    if functionIndex < 0 || functionIndex >= bg.ir_return_block_index.len() { return -1 }
+    return bg.ir_return_block_index[functionIndex]
+}
+
+func typedIrLocalReturnBlockAt(bg: CompilerState, functionIndex: int): int {
+    if functionIndex < 0 || functionIndex >= bg.ir_local_return_block_index.len() { return -1 }
+    return bg.ir_local_return_block_index[functionIndex]
+}
+
+func typedIrSingleReturn(bg: CompilerState, block: int): int {
+    if block < 0 || bg.nk[block] != 26 { return -1 }
+    let head = bg.nc[block]
+    if head < 0 || bg.nc[head] >= 0 { return -1 }
+    let statement = bg.nb[head]
+    if statement < 0 || bg.nk[statement] != 23 { return -1 }
+    return bg.nb[statement]
+}
+
+func typedIrLocalReturn(src: int[], bg: CompilerState, functionIndex: int): int {
+    let block = bg.fn_body[functionIndex]
+    if block < 0 || bg.nk[block] != 26 { return -1 }
+    let last = bg.nc[block]
+    if last < 0 { return -1 }
+    let first = bg.nc[last]
+    if first < 0 || bg.nc[first] >= 0 { return -1 }
+    let binding = bg.nb[first]
+    let ret = bg.nb[last]
+    if binding < 0 || ret < 0 || bg.nk[binding] != 36 || bg.nk[ret] != 23 { return -1 }
+    let initializer = bg.nc[binding]
+    let expression = bg.nb[ret]
+    if initializer < 0 || expression < 0 || bg.nk[expression] != 4 { return -1 }
+    if spanEq(src, bg.na[binding], bg.nb[binding], bg.na[expression], bg.nb[expression]) == false { return -1 }
+    let ty = typedIrExpressionType(bg, initializer)
+    if ty == 0 || functionIndex >= bg.fn_return_ty.len() { return -1 }
+    if bg.nd[binding] != 0 && bg.nd[binding] != ty { return -1 }
+    if bg.fn_return_ty[functionIndex] != ty { return -1 }
+    return binding
+}
+
+func typedIrArithmeticOperator(op: int): bool {
+    return op >= 34 && op <= 38
+}
+
+func typedIrIntegerType(left: int, right: int): int {
+    if (left != -7 && left != -1) || (right != -7 && right != -1) { return 0 }
+    if left == -1 || right == -1 { return -1 }
+    return -7
+}
+
+func buildTypedIr(src: int[], bg: CompilerState, cx: CompilerContext): int {
+    var nodeId = 0
+    while nodeId < bg.nk.len() {
+        if bg.nk[nodeId] == 1 {
+            let index = bg.ir_integers.len()
+            bg.ir_integers.push(TypedIrInteger(nodeId, bg.na[nodeId], integerLiteralType(bg.na[nodeId]), bg.nb[nodeId]))
+            bg.ir_integer_index.push(index)
+        } else {
+            bg.ir_integer_index.push(-1)
+        }
+        var binaryIndex = -1
+        if bg.nk[nodeId] == 6 && typedIrArithmeticOperator(bg.na[nodeId]) {
+            let left = typedIrExpressionType(bg, bg.nb[nodeId])
+            let right = typedIrExpressionType(bg, bg.nc[nodeId])
+            let ty = typedIrIntegerType(left, right)
+            if ty != 0 {
+                binaryIndex = bg.ir_integer_binaries.len()
+                bg.ir_integer_binaries.push(TypedIrIntegerBinary(
+                    nodeId, bg.na[nodeId], bg.nb[nodeId], bg.nc[nodeId], ty,
+                    tokenStart(bg, bg.nd[nodeId])))
+            }
+        }
+        bg.ir_integer_binary_index.push(binaryIndex)
+        let target = typedIrDirectCallTarget(src, bg, nodeId)
+        var callIndex = -1
+        if target >= 0 {
+            callIndex = bg.ir_direct_calls.len()
+            bg.ir_direct_calls.push(TypedIrDirectCall(
+                nodeId, target, bg.fn_return_ty[target], bg.na[bg.nb[nodeId]]))
+        }
+        bg.ir_direct_call_index.push(callIndex)
+        nodeId = nodeId + 1
+    }
+
+    if bg.ir_integer_index.len() != bg.nk.len() ||
+       bg.ir_integer_binary_index.len() != bg.nk.len() ||
+       bg.ir_direct_call_index.len() != bg.nk.len() { cx.phase = 3; fail(cx); return 1 }
+    nodeId = 0
+    var expectedIndex = 0
+    while nodeId < bg.nk.len() {
+        let index = bg.ir_integer_index[nodeId]
+        if bg.nk[nodeId] != 1 {
+            if index != -1 { cx.phase = 3; fail(cx); return 1 }
+            nodeId = nodeId + 1
+            continue
+        }
+        if index != expectedIndex || index >= bg.ir_integers.len() {
+            cx.phase = 3
+            fail(cx)
+            return 1
+        }
+        let node = irNode(bg.ir_integers[index])
+        let value = irValue(bg.ir_integers[index])
+        let ty = irType(bg.ir_integers[index])
+        let start = irStart(bg.ir_integers[index])
+        if node != nodeId ||
+           bg.nk[node] != 1 || value != bg.na[node] ||
+           ty != integerLiteralType(value) ||
+           start != bg.nb[node] ||
+           start < 0 || start >= src.len() {
+            cx.phase = 3
+            fail(cx)
+            return 1
+        }
+        expectedIndex = expectedIndex + 1
+        nodeId = nodeId + 1
+    }
+    if expectedIndex != bg.ir_integers.len() { cx.phase = 3; fail(cx); return 1 }
+    nodeId = 0
+    var expectedBinary = 0
+    while nodeId < bg.nk.len() {
+        let index = bg.ir_integer_binary_index[nodeId]
+        if index >= 0 {
+            if index != expectedBinary || index >= bg.ir_integer_binaries.len() ||
+               irBinaryNode(bg.ir_integer_binaries[index]) != nodeId ||
+               bg.nk[nodeId] != 6 ||
+               irBinaryOp(bg.ir_integer_binaries[index]) != bg.na[nodeId] ||
+               typedIrArithmeticOperator(bg.na[nodeId]) == false ||
+               irBinaryLeft(bg.ir_integer_binaries[index]) != bg.nb[nodeId] ||
+               irBinaryRight(bg.ir_integer_binaries[index]) != bg.nc[nodeId] ||
+               irBinaryType(bg.ir_integer_binaries[index]) != typedIrIntegerType(
+                   typedIrExpressionType(bg, bg.nb[nodeId]),
+                   typedIrExpressionType(bg, bg.nc[nodeId])) ||
+               irBinaryStart(bg.ir_integer_binaries[index]) != tokenStart(bg, bg.nd[nodeId]) {
+                cx.phase = 3
+                fail(cx)
+                return 1
+            }
+            expectedBinary = expectedBinary + 1
+        }
+        nodeId = nodeId + 1
+    }
+    if expectedBinary != bg.ir_integer_binaries.len() { cx.phase = 3; fail(cx); return 1 }
+    nodeId = 0
+    var expectedCall = 0
+    while nodeId < bg.nk.len() {
+        let index = bg.ir_direct_call_index[nodeId]
+        if index >= 0 {
+            let target = typedIrDirectCallTarget(src, bg, nodeId)
+            if index != expectedCall || index >= bg.ir_direct_calls.len() ||
+               target < 0 || irCallNode(bg.ir_direct_calls[index]) != nodeId ||
+               irCallTarget(bg.ir_direct_calls[index]) != target ||
+               irCallType(bg.ir_direct_calls[index]) != bg.fn_return_ty[target] ||
+               irCallStart(bg.ir_direct_calls[index]) != bg.na[bg.nb[nodeId]] {
+                cx.phase = 3
+                fail(cx)
+                return 1
+            }
+            expectedCall = expectedCall + 1
+        }
+        nodeId = nodeId + 1
+    }
+    if expectedCall != bg.ir_direct_calls.len() { cx.phase = 3; fail(cx); return 1 }
+    var functionIndex = 0
+    while functionIndex < bg.fn_ns.len() {
+        let block = bg.fn_body[functionIndex]
+        let expression = typedIrSingleReturn(bg, block)
+        var index = -1
+        if expression >= 0 && functionIndex < bg.fn_return_ty.len() {
+            let ty = typedIrExpressionType(bg, expression)
+            if ty != 0 && ty == bg.fn_return_ty[functionIndex] {
+                index = bg.ir_return_blocks.len()
+                bg.ir_return_blocks.push(TypedIrReturnBlock(
+                    functionIndex, block, expression, ty,
+                    typedIrExpressionStart(bg, expression)))
+            }
+        }
+        bg.ir_return_block_index.push(index)
+        functionIndex = functionIndex + 1
+    }
+    if bg.ir_return_block_index.len() != bg.fn_ns.len() { cx.phase = 3; fail(cx); return 1 }
+    functionIndex = 0
+    var expectedReturn = 0
+    while functionIndex < bg.fn_ns.len() {
+        let index = bg.ir_return_block_index[functionIndex]
+        if index >= 0 {
+            if index != expectedReturn || index >= bg.ir_return_blocks.len() ||
+               irReturnFunction(bg.ir_return_blocks[index]) != functionIndex ||
+               irReturnBlock(bg.ir_return_blocks[index]) != bg.fn_body[functionIndex] ||
+               irReturnExpression(bg.ir_return_blocks[index]) != typedIrSingleReturn(bg, bg.fn_body[functionIndex]) ||
+               irReturnType(bg.ir_return_blocks[index]) != typedIrExpressionType(bg, irReturnExpression(bg.ir_return_blocks[index])) ||
+               irReturnType(bg.ir_return_blocks[index]) != bg.fn_return_ty[functionIndex] ||
+               irReturnStart(bg.ir_return_blocks[index]) != typedIrExpressionStart(bg, irReturnExpression(bg.ir_return_blocks[index])) ||
+               irReturnStart(bg.ir_return_blocks[index]) < 0 ||
+               irReturnStart(bg.ir_return_blocks[index]) >= src.len() {
+                cx.phase = 3
+                fail(cx)
+                return 1
+            }
+            expectedReturn = expectedReturn + 1
+        }
+        functionIndex = functionIndex + 1
+    }
+    if expectedReturn != bg.ir_return_blocks.len() { cx.phase = 3; fail(cx); return 1 }
+    functionIndex = 0
+    var expectedLocal = 0
+    while functionIndex < bg.fn_ns.len() {
+        let binding = typedIrLocalReturn(src, bg, functionIndex)
+        var index = -1
+        if binding >= 0 {
+            let block = bg.fn_body[functionIndex]
+            let ret = bg.nb[bg.nc[block]]
+            let initializer = bg.nc[binding]
+            index = bg.ir_local_return_blocks.len()
+            bg.ir_local_return_blocks.push(TypedIrLocalReturnBlock(
+                functionIndex, block, binding, initializer, bg.nb[ret],
+                typedIrExpressionType(bg, initializer)))
+        }
+        bg.ir_local_return_block_index.push(index)
+        functionIndex = functionIndex + 1
+    }
+    if bg.ir_local_return_block_index.len() != bg.fn_ns.len() { cx.phase = 3; fail(cx); return 1 }
+    functionIndex = 0
+    while functionIndex < bg.fn_ns.len() {
+        let index = bg.ir_local_return_block_index[functionIndex]
+        if index >= 0 {
+            let binding = typedIrLocalReturn(src, bg, functionIndex)
+            if index != expectedLocal || index >= bg.ir_local_return_blocks.len() ||
+               binding < 0 || irLocalFunction(bg.ir_local_return_blocks[index]) != functionIndex ||
+               irLocalBlock(bg.ir_local_return_blocks[index]) != bg.fn_body[functionIndex] ||
+               irLocalBinding(bg.ir_local_return_blocks[index]) != binding ||
+               irLocalInitializer(bg.ir_local_return_blocks[index]) != bg.nc[binding] ||
+               irLocalExpression(bg.ir_local_return_blocks[index]) != bg.nb[bg.nb[bg.nc[bg.fn_body[functionIndex]]]] ||
+               irLocalType(bg.ir_local_return_blocks[index]) != typedIrExpressionType(bg, bg.nc[binding]) {
+                cx.phase = 3
+                fail(cx)
+                return 1
+            }
+            expectedLocal = expectedLocal + 1
+        }
+        functionIndex = functionIndex + 1
+    }
+    if expectedLocal != bg.ir_local_return_blocks.len() { cx.phase = 3; fail(cx); return 1 }
+    return 0
+}

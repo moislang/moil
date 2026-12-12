@@ -1,0 +1,6 @@
+package bootstrap.fixture
+
+func main(): int {
+    let answer = 20 + 22
+    return answer
+}

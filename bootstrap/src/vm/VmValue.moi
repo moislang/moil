@@ -244,18 +244,18 @@ func vmCompareMethodName(vm: VmState, functionHandle: int, typeHandle: int, meth
     let typeLength = vmStringLength(vm, typeHandle)
     let methodLength = vmStringLength(vm, methodHandle)
     let functionLength = vmStringLength(vm, functionHandle)
-    if functionLength <= typeLength { return -1 }
     let functionStart = vmStringStart(vm, functionHandle)
     let typeStart = vmStringStart(vm, typeHandle)
     let methodStart = vmStringStart(vm, methodHandle)
     var index = 0
-    while index < typeLength {
+    while index < typeLength && index < functionLength {
         let functionByte = vm.stringBytes[functionStart + index]
         let typeByte = vm.stringBytes[typeStart + index]
         if functionByte < typeByte { return -1 }
         if functionByte > typeByte { return 1 }
         index = index + 1
     }
+    if functionLength <= typeLength { return -1 }
     let separator = vm.stringBytes[functionStart + typeLength]
     if separator < 46 { return -1 }
     if separator > 46 { return 1 }

@@ -1,0 +1,10 @@
+package bootstrap.fixture
+
+func first<T>(values: T[]): T {
+    return values[0]
+}
+
+func main(): int {
+    let values: int[] = [42]
+    return first(values)
+}

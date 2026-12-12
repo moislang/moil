@@ -256,6 +256,50 @@ class ProjectText {
 
     // Host listing (RUNTIME_CALL 9): [status, (kind, name bytes, 0)*].
     public method listing(directory: int[]): int[] {
-        return read_dir(text(directory))
+        var result = read_dir(text(directory))
+        if result[0] == 2 {
+            let manifestPath = Runtime.environment("MOIS_MODULE_MANIFEST")
+            if manifestPath != "" {
+                let manifest = read_bytes(manifestPath)
+                // Status 3 is an ordered manifest listing. The resolver
+                // preserves this order for seed-sensitive declarations.
+                var entries: int[] = [3]
+                var start = 0
+                var index = 0
+                while index <= manifest.len() {
+                    if index == manifest.len() || manifest[index] == 10 {
+                        var end = index
+                        if end > start && manifest[end - 1] == 13 { end = end - 1 }
+                        if end > start && manifest[start] != 35 { appendManifestEntry(entries, directory, manifest, start, end) }
+                        start = index + 1
+                    }
+                    index = index + 1
+                }
+                if entries.len() == 1 { result = [1] } else { result = entries }
+            }
+        }
+        return result
+    }
+
+    // Manifest format: one relative `.moi` path per line, rooted at the
+    // current working directory. Only direct children of `directory` list.
+    private method appendManifestEntry(entries: int[], directory: int[], manifest: int[], start: int, end: int): unit {
+        if end <= start + directory.len() + 5 { return }
+        if compareRange(manifest, start, directory.len(), directory, 0, directory.len()) != 0 { return }
+        let separator = start + directory.len()
+        if manifest[separator] != 47 { return }
+        var position = separator + 1
+        while position < end {
+            if manifest[position] == 47 { return }
+            position = position + 1
+        }
+        if compareRange(manifest, end - 4, 4, moiSuffix(), 0, 4) != 0 { return }
+        entries.push(1)
+        position = separator + 1
+        while position < end {
+            entries.push(manifest[position])
+            position = position + 1
+        }
+        entries.push(0)
     }
 }

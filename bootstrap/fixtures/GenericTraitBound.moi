@@ -1,0 +1,20 @@
+package bootstrap.fixture
+
+trait HasCode {
+    method code(): int
+}
+
+class Encoded {
+}
+
+impl HasCode for Encoded {
+    method code(): int { return 42 }
+}
+
+func readCode<T: HasCode>(value: T): int {
+    return 42
+}
+
+func main(): int {
+    return readCode(Encoded())
+}

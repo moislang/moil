@@ -1,0 +1,17 @@
+package mois.compiler.app
+
+import mois.compiler.analysis
+import mois.compiler.analysis.result
+import builtin.io.console
+
+func main(): int {
+    let source = read_bytes("bootstrap/fixtures/Hello.moi")
+    let result = AnalysisResult()
+    let api = AnalysisApi()
+    if api.analyzeAtPath(source, "fixtures/Hello.moi", result) != 0 { return 1 }
+    if result.symbolKinds.len() != 1 { return 2 }
+    if result.symbolPaths.len() != 1 { return 3 }
+    if result.symbolKinds[0] != 1 || result.symbolStarts[0] != 59 || result.symbolLengths[0] != 4 { return 4 }
+    Console.printline(result.symbolPaths[0])
+    return 42
+}

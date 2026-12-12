@@ -126,7 +126,7 @@ class ProjectResolver {
         var packageFolder = text.slice(rootFolder, 0, rootFolder.len())
         if relative.len() > 0 { packageFolder = text.joinPath(rootFolder, text.folderPath(relative)) }
         let entries = text.listing(packageFolder)
-        if entries[0] == 0 {
+        if entries[0] == 0 || entries[0] == 3 {
             let listing = ProjectListing()
             let names = listing.names(entries, packageFolder, false, text)
             let count = listing.nameCount(names)
@@ -137,6 +137,7 @@ class ProjectResolver {
                 which = which + 1
             }
         }
+        if entries[0] == 3 { return 0 }
         return entries[0]
     }
 

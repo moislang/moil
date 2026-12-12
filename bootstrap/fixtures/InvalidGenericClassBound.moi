@@ -1,0 +1,17 @@
+package bootstrap.fixture
+
+trait HasCode {
+    method code(): int
+}
+
+class Plain {
+}
+
+class Box<T: HasCode> {
+    var value: T
+}
+
+func main(): int {
+    let box: Box<Plain> = Box<Plain>(Plain())
+    return 0
+}

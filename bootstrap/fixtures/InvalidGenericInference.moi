@@ -1,0 +1,9 @@
+package bootstrap.fixture
+
+func same<T>(left: T, right: T): T {
+    return left
+}
+
+func main(): int {
+    return same(42, "wrong")
+}

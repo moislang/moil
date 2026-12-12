@@ -53,7 +53,13 @@ class ProjectListing {
             }
             index = end + 1
         }
-        let order = sortedOrder(listing, starts, counts, text)
+        var order: int[] = []
+        if listing[0] == 3 {
+            var item = 0
+            while item < starts.len() { order.push(item); item = item + 1 }
+        } else {
+            order = sortedOrder(listing, starts, counts, text)
+        }
         var out: int[] = []
         var position = 0
         while position < order.len() {

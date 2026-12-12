@@ -143,6 +143,10 @@ func scopeArgAt(bg: CompilerState, c: int, k: int): int {
 }
 
 func scopeEmitCtor(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], st: int, resultType: int, args: int, nameStart: int, parenStart: int): unit {
+    if bg.st_tp_count[st] > 0 && genericInstanceSatisfiesBounds(src, bg, st, resultType) == false {
+        typeFail(src, cx, 17, parenStart)
+        return
+    }
     var i = 0
     var argi = 0
     var nfields = 0
@@ -227,7 +231,20 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
                 let slot = findLocal(src, bg, cx, rs, rn)
                 let ty = localTypeOf(bg, cx, slot)
                 if ty > 0 {
-                    let st = genericTypeBase(bg, ty)
+                    var st = genericTypeBase(bg, ty)
+                    if ty >= 1000000 && ty < 2000000 {
+                        var parameter = 0
+                        var bound = 0
+                        while parameter < bg.tp_ty.len() {
+                            if bg.tp_ty[parameter] == ty { bound = bg.tp_bound[parameter] }
+                            parameter = parameter + 1
+                        }
+                        if bound == 0 {
+                            typeFail(src, cx, 18, ns)
+                            return 1
+                        }
+                        st = bound - 1
+                    }
                     let m = scopeFindMethod(src, bg, st, ns, nl)
                     if m >= 0 {
                         // A static method is called through its type.
@@ -268,6 +285,10 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
             let fn = 0 - genericBase - 1
             if fn < 0 || fn >= bg.fn_ns.len() { fail(cx); return 1 }
             if arityMismatch(src, bg, cx, fn, consCount(bg, args), 0, ns) != 0 { return 1 }
+            if genericInstanceSatisfiesBounds(src, bg, genericBase, instance) == false {
+                typeFail(src, cx, 17, parenStart)
+                return 1
+            }
             emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, fn, parenStart, instance)
             if cx.failed != 0 { return 1 }
             scopeCallOp(code, fn, consCount(bg, args), bg.fn_async[fn])

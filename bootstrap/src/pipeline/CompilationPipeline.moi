@@ -3,6 +3,7 @@ import mois.compiler.core
 import mois.compiler.frontend
 import mois.compiler.codegen
 import mois.compiler.semantic
+import mois.compiler.ir
 import mois.compiler.analysis.result
 import mois.compiler.diagnostics
 import mois.compiler.vm
@@ -49,17 +50,56 @@ func failureLine(bg: CompilerState, cx: CompilerContext): int {
     return cx.error_line
 }
 
+// The project adapter uses the byte offset to recover a file-local span.
+// Keep the line as the first entry for existing callers.
+func failureOffset(src: int[], bg: CompilerState, cx: CompilerContext): int {
+    if cx.error_phase == 1 {
+        var offset = 0
+        var line = 1
+        while offset < src.len() && line < cx.error_line {
+            if src[offset] == 10 { line = line + 1 }
+            offset = offset + 1
+        }
+        return offset
+    }
+    if cx.error_phase == 2 || cx.error_phase == 7 {
+        if cx.error_token >= 0 && cx.error_token < bg.ts.len() { return bg.ts[cx.error_token] }
+        return -1
+    }
+    if cx.error_phase == 0 { return -1 }
+    return cx.error_start
+}
+
+func recordFailure(src: int[], bg: CompilerState, cx: CompilerContext, failure: int[]): unit {
+    failure.push(failureLine(bg, cx))
+    let start = failureOffset(src, bg, cx)
+    failure.push(start)
+    if start < 0 { failure.push(-1); return }
+    if cx.error_phase == 1 {
+        var end = start
+        while end < src.len() && src[end] != 10 { end = end + 1 }
+        failure.push(end)
+        return
+    }
+    if (cx.error_phase == 2 || cx.error_phase == 7) && cx.error_token >= 0 && cx.error_token < bg.tn.len() {
+        failure.push(start + bg.tn[cx.error_token])
+        return
+    }
+    if cx.error_phase == 30 { failure.push(cx.error_end); return }
+    failure.push(start + 1)
+}
+
 // Returns 0 and fills `image`, or 1 after printing a diagnostic; `failure`
 // then receives the failing line of `src`. Analysis mode captures the same
 // compiler result without printing or writing an image.
 func compileSource(src: int[], image: int[], userEnd: int, failure: int[], analysisMode: int, analysis: AnalysisResult): int {
     var bg: CompilerState = CompilerState {
         tk: [], ts: [], tn: [], tv: [], tl: [],
-        nk: [], na: [], nb: [], nc: [], nd: [],
+        nk: [], na: [], nb: [], nc: [], nd: [], ir_integers: [], ir_integer_index: [], ir_integer_binaries: [], ir_integer_binary_index: [], ir_direct_calls: [], ir_direct_call_index: [], ir_return_blocks: [], ir_return_block_index: [], ir_local_return_blocks: [], ir_local_return_block_index: [],
         loc_slot: [], loc_ns: [], loc_nl: [], loc_ty: [], loc_mut: [], nline: [], parse_line: 0,
         fd_st: [], fd_ns: [], fd_nl: [], fd_ty: [],
         st_ns: [], st_nl: [],
-        tp_scope: [], tp_ns: [], tp_nl: [], tp_ty: [],
+        tp_scope: [], tp_ns: [], tp_nl: [], tp_ty: [], tp_bound: [],
         fn_ns: [], fn_nl: [], fn_ar: [], fn_ty: [], fn_body: [],
         fn_off: [], fn_len: [], fn_loc: [],
         par_fn: [], par_ns: [], par_nl: [], par_ty: [],
@@ -82,27 +122,33 @@ func compileSource(src: int[], image: int[], userEnd: int, failure: int[], analy
     if cx.failed != 0 {
         if analysisMode != 0 { analysis.capture(src, bg, cx, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }
-        failure.push(failureLine(bg, cx))
+        recordFailure(src, bg, cx, failure)
         return 1
     }
     parseFile(src, bg, cx)
     if cx.failed != 0 {
         if analysisMode != 0 { analysis.capture(src, bg, cx, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }
-        failure.push(failureLine(bg, cx))
+        recordFailure(src, bg, cx, failure)
         return 1
     }
     if bg.fn_ns.len() == 0 {
         fail(cx)
         if analysisMode != 0 { analysis.capture(src, bg, cx, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }
-        failure.push(failureLine(bg, cx))
+        recordFailure(src, bg, cx, failure)
         return 1
     }
     if borrowCheck(src, bg, cx) != 0 {
         if analysisMode != 0 { analysis.capture(src, bg, cx, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }
-        failure.push(failureLine(bg, cx))
+        recordFailure(src, bg, cx, failure)
+        return 1
+    }
+    if buildTypedIr(src, bg, cx) != 0 {
+        if analysisMode != 0 { analysis.capture(src, bg, cx, 1) }
+        if analysisMode == 0 { reportFailure(src, bg, cx) }
+        recordFailure(src, bg, cx, failure)
         return 1
     }
     cx.phase = 3
@@ -110,14 +156,14 @@ func compileSource(src: int[], image: int[], userEnd: int, failure: int[], analy
     if cx.failed != 0 {
         if analysisMode != 0 { analysis.capture(src, bg, cx, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }
-        failure.push(failureLine(bg, cx))
+        recordFailure(src, bg, cx, failure)
         return 1
     }
     if bg.fn_loc.len() != bg.fn_ns.len() {
         fail(cx)
         if analysisMode != 0 { analysis.capture(src, bg, cx, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }
-        failure.push(failureLine(bg, cx))
+        recordFailure(src, bg, cx, failure)
         return 1
     }
     if analysisMode != 0 {

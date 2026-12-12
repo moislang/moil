@@ -1,6 +1,7 @@
 package mois.compiler.codegen
 import mois.compiler.core
 import mois.compiler.frontend
+import mois.compiler.ir
 
 func emitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
     if cx.failed != 0 { return }
@@ -12,9 +13,11 @@ func emitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
     cx.expr_ty = 0
     if scopeEmitExpr(src, bg, cx, code, fat, fb, nd) != 0 { return }
     if k == 1 {
+        let ir = typedIrIntegerAt(bg, nd)
+        if ir < 0 { fail(cx); return }
         code.push(1)
-        pushI64(code, bg.na[nd])
-        cx.expr_ty = integerLiteralType(bg.na[nd])
+        pushI64(code, irValue(bg.ir_integers[ir]))
+        cx.expr_ty = irType(bg.ir_integers[ir])
         return
     }
     if k == 2 {
@@ -92,13 +95,17 @@ func emitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
         emitExpr(src, bg, cx, code, fat, fb, bg.nc[nd])
         let rightType = cx.expr_ty
         if checkBinaryTypes(src, cx, bg.na[nd], leftType, rightType, start) != 0 { return }
-        let op = binOp(bg.na[nd])
+        let ir = typedIrIntegerBinaryAt(bg, nd)
+        var operator = bg.na[nd]
+        if ir >= 0 { operator = irBinaryOp(bg.ir_integer_binaries[ir]) }
+        let op = binOp(operator)
         if op < 0 {
             fail(cx)
             return
         }
         code.push(op)
         cx.expr_ty = binaryExprType(bg.na[nd], leftType, rightType)
+        if ir >= 0 { cx.expr_ty = irBinaryType(bg.ir_integer_binaries[ir]) }
         return
     }
     if k == 7 {
@@ -169,10 +176,6 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
     }
     if k == 21 || k == 36 {
         let declaredType = bg.nd[nd]
-        if declaredType == 0 && bg.nc[nd] < 0 {
-            typeFail(src, cx, 15, bg.na[nd])
-            return
-        }
         if bg.nc[nd] >= 0 {
             emitExpr(src, bg, cx, code, fat, fb, bg.nc[nd])
         } else {
@@ -260,6 +263,38 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
     fail(cx)
 }
 
+// This vertical slice emits a complete single-return block from validated IR.
+func emitTypedIrIntegerExpression(bg: CompilerState, cx: CompilerContext, code: int[], nd: int): unit {
+    let integer = typedIrIntegerAt(bg, nd)
+    if integer >= 0 {
+        code.push(1)
+        pushI64(code, irValue(bg.ir_integers[integer]))
+        cx.expr_ty = irType(bg.ir_integers[integer])
+        return
+    }
+    let binary = typedIrIntegerBinaryAt(bg, nd)
+    if binary >= 0 {
+        emitTypedIrIntegerExpression(bg, cx, code, irBinaryLeft(bg.ir_integer_binaries[binary]))
+        if cx.failed != 0 { return }
+        emitTypedIrIntegerExpression(bg, cx, code, irBinaryRight(bg.ir_integer_binaries[binary]))
+        if cx.failed != 0 { return }
+        let op = binOp(irBinaryOp(bg.ir_integer_binaries[binary]))
+        if op < 0 { fail(cx); return }
+        code.push(op)
+        cx.expr_ty = irBinaryType(bg.ir_integer_binaries[binary])
+        return
+    }
+    let call = typedIrDirectCallAt(bg, nd)
+    if call >= 0 {
+        code.push(33)
+        pushU32(code, irCallTarget(bg.ir_direct_calls[call]))
+        pushU32(code, 0)
+        cx.expr_ty = irCallType(bg.ir_direct_calls[call])
+        return
+    }
+    fail(cx)
+}
+
 func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit {
     cx.locals = 0
     cx.water = 0
@@ -282,10 +317,31 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
     var code: int[] = []
     var fat: int[] = []
     var fb: int[] = []
+    let returnBlock = typedIrReturnBlockAt(bg, fi)
+    let localReturnBlock = typedIrLocalReturnBlockAt(bg, fi)
+    if returnBlock >= 0 {
+        emitTypedIrIntegerExpression(bg, cx, code, irReturnExpression(bg.ir_return_blocks[returnBlock]))
+        if cx.failed == 0 { code.push(35) }
+    } else {
+    if localReturnBlock >= 0 {
+        let binding = irLocalBinding(bg.ir_local_return_blocks[localReturnBlock])
+        emitTypedIrIntegerExpression(bg, cx, code, irLocalInitializer(bg.ir_local_return_blocks[localReturnBlock]))
+        if cx.failed == 0 {
+            let slot = addLocalWith(bg, cx, bg.na[binding], bg.nb[binding], irLocalType(bg.ir_local_return_blocks[localReturnBlock]), 0)
+            code.push(9)
+            pushU32(code, slot)
+            code.push(6)
+            code.push(8)
+            pushU32(code, slot)
+            code.push(35)
+        }
+    } else {
     if bg.fn_body[fi] < 0 {
         code.push(52)
     } else {
         emitStmt(src, bg, cx, code, fat, fb, bg.fn_body[fi])
+    }
+    }
     }
     code.push(5)
     code.push(35)

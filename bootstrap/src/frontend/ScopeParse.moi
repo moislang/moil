@@ -261,6 +261,16 @@ func scopeParseTypeParameters(src: int[], bg: CompilerState, cx: CompilerContext
             bg.tp_nl.push(length)
             bg.tp_ty.push(1000000 + bg.tp_ty.len())
             bump(cx)
+            var bound = 0
+            if atTok(bg, cx, 23) {
+                bump(cx)
+                if kindOf(bg, cx) != 1 { fail(cx); return }
+                let contract = findStruct(src, bg, bg.ts[cx.pos], bg.tn[cx.pos])
+                if contract < 0 || (bg.st_kind[contract] != 2 && bg.st_kind[contract] != 4) { fail(cx); return }
+                bound = contract + 1
+                bump(cx)
+            }
+            bg.tp_bound.push(bound)
             if atTok(bg, cx, 25) {
                 bump(cx)
                 if kindOf(bg, cx) != 1 { fail(cx); reading = 0 }

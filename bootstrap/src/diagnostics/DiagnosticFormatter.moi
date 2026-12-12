@@ -111,6 +111,26 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         Console.printline("")
         return
     }
+    if cx.error_phase == 17 {
+        Console.print("error[MOISL4016]: type argument does not satisfy trait bound at line ")
+        Console.print(cx.error_line)
+        Console.print(", span ")
+        Console.print(cx.error_start)
+        Console.print("..")
+        Console.print(cx.error_start + 1)
+        Console.printline("")
+        return
+    }
+    if cx.error_phase == 18 {
+        Console.print("error[MOISL4017]: method on generic type parameter requires a trait bound at line ")
+        Console.print(cx.error_line)
+        Console.print(", span ")
+        Console.print(cx.error_start)
+        Console.print("..")
+        Console.print(cx.error_start + 1)
+        Console.printline("")
+        return
+    }
     if cx.error_phase == 20 {
         reportMovedValue(cx)
         return

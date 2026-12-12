@@ -11,7 +11,7 @@ class AnalysisCommand {
         let source = readSource(path)
         let result = AnalysisResult()
         let api = AnalysisApi()
-        api.analyze(source, result)
+        api.analyzeAtPath(source, path, result)
         printJson(result)
         return result.status
     }

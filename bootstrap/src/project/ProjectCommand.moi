@@ -138,6 +138,18 @@ class ProjectCommand {
         let projectPath = model.filePath(model.orderFile(position))
         let path = projectPath.bytes()
         Console.printline(text.text(path))
+        if failure.len() > 2 && failure[1] >= 0 {
+            let bytePosition = model.unitPositionAtByte(failure[1])
+            let localStart = failure[1] - model.unitFirstByte(bytePosition)
+            let localEnd = failure[2] - model.unitFirstByte(bytePosition)
+            let bytePath = model.filePath(model.orderFile(bytePosition))
+            Console.print("note: source span ")
+            Console.print(localStart)
+            Console.print("..")
+            Console.print(localEnd)
+            Console.print(" in ")
+            Console.printline(text.text(bytePath.bytes()))
+        }
     }
 
     private method printCommandUsage(): unit {

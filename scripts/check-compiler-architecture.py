@@ -9,8 +9,9 @@ ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "bootstrap/compiler-modules.list"
 ALLOWED_IMPORTS = {
     "mois.compiler.core": set(),
+    "mois.compiler.ir": {"mois.compiler.core"},
     "mois.compiler.frontend": {"mois.compiler.core"},
-    "mois.compiler.codegen": {"mois.compiler.core", "mois.compiler.frontend"},
+    "mois.compiler.codegen": {"mois.compiler.core", "mois.compiler.frontend", "mois.compiler.ir"},
     "mois.compiler.semantic": {"mois.compiler.core", "mois.compiler.frontend", "mois.compiler.codegen"},
     "mois.compiler.analysis": {"mois.compiler.analysis.result", "mois.compiler.core", "mois.compiler.pipeline", "mois.compiler.runtime"},
     "mois.compiler.analysis.result": {"mois.compiler.core"},
@@ -21,7 +22,7 @@ ALLOWED_IMPORTS = {
     "mois.compiler.backend.native": {"mois.compiler.backend"},
     "mois.compiler.project": {"mois.compiler.backend", "mois.compiler.analysis", "mois.compiler.analysis.result", "mois.compiler.pipeline", "mois.compiler.vm", "mois.compiler.runtime", "mois.compiler.source"},
     "mois.compiler.source": set(),
-    "mois.compiler.pipeline": {"mois.compiler.core", "mois.compiler.frontend", "mois.compiler.codegen", "mois.compiler.semantic", "mois.compiler.analysis", "mois.compiler.analysis.result", "mois.compiler.diagnostics", "mois.compiler.vm", "mois.compiler.runtime"},
+    "mois.compiler.pipeline": {"mois.compiler.core", "mois.compiler.frontend", "mois.compiler.codegen", "mois.compiler.semantic", "mois.compiler.ir", "mois.compiler.analysis", "mois.compiler.analysis.result", "mois.compiler.diagnostics", "mois.compiler.vm", "mois.compiler.runtime"},
     "mois.compiler.app": {"mois.compiler.backend", "mois.compiler.backend.native", "mois.compiler.analysis", "mois.compiler.analysis.result", "mois.compiler.project", "mois.compiler.pipeline", "mois.compiler.vm", "mois.compiler.runtime", "mois.compiler.source"},
 }
 PHASE_FILES = {
