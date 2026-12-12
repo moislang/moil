@@ -8,9 +8,9 @@ ifeq ($(OS),Windows_NT)
 COMPILER_BUNDLE := $(BUILD_DIR)/mois-bootstrap.exe
 endif
 VM_STAGE_IMAGE := $(BUILD_DIR)/vm-stage.mlbc
-VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal StaticMethods VmEnumMatch
+VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow StaticMethods VmEnumMatch
 NATIVE_FIXTURES := NumericVm NumericFlow NativeCalls
-NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm
+NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm
 GENERIC_FIXTURES := GenericArray GenericBox GenericTraitBound GenericBoundDispatch GenericClassBound GenericBoundForward TwoTraitsOneClass
 # Programs that end normally must free every block before exit.
 NATIVE_OWNERSHIP_FIXTURES := Hello VmCalls VmComposite VmArraySet VmEquality NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmEnumMatch VmVariantValue
@@ -243,6 +243,8 @@ bootstrap-diagnostics: bootstrap-build
 	tr '\r' '\n' < $(BUILD_DIR)/bare-return-error.txt | grep -Fqx "error[MOISL4011]: returned type does not match the function's declared return type at line 4, span 50..51"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMethodReturnType.moi $(BUILD_DIR)/invalidMethodReturnType.mlbc > $(BUILD_DIR)/method-return-error.txt; then echo "expected method return type failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/method-return-error.txt | grep -Fqx "error[MOISL4011]: returned type does not match the function's declared return type at line 5, span 79..80"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMissingReturn.moi $(BUILD_DIR)/invalidMissingReturn.mlbc > $(BUILD_DIR)/missing-return-error.txt; then echo "expected missing return failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/missing-return-error.txt | grep -Fqx "error[MOISL4019]: function may finish without returning a value at line 3, span 32..38"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidCallResultType.moi $(BUILD_DIR)/invalidCallResultType.mlbc > $(BUILD_DIR)/call-result-error.txt; then echo "expected call result type failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/call-result-error.txt | grep -Fqx "error[MOISL4001]: annotation type does not match initializer at line 8, span 94..95"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMatchCall.moi $(BUILD_DIR)/invalidMatchCall.mlbc > $(BUILD_DIR)/match-call-error.txt; then echo "expected non-exhaustive match on a call"; exit 1; fi
@@ -332,6 +334,13 @@ bootstrap-generics: bootstrap-build
 		$(BUILD_DIR)/$$fixture.native >/dev/null; test "$$?" -eq 42 || exit 1; \
 		echo "generic vm/native ok: $$fixture"; \
 	done
+	@fixture=GenericImplBoundTwo; \
+		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
+		$(COMPILER_BUNDLE) $(BUILD_DIR)/$$fixture.mlbc run >/dev/null; test "$$?" -eq 84 || exit 1; \
+		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.s native || exit 1; \
+		$(NATIVE_LINK) || exit 1; \
+		$(BUILD_DIR)/$$fixture.native >/dev/null; test "$$?" -eq 84 || exit 1; \
+		echo "generic blanket impl vm/native ok: $$fixture"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericInference.moi $(BUILD_DIR)/invalidGenericInference.mlbc > $(BUILD_DIR)/generic-inference-error.txt; then echo "expected generic inference failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/generic-inference-error.txt | grep -Fqx "error[MOISL4007]: argument type does not match parameter at line 8, span 117..118"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericBoxField.moi $(BUILD_DIR)/invalidGenericBoxField.mlbc > $(BUILD_DIR)/generic-box-error.txt; then echo "expected generic field type failure"; exit 1; fi
@@ -350,6 +359,12 @@ bootstrap-generics: bootstrap-build
 	tr '\r' '\n' < $(BUILD_DIR)/mixed-impl-error.txt | grep -Fqx "error[MOISL4018]: duplicate implementation for type and trait at line 8, span 146..153"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericBoundForward.moi $(BUILD_DIR)/invalidGenericBoundForward.mlbc > $(BUILD_DIR)/generic-bound-forward-error.txt; then echo "expected generic bound forwarding failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/generic-bound-forward-error.txt | grep -Fqx "error[MOISL4016]: type argument does not satisfy trait bound at line 14, span 260..261"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericImplSpecialization.moi $(BUILD_DIR)/invalidGenericImplSpecialization.mlbc > $(BUILD_DIR)/generic-impl-specialization-error.txt; then echo "expected specialized generic impl rejection"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/generic-impl-specialization-error.txt | grep -Fqx "error[MOISL2001]: parse error at line 8, span 122..125"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericImplParameter.moi $(BUILD_DIR)/invalidGenericImplParameter.mlbc > $(BUILD_DIR)/generic-impl-parameter-error.txt; then echo "expected generic impl parameter mismatch"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/generic-impl-parameter-error.txt | grep -Fqx "error[MOISL2001]: parse error at line 8, span 122..123"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericImplDuplicate.moi $(BUILD_DIR)/invalidGenericImplDuplicate.mlbc > $(BUILD_DIR)/generic-impl-duplicate-error.txt; then echo "expected duplicate generic impl failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/generic-impl-duplicate-error.txt | grep -Fqx "error[MOISL4018]: duplicate implementation for type and trait at line 11, span 171..178"
 
 bootstrap-native: bootstrap-build
 	@for fixture in $(NATIVE_FIXTURES); do \

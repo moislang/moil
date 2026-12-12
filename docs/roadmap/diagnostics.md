@@ -35,6 +35,7 @@ diagnostics still need regression fixtures and recorded probes.
 | `MOISL4016` | Inferred or explicit type argument does not satisfy its declared trait bound | No reference differential: the pinned `moil` rejects the generic declaration | Opening `(` of the call | `InvalidGenericTraitBound`, `InvalidGenericExplicitBound` |
 | `MOISL4017` | Method call through a generic type parameter without a trait bound | No reference differential: the pinned `moil` rejects the generic declaration | Method name | `InvalidGenericUnboundMethod` |
 | `MOISL4018` | Duplicate implementation of the same trait for one class, including a mixed `implements`/`impl` declaration | No reference differential: the pinned `moil` does not check this compiler subset | Trait name in the later declaration | `InvalidDuplicateImpl`, `InvalidMixedImpl` |
+| `MOISL4019` | A function with an explicit non-`unit` return type can finish without a value; loops may run zero times and both `if` arms must return | `MOISL0142` | Function name | `InvalidMissingReturn` |
 | `MOISL5001` | Use of a moved value | `MOISL0240` | Used binding | `InvalidUseAfterMove`, `InvalidConditionalMove` |
 | `MOISL5002` | Cannot move a value out of a field or array element | `MOISL0251` | `.` of a field, or `[` of an index | `InvalidFieldMove`, `InvalidElementMove` |
 | `MOISL4012` | Type does not satisfy its declared interface or trait contract (missing method, wrong arity or signature) | None: `moil check` v0.3.0 accepts the interface fixtures and rejects the trait fixtures earlier with `MOISL0102` | Contract name in the declaration | `InterfaceMissingMethod`, `InterfaceWrongSignature`, `TraitMissingMethod`, `TraitWrongArity` |
@@ -74,7 +75,7 @@ passes) and with the seed. Recorded in [evidence.md](evidence.md) on
 | Index of known non-`int` type | `MOISL0134` | `MOISL4009` | Closed | — |
 | `return` type mismatch, value returned from `unit` function | `MOISL0136` | Accepted | Function return types are not tracked | 3 |
 | Initializer from a call of known return type | `MOISL0138` | Accepted | Same: return types; also blocks `match f()` in `MOISL4004` | 3 |
-| Missing return on some path | `MOISL0142` | Accepted | Needs control-flow analysis | 3 |
+| Missing return on some path | `MOISL0142` | `MOISL4019` | Closed for explicit non-`unit` functions with blocks and `if` branches; loops conservatively may finish | — |
 | Undefined name or function | `MOISL0023` | `MOISL3001` at the statement line | Generic code | 4 |
 | Unknown field, method or enum member | `MOISL0028` | `MOISL3001` (field, method); enum member accepted | Generic code; enum member missing | 4 |
 | Call of a non-function | `MOISL0137` | `MOISL3001` at the statement line | Generic code | 4 |

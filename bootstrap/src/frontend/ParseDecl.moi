@@ -166,11 +166,14 @@ func parseStruct(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     let ns = bg.ts[cx.pos]
     let nl = bg.tn[cx.pos]
     bump(cx)
-    let st = bg.st_ns.len()
-    bg.st_ns.push(ns)
-    bg.st_nl.push(nl)
-    bg.st_kind.push(0)
-    bg.st_tp_count.push(0)
+    var st = findStruct(src, bg, ns, nl)
+    if st < 0 || bg.st_kind[st] != 0 || bg.st_ns[st] != ns {
+        st = bg.st_ns.len()
+        bg.st_ns.push(ns)
+        bg.st_nl.push(nl)
+        bg.st_kind.push(0)
+        bg.st_tp_count.push(0)
+    }
     expectTok(bg, cx, 19)
     var go = 1
     while go == 1 {
@@ -345,8 +348,47 @@ func parseFunc(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     cx.type_scope = savedTypeScope
 }
 
+// Register top-level type names before parsing signatures and bodies. A
+// project joins files into one token stream, so later files are visible here.
+// Names are still global in that unit; package-qualified symbols require a
+// per-file parse and symbol table in the project pipeline.
+func predeclareTypes(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+    var depth = 0
+    var index = 0
+    while index < bg.tk.len() {
+        let kind = bg.tk[index]
+        if depth == 0 && index + 1 < bg.tk.len() && bg.tk[index + 1] == 1 {
+            var typeKind = -1
+            if kind == 8 { typeKind = 0 }
+            if kind == 50 { typeKind = 1 }
+            if kind == 52 { typeKind = 2 }
+            if kind == 51 { typeKind = 3 }
+            if kind == 65 { typeKind = 4 }
+            if typeKind >= 0 {
+                let start = bg.ts[index + 1]
+                let length = bg.tn[index + 1]
+                if findStruct(src, bg, start, length) >= 0 {
+                    cx.pos = index + 1
+                    fail(cx)
+                    return
+                } else {
+                    bg.st_ns.push(start)
+                    bg.st_nl.push(length)
+                    bg.st_kind.push(typeKind)
+                    bg.st_tp_count.push(0)
+                }
+            }
+        }
+        if kind == 19 { depth = depth + 1 }
+        if kind == 20 { depth = depth - 1 }
+        index = index + 1
+    }
+}
+
 func parseFile(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     cx.phase = 2
+    predeclareTypes(src, bg, cx)
+    if cx.failed != 0 { return }
     if atTok(bg, cx, 6) {
         bump(cx)
         parseDotted(src, bg, cx)

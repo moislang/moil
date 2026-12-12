@@ -468,6 +468,34 @@ func borrowCheckFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int
     if bg.fn_body[fi] >= 0 {
         borrowStmt(src, bg, cx, frame, bg.fn_body[fi])
     }
+    if cx.failed == 0 && bg.fn_body[fi] >= 0 &&
+       bg.fn_return_ty[fi] != 0 && bg.fn_return_ty[fi] != -4 &&
+       definitelyReturnsStmt(bg, bg.fn_body[fi]) == false {
+        borrowFail(src, cx, 19, bg.fn_ns[fi])
+        cx.error_end = bg.fn_ns[fi] + bg.fn_nl[fi]
+    }
+}
+
+// A loop may execute zero times. A conditional guarantees a return only when
+// both arms do; a block guarantees one after any statement that returns.
+func definitelyReturnsStmt(bg: CompilerState, nd: int): bool {
+    if nd < 0 { return false }
+    let kind = bg.nk[nd]
+    if kind == 23 { return true }
+    if kind == 24 {
+        if bg.nd[nd] < 0 { return false }
+        return definitelyReturnsStmt(bg, bg.nc[nd]) && definitelyReturnsStmt(bg, bg.nd[nd])
+    }
+    if kind == 26 { return definitelyReturnsList(bg, bg.nc[nd]) }
+    return false
+}
+
+func definitelyReturnsList(bg: CompilerState, head: int): bool {
+    if head < 0 { return false }
+    if definitelyReturnsList(bg, bg.nc[head]) { return true }
+    var item = bg.nb[head]
+    if item >= 0 && bg.nk[item] == 34 { item = bg.nc[item] }
+    return definitelyReturnsStmt(bg, item)
 }
 
 func borrowCheck(src: int[], bg: CompilerState, cx: CompilerContext): int {

@@ -1,0 +1,15 @@
+package bootstrap.fixture
+
+func main(): int {
+    var active = true
+    var result = 0
+    while active {
+        if active {
+            result = 42
+        } else {
+            result = 7
+        }
+        active = false
+    }
+    return result
+}

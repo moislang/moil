@@ -301,7 +301,7 @@ func scopeParseClass(src: int[], bg: CompilerState, cx: CompilerContext, kind: i
     let nl = bg.tn[cx.pos]
     bump(cx)
     var st = findStruct(src, bg, ns, nl)
-    if st < 0 || bg.st_kind[st] != kind {
+    if st < 0 || bg.st_kind[st] != kind || bg.st_ns[st] != ns {
         st = bg.st_ns.len()
         bg.st_ns.push(ns)
         bg.st_nl.push(nl)
@@ -395,11 +395,14 @@ func scopeParseEnum(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     let ns = bg.ts[cx.pos]
     let nl = bg.tn[cx.pos]
     bump(cx)
-    let st = bg.st_ns.len()
-    bg.st_ns.push(ns)
-    bg.st_nl.push(nl)
-    bg.st_kind.push(3)
-    bg.st_tp_count.push(0)
+    var st = findStruct(src, bg, ns, nl)
+    if st < 0 || bg.st_kind[st] != 3 || bg.st_ns[st] != ns {
+        st = bg.st_ns.len()
+        bg.st_ns.push(ns)
+        bg.st_nl.push(nl)
+        bg.st_kind.push(3)
+        bg.st_tp_count.push(0)
+    }
     scopeSkipToBrace(src, bg, cx, st)
     expectTok(bg, cx, 19)
     var go = 1

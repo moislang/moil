@@ -1,0 +1,11 @@
+package bootstrap.fixture
+
+struct Holder {
+    public var state: Status
+}
+
+enum Status {
+    Ready
+}
+
+func main(): int { return 42 }

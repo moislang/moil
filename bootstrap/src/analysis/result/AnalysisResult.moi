@@ -229,6 +229,7 @@ class AnalysisResult {
         if cx.error_phase == 13 { code = 4010 }
         if cx.error_phase == 14 { code = 4011 }
         if cx.error_phase == 15 { code = 4015 }
+        if cx.error_phase == 19 { code = 4019 }
         if cx.error_phase == 20 { code = 5001 }
         if cx.error_phase == 21 { code = 5002 }
         if cx.error_phase == 30 { code = 4012 }
@@ -289,6 +290,7 @@ class AnalysisResult {
         if code == 4012 { return "type does not satisfy declared contract" }
         if code == 4018 { return "duplicate implementation for type and trait" }
         if code == 4015 { return "binding requires a type or initializer" }
+        if code == 4019 { return "function may finish without returning a value" }
         if code == 5001 { return "use of a moved value" }
         if code == 5002 { return "cannot move a field or array element" }
         return "compiler analysis error"

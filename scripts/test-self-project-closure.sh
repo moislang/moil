@@ -3,7 +3,8 @@
 set -eu
 
 compiler=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
-toolchain=$(command -v "$3")
+toolchain_path=$(command -v "$3")
+toolchain=$(cd "$(dirname "$toolchain_path")" && pwd)/$(basename "$toolchain_path")
 mkdir -p "$2"
 build=$(cd "$2" && pwd)
 probe=$(mktemp -d "$build/project-closure.XXXXXX")
@@ -26,4 +27,25 @@ if ! (cd "$probe" && TMPDIR="$probe/scratch" MOIS_MODULE_MANIFEST="$probe/module
     exit 1
 fi
 cmp "$probe/project.mlbc" "$probe/project-stage2.mlbc"
-echo "self-build, project closure and fixed point agree: $probe"
+
+# The manifest supplies files to the SnBC host. Its line order must not
+# prevent type names from resolving across modules.
+awk '{ lines[NR] = $0 } END { for (i = NR; i > 0; i--) print lines[i] }' "$probe/bootstrap/compiler-modules.list" > "$probe/reversed.list"
+cp "$probe/reversed.list" "$probe/bootstrap/compiler-modules.list"
+if ! (cd "$probe" && TMPDIR="$probe/scratch" SNL_OUTPUT="$probe/reversed.mlbc" "$compiler" --self-build > "$probe/reversed.log" 2>&1); then
+    cat "$probe/reversed.log"
+    exit 1
+fi
+if ! (cd "$probe" && TMPDIR="$probe/scratch" MOIL_SELF_BUILD=1 SNL_OUTPUT="$probe/reversed-stage2.mlbc" "$toolchain" run-mlbc "$probe/reversed.mlbc" > "$probe/reversed-stage2.log" 2>&1); then
+    cat "$probe/reversed-stage2.log"
+    exit 1
+fi
+cmp "$probe/reversed.mlbc" "$probe/reversed-stage2.mlbc"
+"$compiler" bootstrap/fixtures/ForwardEnum.moi "$probe/forward-enum.mlbc"
+if "$compiler" bootstrap/fixtures/InvalidDuplicateTypes.moi "$probe/duplicate-types.mlbc" > "$probe/duplicate-types.log" 2>&1; then
+    echo "duplicate type declaration was accepted" >&2
+    exit 1
+fi
+grep -Fq 'MOISL2001' "$probe/duplicate-types.log"
+test ! -e "$probe/duplicate-types.mlbc"
+echo "self-build, project closure, permuted manifest and fixed point agree: $probe"

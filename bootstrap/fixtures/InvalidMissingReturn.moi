@@ -1,0 +1,9 @@
+package bootstrap.fixture
+
+func choose(flag: bool): int {
+    if flag { return 1 }
+}
+
+func main(): int {
+    return 0
+}

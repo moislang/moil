@@ -295,6 +295,97 @@ func emitTypedIrIntegerExpression(bg: CompilerState, cx: CompilerContext, code: 
     fail(cx)
 }
 
+func cfgPatchTarget(fat: int[], fb: int[], at: int, target: int): unit {
+    var value = target - (at + 4)
+    var byte = 0
+    while byte < 4 {
+        fat.push(at + byte)
+        fb.push(value & 255)
+        value = value >> 8
+        byte = byte + 1
+    }
+}
+
+// CFG blocks are already typed and verified. Emit operations, then resolve
+// both forward and backward edges from block IDs to byte offsets.
+func emitTypedCfg(bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], fi: int): unit {
+    let index = typedCfgFunctionAt(bg, fi)
+    if index < 0 { fail(cx); return }
+    let first = cfgFunctionFirst(bg.cfg_functions[index])
+    let count = cfgFunctionCount(bg.cfg_functions[index])
+    cx.water = cfgFunctionLocals(bg.cfg_functions[index])
+    var offsets: int[] = []
+    var fixAt: int[] = []
+    var fixTarget: int[] = []
+    var block = first
+    while block < first + count {
+        offsets.push(code.len())
+        let opFirst = cfgBlockFirst(bg.cfg_blocks[block])
+        let opCount = cfgBlockCount(bg.cfg_blocks[block])
+        var offset = 0
+        while offset < opCount {
+            let opIndex = opFirst + offset
+            let kind = cfgOpKind(bg.cfg_ops[opIndex])
+            let operand = cfgOpOperand(bg.cfg_ops[opIndex])
+            if kind == 1 {
+                code.push(1)
+                pushI64(code, operand)
+            } else if kind == 2 {
+                code.push(4)
+                code.push(operand)
+            } else if kind == 3 {
+                code.push(8)
+                pushU32(code, operand)
+            } else if kind == 4 {
+                code.push(9)
+                pushU32(code, operand)
+                code.push(6)
+            } else if kind == 5 {
+                let opcode = binOp(operand)
+                if opcode < 0 { fail(cx); return }
+                code.push(opcode)
+            } else if kind == 6 {
+                code.push(33)
+                pushU32(code, operand)
+                pushU32(code, 0)
+            } else {
+                fail(cx)
+                return
+            }
+            offset = offset + 1
+        }
+        let term = cfgBlockTerm(bg.cfg_blocks[block])
+        if term == 1 {
+            code.push(35)
+        } else if term == 2 {
+            let falseAt = emitJump(code, 31)
+            fixAt.push(falseAt)
+            fixTarget.push(cfgBlockFalse(bg.cfg_blocks[block]))
+            let trueAt = emitJump(code, 30)
+            fixAt.push(trueAt)
+            fixTarget.push(cfgBlockTrue(bg.cfg_blocks[block]))
+        } else if term == 3 {
+            let jumpAt = emitJump(code, 30)
+            fixAt.push(jumpAt)
+            fixTarget.push(cfgBlockTrue(bg.cfg_blocks[block]))
+        } else if term == 4 {
+            code.push(5)
+            code.push(35)
+        } else {
+            fail(cx)
+            return
+        }
+        block = block + 1
+    }
+    var fix = 0
+    while fix < fixAt.len() {
+        let target = fixTarget[fix] - first
+        if target < 0 || target >= offsets.len() { fail(cx); return }
+        cfgPatchTarget(fat, fb, fixAt[fix], offsets[target])
+        fix = fix + 1
+    }
+}
+
 func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit {
     cx.locals = 0
     cx.water = 0
@@ -321,7 +412,9 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
     let localReturnBlock = typedIrLocalReturnBlockAt(bg, fi)
     let ifReturnBlock = typedIrIfReturnBlockAt(bg, fi)
     let whileReturnBlock = typedIrWhileReturnBlockAt(bg, fi)
-    if returnBlock >= 0 {
+    if typedCfgFunctionAt(bg, fi) >= 0 {
+        emitTypedCfg(bg, cx, code, fat, fb, fi)
+    } else if returnBlock >= 0 {
         emitTypedIrIntegerExpression(bg, cx, code, irReturnExpression(bg.ir_return_blocks[returnBlock]))
         if cx.failed == 0 { code.push(35) }
     } else if localReturnBlock >= 0 {
