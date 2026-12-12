@@ -32,7 +32,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(workflow.resolve(environment('1.2.3-rc.2', 'prerelease'))['msiVersion'], '1.2.3.2')
 
     def testRejectInvalidInputs(self):
-        for version, mode in [('1.2.3-rc.1', 'release'), ('1.2.3', 'prerelease'),
+        for version, mode in [('1.2.3', 'prerelease'),
                               ('v1.2.3', 'release'), ('01.2.3', 'release'),
                               ('1.2.3-rc..1', 'prerelease'), ('1.2.3-01', 'prerelease'),
                               ('1.2.3\n', 'release'), ('$(id)', 'release'),
@@ -77,6 +77,20 @@ class ReleaseTests(unittest.TestCase):
         calls = self.publishWith(environment(), [{'object': {'type': 'commit', 'sha': 'commit123'}}, {'draft': False, 'prerelease': False}, {'object': {'type': 'commit', 'sha': 'commit123'}}])
         self.assertFalse(any(c[:3] == ('gh', 'release', 'create') for c in calls))
         self.assertEqual(calls[-1][:3], ('gh', 'release', 'upload'))
+
+    def testReleaseWithPreviewSuffix(self):
+        env = environment('0.1.0-preview.5', 'release')
+        for refType in ('branch', 'tag'):
+            with self.subTest(refType=refType):
+                env['GITHUB_REF_TYPE'] = refType
+                env['GITHUB_REF_NAME'] = 'v0.1.0-preview.5' if refType == 'tag' else 'master'
+                self.assertEqual(workflow.resolve(env), dict(
+                    version='0.1.0-preview.5', mode='prerelease',
+                    tag='v0.1.0-preview.5', msiVersion='0.1.0.5'))
+        calls = self.publishWith(env, [None, None, {'object': {'type': 'commit', 'sha': 'commit123'}}])
+        create = next(c for c in calls if c[:3] == ('gh', 'release', 'create'))
+        self.assertIn('--prerelease', create)
+        self.assertIn('--latest=false', create)
 
     def testConflictsNeverUpload(self):
         for responses in [[{'object': {'type': 'commit', 'sha': 'wrong'}}],

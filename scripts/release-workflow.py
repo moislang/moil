@@ -34,8 +34,12 @@ def resolve(env):
     base, _, suffix = version.partition('-')
     if any(part.isdigit() and len(part) > 1 and part.startswith('0') for part in suffix.split('.')):
         raise ValueError('Numeric prerelease identifiers cannot have leading zeroes')
-    if mode == 'release' and suffix or mode == 'prerelease' and not suffix:
-        raise ValueError('Release mode must agree with the version suffix')
+    if mode == 'release' and suffix:
+        # A version suffix always denotes a prerelease, even when the operator
+        # selected the general release action. Never publish it as stable.
+        mode = 'prerelease'
+    if mode == 'prerelease' and not suffix:
+        raise ValueError('Prerelease mode requires a version suffix (e.g. -preview.1)')
     buildMatch = re.search(r'([0-9]+)$', suffix)
     build = int(buildMatch[1]) if buildMatch else 0
     return dict(version=version, mode=mode, tag='v' + version,

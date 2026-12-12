@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'artifacts: build only; prerelease/release: publish to GitHub'
+        description: 'artifacts: build only; release: publish (suffix auto-detects prerelease)'
         type: choice
         required: true
         default: artifacts

@@ -9,8 +9,11 @@ tag to build, enter a version **without `v`**, and choose a mode:
 | `artifacts` (default) | `0.1.0-preview.1` | Build/test and retain Actions artifacts; no tag or release |
 | `prerelease` | `0.1.0-preview.1` | Publish a GitHub prerelease with checksummed assets |
 | `release` | `0.1.0` | Publish a regular GitHub release with checksummed assets |
+| `release` | `0.1.0-preview.5` | Detect the suffix and publish a GitHub prerelease |
 
-A prerelease requires a suffix; a regular release rejects one. Invalid
+A version suffix always selects the prerelease channel, including when `release`
+was selected. Explicit `prerelease` mode requires a suffix. The resolved channel
+also controls publication flags and excludes previews from winget. Invalid
 versions fail before packaging. Tag-triggered runs still publish automatically,
 with the channel inferred from the tag suffix. Pull requests only build artifacts.
 
