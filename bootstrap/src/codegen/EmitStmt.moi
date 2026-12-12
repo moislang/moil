@@ -11,6 +11,13 @@ func emitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
     }
     let k = bg.nk[nd]
     cx.expr_ty = 0
+    if cx.analysisMode != 0 && k == 4 {
+        let slot = findLocal(src, bg, cx, bg.na[nd], bg.nb[nd])
+        if slot >= 0 && localTypeOf(bg, cx, slot) == analysisErrorType() {
+            analysisDependentError(cx)
+            return
+        }
+    }
     if scopeEmitExpr(src, bg, cx, code, fat, fb, nd) != 0 { return }
     if k == 1 {
         let ir = typedIrIntegerAt(bg, nd)
@@ -155,9 +162,25 @@ func emitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
 }
 
 func emitStmt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
+    if cx.analysisMode != 0 {
+        var index = 0
+        while index < cx.analysisInvalidNodes.len() {
+            if cx.analysisInvalidNodes[index] == nd { analysisDependentError(cx) }
+            index = index + 1
+        }
+    }
     let saved = cx.line
     if nd >= 0 && nd < bg.nline.len() && bg.nline[nd] > 0 { cx.line = bg.nline[nd] }
     emitStmtAt(src, bg, cx, code, fat, fb, nd)
+    if cx.failed != 0 && cx.analysisMode != 0 {
+        recordAnalysisError(cx)
+        if nd >= 0 && (bg.nk[nd] == 21 || bg.nk[nd] == 36) {
+            var mutable = 0
+            if bg.nk[nd] == 21 { mutable = 1 }
+            addLocalWith(bg, cx, bg.na[nd], bg.nb[nd], analysisErrorType(), mutable)
+        }
+        clearAnalysisError(cx)
+    }
     if cx.failed == 0 { cx.line = saved }
 }
 
@@ -178,6 +201,7 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         let declaredType = bg.nd[nd]
         if bg.nc[nd] >= 0 {
             emitExpr(src, bg, cx, code, fat, fb, bg.nc[nd])
+            if cx.failed != 0 { return }
         } else {
             code.push(5)
             cx.expr_ty = 0
@@ -190,7 +214,13 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         }
         let fitsInteger = integerWidth(declaredType) > 0 && integerWidth(declaredType) <= 32 && integerWidth(inferredType) > integerWidth(declaredType) && integerLiteralFits(src, exprStart(bg, bg.nc[nd]), declaredType)
         let fitsIntegerArray = isArrayType(declaredType) && isIntType(elementType(declaredType)) && integerArrayLiteralFits(src, exprStart(bg, bg.nc[nd]), elementType(declaredType))
-        if declaredType != 0 && inferredType != 0 && declaredType != inferredType && fitsInteger == false && fitsIntegerArray == false && incompatibleTypes(src, bg, declaredType, inferredType) {
+        var annotationMismatch = 0
+        if declaredType != 0 && inferredType != 0 && declaredType != inferredType {
+            if incompatibleTypes(src, bg, declaredType, inferredType) { annotationMismatch = 1 }
+        }
+        if fitsInteger { annotationMismatch = 0 }
+        if fitsIntegerArray { annotationMismatch = 0 }
+        if annotationMismatch != 0 {
             cx.failed = 1
             cx.error_phase = 4
             cx.error_start = bg.na[nd]
@@ -437,7 +467,10 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
     let localReturnBlock = typedIrLocalReturnBlockAt(bg, fi)
     let ifReturnBlock = typedIrIfReturnBlockAt(bg, fi)
     let whileReturnBlock = typedIrWhileReturnBlockAt(bg, fi)
-    if typedCfgFunctionAt(bg, fi) >= 0 {
+    if cx.analysisMode != 0 {
+        // Visit every source statement, including ones omitted by optimized IR.
+        if bg.fn_body[fi] >= 0 { emitStmt(src, bg, cx, code, fat, fb, bg.fn_body[fi]) }
+    } else if typedCfgFunctionAt(bg, fi) >= 0 {
         emitTypedCfg(bg, cx, code, fat, fb, fi)
     } else if returnBlock >= 0 {
         emitTypedIrIntegerExpression(bg, cx, code, irReturnExpression(bg.ir_return_blocks[returnBlock]))
@@ -496,7 +529,7 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
     }
     // Analysis can continue with another function after a failed body. Its
     // partial bytecode has no consumer and must not enter the shared image.
-    if cx.failed != 0 && cx.analysisMode != 0 {
+    if cx.analysisMode != 0 && (cx.failed != 0 || cx.analysisErrorCount > 0) {
         cx.owner = -1
         return
     }

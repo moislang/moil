@@ -134,7 +134,8 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
         owner: -1, seq: 1, decl_async: 0, decl_pulsar: 0, decl_static: 0, decl_owner: -1, type_scope: -999999,
         phase: 0, error_phase: 0, error_token: -1, error_start: -1, error_end: -1, error_line: 1, error_expected: 0, error_found: 0, line: 1, user_end: userEnd,
         analysisMode: analysisMode, analysisLimit: analysis.maxDiagnostics,
-        analysisErrorPhases: [], analysisErrorTokens: [], analysisErrorStarts: [], analysisErrorEnds: [], analysisErrorLines: [], analysisErrorExpected: []
+        analysisErrorPhases: [], analysisErrorTokens: [], analysisErrorStarts: [], analysisErrorEnds: [], analysisErrorLines: [], analysisErrorExpected: [],
+        analysisInvalidNodes: [], analysisErrorCount: 0
     }
     let lexerCursor = lexAll(src, bg, cx)
     if cx.failed != 0 {
@@ -168,13 +169,8 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
         return 1
     }
     let borrowStatus = borrowCheck(src, bg, cx)
-    if analysisMode != 0 && cx.analysisErrorPhases.len() > 0 {
-        analysis.capture(src, bg, cx, lexerCursor, 1)
-        return 1
-    }
-    if borrowStatus != 0 {
-        if analysisMode != 0 { analysis.capture(src, bg, cx, lexerCursor, 1) }
-        if analysisMode == 0 { reportFailure(src, bg, cx) }
+    if borrowStatus != 0 && analysisMode == 0 {
+        reportFailure(src, bg, cx)
         recordFailure(src, bg, cx, failure)
         return 1
     }

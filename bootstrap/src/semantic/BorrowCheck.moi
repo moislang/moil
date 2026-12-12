@@ -213,6 +213,10 @@ func borrowExpr(src: int[], bg: CompilerState, cx: CompilerContext, frame: Borro
     if k == 4 {
         let idx = borrowFind(src, frame, bg.na[nd], bg.nb[nd])
         if idx < 0 { return 0 }
+        if cx.analysisMode != 0 && frame.ty[idx] == analysisErrorType() {
+            analysisDependentError(cx)
+            return 0
+        }
         if isMovedState(frame.st[idx]) {
             borrowFail(src, cx, 20, bg.na[nd])
             return 0
@@ -340,11 +344,22 @@ func borrowWalkCons(src: int[], bg: CompilerState, cx: CompilerContext, frame: B
     borrowWalkCons(src, bg, cx, frame, bg.nc[head], asStmt)
     if cx.failed != 0 { return }
     if asStmt != 0 {
-        let item = bg.nb[head]
+        var item = bg.nb[head]
         if item >= 0 && bg.nk[item] == 34 {
-            borrowStmt(src, bg, cx, frame, bg.nc[item])
-        } else {
-            borrowStmt(src, bg, cx, frame, item)
+            item = bg.nc[item]
+        }
+        let savedCount = frame.n
+        var savedStates: int[] = []
+        if cx.analysisMode != 0 { savedStates = borrowSnapshot(frame) }
+        borrowStmt(src, bg, cx, frame, item)
+        if cx.failed != 0 && cx.analysisMode != 0 {
+            recordAnalysisError(cx)
+            cx.analysisInvalidNodes.push(item)
+            borrowRestore(frame, savedStates, savedCount)
+            if item >= 0 && (bg.nk[item] == 21 || bg.nk[item] == 36) {
+                borrowPush(frame, bg.na[item], bg.nb[item], analysisErrorType())
+            }
+            clearAnalysisError(cx)
         }
     } else {
         borrowExpr(src, bg, cx, frame, bg.nb[head], 0)
@@ -507,7 +522,7 @@ func borrowCheck(src: int[], bg: CompilerState, cx: CompilerContext): int {
         borrowCheckFunc(src, bg, cx, fi)
         if cx.failed != 0 && cx.analysisMode != 0 {
             recordAnalysisError(cx)
-            cx.failed = 0
+            clearAnalysisError(cx)
             found = 1
         }
         fi = fi + 1

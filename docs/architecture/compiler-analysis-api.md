@@ -76,9 +76,21 @@ stream and retains declarations it can recover. Each related entry contains
 empty: producers for secondary spans are still pending. Lexical recovery
 continues after invalid bytes; parser recovery synchronizes at statement and
 declaration boundaries, `;`, `}` and EOF. The build still stops at its first
-error. Independent borrow and emission-time semantic errors in separate
-functions are collected during analysis, while dependent checks after malformed
-syntax are skipped.
+error. Analysis collects independent borrow and emission-time semantic errors
+at statement boundaries within a function and continues into later functions.
+Invalid initializers produce an analysis-only error type, distinct from an
+unknown type, so dependent expressions do not add cascading errors. Statements
+already rejected by borrow checking are not checked again during emission.
+No image is exposed when an error was recorded. Malformed syntax still prevents
+dependent semantic checks.
+
+Diagnostics retain a bounded set of the earliest known byte spans even when a
+later pass discovers an earlier error. Revisited semantic failures at the same
+span and phase are deduplicated. Existing warning entries remain visible beside
+errors when the cap allows them; the legacy comparison warning has no current
+source producer (incompatible comparisons remain errors). Full pre-emission
+semantic qualification is still tracked by C2; unresolved-name diagnostics may
+still use the transitional lowering code.
 
 Incomplete calls and member accesses produce recovery nodes while preserving
 later valid statements. A declaration encountered inside an unclosed block

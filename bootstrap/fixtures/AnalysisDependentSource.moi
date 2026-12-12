@@ -1,0 +1,8 @@
+package bootstrap.fixture
+
+func main(): int {
+    let broken = unknown + 1
+    let dependent = broken + 2
+    let independent: bool = 7
+    return 0
+}

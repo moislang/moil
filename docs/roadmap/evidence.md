@@ -2,6 +2,22 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-12 — independent semantic recovery (A1.3, #41)
+
+- Base revision: `5d936e3b2682afc6e6a94ffb7d7ec099d42c1496`; Windows x86_64. Changes continue [#41](https://github.com/moislang/moil/issues/41) and remove the semantic assertion blocker recorded for #39 below.
+- Shared checking now resumes at statement boundaries after independent failures. Invalid bindings carry an internal error type; dependent expressions are skipped. Borrow failures are recorded before emission, and rejected statements are not emitted again. Failed-statement borrow state is restored. Build mode retains first-error behavior and no image is returned after an analysis error.
+- Corrected annotation compatibility: a minimal `let answer: string = 42` was previously accepted. Explicit branches now report 4001. `AnalysisEmitMultiSource.moi` reports both 4001 and 4005, as originally required by its test.
+- Six new schema 2/3 snapshots assert errors within one function, borrow/type failures across passes and suppressed dependent errors. API assertions cover caps 1/2, retention of an earlier error found by a later pass, and synthetic warning/error transport. The warning is injected into a fully initialized compiler state because the legacy warning currently has no source producer; language severities were not changed.
+- The complete `bootstrap-analysis-recovery` gate passed using GCC with `-O0` for the generated host runner. The ordinary optimized host build and standalone snapshots also passed. The added macOS CI step runs identity, recovery, syntax and native self-hosting with the normal compiler configuration.
+- Pre-existing runtime limit: a separate probe analyzing `AnalysisIndependentSource.moi` 32 times stops with `value stack overflow` after outputs 0 through 8, both with the pre-change parser/compiler source and this implementation. API test groups run in separate processes; this does not qualify unlimited editor-session reuse. Full C2 pre-emission semantic checking and this repeated-analysis limitation remain open, so #41 is not closed by this slice.
+
+## 2026-12-12 — published bootstrap and recovery validation (#151, #39)
+
+- Published revision: `5d936e3b2682afc6e6a94ffb7d7ec099d42c1496`, including the bootstrap compatibility fix and incomplete-source recovery. Integrated the concurrent roadmap documentation commit without rewriting remote history.
+- [Platform CLI run](https://github.com/moislang/moil/actions/runs/48989905296) passed Linux x86_64, Windows x86_64, macOS ARM64 and Linux ARM64 native. The CLI jobs ran smoke, fixed point, VM, OOP and target CLI gates; the macOS job also ran native fixtures and native compiler stages.
+- [Extended-platform run](https://github.com/moislang/moil/actions/runs/48989942463) passed macOS Intel. Windows ARM64 was still running when this entry was written; it is not yet claimed as validated.
+- The additional semantic-recovery work for #41 is subsequent to this revision. These remote results do not qualify those later changes.
+
 ## 2026-12-12 — incomplete-source recovery (A1.1, #39)
 
 - Base revision: `6ff2e643c8030afb18b6723ca58c9bd0b992ac55`, with working-tree changes for [#39](https://github.com/moislang/moil/issues/39) and the previously validated #151 work. Host: Windows x86_64, Git Bash, GNU Make and GCC.

@@ -126,8 +126,11 @@ func incompatibleTypes(src: int[], bg: CompilerState, want: int, got: int): bool
     let wantedWidth = integerWidth(want)
     let actualWidth = integerWidth(got)
     if wantedWidth > 0 && actualWidth > 0 { return wantedWidth < actualWidth }
-    if typesClash(want, got) == false { return false }
-    return implementsContract(src, bg, want, got) == false
+    if typesClash(want, got) {
+        if implementsContract(src, bg, want, got) { return false }
+        return true
+    }
+    return false
 }
 
 func integerWidth(ty: int): int {

@@ -1,0 +1,11 @@
+package bootstrap.fixture
+
+// UTF-8 spans: ação λ.
+func main(): int {
+    let first: string = 42
+    let dependent = first + 1
+    let second: bool = 7
+    let limit = 3
+    limit = 4
+    return 0
+}

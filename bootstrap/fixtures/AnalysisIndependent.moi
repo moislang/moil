@@ -1,0 +1,56 @@
+package mois.compiler.app
+import mois.compiler.analysis
+import mois.compiler.analysis.result
+import mois.compiler.core
+
+func main(): int {
+    let api = AnalysisApi()
+    let independent = AnalysisResult()
+    let source = read_bytes("bootstrap/fixtures/AnalysisIndependentSource.moi")
+    if api.analyzeAtPath(source, "independent.moi", independent) != 1 { return 1 }
+    if independent.diagnosticCodes.len() != 3 { return 2 }
+    if independent.diagnosticCodes[0] != 4001 || independent.diagnosticCodes[1] != 4001 || independent.diagnosticCodes[2] != 4005 { return 3 }
+    if api.analyzeAtPathWithLimit(source, "independent.moi", 1, independent) != 1 { return 4 }
+    if independent.diagnosticCodes.len() != 1 || independent.diagnosticCodes[0] != 4001 { return 5 }
+    if api.analyzeAtPathWithLimit(source, "independent.moi", 2, independent) != 1 { return 6 }
+    if independent.diagnosticCodes.len() != 2 || independent.diagnosticCodes[1] != 4001 { return 7 }
+    let borrowed = read_bytes("bootstrap/fixtures/AnalysisBorrowIndependentSource.moi")
+    if api.analyzeAtPathWithLimit(borrowed, "borrowed.moi", 1, independent) != 1 { return 8 }
+    if independent.diagnosticCodes.len() != 1 || independent.diagnosticCodes[0] != 4001 { return 9 }
+    // Warning 8001 has no source producer today. Verify transport without
+    // reverting incompatible comparisons from errors to warnings.
+    let state = CompilerState {
+        scopeBytes: [], scopeModuleStarts: [], scopePackageStarts: [], scopePackageCounts: [], scopeImportFiles: [],
+        scopeImportStarts: [], scopeImportCounts: [], tk: [0], ts: [0], tn: [0],
+        tv: [0], tl: [1], nk: [], na: [], nb: [],
+        nc: [], nd: [], ir_integers: [], ir_integer_index: [], ir_integer_binaries: [],
+        ir_integer_binary_index: [], ir_direct_calls: [], ir_direct_call_index: [], ir_return_blocks: [], ir_return_block_index: [],
+        ir_local_return_blocks: [], ir_local_return_block_index: [], ir_if_return_blocks: [], ir_if_return_block_index: [], ir_while_return_blocks: [],
+        ir_while_return_block_index: [], cfg_ops: [], cfg_blocks: [], cfg_functions: [], cfg_function_index: [],
+        loc_slot: [], loc_ns: [], loc_nl: [], loc_ty: [], loc_mut: [],
+        nline: [], fd_st: [], fd_ns: [], fd_nl: [], fd_ty: [],
+        st_ns: [], st_nl: [], tp_scope: [], tp_ns: [], tp_nl: [],
+        tp_ty: [], tp_bound: [], tp_extra_param: [], tp_extra_bound: [], fn_ns: [],
+        fn_nl: [], fn_ar: [], fn_ty: [], fn_body: [], fn_off: [],
+        fn_len: [], fn_loc: [], par_fn: [], par_ns: [], par_nl: [],
+        par_ty: [], pool_b: [], pool_s: [], pool_n: [], allc: [],
+        fn_own: [], fn_async: [], fn_pulsar: [], fn_static: [], fn_return_ty: [],
+        st_kind: [], st_tp_count: [], ti_base: [], ti_arg_start: [], ti_arg_count: [],
+        ti_arg: [], impl_owner: [], impl_ns: [], impl_nl: [], fd_init: [],
+        va_ns: [], va_nl: [], va_en: [], lp_id: [], lp_known: [],
+        lp_pos: [], brk_at: [], brk_lv: [], cont_at: [], cont_lv: [],
+        warningCodes: [1], warningLines: [1]
+    }
+    let context = CompilerContext {
+        failed: 1, error_phase: 4, error_start: 0, error_end: 1, error_line: 1,
+        analysisErrorPhases: [], analysisErrorTokens: [], analysisErrorStarts: [],
+        analysisErrorEnds: [], analysisErrorLines: [], analysisErrorExpected: []
+    }
+    let cursor = LexerCursor { i: 0, line: 1, docStarts: [], docLengths: [], docEndLines: [] }
+    independent.maxDiagnostics = 2
+    independent.capture(source, state, context, cursor, 1)
+    if independent.diagnosticCodes.len() != 2 { return 10 }
+    if independent.diagnosticCodes[0] != 4001 || independent.diagnosticCodes[1] != 8001 { return 11 }
+    if independent.diagnosticSeverities[0] != 1 || independent.diagnosticSeverities[1] != 2 { return 12 }
+    return 42
+}

@@ -124,6 +124,11 @@ jobs:
         run: make bootstrap-native-target NATIVE_TARGET=aarch64-apple-darwin
         env:
           MOIL: ${{ steps.toolchain.outputs.moil }}
+      - name: Validate analysis recovery and native self-hosting
+        if: runner.os == 'macOS'
+        run: make -j1 -o bootstrap-build bootstrap-analysis-identity bootstrap-analysis-recovery bootstrap-analysis-syntax bootstrap-native-self
+        env:
+          MOIL: ${{ steps.toolchain.outputs.moil }}
       - name: Emit aarch64-unknown-linux-gnu assembly and VM results
         if: runner.os == 'Linux' && env.NATIVE_SELECTED_LINUX == 'true'
         run: make bootstrap-native-linux-aarch64-emit

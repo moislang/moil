@@ -224,10 +224,15 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
     }
     if bg.nk[lhs] == 4 {
         emitExpr(src, bg, cx, code, fat, fb, rhs)
+        if cx.failed != 0 { return }
         let rhs_ty = cx.expr_ty
         let slot = findLocal(src, bg, cx, bg.na[lhs], bg.nb[lhs])
         if slot < 0 {
             fail(cx)
+            return
+        }
+        if cx.analysisMode != 0 && localTypeOf(bg, cx, slot) == analysisErrorType() {
+            analysisDependentError(cx)
             return
         }
         if localMutable(bg, cx, slot) == 0 {

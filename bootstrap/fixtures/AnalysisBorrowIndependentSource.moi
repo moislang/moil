@@ -1,0 +1,11 @@
+package bootstrap.fixture
+
+func main(): int {
+    let early: bool = 9
+    let source: int[] = [1]
+    let moved = source
+    let broken = source
+    let dependent = broken
+    let second: bool = 7
+    return 0
+}

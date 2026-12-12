@@ -304,6 +304,8 @@ struct CompilerContext {
     public var analysisErrorEnds: int[]
     public var analysisErrorLines: int[]
     public var analysisErrorExpected: int[]
+    public var analysisInvalidNodes: int[]
+    public var analysisErrorCount: int
 }
 
 struct LexerCursor {
@@ -325,13 +327,54 @@ func fail(cx: CompilerContext): unit {
 
 func recordAnalysisError(cx: CompilerContext): unit {
     if cx.failed == 0 || cx.analysisMode == 0 { return }
-    if cx.analysisErrorPhases.len() >= cx.analysisLimit { return }
+    // Negative phase marks a dependent use of an already-invalid value.
+    if cx.error_phase < 0 { return }
+    cx.analysisErrorCount = cx.analysisErrorCount + 1
+    var index = 0
+    var latest = -1
+    while index < cx.analysisErrorPhases.len() {
+        if cx.error_start >= 0 && cx.analysisErrorStarts[index] == cx.error_start &&
+           cx.analysisErrorEnds[index] == cx.error_end && cx.analysisErrorPhases[index] == cx.error_phase { return }
+        if latest < 0 || cx.analysisErrorStarts[index] > cx.analysisErrorStarts[latest] { latest = index }
+        index = index + 1
+    }
+    if cx.analysisErrorPhases.len() >= cx.analysisLimit {
+        // Later passes may discover an earlier independent error. Retain the
+        // earliest bounded set; capture sorts it before exposing the result.
+        if latest >= 0 && cx.error_start >= 0 && cx.error_start < cx.analysisErrorStarts[latest] {
+            cx.analysisErrorPhases[latest] = cx.error_phase
+            cx.analysisErrorTokens[latest] = cx.error_token
+            cx.analysisErrorStarts[latest] = cx.error_start
+            cx.analysisErrorEnds[latest] = cx.error_end
+            cx.analysisErrorLines[latest] = cx.error_line
+            cx.analysisErrorExpected[latest] = cx.error_expected
+        }
+        return
+    }
     cx.analysisErrorPhases.push(cx.error_phase)
     cx.analysisErrorTokens.push(cx.error_token)
     cx.analysisErrorStarts.push(cx.error_start)
     cx.analysisErrorEnds.push(cx.error_end)
     cx.analysisErrorLines.push(cx.error_line)
     cx.analysisErrorExpected.push(cx.error_expected)
+}
+
+func clearAnalysisError(cx: CompilerContext): unit {
+    cx.failed = 0
+    cx.error_phase = 0
+    cx.error_token = -1
+    cx.error_start = -1
+    cx.error_end = -1
+    cx.error_expected = 0
+    cx.error_found = 0
+}
+
+// Outside the concrete, array, parameter and instantiated type-code ranges.
+func analysisErrorType(): int { return 6000000 }
+
+func analysisDependentError(cx: CompilerContext): unit {
+    cx.failed = 1
+    cx.error_phase = -1
 }
 
 func isBoolType(ty: int): bool {

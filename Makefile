@@ -84,6 +84,9 @@ bootstrap-analysis-recovery:
 	cp bootstrap/fixtures/AnalysisRecovery.moi $(BUILD_DIR)/analysis-recovery/root-project/Main.moi
 	$(MOIL) build --project $(BUILD_DIR)/analysis-recovery/root-project -o $(BUILD_DIR)/analysis-recovery/analysis-recovery
 	@$(BUILD_DIR)/analysis-recovery/analysis-recovery; test "$$?" -eq 42
+	cp bootstrap/fixtures/AnalysisIndependent.moi $(BUILD_DIR)/analysis-recovery/root-project/Main.moi
+	$(MOIL) build --project $(BUILD_DIR)/analysis-recovery/root-project -o $(BUILD_DIR)/analysis-recovery/analysis-independent
+	@$(BUILD_DIR)/analysis-recovery/analysis-independent; test "$$?" -eq 42
 	$(MAKE) bootstrap-root-project BUILD_DIR=$(BUILD_DIR)/analysis-recovery/cli
 	$(MOIL) build --project $(BUILD_DIR)/analysis-recovery/cli/root-project -o $(BUILD_DIR)/analysis-recovery/cli/mois-bootstrap
 	@status=0; $(BUILD_DIR)/analysis-recovery/cli/mois-bootstrap analyze bootstrap/fixtures/AnalysisLexMinimal.moi --schema-version 2 > $(BUILD_DIR)/analysis-recovery/cli/actual.json || status=$$?; test "$$status" -eq 1
