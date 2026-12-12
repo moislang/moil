@@ -2,6 +2,12 @@
 
 The roadmap is a sequence of gates. The next phase does not start until the minimum evidence for the previous one is recorded. Dates and estimates stay out of this plan until there are real measurements.
 
+The [implementation map](implementation-map.md) tracks the remaining compiler
+and analysis API requirements through the first stable release. The related
+English GitHub issue drafts are grouped by [compiler](issue-drafts-stable-compiler.md),
+[analysis API](issue-drafts-stable-analysis.md), [release qualification](issue-drafts-stable-release.md)
+and [retrospective work](issue-drafts-stable-history.md).
+
 | Phase | Deliverable | Gate to advance |
 |---|---|---|
 | P0 — Discovery | Inventory of the installed `moil`: version, host, file/process interfaces, syntax and seed limits. Small, reproducible probes. | Every capability the seed uses has a probe and a result; limitations and version are recorded. No implicit dependency on `moil run`. |
