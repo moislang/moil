@@ -308,8 +308,7 @@ func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerConte
         while declaration < bg.tp_scope.len() {
             if bg.tp_scope[declaration] == methodScope {
                 if current == parameter {
-                    let bound = bg.tp_bound[declaration]
-                    if bound > 0 && genericTypeSatisfiesBound(src, bg, bound, inferred) == false {
+                    if genericArgumentSatisfiesBounds(src, bg, declaration, inferred) == false {
                         typeFail(src, cx, 17, start)
                         return 0
                     }
@@ -341,7 +340,15 @@ func genericTypeSatisfiesBound(src: int[], bg: CompilerState, bound: int, ty: in
     if ty >= 1000000 && ty < 2000000 {
         var parameter = 0
         while parameter < bg.tp_ty.len() {
-            if bg.tp_ty[parameter] == ty { return bg.tp_bound[parameter] == bound }
+            if bg.tp_ty[parameter] == ty {
+                if bg.tp_bound[parameter] == bound { return true }
+                var extra = 0
+                while extra < bg.tp_extra_param.len() {
+                    if bg.tp_extra_param[extra] == parameter && bg.tp_extra_bound[extra] == bound { return true }
+                    extra = extra + 1
+                }
+                return false
+            }
             parameter = parameter + 1
         }
         return false
@@ -349,13 +356,23 @@ func genericTypeSatisfiesBound(src: int[], bg: CompilerState, bound: int, ty: in
     return implementsContract(src, bg, bound, ty)
 }
 
+func genericArgumentSatisfiesBounds(src: int[], bg: CompilerState, declaration: int, ty: int): bool {
+    let bound = bg.tp_bound[declaration]
+    if bound > 0 && genericTypeSatisfiesBound(src, bg, bound, ty) == false { return false }
+    var extra = 0
+    while extra < bg.tp_extra_param.len() {
+        if bg.tp_extra_param[extra] == declaration && genericTypeSatisfiesBound(src, bg, bg.tp_extra_bound[extra], ty) == false { return false }
+        extra = extra + 1
+    }
+    return true
+}
+
 func genericInstanceSatisfiesBounds(src: int[], bg: CompilerState, owner: int, instance: int): bool {
     var parameter = 0
     var declaration = 0
     while declaration < bg.tp_scope.len() {
         if bg.tp_scope[declaration] == owner {
-            let bound = bg.tp_bound[declaration]
-            if bound > 0 && genericTypeSatisfiesBound(src, bg, bound, genericTypeArg(bg, instance, parameter)) == false { return false }
+            if genericArgumentSatisfiesBounds(src, bg, declaration, genericTypeArg(bg, instance, parameter)) == false { return false }
             parameter = parameter + 1
         }
         declaration = declaration + 1
@@ -434,8 +451,7 @@ func emitArgsAndInferGeneric(src: int[], bg: CompilerState, cx: CompilerContext,
         while declaration < bg.tp_scope.len() {
             if bg.tp_scope[declaration] == owner {
                 if current == parameter {
-                    let bound = bg.tp_bound[declaration]
-                    if bound > 0 && genericTypeSatisfiesBound(src, bg, bound, inferred) == false {
+                    if genericArgumentSatisfiesBounds(src, bg, declaration, inferred) == false {
                         typeFail(src, cx, 17, start)
                         return 0
                     }

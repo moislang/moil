@@ -179,6 +179,26 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         Console.printline("")
         return
     }
+    if cx.error_phase == 33 {
+        Console.print("error[MOISL4021]: ambiguous imported function at line ")
+        Console.print(cx.error_line)
+        Console.print(", span ")
+        Console.print(cx.error_start)
+        Console.print("..")
+        Console.print(cx.error_end)
+        Console.printline("")
+        return
+    }
+    if cx.error_phase == 34 {
+        Console.print("error[MOISL4022]: method is ambiguous across trait bounds at line ")
+        Console.print(cx.error_line)
+        Console.print(", span ")
+        Console.print(cx.error_start)
+        Console.print("..")
+        Console.print(cx.error_end)
+        Console.printline("")
+        return
+    }
     if cx.error_phase == 8 {
         Console.print("error[MOISL4005]: cannot assign to immutable binding at line ")
         Console.print(cx.error_line)

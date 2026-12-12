@@ -1,0 +1,11 @@
+package bootstrap.fixture
+trait One {
+    method code(): int
+}
+trait Two {
+    method code(): int
+}
+func read<T: One + Two>(value: T): int {
+    return value.code()
+}
+func main(): int { return 0 }

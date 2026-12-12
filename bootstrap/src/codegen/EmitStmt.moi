@@ -354,6 +354,22 @@ func emitTypedCfg(bg: CompilerState, cx: CompilerContext, code: int[], fat: int[
                 code.push(opcode)
             } else if kind == 8 {
                 code.push(18)
+            } else if kind == 9 {
+                code.push(39)
+                pushU32(code, operand)
+            } else if kind == 10 {
+                code.push(40)
+            } else if kind == 11 {
+                code.push(41)
+            } else if kind == 12 {
+                code.push(6)
+            } else if kind == 13 {
+                code.push(9)
+                pushU32(code, operand)
+                code.push(6)
+            } else if kind == 14 {
+                code.push(8)
+                pushU32(code, operand)
             } else {
                 fail(cx)
                 return

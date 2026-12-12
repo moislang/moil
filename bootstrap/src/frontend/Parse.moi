@@ -340,97 +340,31 @@ func parseExpr(src: int[], bg: CompilerState, cx: CompilerContext, min_bp: int):
     return lhs
 }
 
-func scopeModuleAt(bg: CompilerState, offset: int): int {
-    var found = 0
-    var index = 0
-    while index < bg.scopeModuleStarts.len() {
-        if bg.scopeModuleStarts[index] <= offset { found = index }
-        index = index + 1
-    }
-    return found
-}
-
-func scopeSameBytes(bg: CompilerState, leftStart: int, leftCount: int, rightStart: int, rightCount: int): bool {
-    if leftCount != rightCount { return false }
-    var index = 0
-    while index < leftCount {
-        if bg.scopeBytes[leftStart + index] != bg.scopeBytes[rightStart + index] { return false }
-        index = index + 1
-    }
-    return true
-}
-
-func scopeSamePackage(bg: CompilerState, left: int, right: int): bool {
-    if bg.scopeModuleStarts.len() == 0 { return true }
-    return scopeSameBytes(bg, bg.scopePackageStarts[left], bg.scopePackageCounts[left], bg.scopePackageStarts[right], bg.scopePackageCounts[right])
-}
-
-func scopeImported(bg: CompilerState, useFile: int, declFile: int, source: int[], nameStart: int, nameCount: int): bool {
-    if bg.scopeModuleStarts.len() == 0 { return true }
-    let packageStart = bg.scopePackageStarts[declFile]
-    let packageCount = bg.scopePackageCounts[declFile]
-    var index = 0
-    while index < bg.scopeImportFiles.len() {
-        if bg.scopeImportFiles[index] == useFile {
-            let start = bg.scopeImportStarts[index]
-            let count = bg.scopeImportCounts[index]
-            if scopeSameBytes(bg, start, count, packageStart, packageCount) { return true }
-            if count == packageCount + 1 + nameCount {
-                var matches = true
-                var at = 0
-                while at < packageCount {
-                    if bg.scopeBytes[start + at] != bg.scopeBytes[packageStart + at] { matches = false }
-                    at = at + 1
+// Diagnose imported function collisions before either IR or bytecode emission.
+func checkAmbiguousCalls(src: int[], bg: CompilerState, cx: CompilerContext): int {
+    var nodeIndex = 0
+    while nodeIndex < bg.nk.len() {
+        if bg.nk[nodeIndex] == 7 {
+            let callee = bg.nb[nodeIndex]
+            if callee >= 0 && bg.nk[callee] == 4 &&
+               findFunc(src, bg, bg.na[callee], bg.nb[callee]) == -2 {
+                let start = bg.na[callee]
+                cx.failed = 1
+                cx.error_phase = 33
+                cx.error_start = start
+                cx.error_end = start + bg.nb[callee]
+                cx.error_line = 1
+                var offset = 0
+                while offset < start {
+                    if src[offset] == 10 { cx.error_line = cx.error_line + 1 }
+                    offset = offset + 1
                 }
-                if bg.scopeBytes[start + packageCount] != 46 { matches = false }
-                at = 0
-                while at < nameCount {
-                    if bg.scopeBytes[start + packageCount + 1 + at] != source[nameStart + at] { matches = false }
-                    at = at + 1
-                }
-                if matches { return true }
+                return 1
             }
         }
-        index = index + 1
+        nodeIndex = nodeIndex + 1
     }
-    return false
-}
-
-func findLocalStruct(src: int[], bg: CompilerState, s: int, n: int): int {
-    let file = scopeModuleAt(bg, s)
-    var i = 0
-    while i < bg.st_ns.len() {
-        if spanEq(src, bg.st_ns[i], bg.st_nl[i], s, n) && scopeSamePackage(bg, file, scopeModuleAt(bg, bg.st_ns[i])) { return i }
-        i = i + 1
-    }
-    return -1
-}
-
-func findStruct(src: int[], bg: CompilerState, s: int, n: int): int {
-    let local = findLocalStruct(src, bg, s, n)
-    if local >= 0 { return local }
-    if bg.scopeModuleStarts.len() == 0 { return -1 }
-    let file = scopeModuleAt(bg, s)
-    var found = -1
-    var index = 0
-    while index < bg.st_ns.len() {
-        if spanEq(src, bg.st_ns[index], bg.st_nl[index], s, n) &&
-           scopeImported(bg, file, scopeModuleAt(bg, bg.st_ns[index]), src, bg.st_ns[index], bg.st_nl[index]) {
-            if found >= 0 { return -1 }
-            found = index
-        }
-        index = index + 1
-    }
-    return found
-}
-
-func findFunc(src: int[], bg: CompilerState, s: int, n: int): int {
-    var index = 0
-    while index < bg.fn_ns.len() {
-        if bg.fn_own[index] < 0 && spanEq(src, bg.fn_ns[index], bg.fn_nl[index], s, n) { return index }
-        index = index + 1
-    }
-    return -1
+    return 0
 }
 
 // Array-of-T encoding used by MOISL4007 (`push`) and later index element

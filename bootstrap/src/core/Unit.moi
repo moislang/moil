@@ -210,6 +210,9 @@ struct CompilerState {
     public var tp_ty: int[]
     // Trait bound for each type parameter (trait index + 1, or 0).
     public var tp_bound: int[]
+    // Additional trait bounds, indexed by the type parameter entry.
+    public var tp_extra_param: int[]
+    public var tp_extra_bound: int[]
     public var fn_ns: int[]
     public var fn_nl: int[]
     public var fn_ar: int[]

@@ -297,6 +297,23 @@ func scopeParseTypeParameters(src: int[], bg: CompilerState, cx: CompilerContext
                 bump(cx)
             }
             bg.tp_bound.push(bound)
+            while atTok(bg, cx, 34) && cx.failed == 0 {
+                if bound == 0 { fail(cx); return }
+                bump(cx)
+                if kindOf(bg, cx) != 1 { fail(cx); return }
+                let extraContract = findStruct(src, bg, bg.ts[cx.pos], bg.tn[cx.pos])
+                if extraContract < 0 || (bg.st_kind[extraContract] != 2 && bg.st_kind[extraContract] != 4) { fail(cx); return }
+                let extraBound = extraContract + 1
+                if extraBound == bound { fail(cx); return }
+                var priorBound = 0
+                while priorBound < bg.tp_extra_param.len() {
+                    if bg.tp_extra_param[priorBound] == bg.tp_ty.len() - 1 && bg.tp_extra_bound[priorBound] == extraBound { fail(cx); return }
+                    priorBound = priorBound + 1
+                }
+                bg.tp_extra_param.push(bg.tp_ty.len() - 1)
+                bg.tp_extra_bound.push(extraBound)
+                bump(cx)
+            }
             if atTok(bg, cx, 25) {
                 bump(cx)
                 if kindOf(bg, cx) != 1 { fail(cx); reading = 0 }

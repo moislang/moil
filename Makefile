@@ -8,12 +8,12 @@ ifeq ($(OS),Windows_NT)
 COMPILER_BUNDLE := $(BUILD_DIR)/mois-bootstrap.exe
 endif
 VM_STAGE_IMAGE := $(BUILD_DIR)/vm-stage.mlbc
-VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs StaticMethods VmEnumMatch
+VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership StaticMethods VmEnumMatch
 NATIVE_FIXTURES := NumericVm NumericFlow NativeCalls
-NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm
-GENERIC_FIXTURES := GenericArray GenericBox GenericTraitBound GenericBoundDispatch GenericClassBound GenericBoundForward GenericMethodBound GenericStaticMethodBound GenericDistinctMethods TwoTraitsOneClass
+NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm
+GENERIC_FIXTURES := GenericArray GenericBox GenericTraitBound GenericBoundDispatch GenericClassBound GenericBoundForward GenericMethodBound GenericStaticMethodBound GenericDistinctMethods TwoTraitsOneClass GenericMultiBound
 # Programs that end normally must free every block before exit.
-NATIVE_OWNERSHIP_FIXTURES := Hello VmCalls VmComposite VmArraySet VmEquality NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmEnumMatch VmVariantValue
+NATIVE_OWNERSHIP_FIXTURES := Hello VmCalls VmComposite VmArraySet VmEquality TypedCfgArrayOwnership NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmEnumMatch VmVariantValue
 SDK_PATH = $(shell xcrun --show-sdk-path)
 SDK_VERSION = $(shell xcrun --show-sdk-version)
 STAGE1_IMAGE := $(BUILD_DIR)/stage1.mlbc
@@ -347,6 +347,12 @@ bootstrap-generics: bootstrap-build
 	tr '\r' '\n' < $(BUILD_DIR)/generic-box-error.txt | grep -Fqx "error[MOISL4003]: assignment type does not match field at line 9, span 126..127"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericTraitBound.moi $(BUILD_DIR)/invalidGenericTraitBound.mlbc > $(BUILD_DIR)/generic-bound-error.txt; then echo "expected inferred generic bound failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/generic-bound-error.txt | grep -Fqx "error[MOISL4016]: type argument does not satisfy trait bound at line 15, span 184..185"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericMultiBound.moi $(BUILD_DIR)/invalidGenericMultiBound.mlbc > $(BUILD_DIR)/generic-multi-bound-error.txt; then echo "expected second generic bound failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/generic-multi-bound-error.txt | grep -Fqx "error[MOISL4016]: type argument does not satisfy trait bound at line 16, span 318..319"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericMultiBoundForward.moi $(BUILD_DIR)/invalidGenericMultiBoundForward.mlbc > $(BUILD_DIR)/generic-multi-bound-forward-error.txt; then echo "expected second generic bound forwarding failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/generic-multi-bound-forward-error.txt | grep -Fqx "error[MOISL4016]: type argument does not satisfy trait bound at line 12, span 259..260"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericAmbiguousBoundMethod.moi $(BUILD_DIR)/invalidGenericAmbiguousBoundMethod.mlbc > $(BUILD_DIR)/generic-ambiguous-bound-method-error.txt; then echo "expected ambiguous bound method failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/generic-ambiguous-bound-method-error.txt | grep -Fqx "error[MOISL4022]: method is ambiguous across trait bounds at line 9, span 158..162"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericExplicitBound.moi $(BUILD_DIR)/invalidGenericExplicitBound.mlbc > $(BUILD_DIR)/generic-explicit-bound-error.txt; then echo "expected explicit generic bound failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/generic-explicit-bound-error.txt | grep -Fqx "error[MOISL4016]: type argument does not satisfy trait bound at line 15, span 191..192"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericUnboundMethod.moi $(BUILD_DIR)/invalidGenericUnboundMethod.mlbc > $(BUILD_DIR)/generic-unbound-method-error.txt; then echo "expected unbound method failure"; exit 1; fi

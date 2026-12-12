@@ -8,3 +8,6 @@ func leftValue(): int {
     let value = Item()
     return value.left()
 }
+
+func value(): int { return 40 }
+func leftCaller(): int { return value() }

@@ -1,0 +1,9 @@
+package bootstrap.fixture
+
+func main(): int {
+    var values = [10, 20, 30]
+    if values[0] == 10 {
+        values[1] = 42
+    }
+    return values[1]
+}

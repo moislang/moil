@@ -245,7 +245,32 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
                         }
                         st = bound - 1
                     }
-                    let m = scopeFindMethod(src, bg, st, ns, nl)
+                    var m = scopeFindMethod(src, bg, st, ns, nl)
+                    if ty >= 1000000 && ty < 2000000 {
+                        var parameter = 0
+                        while parameter < bg.tp_ty.len() {
+                            if bg.tp_ty[parameter] == ty {
+                                var extra = 0
+                                while extra < bg.tp_extra_param.len() {
+                                    if bg.tp_extra_param[extra] == parameter {
+                                        let candidate = bg.tp_extra_bound[extra] - 1
+                                        let otherMethod = scopeFindMethod(src, bg, candidate, ns, nl)
+                                        if otherMethod >= 0 {
+                                            if m >= 0 {
+                                                typeFail(src, cx, 34, ns)
+                                                cx.error_end = ns + nl
+                                                return 1
+                                            }
+                                            m = otherMethod
+                                            st = candidate
+                                        }
+                                    }
+                                    extra = extra + 1
+                                }
+                            }
+                            parameter = parameter + 1
+                        }
+                    }
                     if m >= 0 {
                         // A static method is called through its type.
                         if bg.fn_static[m] != 0 {

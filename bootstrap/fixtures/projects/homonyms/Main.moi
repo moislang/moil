@@ -1,6 +1,6 @@
 package demo
 
-import demo.left.Item
-import demo.right.Item
+import demo.left
+import demo.right
 
-func main(): int { return leftValue() + rightValue() }
+func main(): int { return leftCaller() + rightCaller() }

@@ -41,13 +41,14 @@ expect() {
 }
 
 if [ "$mode" = portable ]; then
+    homonyms_manifest=$projects/homonyms/modules.list
     expect homonyms-index 0 "export demo.left.Item $projects/homonyms/left/Item.moi" \
-        "$compiler" index $projects/homonyms/Main.moi
+        env MOIS_MODULE_MANIFEST=$homonyms_manifest "$compiler" index $projects/homonyms/Main.moi
     if ! grep -Fqx "export demo.right.Item $projects/homonyms/right/Item.moi" "$out/homonyms-index.txt"; then
         echo "homonyms-index: missing second qualified export"
         failures=$((failures + 1))
     fi
-    expect homonyms-reversed 0 - "$compiler" index $projects/homonyms/MainReverse.moi
+    expect homonyms-reversed 0 - env MOIS_MODULE_MANIFEST=$homonyms_manifest "$compiler" index $projects/homonyms/MainReverse.moi
     if ! cmp -s "$out/homonyms-index.txt" "$out/homonyms-reversed.txt"; then
         echo "homonyms: export identities depend on import order"
         failures=$((failures + 1))
@@ -56,8 +57,14 @@ if [ "$mode" = portable ]; then
         "$compiler" index $projects/homonyms/Duplicate.moi
     expect homonyms-keyword-import 0 "export demo.class.Item $projects/homonyms/class/Item.moi" \
         "$compiler" index $projects/homonyms/MainKeyword.moi
-    expect homonyms-build 0 - "$compiler" build $projects/homonyms/Main.moi -o "$out/homonyms.mlbc"
+    expect homonyms-build 0 - env MOIS_MODULE_MANIFEST=$homonyms_manifest "$compiler" build $projects/homonyms/Main.moi -o "$out/homonyms.mlbc"
     expect homonyms-run 42 - "$compiler" "$out/homonyms.mlbc" run
+    expect homonyms-ambiguous 1 "note: source span 76..81 in $projects/homonyms/AmbiguousMain.moi" \
+        env MOIS_MODULE_MANIFEST=$homonyms_manifest "$compiler" build $projects/homonyms/AmbiguousMain.moi -o "$out/ambiguous.mlbc"
+    if ! grep -Fq 'MOISL4021' "$out/homonyms-ambiguous.txt"; then
+        echo "homonyms-ambiguous: missing ambiguity diagnostic"
+        failures=$((failures + 1))
+    fi
     expect app-run 42 "project app ok" "$compiler" run $projects/app/App.moi
     expect app-build 0 - "$compiler" build $projects/app/App.moi -o "$out/app.mlbc"
     expect app-image 42 "project app ok" "$compiler" "$out/app.mlbc" run

@@ -63,23 +63,16 @@ func typedIrDirectCallTarget(src: int[], bg: CompilerState, nodeId: int): int {
     if nodeId < 0 || bg.nk[nodeId] != 7 || bg.nc[nodeId] >= 0 { return -1 }
     let callee = bg.nb[nodeId]
     if callee < 0 || bg.nk[callee] != 4 { return -1 }
-    var fi = 0
-    while fi < bg.fn_ns.len() {
-        if bg.fn_own[fi] < 0 && bg.fn_ar[fi] == 0 &&
-           spanEq(src, bg.fn_ns[fi], bg.fn_nl[fi], bg.na[callee], bg.nb[callee]) {
-            if fi >= bg.fn_return_ty.len() { return -1 }
-            let ty = bg.fn_return_ty[fi]
-            if ty != -7 && ty != -1 { return -1 }
-            var parameter = 0
-            while parameter < bg.tp_scope.len() {
-                if bg.tp_scope[parameter] == 0 - fi - 1 { return -1 }
-                parameter = parameter + 1
-            }
-            return fi
-        }
-        fi = fi + 1
+    let fi = findFunc(src, bg, bg.na[callee], bg.nb[callee])
+    if fi < 0 || bg.fn_ar[fi] != 0 || fi >= bg.fn_return_ty.len() { return -1 }
+    let ty = bg.fn_return_ty[fi]
+    if ty != -7 && ty != -1 { return -1 }
+    var parameter = 0
+    while parameter < bg.tp_scope.len() {
+        if bg.tp_scope[parameter] == 0 - fi - 1 { return -1 }
+        parameter = parameter + 1
     }
-    return -1
+    return fi
 }
 
 func typedIrExpressionType(bg: CompilerState, nodeId: int): int {
@@ -569,6 +562,18 @@ func cfgScalarType(ty: int): bool {
     return ty == -2 || ty == -7 || ty == -1
 }
 
+func cfgArrayType(ty: int): bool { return ty == -27 }
+func cfgValueType(ty: int): bool { return cfgScalarType(ty) || cfgArrayType(ty) }
+
+func cfgLowerArrayItems(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, head: int): int {
+    if head < 0 { return 0 }
+    let before = cfgLowerArrayItems(src, bg, env, block, bg.nc[head])
+    if env.failed != 0 { return 0 }
+    let ty = cfgLowerExpr(src, bg, env, block, bg.nb[head])
+    if ty != -7 { env.failed = 1; return 0 }
+    return before + 1
+}
+
 func cfgArgumentCount(bg: CompilerState, head: int): int {
     var count = 0
     var item = head
@@ -592,31 +597,20 @@ func cfgParameterType(bg: CompilerState, fi: int, position: int): int {
     return 0
 }
 
-// Only unambiguous, non-generic global calls enter this CFG slice.
+// Only resolved, non-generic global calls enter this CFG slice.
 func cfgDirectCallTarget(src: int[], bg: CompilerState, node: int): int {
     let callee = bg.nb[node]
     if callee < 0 || bg.nk[callee] != 4 { return -1 }
     let arity = cfgArgumentCount(bg, bg.nc[node])
-    var found = -1
-    var fi = 0
-    while fi < bg.fn_ns.len() {
-        if bg.fn_own[fi] < 0 && bg.fn_ar[fi] == arity && bg.fn_async[fi] == 0 &&
-           fi < bg.fn_return_ty.len() && cfgScalarType(bg.fn_return_ty[fi]) &&
-           spanEq(src, bg.fn_ns[fi], bg.fn_nl[fi], bg.na[callee], bg.nb[callee]) {
-            var generic = false
-            var parameter = 0
-            while parameter < bg.tp_scope.len() {
-                if bg.tp_scope[parameter] == 0 - fi - 1 { generic = true }
-                parameter = parameter + 1
-            }
-            if generic == false {
-                if found >= 0 { return -1 }
-                found = fi
-            }
-        }
-        fi = fi + 1
+    let fi = findFunc(src, bg, bg.na[callee], bg.nb[callee])
+    if fi < 0 || bg.fn_ar[fi] != arity || bg.fn_async[fi] != 0 ||
+       fi >= bg.fn_return_ty.len() || cfgScalarType(bg.fn_return_ty[fi]) == false { return -1 }
+    var parameter = 0
+    while parameter < bg.tp_scope.len() {
+        if bg.tp_scope[parameter] == 0 - fi - 1 { return -1 }
+        parameter = parameter + 1
     }
-    return found
+    return fi
 }
 
 func cfgLowerArgs(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, head: int, target: int): int {
@@ -633,7 +627,8 @@ func cfgLowerArgs(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, h
 
 // Stack operations: 1 integer, 2 bool, 3 local load, 4 local store,
 // 5 integer arithmetic, 6 direct call, 7 comparison,
-// 8 boolean negation.
+// 8 boolean negation, 9 owned int[] allocation, 10 indexed read,
+// 11 indexed write, 12 discard, 13 array owner store, 14 array borrow load.
 func cfgLowerExpr(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, nd: int): int {
     if nd < 0 || env.failed != 0 { env.failed = 1; return 0 }
     let kind = bg.nk[nd]
@@ -649,8 +644,23 @@ func cfgLowerExpr(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, n
     if kind == 4 {
         let slot = cfgFindLocal(src, env, bg.na[nd], bg.nb[nd])
         if slot < 0 { env.failed = 1; return 0 }
-        cfgAddOp(bg, block, 3, slot, env.types[slot], bg.na[nd])
+        var loadKind = 3
+        if cfgArrayType(env.types[slot]) { loadKind = 14 }
+        cfgAddOp(bg, block, loadKind, slot, env.types[slot], bg.na[nd])
         return env.types[slot]
+    }
+    if kind == 8 {
+        let count = cfgLowerArrayItems(src, bg, env, block, bg.nc[nd])
+        if env.failed != 0 || count == 0 { env.failed = 1; return 0 }
+        cfgAddOp(bg, block, 9, count, -27, bg.na[nd])
+        return -27
+    }
+    if kind == 9 {
+        let arrayType = cfgLowerExpr(src, bg, env, block, bg.nb[nd])
+        let indexType = cfgLowerExpr(src, bg, env, block, bg.nc[nd])
+        if arrayType != -27 || indexType != -7 { env.failed = 1; return 0 }
+        cfgAddOp(bg, block, 10, 0, -7, tokenStart(bg, bg.nd[nd]))
+        return -7
     }
     if kind == 5 && bg.na[nd] == 42 {
         let operandType = cfgLowerExpr(src, bg, env, block, bg.nb[nd])
@@ -669,6 +679,7 @@ func cfgLowerExpr(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, n
     if kind == 6 && bg.na[nd] >= 28 && bg.na[nd] <= 33 {
         let left = cfgLowerExpr(src, bg, env, block, bg.nb[nd])
         let right = cfgLowerExpr(src, bg, env, block, bg.nc[nd])
+        if cfgScalarType(left) == false || cfgScalarType(right) == false { env.failed = 1; return 0 }
         let op = bg.na[nd]
         if op >= 30 {
             if typedIrIntegerType(left, right) == 0 { env.failed = 1; return 0 }
@@ -700,7 +711,7 @@ func cfgLowerStmt(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, n
     if kind == 21 || kind == 36 {
         if nested != 0 || bg.nc[nd] < 0 { env.failed = 1; return -1 }
         let ty = cfgLowerExpr(src, bg, env, block, bg.nc[nd])
-        if env.failed != 0 || cfgScalarType(ty) == false ||
+        if env.failed != 0 || cfgValueType(ty) == false ||
            (bg.nd[nd] != 0 && bg.nd[nd] != ty) {
             env.failed = 1
             return -1
@@ -710,19 +721,36 @@ func cfgLowerStmt(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, n
         env.lengths.push(bg.nb[nd])
         env.types.push(ty)
         if kind == 21 { env.mutable.push(1) } else { env.mutable.push(0) }
-        cfgAddOp(bg, block, 4, slot, ty, bg.na[nd])
+        var storeKind = 4
+        if cfgArrayType(ty) { storeKind = 13 }
+        cfgAddOp(bg, block, storeKind, slot, ty, bg.na[nd])
         return block
     }
     if kind == 20 {
         let expr = bg.nb[nd]
         if expr < 0 || bg.nk[expr] != 12 { env.failed = 1; return -1 }
         let lhs = bg.nb[expr]
-        if lhs < 0 || bg.nk[lhs] != 4 { env.failed = 1; return -1 }
+        if lhs < 0 { env.failed = 1; return -1 }
+        if bg.nk[lhs] == 9 {
+            let arrayType = cfgLowerExpr(src, bg, env, block, bg.nb[lhs])
+            let indexType = cfgLowerExpr(src, bg, env, block, bg.nc[lhs])
+            let valueType = cfgLowerExpr(src, bg, env, block, bg.nc[expr])
+            if env.failed != 0 || arrayType != -27 || indexType != -7 || valueType != -7 {
+                env.failed = 1
+                return -1
+            }
+            cfgAddOp(bg, block, 11, 0, -7, tokenStart(bg, bg.nd[lhs]))
+            cfgAddOp(bg, block, 12, 0, -7, bg.na[lhs])
+            return block
+        }
+        if bg.nk[lhs] != 4 { env.failed = 1; return -1 }
         let slot = cfgFindLocal(src, env, bg.na[lhs], bg.nb[lhs])
         if slot < 0 || env.mutable[slot] == 0 { env.failed = 1; return -1 }
         let ty = cfgLowerExpr(src, bg, env, block, bg.nc[expr])
         if env.failed != 0 || ty != env.types[slot] { env.failed = 1; return -1 }
-        cfgAddOp(bg, block, 4, slot, ty, bg.na[lhs])
+        var storeKind = 4
+        if cfgArrayType(ty) { storeKind = 13 }
+        cfgAddOp(bg, block, storeKind, slot, ty, bg.na[lhs])
         return block
     }
     if kind == 23 {
@@ -863,15 +891,17 @@ func cfgVerifyFunction(src: int[], bg: CompilerState, fi: int, index: int): bool
         if opCount > 0 && (start < 0 || start + opCount > bg.cfg_ops.len()) { return false }
         var depth = 0
         var stack: int[] = []
+        // 0 is a scalar, 1 owns an array, 2 borrows an array local.
+        var owners: int[] = []
         var offset = 0
         while offset < opCount {
             let opIndex = start + offset
             let kind = cfgOpKind(bg.cfg_ops[opIndex])
             let ty = cfgOpType(bg.cfg_ops[opIndex])
             let origin = cfgOpStart(bg.cfg_ops[opIndex])
-            if kind < 1 || kind > 8 || cfgScalarType(ty) == false ||
+            if kind < 1 || kind > 14 || cfgValueType(ty) == false ||
                origin < 0 || origin >= src.len() { return false }
-            if kind == 3 || kind == 4 {
+            if kind == 3 || kind == 4 || kind == 13 || kind == 14 {
                 if cfgOpOperand(bg.cfg_ops[opIndex]) < 0 || cfgOpOperand(bg.cfg_ops[opIndex]) >= locals { return false }
             }
             if kind == 5 {
@@ -879,6 +909,7 @@ func cfgVerifyFunction(src: int[], bg: CompilerState, fi: int, index: int): bool
                    typedIrIntegerType(stack[depth - 2], stack[depth - 1]) != ty { return false }
                 depth = depth - 1
                 stack[depth - 1] = ty
+                owners[depth - 1] = 0
             } else if kind == 7 {
                 if cfgOpOperand(bg.cfg_ops[opIndex]) < 28 ||
                    cfgOpOperand(bg.cfg_ops[opIndex]) > 33 || ty != -2 || depth < 2 { return false }
@@ -888,17 +919,56 @@ func cfgVerifyFunction(src: int[], bg: CompilerState, fi: int, index: int): bool
                           typedIrIntegerType(stack[depth - 2], stack[depth - 1]) == 0 { return false }
                 depth = depth - 1
                 stack[depth - 1] = -2
+                owners[depth - 1] = 0
             } else if kind == 8 {
                 if cfgOpOperand(bg.cfg_ops[opIndex]) != 42 || ty != -2 || depth < 1 || stack[depth - 1] != -2 { return false }
-            } else if kind == 4 {
+            } else if kind == 9 {
+                let count = cfgOpOperand(bg.cfg_ops[opIndex])
+                if ty != -27 || count < 1 || count > depth { return false }
+                var item = depth - count
+                while item < depth {
+                    if stack[item] != -7 || owners[item] != 0 { return false }
+                    item = item + 1
+                }
+                depth = depth - count
+                stack[depth] = -27
+                owners[depth] = 1
+                depth = depth + 1
+            } else if kind == 10 {
+                if ty != -7 || depth < 2 || stack[depth - 2] != -27 ||
+                   owners[depth - 2] == 0 || stack[depth - 1] != -7 { return false }
+                depth = depth - 1
+                stack[depth - 1] = -7
+                owners[depth - 1] = 0
+            } else if kind == 11 {
+                if ty != -7 || depth < 3 || stack[depth - 3] != -27 ||
+                   owners[depth - 3] == 0 || stack[depth - 2] != -7 ||
+                   stack[depth - 1] != -7 { return false }
+                depth = depth - 2
+                stack[depth - 1] = -7
+                owners[depth - 1] = 0
+            } else if kind == 12 {
+                if depth < 1 || stack[depth - 1] != ty || ty != -7 { return false }
+                depth = depth - 1
+            } else if kind == 4 || kind == 13 {
                 let target = cfgOpOperand(bg.cfg_ops[opIndex])
                 if depth < 1 || stack[depth - 1] != ty { return false }
+                if kind == 4 && cfgScalarType(ty) == false { return false }
+                if kind == 13 && (ty != -27 || owners[depth - 1] == 0) { return false }
                 if localTypes[target] != 0 && localTypes[target] != ty { return false }
                 localTypes[target] = ty
                 depth = depth - 1
-            } else if kind == 3 {
+            } else if kind == 3 || kind == 14 {
                 if localTypes[cfgOpOperand(bg.cfg_ops[opIndex])] != ty { return false }
-                if depth == stack.len() { stack.push(ty) } else { stack[depth] = ty }
+                if kind == 3 && cfgScalarType(ty) == false { return false }
+                if kind == 14 && ty != -27 { return false }
+                if depth == stack.len() {
+                    stack.push(ty)
+                    if kind == 14 { owners.push(2) } else { owners.push(0) }
+                } else {
+                    stack[depth] = ty
+                    if kind == 14 { owners[depth] = 2 } else { owners[depth] = 0 }
+                }
                 depth = depth + 1
             } else if kind == 6 {
                 let target = cfgOpOperand(bg.cfg_ops[opIndex])
@@ -916,12 +986,15 @@ func cfgVerifyFunction(src: int[], bg: CompilerState, fi: int, index: int): bool
                     argument = argument + 1
                 }
                 depth = depth - bg.fn_ar[target]
-                if depth == stack.len() { stack.push(ty) } else { stack[depth] = ty }
+                if depth == stack.len() { stack.push(ty); owners.push(0) }
+                else { stack[depth] = ty; owners[depth] = 0 }
                 depth = depth + 1
             } else {
                 if kind == 1 && integerLiteralType(cfgOpOperand(bg.cfg_ops[opIndex])) != ty { return false }
                 if kind == 2 && ty != -2 { return false }
-                if depth == stack.len() { stack.push(ty) } else { stack[depth] = ty }
+                if cfgScalarType(ty) == false { return false }
+                if depth == stack.len() { stack.push(ty); owners.push(0) }
+                else { stack[depth] = ty; owners[depth] = 0 }
                 depth = depth + 1
             }
             offset = offset + 1

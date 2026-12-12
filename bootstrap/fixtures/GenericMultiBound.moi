@@ -1,0 +1,22 @@
+package bootstrap.fixture
+trait HasLeft {
+    method left(): int
+}
+trait HasRight {
+    method right(): int
+}
+class Pair {
+}
+impl HasLeft for Pair {
+    method left(): int { return 19 }
+}
+impl HasRight for Pair {
+    method right(): int { return 23 }
+}
+func read<T: HasLeft + HasRight>(value: T): int {
+    return value.left() + value.right()
+}
+func forward<T: HasLeft + HasRight>(value: T): int {
+    return read(value)
+}
+func main(): int { return forward(Pair()) }

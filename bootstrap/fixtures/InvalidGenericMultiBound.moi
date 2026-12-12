@@ -1,0 +1,16 @@
+package bootstrap.fixture
+trait HasLeft {
+    method left(): int
+}
+trait HasRight {
+    method right(): int
+}
+class LeftOnly {
+}
+impl HasLeft for LeftOnly {
+    method left(): int { return 42 }
+}
+func read<T: HasLeft + HasRight>(value: T): int {
+    return value.left() + value.right()
+}
+func main(): int { return read(LeftOnly()) }

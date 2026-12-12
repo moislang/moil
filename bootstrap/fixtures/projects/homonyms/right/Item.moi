@@ -8,3 +8,6 @@ func rightValue(): int {
     let value = Item()
     return value.right()
 }
+
+func value(): int { return 2 }
+func rightCaller(): int { return value() }

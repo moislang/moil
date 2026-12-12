@@ -85,7 +85,7 @@ func recordFailure(src: int[], bg: CompilerState, cx: CompilerContext, failure: 
         failure.push(start + bg.tn[cx.error_token])
         return
     }
-    if cx.error_phase == 19 || cx.error_phase == 30 || cx.error_phase == 31 || cx.error_phase == 32 { failure.push(cx.error_end); return }
+    if cx.error_phase == 19 || cx.error_phase == 30 || cx.error_phase == 31 || cx.error_phase == 32 || cx.error_phase == 33 || cx.error_phase == 34 { failure.push(cx.error_end); return }
     failure.push(start + 1)
 }
 
@@ -115,7 +115,7 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
         loc_slot: [], loc_ns: [], loc_nl: [], loc_ty: [], loc_mut: [], nline: [], parse_line: 0,
         fd_st: [], fd_ns: [], fd_nl: [], fd_ty: [],
         st_ns: [], st_nl: [],
-        tp_scope: [], tp_ns: [], tp_nl: [], tp_ty: [], tp_bound: [],
+        tp_scope: [], tp_ns: [], tp_nl: [], tp_ty: [], tp_bound: [], tp_extra_param: [], tp_extra_bound: [],
         fn_ns: [], fn_nl: [], fn_ar: [], fn_ty: [], fn_body: [],
         fn_off: [], fn_len: [], fn_loc: [],
         par_fn: [], par_ns: [], par_nl: [], par_ty: [],
@@ -143,6 +143,12 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
     }
     parseFile(src, bg, cx)
     if cx.failed != 0 {
+        if analysisMode != 0 { analysis.capture(src, bg, cx, 1) }
+        if analysisMode == 0 { reportFailure(src, bg, cx) }
+        recordFailure(src, bg, cx, failure)
+        return 1
+    }
+    if checkAmbiguousCalls(src, bg, cx) != 0 {
         if analysisMode != 0 { analysis.capture(src, bg, cx, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }
         recordFailure(src, bg, cx, failure)

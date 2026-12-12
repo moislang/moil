@@ -278,7 +278,8 @@ func parseFunc(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     let nl = bg.tn[cx.pos]
     var previous = 0
     while previous < bg.fn_ns.len() {
-        if cx.decl_owner < 0 && bg.fn_own[previous] < 0 && spanEq(src, bg.fn_ns[previous], bg.fn_nl[previous], ns, nl) {
+        if cx.decl_owner < 0 && bg.fn_own[previous] < 0 && spanEq(src, bg.fn_ns[previous], bg.fn_nl[previous], ns, nl) &&
+           scopeSamePackage(bg, scopeModuleAt(bg, ns), scopeModuleAt(bg, bg.fn_ns[previous])) {
             cx.failed = 1
             cx.error_phase = 16
             cx.error_start = ns
