@@ -101,6 +101,16 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         reportReturnType(cx)
         return
     }
+    if cx.error_phase == 15 {
+        Console.print("error[MOISL4015]: binding requires a type or initializer at line ")
+        Console.print(cx.error_line)
+        Console.print(", span ")
+        Console.print(cx.error_start)
+        Console.print("..")
+        Console.print(cx.error_start + 1)
+        Console.printline("")
+        return
+    }
     if cx.error_phase == 20 {
         reportMovedValue(cx)
         return

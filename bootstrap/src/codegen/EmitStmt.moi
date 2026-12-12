@@ -169,6 +169,10 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
     }
     if k == 21 || k == 36 {
         let declaredType = bg.nd[nd]
+        if declaredType == 0 && bg.nc[nd] < 0 {
+            typeFail(src, cx, 15, bg.na[nd])
+            return
+        }
         if bg.nc[nd] >= 0 {
             emitExpr(src, bg, cx, code, fat, fb, bg.nc[nd])
         } else {

@@ -77,6 +77,16 @@ def main() -> None:
     source_join = (ROOT / "bootstrap/src/source/SourceJoin.moi").read_text()
     if '"bootstrap/compiler-modules.list"' not in source_join:
         fail("SourceJoin must read the shared module manifest")
+    if '"bootstrap/runtime-modules.list"' not in source_join:
+        fail("SourceJoin must read the native runtime manifest")
+    runtime_paths = (ROOT / "bootstrap/runtime-modules.list").read_text().splitlines()
+    if not runtime_paths or len(runtime_paths) != len(set(runtime_paths)):
+        fail("runtime manifest is empty or has duplicate paths")
+    actual_runtime_paths = {
+        str(path.relative_to(ROOT)) for path in (ROOT / "bootstrap/runtime").glob("*.moi")
+    }
+    if set(runtime_paths) != actual_runtime_paths:
+        fail("runtime manifest must cover every native runtime source")
     makefile = (ROOT / "Makefile").read_text()
     if (
         "bootstrap/compiler-modules.list" not in makefile

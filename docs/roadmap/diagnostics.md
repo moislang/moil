@@ -31,6 +31,7 @@ diagnostics still need regression fixtures and recorded probes.
 | `MOISL4009` | Unary operand of a known incompatible type, or a known non-`int` index | `MOISL0134` | Operator or opening `[` | `invalidUnaryNeg`, `invalidUnaryNot`, `invalidIndexType` |
 | `MOISL4010` | `if`/`while` condition of a known non-`bool` type | `MOISL0135` | Start of the condition expression | `invalidIfCondition`, `invalidWhileCondition` |
 | `MOISL4011` | Returned type does not match the function's declared return type (including a value returned from `unit`, or a bare `return` from a non-`unit` function) | `MOISL0136` | `return` keyword (or the expression of a function shorthand) | `InvalidReturnType`, `InvalidReturnInUnit`, `InvalidBareReturn`, `InvalidMethodReturnType` |
+| `MOISL4015` | Binding has neither an explicit type nor an initializer | `MOISL0100` | Binding name | `InvalidUninitializedBinding` |
 | `MOISL5001` | Use of a moved value | `MOISL0240` | Used binding | `InvalidUseAfterMove`, `InvalidConditionalMove` |
 | `MOISL5002` | Cannot move a value out of a field or array element | `MOISL0251` | `.` of a field, or `[` of an index | `InvalidFieldMove`, `InvalidElementMove` |
 | `MOISL4012` | Type does not satisfy its declared interface or trait contract (missing method, wrong arity or signature) | None: `moil check` v0.3.0 accepts the interface fixtures and rejects the trait fixtures earlier with `MOISL0102` | Contract name in the declaration | `InterfaceMissingMethod`, `InterfaceWrongSignature`, `TraitMissingMethod`, `TraitWrongArity` |
@@ -78,7 +79,7 @@ passes) and with the seed. Recorded in [evidence.md](evidence.md) on
 | Duplicate top-level function | `MOISL0120` | `MOISL4014` | Closed | — |
 | Private field read outside its class | `MOISL0143` | Accepted | Missing check | 4 |
 | Unknown type in an annotation | `MOISL0027` | Accepted (unknown type) | Missing check | 4 |
-| `var x` with no type and no initializer | `MOISL0100` | Accepted | Missing check | 5 |
+| `var x` with no type and no initializer | `MOISL0100` | `MOISL4015` | Closed; seed points to the binding name | — |
 | Array literal with mixed element types | `MOISL0149` | Accepted | Array element types not tracked | 5 |
 | `for x: T` with the wrong element type | `MOISL0150` | Accepted | Same | 5 |
 | Empty `while true {}` (warning) | `MOISL0216` | No warning | Warning not implemented | 5 |

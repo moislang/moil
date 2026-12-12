@@ -1,0 +1,6 @@
+package bootstrap.fixture
+
+func main(): int {
+    var answer
+    return 0
+}

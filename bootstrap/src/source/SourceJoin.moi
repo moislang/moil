@@ -59,13 +59,20 @@ func compilerFiles(): string[] {
 }
 
 func runtimeFiles(): string[] {
-    return [
-        "bootstrap/runtime/Primitive.moi", "bootstrap/runtime/System.moi",
-        "bootstrap/runtime/Heap.moi", "bootstrap/runtime/Runtime.moi",
-        "bootstrap/runtime/Text.moi", "bootstrap/runtime/Container.moi",
-        "bootstrap/runtime/Ownership.moi", "bootstrap/runtime/Value.moi",
-        "bootstrap/runtime/Host.moi"
-    ]
+    let manifest = read_bytes("bootstrap/runtime-modules.list")
+    var files: string[] = []
+    var start = 0
+    var index = 0
+    while index <= manifest.len() {
+        if index == manifest.len() || manifest[index] == 10 {
+            var end = index
+            if end > start && manifest[end - 1] == 13 { end = end - 1 }
+            if end > start { files.push(manifestPath(manifest, start, end - start)) }
+            start = index + 1
+        }
+        index = index + 1
+    }
+    return files
 }
 
 // Print the fixed input list first, then keep a single carriage-return

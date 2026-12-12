@@ -141,6 +141,8 @@ bootstrap-oop-native: bootstrap-build
 	done
 
 bootstrap-diagnostics: bootstrap-build
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidUninitializedBinding.moi $(BUILD_DIR)/invalidUninitializedBinding.mlbc > $(BUILD_DIR)/uninitialized-binding-error.txt; then echo "expected missing binding type failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/uninitialized-binding-error.txt | grep -Fqx "error[MOISL4015]: binding requires a type or initializer at line 4, span 54..55"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidLex.moi $(BUILD_DIR)/invalidLex.mlbc > $(BUILD_DIR)/lexical-error.txt; then echo "expected lexical failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/lexical-error.txt | grep -Fqx "error[MOISL1001]: lexical error at line 4, span 46..58"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidParse.moi $(BUILD_DIR)/invalidParse.mlbc > $(BUILD_DIR)/parse-error.txt; then echo "expected parse failure"; exit 1; fi
