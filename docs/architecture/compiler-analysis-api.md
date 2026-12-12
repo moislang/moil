@@ -205,6 +205,22 @@ supported by that stage. A separately constructed `AnalysisTypes` object can
 perform the text query. `for`/`match` binding types and full expression types
 remain outside this slice.
 
+## In-process source indexes
+
+`AnalysisResult.syntax` also stores `lineStarts` and `offsetTokens`.
+`lineStarts[line - 1]` is the UTF-8 byte start of a one-based line; a trailing
+LF creates an empty final line. `offsetTokens[offset]` is the covering token
+index, or `-1` in whitespace and gaps. The last entry maps the EOF offset to
+the EOF token. A standalone `AnalysisSyntax` object provides
+`lineStartOffset(line)`, `lineEndOffset(line)` (end excludes LF) and
+`tokenAt(offset)` in constant time; invalid offsets return `-1`.
+
+The result uses binary search over its token-line table for legacy warning
+spans. Constructing the per-byte token map costs memory proportional to
+source bytes. The predecessor cannot invoke these methods through the nested
+`AnalysisResult.syntax` field, so a result-level query facade is still
+pending. Project-level cache and one-file reanalysis are also pending.
+
 ## Current boundary
 
 The API reports the compiler's current accepted subset. Project import

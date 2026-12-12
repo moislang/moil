@@ -171,6 +171,7 @@ class AnalysisResult {
         }
         let tree = AnalysisSyntax()
         tree.reset()
+        tree.captureIndexes(source, bg)
         tree.captureNodes(bg)
         index = 0
         while index < symbolKinds.len() {
@@ -365,21 +366,27 @@ class AnalysisResult {
     }
 
     private method lineStart(bg: CompilerState, line: int): int {
-        var index = 0
-        while index < bg.tl.len() {
-            if bg.tl[index] == line { return bg.ts[index] }
-            index = index + 1
-        }
+        let index = firstTokenOnLine(line)
+        if index >= 0 { return bg.ts[index] }
         return 0
     }
 
     private method lineEnd(bg: CompilerState, line: int): int {
-        var index = 0
-        while index < bg.tl.len() {
-            if bg.tl[index] == line { return bg.ts[index] + bg.tn[index] }
-            index = index + 1
-        }
+        let index = firstTokenOnLine(line)
+        if index >= 0 { return bg.ts[index] + bg.tn[index] }
         return 0
+    }
+
+    private method firstTokenOnLine(line: int): int {
+        var low = 0
+        var high = tokenLines.len()
+        while low < high {
+            let middle = low + (high - low) / 2
+            if tokenLines[middle] < line { low = middle + 1 }
+            else { high = middle }
+        }
+        if low < tokenLines.len() && tokenLines[low] == line { return low }
+        return -1
     }
 
     private method addFailure(source: int[], bg: CompilerState, cx: CompilerContext): unit {

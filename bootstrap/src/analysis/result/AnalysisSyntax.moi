@@ -17,6 +17,10 @@ class AnalysisSyntax {
     public var nodeParents: int[]
     public var nodeFirstChildren: int[]
     public var nodeNextSiblings: int[]
+    // Source byte offsets, including an entry for the line after a trailing LF.
+    public var lineStarts: int[]
+    // The token covering each byte, or -1 for whitespace and other gaps.
+    public var offsetTokens: int[]
 
     public method reset(): unit {
         symbolRangeStarts = emptySyntaxIntArray()
@@ -29,6 +33,49 @@ class AnalysisSyntax {
         nodeParents = emptySyntaxIntArray()
         nodeFirstChildren = emptySyntaxIntArray()
         nodeNextSiblings = emptySyntaxIntArray()
+        lineStarts = emptySyntaxIntArray()
+        offsetTokens = emptySyntaxIntArray()
+    }
+
+    public method captureIndexes(source: int[], bg: CompilerState): unit {
+        lineStarts.push(0)
+        var index = 0
+        while index < source.len() {
+            offsetTokens.push(-1)
+            if source[index] == 10 {
+                lineStarts.push(index + 1)
+            }
+            index = index + 1
+        }
+        offsetTokens.push(-1)
+        index = 0
+        while index < bg.ts.len() {
+            let start = bg.ts[index]
+            let length = bg.tn[index]
+            var offset = start
+            while offset < start + length && offset < source.len() {
+                if offset >= 0 { offsetTokens[offset] = index }
+                offset = offset + 1
+            }
+            if length == 0 && start == source.len() { offsetTokens[start] = index }
+            index = index + 1
+        }
+    }
+
+    public method tokenAt(offset: int): int {
+        if offset < 0 || offset >= offsetTokens.len() { return -1 }
+        return offsetTokens[offset]
+    }
+
+    public method lineStartOffset(line: int): int {
+        if line < 1 || line > lineStarts.len() { return -1 }
+        return lineStarts[line - 1]
+    }
+
+    public method lineEndOffset(line: int): int {
+        if line < 1 || line > lineStarts.len() { return -1 }
+        if line < lineStarts.len() { return lineStarts[line] - 1 }
+        return offsetTokens.len() - 1
     }
 
     private method addNodeChild(parent: int, child: int): unit {

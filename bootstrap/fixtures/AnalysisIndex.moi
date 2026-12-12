@@ -1,0 +1,44 @@
+package mois.compiler.app
+
+import mois.compiler.analysis
+import mois.compiler.analysis.result
+import builtin.io.console
+
+func main(): int {
+    let source = read_bytes("bootstrap/fixtures/AnalysisIndexSource.moi")
+    let result = AnalysisResult()
+    let api = AnalysisApi()
+    if api.analyzeAtPath(source, "fixtures/AnalysisIndexSource.moi", result) != 0 { return 1 }
+    let tree = AnalysisSyntax()
+    tree.reset()
+    var index = 0
+    while index < result.syntax.lineStarts.len() {
+        tree.lineStarts.push(result.syntax.lineStarts[index])
+        index = index + 1
+    }
+    index = 0
+    while index < result.syntax.offsetTokens.len() {
+        tree.offsetTokens.push(result.syntax.offsetTokens[index])
+        index = index + 1
+    }
+    if tree.lineStartOffset(1) != 0 || tree.lineEndOffset(1) != 8 { return 2 }
+    if tree.lineStartOffset(2) != 9 || tree.lineEndOffset(2) != 27 { return 3 }
+    if tree.lineStartOffset(5) != source.len() { return 4 }
+    if tree.lineEndOffset(5) != source.len() { return 5 }
+    if tree.lineStartOffset(0) != -1 || tree.lineEndOffset(6) != -1 { return 6 }
+    if tree.tokenAt(8) != -1 || tree.tokenAt(-1) != -1 { return 7 }
+    if tree.tokenAt(source.len() + 1) != -1 { return 8 }
+    var funcToken = -1
+    index = 0
+    while index < result.tokenKinds.len() {
+        if result.tokenStarts[index] == 9 { funcToken = index }
+        index = index + 1
+    }
+    if funcToken < 0 || tree.tokenAt(9) != funcToken { return 9 }
+    if tree.tokenAt(10) != funcToken || tree.tokenAt(12) != funcToken { return 10 }
+    if tree.tokenAt(13) != -1 { return 11 }
+    if tree.offsetTokens.len() != source.len() + 1 { return 12 }
+    if tree.lineStarts.len() != 5 { return 13 }
+    Console.printline("analysis index ok")
+    return 42
+}
