@@ -56,6 +56,39 @@ These estimates are deliberately coarse. Sum of parent estimates must not be
 interpreted as a calendar forecast: several tracks can proceed in parallel,
 and R1.2 can defer selected features without claiming them stable.
 
+## Visual release roadmap
+
+The waves are ordering buckets, not release dates. The first issue in each
+wave supplies the contract or evidence needed by later work. Preparation can
+overlap; a native GitHub `blocked by` edge applies to the acceptance gate of
+the specific child issue. The Project's two-week iterations can display these
+waves without treating the dates as delivery commitments.
+
+```mermaid
+flowchart LR
+    W0["W0 · Scope\nR1.2 support matrix"]
+    W1["W1 · Files and recovery\nC1 · A1 · A2"]
+    W2["W2 · Semantics and projects\nC2 · A5"]
+    W3["W3 · Language and typed IR\nC4 · C5 · C7 · C3 · A3 · A4"]
+    W4["W4 · Libraries and targets\nC6 if selected · C8 · R2 · R3 · A6 · C10"]
+    W5["W5 · Proof and qualification\nC9 · AR · R4 · R5"]
+    W6["W6 · Release decision\nR6"]
+    W0 --> W1 --> W2 --> W3 --> W4 --> W5 --> W6
+```
+
+| Wave | First closure gate | Work that can start in parallel | Exit evidence |
+| --- | --- | --- | --- |
+| W0 | R1.2 stable/preview/deferred matrix | R1.1 specification inventory; C3.1 IR coverage inventory | Every advertised feature and target has a status. |
+| W1 | C1.1 file identity; A1.1 recovery | C1.2 imports; A1.2 diagnostics; A2 syntax | Two-file and incomplete-source fixtures retain local spans. |
+| W2 | C1.3 file-unit build; C2.1 names/types; A5.1 in-memory conversion | C2.2 compatibility; A5.2–A5.4 project API | Build and editor analysis share file and symbol identity. |
+| W3 | C4.1 coherence; C5.1 numeric rules; C7.1 ownership rules | C3 typed lowering; A3/A4 editor resolution | Accepted constructs have checked semantics and verified IR. |
+| W4 | C3.4 direct backend IR; C8 target ABI | Selected standard-library packages; CLI/project contract; A6 indexes; C10 corpus | Supported hosts run the same specified behavior. |
+| W5 | C9 independent DDC root; AR integrated API | R4 artifacts; R5 release gates | Reproducibility, editor, artifact, and regression evidence is recorded. |
+| W6 | R6.4 candidate verdict | Documentation and maintenance handoff | Stable tag only after every selected gate closes. |
+
+Use the child-level graph below as the authoritative dependency list. Parent
+issues summarize work and should not acquire blocker edges that form cycles.
+
 ## Child-level blocker edges on the critical path
 
 The arrow means “left blocks right.” Create GitHub dependency relationships
