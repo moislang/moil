@@ -1,0 +1,16 @@
+package bootstrap.fixture
+trait HasCode {
+    method code(): int
+}
+trait HasName {
+    method name(): int
+}
+class Encoded {
+}
+impl HasCode for Encoded {
+    method code(): int { return 42 }
+}
+impl HasName for Encoded {
+    method name(): int { return 7 }
+}
+func main(): int { return 42 }

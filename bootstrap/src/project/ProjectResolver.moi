@@ -1,5 +1,8 @@
 package mois.compiler.project
 
+import builtin.runtime
+import mois.compiler.runtime
+
 // Import closure and joined unit (SPEC-0003). Starting at the entry, every
 // import is resolved against the root with the longest package prefix:
 // `root.a.B` is the type file `<source root>/a/B.moi` when it exists (no
@@ -141,11 +144,54 @@ class ProjectResolver {
         return entries[0]
     }
 
+    // A manifest-backed build keeps the reached files in explicit seed order.
+    private method emissionOrder(model: Project, text: ProjectText): int[] {
+        var order: int[] = []
+        let manifestPath = text.moduleManifest()
+        if manifestPath != "" {
+            let manifest = read_bytes(manifestPath)
+            var start = 0
+            var index = 0
+            while index <= manifest.len() {
+                if index == manifest.len() || manifest[index] == 10 {
+                    var end = index
+                    if end > start && manifest[end - 1] == 13 { end = end - 1 }
+                    var pathEnd = start
+                    while pathEnd < end && manifest[pathEnd] != 124 { pathEnd = pathEnd + 1 }
+                    var position = 0
+                    while position < model.orderCount() {
+                        let file = model.orderFile(position)
+                        let pathValue = model.filePath(file)
+                        let path = pathValue.bytes()
+                        if text.compareRange(manifest, start, pathEnd - start, path, 0, path.len()) == 0 { order.push(file) }
+                        position = position + 1
+                    }
+                    start = index + 1
+                }
+                index = index + 1
+            }
+        }
+        var position = 0
+        while position < model.orderCount() {
+            let file = model.orderFile(position)
+            var found = false
+            var emitted = 0
+            while emitted < order.len() {
+                if order[emitted] == file { found = true }
+                emitted = emitted + 1
+            }
+            if found == false { order.push(file) }
+            position = position + 1
+        }
+        return order
+    }
+
     // One compilation unit: the files in order, each header (package and
     // import declarations) replaced by spaces so that every byte keeps its
     // offset and line inside its file. The parser accepts a unit without a
     // package declaration.
     public method join(model: Project, text: ProjectText): int[] {
+        model.order = emissionOrder(model, text)
         var unit: int[] = []
         var line = 1
         var position = 0

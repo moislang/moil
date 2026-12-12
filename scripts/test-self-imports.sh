@@ -1,5 +1,5 @@
 #!/bin/sh
-# Validate manifest-backed import resolution in the transitional self-build.
+# Validate self-build import resolution through ProjectResolver.
 set -eu
 
 compiler=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
@@ -13,5 +13,5 @@ if (cd "$probe" && SNL_OUTPUT="$probe/out.mlbc" "$compiler" --self-build > "$pro
     echo "expected unresolved compiler import failure"
     exit 1
 fi
-grep -Fqx 'error[MOISL6009]: unresolved compiler import `mois.compiler.missing` in bootstrap/src/source/SourceJoin.moi' "$probe/output.txt"
+grep -Fqx 'error[MOISL6009]: unresolved import at line 2, span 36..57 in bootstrap/src/source/SourceJoin.moi' "$probe/output.txt"
 echo "self import resolution ok"

@@ -61,6 +61,26 @@ class TypedIrLocalReturnBlock {
     public var ty: int
 }
 
+class TypedIrIfReturnBlock {
+    public var functionIndex: int
+    public var block: int
+    public var condition: int
+    public var conditionValue: int
+    public var thenExpression: int
+    public var elseExpression: int
+    public var ty: int
+}
+
+class TypedIrWhileReturnBlock {
+    public var functionIndex: int
+    public var block: int
+    public var condition: int
+    public var conditionValue: int
+    public var loopExpression: int
+    public var exitExpression: int
+    public var ty: int
+}
+
 func integerLiteralType(value: int): int {
     if value < -2147483647 - 1 || value > 2147483647 { return -1 }
     return -7
@@ -88,6 +108,10 @@ struct CompilerState {
     public var ir_return_block_index: int[]
     public var ir_local_return_blocks: TypedIrLocalReturnBlock[]
     public var ir_local_return_block_index: int[]
+    public var ir_if_return_blocks: TypedIrIfReturnBlock[]
+    public var ir_if_return_block_index: int[]
+    public var ir_while_return_blocks: TypedIrWhileReturnBlock[]
+    public var ir_while_return_block_index: int[]
     public var loc_slot: int[]
     public var loc_ns: int[]
     public var loc_nl: int[]
@@ -209,6 +233,15 @@ func fail(cx: CompilerContext): unit {
         cx.error_token = cx.pos
         cx.error_line = cx.line
     }
+}
+
+func isBoolType(ty: int): bool {
+    return ty == -2
+}
+
+func callResultType(bg: CompilerState, fn: int): int {
+    if fn < 0 || fn >= bg.fn_return_ty.len() { return 0 }
+    return bg.fn_return_ty[fn]
 }
 
 func isSpace(c: int): bool {

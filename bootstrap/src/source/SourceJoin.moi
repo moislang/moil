@@ -3,21 +3,6 @@ package mois.compiler.source
 import builtin.io.console
 import builtin.runtime
 
-func manifestHasRole(data: int[], start: int, end: int, role: int[]): bool {
-    var index = start
-    while index + role.len() <= end {
-        var matched = true
-        var offset = 0
-        while offset < role.len() {
-            if data[index + offset] != role[offset] { matched = false }
-            offset = offset + 1
-        }
-        if matched { return true }
-        index = index + 1
-    }
-    return false
-}
-
 func manifestPath(data: int[], start: int, count: int): string {
     // The current seed has no bytes-to-host-string API. Convert one path at
     // a time through the existing text-file bridge used by the project code.
@@ -34,28 +19,6 @@ func manifestPath(data: int[], start: int, count: int): string {
     }
     write_bytes(path, bytes)
     return Runtime.readText(path)
-}
-
-func compilerFiles(): string[] {
-    let manifest = read_bytes("bootstrap/compiler-modules.list")
-    let rootRole: int[] = [124, 114, 111, 111, 116]
-    var files: string[] = []
-    var start = 0
-    var index = 0
-    while index <= manifest.len() {
-        if index == manifest.len() || manifest[index] == 10 {
-            var end = index
-            if end > start && manifest[end - 1] == 13 { end = end - 1 }
-            var separator = start
-            while separator < end && manifest[separator] != 124 { separator = separator + 1 }
-            if separator < end && manifestHasRole(manifest, separator, end, rootRole) {
-                files.push(manifestPath(manifest, start, separator - start))
-            }
-            start = index + 1
-        }
-        index = index + 1
-    }
-    return files
 }
 
 func runtimeFiles(): string[] {
@@ -75,8 +38,6 @@ func runtimeFiles(): string[] {
     return files
 }
 
-// Print the fixed input list first, then keep a single carriage-return
-// progress line below it. Updating that line does not append terminal rows.
 func startBuildProgress(files: string[]): unit {
     Console.printline("Build inputs:")
     var index = 0
@@ -119,103 +80,7 @@ func isImportLine(data: int[], start: int, end: int): bool {
     return true
 }
 
-func isBuiltinImportLine(data: int[], start: int, end: int): bool {
-    if end - start < 15 || isImportLine(data, start, end) == false { return false }
-    let prefix: int[] = [98, 117, 105, 108, 116, 105, 110, 46]
-    var index = 0
-    while index < prefix.len() {
-        if data[start + 7 + index] != prefix[index] { return false }
-        index = index + 1
-    }
-    return true
-}
-
-func hasImport(imports: int[], data: int[], start: int, end: int): bool {
-    var offset = 0
-    while offset < imports.len() {
-        var index = 0
-        while offset + index < imports.len() && start + index < end && imports[offset + index] == data[start + index] {
-            index = index + 1
-        }
-        if start + index == end && offset + index < imports.len() && imports[offset + index] == 10 { return true }
-        while offset < imports.len() && imports[offset] != 10 { offset = offset + 1 }
-        offset = offset + 1
-    }
-    return false
-}
-
-func collectBuiltinImports(files: string[]): int[] {
-    var imports: int[] = []
-    var file = 0
-    while file < files.len() {
-        let data = read_bytes(files[file])
-        var index = 0
-        while index < data.len() {
-            let start = index
-            while index < data.len() && data[index] != 10 { index = index + 1 }
-            if isBuiltinImportLine(data, start, index) && hasImport(imports, data, start, index) == false {
-                var byte = start
-                while byte < index { imports.push(data[byte]); byte = byte + 1 }
-                imports.push(10)
-            }
-            index = index + 1
-        }
-        file = file + 1
-    }
-    return imports
-}
-
-func collectPackages(files: string[]): int[] {
-    var packages: int[] = []
-    var file = 0
-    while file < files.len() {
-        let data = read_bytes(files[file])
-        var index = 0
-        while index < data.len() && data[index] != 10 { index = index + 1 }
-        if isPackageLine(data, 0, index) {
-            var end = index
-            if end > 8 && data[end - 1] == 13 { end = end - 1 }
-            if hasImport(packages, data, 8, end) == false {
-                var byte = 8
-                while byte < end { packages.push(data[byte]); byte = byte + 1 }
-                packages.push(10)
-            }
-        }
-        file = file + 1
-    }
-    return packages
-}
-
-// The manifest still supplies source order. Resolve each package import
-// against the modules it contains before the join strips import lines.
-func validateCompilerImports(files: string[]): int {
-    let packages = collectPackages(files)
-    var file = 0
-    while file < files.len() {
-        let data = read_bytes(files[file])
-        var index = 0
-        while index < data.len() {
-            let start = index
-            while index < data.len() && data[index] != 10 { index = index + 1 }
-            var end = index
-            if end > start && data[end - 1] == 13 { end = end - 1 }
-            if isImportLine(data, start, end) && isBuiltinImportLine(data, start, end) == false {
-                if hasImport(packages, data, start + 7, end) == false {
-                    Console.print("error[MOISL6009]: unresolved compiler import `")
-                    Console.print(manifestPath(data, start + 7, end - start - 7))
-                    Console.print("` in ")
-                    Console.printline(files[file])
-                    return 1
-                }
-            }
-            index = index + 1
-        }
-        file = file + 1
-    }
-    return 0
-}
-
-func appendFile(output: int[], path: string, imports: int[], pending: int[]): unit {
+func appendFile(output: int[], path: string): unit {
     let part = read_bytes(path)
     var i = 0
     while i < part.len() {
@@ -226,14 +91,7 @@ func appendFile(output: int[], path: string, imports: int[], pending: int[]): un
         let end = i
         var skip = 0
         if isPackageLine(part, start, end) { skip = 1 }
-        if isImportLine(part, start, end) {
-            if pending[0] != 0 {
-                var importByte = 0
-                while importByte < imports.len() { output.push(imports[importByte]); importByte = importByte + 1 }
-                pending[0] = 0
-            }
-            skip = 1
-        }
+        if isImportLine(part, start, end) { skip = 1 }
         if skip == 0 {
             var j = start
             while j < end {
@@ -246,67 +104,14 @@ func appendFile(output: int[], path: string, imports: int[], pending: int[]): un
     }
 }
 
-public func ownSource(failure: int[]): int[] {
-    var output: int[] = []
-    let files = compilerFiles()
-    if validateCompilerImports(files) != 0 {
-        failure.push(1)
-    } else {
-    output.push(112)
-    output.push(97)
-    output.push(99)
-    output.push(107)
-    output.push(97)
-    output.push(103)
-    output.push(101)
-    output.push(32)
-    output.push(115)
-    output.push(110)
-    output.push(111)
-    output.push(118)
-    output.push(97)
-    output.push(46)
-    output.push(99)
-    output.push(111)
-    output.push(109)
-    output.push(112)
-    output.push(105)
-    output.push(108)
-    output.push(101)
-    output.push(114)
-    output.push(10)
-    output.push(10)
-    let imports = collectBuiltinImports(files)
-    var pending: int[] = [1]
-    startBuildProgress(files)
-    var index = 0
-    while index < files.len() {
-        appendFile(output, files[index], imports, pending)
-        updateBuildProgress(index + 1, files.len(), files[index])
-        index = index + 1
-    }
-    }
-    return output
-}
-
-// Native mode (ADR-0006): the Mois runtime is appended to the program
-// source and compiled with it, so the backend sees one image. Paths are
-// relative to the repository root, like ownSource. String APIs in the
-// runtime use the language `string` type, not `int`. Argument type
-// checks are not applied in the appendix (`start >= user_end`): the
-// language requires a parameter type and has no untyped payload, so
-// Primitive.tagged keeps `payload: int` even when Runtime.address
-// passes a string. Line numbers are taken from the user prefix
-// (`user_end` / `sourceLine`).
+// Runtime sources are still appended for native program compilation.
 public func appendNativeRuntime(source: int[]): unit {
     source.push(10)
     let files = runtimeFiles()
-    var noImports: int[] = []
-    var pending: int[] = [0]
     startBuildProgress(files)
     var index = 0
     while index < files.len() {
-        appendFile(source, files[index], noImports, pending)
+        appendFile(source, files[index])
         updateBuildProgress(index + 1, files.len(), files[index])
         index = index + 1
     }

@@ -1,0 +1,8 @@
+package bootstrap.fixture
+
+func main(): int {
+    while true {
+        return 42
+    }
+    return 0
+}

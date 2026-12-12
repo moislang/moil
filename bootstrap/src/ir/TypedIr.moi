@@ -28,6 +28,20 @@ func irLocalBinding(op: TypedIrLocalReturnBlock): int { return op.binding }
 func irLocalInitializer(op: TypedIrLocalReturnBlock): int { return op.initializer }
 func irLocalExpression(op: TypedIrLocalReturnBlock): int { return op.expression }
 func irLocalType(op: TypedIrLocalReturnBlock): int { return op.ty }
+func irIfFunction(op: TypedIrIfReturnBlock): int { return op.functionIndex }
+func irIfBlock(op: TypedIrIfReturnBlock): int { return op.block }
+func irIfCondition(op: TypedIrIfReturnBlock): int { return op.condition }
+func irIfValue(op: TypedIrIfReturnBlock): int { return op.conditionValue }
+func irIfThen(op: TypedIrIfReturnBlock): int { return op.thenExpression }
+func irIfElse(op: TypedIrIfReturnBlock): int { return op.elseExpression }
+func irIfType(op: TypedIrIfReturnBlock): int { return op.ty }
+func irWhileFunction(op: TypedIrWhileReturnBlock): int { return op.functionIndex }
+func irWhileBlock(op: TypedIrWhileReturnBlock): int { return op.block }
+func irWhileCondition(op: TypedIrWhileReturnBlock): int { return op.condition }
+func irWhileValue(op: TypedIrWhileReturnBlock): int { return op.conditionValue }
+func irWhileLoop(op: TypedIrWhileReturnBlock): int { return op.loopExpression }
+func irWhileExit(op: TypedIrWhileReturnBlock): int { return op.exitExpression }
+func irWhileType(op: TypedIrWhileReturnBlock): int { return op.ty }
 
 func typedIrIntegerAt(bg: CompilerState, nodeId: int): int {
     if nodeId < 0 || nodeId >= bg.ir_integer_index.len() { return -1 }
@@ -97,6 +111,16 @@ func typedIrLocalReturnBlockAt(bg: CompilerState, functionIndex: int): int {
     return bg.ir_local_return_block_index[functionIndex]
 }
 
+func typedIrIfReturnBlockAt(bg: CompilerState, functionIndex: int): int {
+    if functionIndex < 0 || functionIndex >= bg.ir_if_return_block_index.len() { return -1 }
+    return bg.ir_if_return_block_index[functionIndex]
+}
+
+func typedIrWhileReturnBlockAt(bg: CompilerState, functionIndex: int): int {
+    if functionIndex < 0 || functionIndex >= bg.ir_while_return_block_index.len() { return -1 }
+    return bg.ir_while_return_block_index[functionIndex]
+}
+
 func typedIrSingleReturn(bg: CompilerState, block: int): int {
     if block < 0 || bg.nk[block] != 26 { return -1 }
     let head = bg.nc[block]
@@ -104,6 +128,45 @@ func typedIrSingleReturn(bg: CompilerState, block: int): int {
     let statement = bg.nb[head]
     if statement < 0 || bg.nk[statement] != 23 { return -1 }
     return bg.nb[statement]
+}
+
+func typedIrIfReturn(bg: CompilerState, functionIndex: int): int {
+    let block = bg.fn_body[functionIndex]
+    if block < 0 || bg.nk[block] != 26 { return -1 }
+    let head = bg.nc[block]
+    if head < 0 || bg.nc[head] >= 0 { return -1 }
+    let statement = bg.nb[head]
+    if statement < 0 || bg.nk[statement] != 24 { return -1 }
+    let condition = bg.nb[statement]
+    if condition < 0 || bg.nk[condition] != 2 { return -1 }
+    let thenExpression = typedIrSingleReturn(bg, bg.nc[statement])
+    let elseExpression = typedIrSingleReturn(bg, bg.nd[statement])
+    if thenExpression < 0 || elseExpression < 0 { return -1 }
+    let ty = typedIrExpressionType(bg, thenExpression)
+    if ty == 0 || ty != typedIrExpressionType(bg, elseExpression) { return -1 }
+    if functionIndex >= bg.fn_return_ty.len() || ty != bg.fn_return_ty[functionIndex] { return -1 }
+    return statement
+}
+
+func typedIrWhileReturn(bg: CompilerState, functionIndex: int): int {
+    let block = bg.fn_body[functionIndex]
+    if block < 0 || bg.nk[block] != 26 { return -1 }
+    let last = bg.nc[block]
+    if last < 0 { return -1 }
+    let first = bg.nc[last]
+    if first < 0 || bg.nc[first] >= 0 { return -1 }
+    let loop = bg.nb[first]
+    let ret = bg.nb[last]
+    if loop < 0 || ret < 0 || bg.nk[loop] != 25 || bg.nk[ret] != 23 { return -1 }
+    let condition = bg.nb[loop]
+    if condition < 0 || bg.nk[condition] != 2 { return -1 }
+    let loopExpression = typedIrSingleReturn(bg, bg.nc[loop])
+    let exitExpression = bg.nb[ret]
+    if loopExpression < 0 || exitExpression < 0 { return -1 }
+    let ty = typedIrExpressionType(bg, loopExpression)
+    if ty == 0 || ty != typedIrExpressionType(bg, exitExpression) { return -1 }
+    if functionIndex >= bg.fn_return_ty.len() || ty != bg.fn_return_ty[functionIndex] { return -1 }
+    return loop
 }
 
 func typedIrLocalReturn(src: int[], bg: CompilerState, functionIndex: int): int {
@@ -330,5 +393,87 @@ func buildTypedIr(src: int[], bg: CompilerState, cx: CompilerContext): int {
         functionIndex = functionIndex + 1
     }
     if expectedLocal != bg.ir_local_return_blocks.len() { cx.phase = 3; fail(cx); return 1 }
+    functionIndex = 0
+    var expectedIf = 0
+    while functionIndex < bg.fn_ns.len() {
+        let statement = typedIrIfReturn(bg, functionIndex)
+        var index = -1
+        if statement >= 0 {
+            let thenExpression = typedIrSingleReturn(bg, bg.nc[statement])
+            let elseExpression = typedIrSingleReturn(bg, bg.nd[statement])
+            index = bg.ir_if_return_blocks.len()
+            bg.ir_if_return_blocks.push(TypedIrIfReturnBlock(
+                functionIndex, bg.fn_body[functionIndex], bg.nb[statement], bg.na[bg.nb[statement]],
+                thenExpression, elseExpression, typedIrExpressionType(bg, thenExpression)))
+        }
+        bg.ir_if_return_block_index.push(index)
+        functionIndex = functionIndex + 1
+    }
+    if bg.ir_if_return_block_index.len() != bg.fn_ns.len() { cx.phase = 3; fail(cx); return 1 }
+    functionIndex = 0
+    while functionIndex < bg.fn_ns.len() {
+        let index = bg.ir_if_return_block_index[functionIndex]
+        if index >= 0 {
+            let statement = typedIrIfReturn(bg, functionIndex)
+            if index != expectedIf || index >= bg.ir_if_return_blocks.len() ||
+               statement < 0 || irIfFunction(bg.ir_if_return_blocks[index]) != functionIndex ||
+               irIfBlock(bg.ir_if_return_blocks[index]) != bg.fn_body[functionIndex] ||
+               irIfCondition(bg.ir_if_return_blocks[index]) != bg.nb[statement] ||
+               irIfValue(bg.ir_if_return_blocks[index]) != bg.na[bg.nb[statement]] ||
+               irIfThen(bg.ir_if_return_blocks[index]) != typedIrSingleReturn(bg, bg.nc[statement]) ||
+               irIfElse(bg.ir_if_return_blocks[index]) != typedIrSingleReturn(bg, bg.nd[statement]) ||
+               irIfType(bg.ir_if_return_blocks[index]) != bg.fn_return_ty[functionIndex] {
+                cx.phase = 3
+                fail(cx)
+                return 1
+            }
+            expectedIf = expectedIf + 1
+        }
+        functionIndex = functionIndex + 1
+    }
+    if expectedIf != bg.ir_if_return_blocks.len() { cx.phase = 3; fail(cx); return 1 }
+    functionIndex = 0
+    var expectedWhile = 0
+    while functionIndex < bg.fn_ns.len() {
+        let loop = typedIrWhileReturn(bg, functionIndex)
+        var index = -1
+        if loop >= 0 {
+            let block = bg.fn_body[functionIndex]
+            let last = bg.nc[block]
+            let ret = bg.nb[last]
+            let loopExpression = typedIrSingleReturn(bg, bg.nc[loop])
+            index = bg.ir_while_return_blocks.len()
+            bg.ir_while_return_blocks.push(TypedIrWhileReturnBlock(
+                functionIndex, block, bg.nb[loop], bg.na[bg.nb[loop]],
+                loopExpression, bg.nb[ret], typedIrExpressionType(bg, loopExpression)))
+        }
+        bg.ir_while_return_block_index.push(index)
+        functionIndex = functionIndex + 1
+    }
+    if bg.ir_while_return_block_index.len() != bg.fn_ns.len() { cx.phase = 3; fail(cx); return 1 }
+    functionIndex = 0
+    while functionIndex < bg.fn_ns.len() {
+        let index = bg.ir_while_return_block_index[functionIndex]
+        if index >= 0 {
+            let loop = typedIrWhileReturn(bg, functionIndex)
+            let block = bg.fn_body[functionIndex]
+            let ret = bg.nb[bg.nc[block]]
+            if index != expectedWhile || index >= bg.ir_while_return_blocks.len() ||
+               loop < 0 || irWhileFunction(bg.ir_while_return_blocks[index]) != functionIndex ||
+               irWhileBlock(bg.ir_while_return_blocks[index]) != block ||
+               irWhileCondition(bg.ir_while_return_blocks[index]) != bg.nb[loop] ||
+               irWhileValue(bg.ir_while_return_blocks[index]) != bg.na[bg.nb[loop]] ||
+               irWhileLoop(bg.ir_while_return_blocks[index]) != typedIrSingleReturn(bg, bg.nc[loop]) ||
+               irWhileExit(bg.ir_while_return_blocks[index]) != bg.nb[ret] ||
+               irWhileType(bg.ir_while_return_blocks[index]) != bg.fn_return_ty[functionIndex] {
+                cx.phase = 3
+                fail(cx)
+                return 1
+            }
+            expectedWhile = expectedWhile + 1
+        }
+        functionIndex = functionIndex + 1
+    }
+    if expectedWhile != bg.ir_while_return_blocks.len() { cx.phase = 3; fail(cx); return 1 }
     return 0
 }

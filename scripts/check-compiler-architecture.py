@@ -23,7 +23,7 @@ ALLOWED_IMPORTS = {
     "mois.compiler.project": {"mois.compiler.backend", "mois.compiler.analysis", "mois.compiler.analysis.result", "mois.compiler.pipeline", "mois.compiler.vm", "mois.compiler.runtime", "mois.compiler.source"},
     "mois.compiler.source": set(),
     "mois.compiler.pipeline": {"mois.compiler.core", "mois.compiler.frontend", "mois.compiler.codegen", "mois.compiler.semantic", "mois.compiler.ir", "mois.compiler.analysis", "mois.compiler.analysis.result", "mois.compiler.diagnostics", "mois.compiler.vm", "mois.compiler.runtime"},
-    "mois.compiler.app": {"mois.compiler.backend", "mois.compiler.backend.native", "mois.compiler.analysis", "mois.compiler.analysis.result", "mois.compiler.project", "mois.compiler.pipeline", "mois.compiler.vm", "mois.compiler.runtime", "mois.compiler.source"},
+    "mois.compiler.app": {"mois.compiler.app", "mois.compiler.backend", "mois.compiler.backend.native", "mois.compiler.analysis", "mois.compiler.analysis.result", "mois.compiler.project", "mois.compiler.pipeline", "mois.compiler.vm", "mois.compiler.runtime", "mois.compiler.source"},
 }
 PHASE_FILES = {
     "Lex.moi", "Parse.moi", "ParseDecl.moi", "ScopeParse.moi",
@@ -76,8 +76,12 @@ def main() -> None:
         fail("native scope changes the canonical module order")
 
     source_join = (ROOT / "bootstrap/src/source/SourceJoin.moi").read_text()
-    if '"bootstrap/compiler-modules.list"' not in source_join:
-        fail("SourceJoin must read the shared module manifest")
+    project_command = (ROOT / "bootstrap/src/project/ProjectCommand.moi").read_text()
+    compiler_app = (ROOT / "bootstrap/src/app/Compiler.moi").read_text()
+    if '"bootstrap/compiler-modules.list"' not in project_command or "project.selfBuild()" not in compiler_app:
+        fail("self-build must resolve modules through the project compiler manifest")
+    if "ownSource(" in compiler_app:
+        fail("self-build must not use the source join")
     if '"bootstrap/runtime-modules.list"' not in source_join:
         fail("SourceJoin must read the native runtime manifest")
     runtime_paths = (ROOT / "bootstrap/runtime-modules.list").read_text().splitlines()

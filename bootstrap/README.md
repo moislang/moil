@@ -8,12 +8,14 @@ It is the first in-repository compiler source, not a complete replacement for
 
 Run `make bootstrap-fixed-point` with the installed `moil` toolchain. The target
 builds the multi-file project, asks the Mois compiler to compile its own
-sources, then asks the generated compiler to do the same. Both SnBC images must
-match byte for byte. The compiler's `SourceJoin.moi` handles this internal
-bootstrap operation; there is no separate joiner executable.
+sources through `ProjectResolver`, then asks the generated compiler to do the
+same. Both SnBC images must match byte for byte. Self-build reads the ordered
+`compiler-modules.list` as a directory-listing fallback on the SnBC host;
+ordinary project builds use host listings when available. `SourceJoin.moi`
+still appends the native runtime to programs.
 
 `seed/compiler.mlbc` is a committed SnBC seed (ADR-0009, proposed). `make
-bootstrap-seed-fixed-point` runs it with `moil run-snbc` only, checks that the
+bootstrap-seed-fixed-point` runs it with `moil run-mlbc` only, checks that the
 next two images match, and compares the first one with the `moil build` path.
 See `seed/README.md` for provenance and the update flow.
 

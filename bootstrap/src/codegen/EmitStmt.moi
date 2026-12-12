@@ -319,11 +319,12 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
     var fb: int[] = []
     let returnBlock = typedIrReturnBlockAt(bg, fi)
     let localReturnBlock = typedIrLocalReturnBlockAt(bg, fi)
+    let ifReturnBlock = typedIrIfReturnBlockAt(bg, fi)
+    let whileReturnBlock = typedIrWhileReturnBlockAt(bg, fi)
     if returnBlock >= 0 {
         emitTypedIrIntegerExpression(bg, cx, code, irReturnExpression(bg.ir_return_blocks[returnBlock]))
         if cx.failed == 0 { code.push(35) }
-    } else {
-    if localReturnBlock >= 0 {
+    } else if localReturnBlock >= 0 {
         let binding = irLocalBinding(bg.ir_local_return_blocks[localReturnBlock])
         emitTypedIrIntegerExpression(bg, cx, code, irLocalInitializer(bg.ir_local_return_blocks[localReturnBlock]))
         if cx.failed == 0 {
@@ -335,13 +336,36 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
             pushU32(code, slot)
             code.push(35)
         }
+    } else if ifReturnBlock >= 0 {
+        code.push(4)
+        code.push(irIfValue(bg.ir_if_return_blocks[ifReturnBlock]))
+        let jelse = emitJump(code, 31)
+        emitTypedIrIntegerExpression(bg, cx, code, irIfThen(bg.ir_if_return_blocks[ifReturnBlock]))
+        if cx.failed == 0 { code.push(35) }
+        let jend = emitJump(code, 30)
+        patchAt(code, fat, fb, jelse)
+        emitTypedIrIntegerExpression(bg, cx, code, irIfElse(bg.ir_if_return_blocks[ifReturnBlock]))
+        if cx.failed == 0 { code.push(35) }
+        patchAt(code, fat, fb, jend)
+    } else if whileReturnBlock >= 0 {
+        let start = code.len()
+        code.push(4)
+        code.push(irWhileValue(bg.ir_while_return_blocks[whileReturnBlock]))
+        let jexit = emitJump(code, 31)
+        emitTypedIrIntegerExpression(bg, cx, code, irWhileLoop(bg.ir_while_return_blocks[whileReturnBlock]))
+        if cx.failed == 0 { code.push(35) }
+        code.push(30)
+        let at = code.len()
+        pushU32(code, start - (at + 4))
+        patchAt(code, fat, fb, jexit)
+        emitTypedIrIntegerExpression(bg, cx, code, irWhileExit(bg.ir_while_return_blocks[whileReturnBlock]))
+        if cx.failed == 0 { code.push(35) }
     } else {
-    if bg.fn_body[fi] < 0 {
-        code.push(52)
-    } else {
-        emitStmt(src, bg, cx, code, fat, fb, bg.fn_body[fi])
-    }
-    }
+        if bg.fn_body[fi] < 0 {
+            code.push(52)
+        } else {
+            emitStmt(src, bg, cx, code, fat, fb, bg.fn_body[fi])
+        }
     }
     code.push(5)
     code.push(35)

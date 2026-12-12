@@ -8,10 +8,10 @@ ifeq ($(OS),Windows_NT)
 COMPILER_BUNDLE := $(BUILD_DIR)/mois-bootstrap.exe
 endif
 VM_STAGE_IMAGE := $(BUILD_DIR)/vm-stage.mlbc
-VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall StaticMethods VmEnumMatch
+VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn StaticMethods VmEnumMatch
 NATIVE_FIXTURES := NumericVm NumericFlow NativeCalls
-NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm
-GENERIC_FIXTURES := GenericArray GenericBox GenericTraitBound GenericBoundDispatch GenericClassBound
+NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm
+GENERIC_FIXTURES := GenericArray GenericBox GenericTraitBound GenericBoundDispatch GenericClassBound TwoTraitsOneClass
 # Programs that end normally must free every block before exit.
 NATIVE_OWNERSHIP_FIXTURES := Hello VmCalls VmComposite VmArraySet VmEquality NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmEnumMatch VmVariantValue
 SDK_PATH = $(shell xcrun --show-sdk-path)
@@ -34,7 +34,7 @@ LIBRARY_ROOT := bootstrap/library
 LIBRARY_ROOT_FIXTURES := LibrarySearch LibrarySorting LibraryIntArray LibraryBinaryHeap LibraryBinaryTree LibraryIntMap
 ROOT_PROJECT := $(BUILD_DIR)/root-project
 
-.PHONY: toolchain-bootstrap-check toolchain-check toolchain-native-types bootstrap-target-cli bootstrap-native-target bootstrap-native-self-target bootstrap-native-self-emit bootstrap-native-self-run bootstrap-native-linux-aarch64-emit bootstrap-native-linux-aarch64-run bootstrap-root-project bootstrap-architecture bootstrap-check bootstrap-build bootstrap-self-host bootstrap-fixed-point bootstrap-seed-stage bootstrap-seed-fixed-point bootstrap-seed-refresh bootstrap-smoke bootstrap-diagnostics bootstrap-generics bootstrap-analysis-identity bootstrap-self-imports bootstrap-image-check bootstrap-vm bootstrap-vm-self bootstrap-native bootstrap-native-self bootstrap-library bootstrap-library-root bootstrap-project bootstrap-project-listing
+.PHONY: toolchain-bootstrap-check toolchain-check toolchain-native-types bootstrap-target-cli bootstrap-native-target bootstrap-native-self-target bootstrap-native-self-emit bootstrap-native-self-run bootstrap-native-linux-aarch64-emit bootstrap-native-linux-aarch64-run bootstrap-root-project bootstrap-architecture bootstrap-check bootstrap-build bootstrap-self-host bootstrap-fixed-point bootstrap-seed-stage bootstrap-seed-fixed-point bootstrap-seed-refresh bootstrap-smoke bootstrap-diagnostics bootstrap-generics bootstrap-analysis-identity bootstrap-self-imports bootstrap-self-project-closure bootstrap-image-check bootstrap-vm bootstrap-vm-self bootstrap-native bootstrap-native-self bootstrap-library bootstrap-library-root bootstrap-project bootstrap-project-listing
 
 # Exercise the pinned compiler from the separate moi-toolchain repository.
 # The fixture covers fixed-width values, typed collections, and native method calls.
@@ -80,6 +80,9 @@ bootstrap-self-host: bootstrap-build
 
 bootstrap-self-imports: bootstrap-build
 	sh scripts/test-self-imports.sh $(COMPILER_BUNDLE) $(BUILD_DIR)
+
+bootstrap-self-project-closure: bootstrap-build
+	sh scripts/test-self-project-closure.sh $(COMPILER_BUNDLE) $(BUILD_DIR) $(MOIL)
 
 bootstrap-fixed-point: bootstrap-self-host
 	MOIL_SELF_BUILD=1 SNL_OUTPUT=$(STAGE2_IMAGE) $(MOIL) run-mlbc $(STAGE1_IMAGE)
@@ -338,6 +341,10 @@ bootstrap-generics: bootstrap-build
 	tr '\r' '\n' < $(BUILD_DIR)/generic-unbound-method-error.txt | grep -Fqx "error[MOISL4017]: method on generic type parameter requires a trait bound at line 5, span 189..190"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericClassBound.moi $(BUILD_DIR)/invalidGenericClassBound.mlbc > $(BUILD_DIR)/generic-class-bound-error.txt; then echo "expected generic class bound failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/generic-class-bound-error.txt | grep -Fqx "error[MOISL4016]: type argument does not satisfy trait bound at line 15, span 185..186"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidDuplicateImpl.moi $(BUILD_DIR)/invalidDuplicateImpl.mlbc > $(BUILD_DIR)/duplicate-impl-error.txt; then echo "expected duplicate impl failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/duplicate-impl-error.txt | grep -Fqx "error[MOISL4018]: duplicate implementation for type and trait at line 10, span 156..163"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMixedImpl.moi $(BUILD_DIR)/invalidMixedImpl.mlbc > $(BUILD_DIR)/mixed-impl-error.txt; then echo "expected mixed impl failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/mixed-impl-error.txt | grep -Fqx "error[MOISL4018]: duplicate implementation for type and trait at line 8, span 146..153"
 
 bootstrap-native: bootstrap-build
 	@for fixture in $(NATIVE_FIXTURES); do \

@@ -18,6 +18,14 @@ import mois.compiler.backend
 // is the program entry; no `--main` exists. Resolution, closure and joining
 // are Mois code in the `mois.compiler.project` package.
 class ProjectCommand {
+    public method selfBuild(): int {
+        let text = ProjectText("bootstrap/compiler-modules.list")
+        let entry = text.bytesOf("bootstrap/src/app/Main.moi")
+        let root = text.bytesOf("mois.compiler")
+        let output = text.bytesOf(Runtime.environment("SNL_OUTPUT"))
+        return execute(6, entry, root, output, 0, text)
+    }
+
     // Exit status of a project command, or -1 when argument 0 does not name
     // one.
     public method dispatch(resolver: NativeTargetResolver, scratchPath: string, argc: int): int {
@@ -28,7 +36,7 @@ class ProjectCommand {
             printCommandUsage()
             return 2
         }
-        let text = ProjectText()
+        let text = ProjectText("")
         let entry = text.bytesOf(Runtime.argument(1))
         var rootFlag: int[] = []
         var output: int[] = []

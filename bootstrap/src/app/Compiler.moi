@@ -74,21 +74,17 @@ func compilerMain(): int {
             return 0
         }
     }
+    if argc == 0 || (argc == 1 && resolver.optionKind(Runtime.argument(0), scratchPath) == 3) {
+        return project.selfBuild()
+    }
     var src: int[] = []
     var userEnd = 0
-    if argc == 0 || (argc == 1 && resolver.optionKind(Runtime.argument(0), scratchPath) == 3) {
-        var sourceFailure: int[] = []
-        src = ownSource(sourceFailure)
-        if sourceFailure.len() != 0 { return 1 }
-        userEnd = src.len()
-    } else {
-        src = readSource(sourcePath())
-        if isImageBytes(src) {
-            return runImage(src, 2)
-        }
-        userEnd = src.len()
-        if argc >= 3 { appendNativeRuntime(src) }
+    src = readSource(sourcePath())
+    if isImageBytes(src) {
+        return runImage(src, 2)
     }
+    userEnd = src.len()
+    if argc >= 3 { appendNativeRuntime(src) }
     var image: int[] = []
     var failure: int[] = []
     let analysis = AnalysisResult()

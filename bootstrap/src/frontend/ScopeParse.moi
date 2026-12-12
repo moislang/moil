@@ -126,6 +126,17 @@ func scopeValidateImplementations(src: int[], bg: CompilerState, cx: CompilerCon
         if owner < 0 || owner >= bg.st_kind.len() || bg.st_kind[owner] != 1 || interfaceIndex < 0 || (bg.st_kind[interfaceIndex] != 2 && bg.st_kind[interfaceIndex] != 4) {
             scopeFailContract(src, cx, bg.impl_ns[implementationIndex], bg.impl_nl[implementationIndex])
         } else {
+            var previous = 0
+            while previous < implementationIndex && cx.failed == 0 {
+                if bg.impl_owner[previous] == owner {
+                    let previousInterface = findStruct(src, bg, bg.impl_ns[previous], bg.impl_nl[previous])
+                    if previousInterface == interfaceIndex {
+                        scopeFailContract(src, cx, bg.impl_ns[implementationIndex], bg.impl_nl[implementationIndex])
+                        cx.error_phase = 31
+                    }
+                }
+                previous = previous + 1
+            }
             var required = 0
             while required < bg.fn_own.len() && cx.failed == 0 {
                 if bg.fn_own[required] == interfaceIndex {

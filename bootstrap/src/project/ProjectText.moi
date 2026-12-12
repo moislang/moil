@@ -8,6 +8,14 @@ import mois.compiler.runtime
 // and paths are int[] bytes, and conversions to host strings go through a
 // scratch file, like the SnBC executor (ADR-0004).
 class ProjectText {
+    // Empty for ordinary projects; self-build supplies the compiler manifest.
+    public var manifestPath: string
+
+    public method moduleManifest(): string {
+        if manifestPath != "" { return manifestPath }
+        return Runtime.environment("MOIS_MODULE_MANIFEST")
+    }
+
     public method scratchPath(): string {
         var directory = Runtime.environment("TEMP")
         if directory == "" { directory = Runtime.environment("TMP") }
@@ -258,9 +266,9 @@ class ProjectText {
     public method listing(directory: int[]): int[] {
         var result = read_dir(text(directory))
         if result[0] == 2 {
-            let manifestPath = Runtime.environment("MOIS_MODULE_MANIFEST")
-            if manifestPath != "" {
-                let manifest = read_bytes(manifestPath)
+            let configuredManifest = moduleManifest()
+            if configuredManifest != "" {
+                let manifest = read_bytes(configuredManifest)
                 // Status 3 is an ordered manifest listing. The resolver
                 // preserves this order for seed-sensitive declarations.
                 var entries: int[] = [3]
@@ -281,25 +289,28 @@ class ProjectText {
         return result
     }
 
-    // Manifest format: one relative `.moi` path per line, rooted at the
-    // current working directory. Only direct children of `directory` list.
+    // Manifest format: one relative `.moi` path per line, optionally followed
+    // by `|` role fields. Only direct children of `directory` list.
     private method appendManifestEntry(entries: int[], directory: int[], manifest: int[], start: int, end: int): unit {
-        if end <= start + directory.len() + 5 { return }
+        var pathEnd = start
+        while pathEnd < end && manifest[pathEnd] != 124 { pathEnd = pathEnd + 1 }
+        if pathEnd <= start + directory.len() + 5 { return }
         if compareRange(manifest, start, directory.len(), directory, 0, directory.len()) != 0 { return }
         let separator = start + directory.len()
         if manifest[separator] != 47 { return }
         var position = separator + 1
-        while position < end {
+        while position < pathEnd {
             if manifest[position] == 47 { return }
             position = position + 1
         }
-        if compareRange(manifest, end - 4, 4, moiSuffix(), 0, 4) != 0 { return }
+        if compareRange(manifest, pathEnd - 4, 4, moiSuffix(), 0, 4) != 0 { return }
         entries.push(1)
         position = separator + 1
-        while position < end {
+        while position < pathEnd {
             entries.push(manifest[position])
             position = position + 1
         }
         entries.push(0)
     }
+
 }
