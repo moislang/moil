@@ -5,8 +5,14 @@ on:
     tags: ['v*']
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'artifacts: build only; prerelease/release: publish to GitHub'
+        type: choice
+        required: true
+        default: artifacts
+        options: [artifacts, prerelease, release]
       version:
-        description: 'Version to build (MAJOR.MINOR.PATCH[-pre]); manual runs upload artifacts only'
+        description: 'Version without v (e.g. 0.1.0-preview.1 or 0.1.0)'
         required: true
         default: '0.1.0-preview.1'
 
@@ -14,7 +20,26 @@ permissions:
   contents: read
 
 jobs:
+  plan:
+    name: Validate release request
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      mode: ${{ steps.plan.outputs.mode }}
+      tag: ${{ steps.plan.outputs.tag }}
+      msiVersion: ${{ steps.plan.outputs.msiVersion }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Test release controls
+        run: python3 scripts/test-release-workflow.py
+      - id: plan
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_MODE: ${{ inputs.mode }}
+        run: python3 scripts/release-workflow.py resolve
+
   cli:
+    needs: plan
     name: ${{ matrix.platform }} CLI
     strategy:
       fail-fast: false
@@ -57,28 +82,13 @@ jobs:
         uses: ./.github/actions/setup-toolchain
         with:
           token: ${{ secrets.SNL_SOURCE_TOKEN }}
-      - name: Resolve version
-        id: version
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-        run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            version="${GITHUB_REF_NAME#v}"
-          else
-            version="$INPUT_VERSION"
-          fi
-          if ! printf '%s' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'; then
-            echo "::error::version '$version' is not MAJOR.MINOR.PATCH[-pre]"
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Build and verify the Moil CLI
         run: bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli
         env:
           MOIL: ${{ steps.moil.outputs.moil }}
       - name: Package CLI
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.plan.outputs.version }}
           PLATFORM: ${{ matrix.platform }}
         run: |
           mkdir -p dist/stage
@@ -111,32 +121,25 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Attach CLI archives to GitHub release
-    if: github.ref_type == 'tag'
-    needs: cli
+    name: Publish validated release artifacts
+    if: needs.plan.outputs.mode != 'artifacts'
+    needs: [plan, cli]
     runs-on: ubuntu-24.04
+    concurrency:
+      group: publish-${{ needs.plan.outputs.tag }}
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: moil-cli-*
           path: dist
           merge-multiple: true
-      - name: Create release if needed and upload CLI archives
+      - name: Publish at the built commit
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ github.ref_name }}
-        run: |
-          tag="$VERSION"
-          version="${tag#v}"
-          if ! gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            prerelease=""
-            case "$version" in *-*) prerelease="--prerelease";; esac
-            if ! gh release create "$tag" -R "$GITHUB_REPOSITORY" $prerelease --verify-tag \
-              --title "Moislang CLI $version" \
-              --notes "Moislang CLI archives for Linux, macOS and Windows. The native backend support matrix is documented in the repository."; then
-              gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null
-            fi
-          fi
-          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber dist/*
+          INPUT_VERSION: ${{ needs.plan.outputs.version }}
+          INPUT_MODE: ${{ needs.plan.outputs.mode }}
+        run: python3 scripts/release-workflow.py publish 'dist/*'

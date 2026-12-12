@@ -1,0 +1,59 @@
+# Manual releases
+
+In GitHub **Actions**, select **Moil CLI release** (CLI archives) or
+**Windows release** (x64 MSI), then **Run workflow**. Select the branch or
+tag to build, enter a version **without `v`**, and choose a mode:
+
+| Mode | Example version | Result |
+| --- | --- | --- |
+| `artifacts` (default) | `0.1.0-preview.1` | Build/test and retain Actions artifacts; no tag or release |
+| `prerelease` | `0.1.0-preview.1` | Publish a GitHub prerelease with checksummed assets |
+| `release` | `0.1.0` | Publish a regular GitHub release with checksummed assets |
+
+A prerelease requires a suffix; a regular release rejects one. Invalid
+versions fail before packaging. Tag-triggered runs still publish automatically,
+with the channel inferred from the tag suffix. Pull requests only build artifacts.
+
+Both workflows retain their existing bootstrap tests. The MSI workflow also
+installs, runs and uninstalls the packaged compiler before publication.
+Publication requires `contents: write`; the build uses the repository's
+configured toolchain credentials. Repository tag rules still apply.
+
+## Publish CLI archives and MSI together
+
+Run both workflows with the **same selected revision, version and mode**.
+For the first run, select the intended branch. Once it publishes, select the
+new `v<version>` tag for the second workflow, so branch movement cannot change
+the source revision. The CLI workflow packages five host archives; the Windows
+workflow attaches the MSI to the same release.
+
+Missing tags are created at the exact checked-out commit, not the branch's
+later head. An existing lightweight or annotated tag must resolve to that
+commit. A conflicting tag, draft release or different prerelease classification
+fails instead of silently republishing another revision or changing channels.
+The publication jobs share a per-version concurrency group. Rerunning a failed
+upload on the same revision replaces same-named assets and retains other assets.
+
+Tags created using `GITHUB_TOKEN` do not trigger the other release workflow:
+dispatch both explicitly. Each workflow publishes its own assets independently;
+completion of one does not mean the other has passed. If asset upload fails
+after release creation, the release may be incomplete until the successful rerun.
+
+Only regular Windows releases can submit winget manifests, and only when
+`WINGET_TOKEN` is configured. Prereleases and artifact-only runs never submit
+to winget. Microsoft reviews submissions separately.
+
+Publication mode describes GitHub's release classification. It does not certify
+completion of the [stable language milestones](../roadmap/stable-release-milestones.md).
+The historical seed workflow is separate from these product release workflows.
+
+## Validation
+
+Run `python3 scripts/test-release-workflow.py` to test modes, malformed versions,
+event boundaries, exact-commit publication, annotated tags, reruns and failures
+without contacting GitHub. The Release controls workflow runs this suite on
+changes to the release scripts or workflows. Both packaging workflows also run
+it before building. Real release publication is intentionally not part of these
+offline tests.
+
+Implementation and validation tracking: [issue #152](https://github.com/moislang/moil/issues/152).

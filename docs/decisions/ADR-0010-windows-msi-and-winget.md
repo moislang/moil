@@ -25,8 +25,10 @@ with the seed's C VM (ADR-0005). There is no Windows native backend
    the release workflow fills version, URL, SHA-256 and ProductCode.
 3. `.github/workflows/release-windows.yml` builds and tests the MSI on every
    change under `packaging/` and on `workflow_dispatch`. On a `vX.Y.Z[-pre]`
-   tag it attaches the MSI to the GitHub release and, only when the
-   `WINGET_TOKEN` secret exists, submits the manifests with `wingetcreate`.
+   tag it attaches the MSI to the GitHub release. Manual runs select
+   `artifacts`, `prerelease` or `release`, as described in the
+   [release workflow guide](../workflows/releases.md). Only regular releases,
+   and only when `WINGET_TOKEN` exists, submit manifests with `wingetcreate`.
 4. Version mapping: winget uses the full SemVer version. MSI versions are
    numeric, so the MSI uses `X.Y.Z.N`, where `N` is the trailing number of a
    pre-release (0 otherwise). MSI ignores the fourth field for upgrades, so

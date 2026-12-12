@@ -2,9 +2,9 @@ name: Windows release
 
 # Builds the Moislang Compiler MSI (command: moil), tests install and
 # uninstall, and renders the winget manifests (docs/decisions/ADR-0010).
-# - pull_request / workflow_dispatch: build, test and upload artifacts only.
-# - tag vX.Y.Z[-pre]: also attach the MSI to the GitHub release and, when
-#   the WINGET_TOKEN secret exists, submit Moislang.Compiler to winget.
+# - pull_request: artifacts only; workflow_dispatch: explicit publication mode.
+# - tag vX.Y.Z[-pre]: attach the MSI to GitHub; regular releases may also
+#   submit Moislang.Compiler to winget when WINGET_TOKEN exists.
 
 on:
   push:
@@ -12,34 +12,59 @@ on:
   pull_request:
     paths:
       - 'packaging/**'
+      - 'scripts/release-workflow.py'
+      - 'scripts/test-release-workflow.py'
       - 'scripts/run-platform-build.sh'
       - '.github/actions/setup-toolchain/**'
       - '.github/workflows/release-windows.yml'
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'artifacts: build only; prerelease/release: publish to GitHub'
+        type: choice
+        required: true
+        default: artifacts
+        options: [artifacts, prerelease, release]
       version:
-        description: 'Version to build (MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-pre); no release or winget submission'
-        required: false
-        default: ''
+        description: 'Version without v (e.g. 0.1.0-preview.1 or 0.1.0)'
+        required: true
+        default: '0.1.0-preview.1'
 
-# A newer push to the same PR cancels the run in progress; tag runs are never cancelled.
+# Only superseded PR builds may be cancelled during packaging.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  plan:
+    name: Validate release request
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      mode: ${{ steps.plan.outputs.mode }}
+      tag: ${{ steps.plan.outputs.tag }}
+      msiVersion: ${{ steps.plan.outputs.msiVersion }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Test release controls
+        run: python3 scripts/test-release-workflow.py
+      - id: plan
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_MODE: ${{ inputs.mode }}
+        run: python3 scripts/release-workflow.py resolve
+
   msi:
+    needs: plan
     name: Build and test MSI (x64)
     runs-on: windows-2025
     timeout-minutes: 25
     defaults:
       run:
         shell: msys2 {0}
-    outputs:
-      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: msys2/setup-msys2@66cd2cce69caa17b53920067426061ca1de3a884 # v2.32.0
@@ -52,34 +77,6 @@ jobs:
         uses: ./.github/actions/setup-toolchain
         with:
           token: ${{ secrets.SNL_SOURCE_TOKEN }}
-
-      - name: Resolve version
-        id: version
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-        run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            version="${GITHUB_REF_NAME#v}"
-          elif [ -n "$INPUT_VERSION" ]; then
-            version="$INPUT_VERSION"
-          else
-            version="0.0.0-ci.$GITHUB_RUN_NUMBER"
-          fi
-          if ! printf '%s' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'; then
-            echo "::error::version '$version' is not MAJOR.MINOR.PATCH[-pre]"
-            exit 1
-          fi
-          # MSI versions are numeric. The trailing number of a pre-release
-          # (e.g. preview.2) goes in the fourth field for display only: MSI
-          # ignores it for upgrades, which AllowSameVersionUpgrades handles.
-          base="${version%%-*}"
-          build=0
-          case "$version" in
-            *-*) suffix="${version#*-}"; digits=$(printf '%s' "$suffix" | sed -n 's/.*[^0-9]\([0-9][0-9]*\)$/\1/p'); if [ -n "$digits" ]; then build="$digits"; fi;;
-          esac
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "msi_version=$base.$build" >> "$GITHUB_OUTPUT"
-          echo "Building $version (MSI $base.$build)"
 
       - name: Build and test moil
         run: bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli
@@ -104,10 +101,10 @@ jobs:
         shell: pwsh
         run: |
           dotnet tool install --global wix --version 5.0.2
-          $version = '${{ steps.version.outputs.version }}'
+          $version = '${{ needs.plan.outputs.version }}'
           $msi = "dist/moil-$version-x86_64.msi"
           wix build packaging/windows/MoislangCompiler.wxs -arch x64 `
-            -d Version=${{ steps.version.outputs.msi_version }} -d SourceDir=dist/stage -o $msi
+            -d Version=${{ needs.plan.outputs.msiVersion }} -d SourceDir=dist/stage -o $msi
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $installer = New-Object -ComObject WindowsInstaller.Installer
           $database = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @((Resolve-Path $msi).Path, 0))
@@ -123,7 +120,7 @@ jobs:
       - name: Test install, run and uninstall
         shell: pwsh
         run: |
-          $version = '${{ steps.version.outputs.version }}'
+          $version = '${{ needs.plan.outputs.version }}'
           $msi = (Resolve-Path "dist/moil-$version-x86_64.msi").Path
           $install = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /l*v dist\install.log" -Wait -PassThru
           if ($install.ExitCode -ne 0) { Get-Content dist\install.log -Tail 40; throw "install failed: $($install.ExitCode)" }
@@ -146,7 +143,7 @@ jobs:
 
       - name: Render winget manifests
         run: |
-          version='${{ steps.version.outputs.version }}'
+          version='${{ needs.plan.outputs.version }}'
           msi="moil-$version-x86_64.msi"
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/$msi"
           sha=$(sha256sum "dist/$msi" | cut -d' ' -f1 | tr 'a-f' 'A-F')
@@ -165,7 +162,7 @@ jobs:
       - name: Validate winget manifests
         shell: pwsh
         run: |
-          $dir = "dist/winget/manifests/s/Moislang/Compiler/${{ steps.version.outputs.version }}"
+          $dir = "dist/winget/manifests/s/Moislang/Compiler/${{ needs.plan.outputs.version }}"
           if (Get-Command winget -ErrorAction SilentlyContinue) {
             winget validate --manifest $dir
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -183,37 +180,32 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Attach MSI to GitHub release
-    if: github.ref_type == 'tag'
-    needs: msi
+    name: Publish validated release artifacts
+    if: needs.plan.outputs.mode != 'artifacts'
+    needs: [plan, msi]
     runs-on: ubuntu-24.04
+    concurrency:
+      group: publish-${{ needs.plan.outputs.tag }}
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: moil-windows-x86_64
           path: dist
-      - name: Upload MSI
+      - name: Publish at the built commit
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.msi.outputs.version }}
-        run: |
-          tag="v$VERSION"
-          if ! gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            prerelease=""
-            case "$VERSION" in *-*) prerelease="--prerelease";; esac
-            if ! gh release create "$tag" -R "$GITHUB_REPOSITORY" $prerelease --verify-tag \
-              --title "Moislang Compiler $VERSION" --notes "Windows x64 installer: moil-$VERSION-x86_64.msi"; then
-              gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null
-            fi
-          fi
-          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber dist/*.msi dist/*.sha256
+          INPUT_VERSION: ${{ needs.plan.outputs.version }}
+          INPUT_MODE: ${{ needs.plan.outputs.mode }}
+        run: python3 scripts/release-workflow.py publish 'dist/*.msi' 'dist/*.sha256'
 
   winget:
     name: Submit Moislang.Compiler to winget
-    if: github.ref_type == 'tag'
-    needs: [msi, release]
+    if: needs.plan.outputs.mode == 'release'
+    needs: [plan, msi, release]
     runs-on: windows-2025
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -224,7 +216,7 @@ jobs:
         shell: pwsh
         env:
           WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
-          VERSION: ${{ needs.msi.outputs.version }}
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
           if ([string]::IsNullOrEmpty($env:WINGET_TOKEN)) {
             Write-Host "::notice::WINGET_TOKEN is not set; skipping winget submission (manifests are in the artifact)"
