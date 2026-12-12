@@ -76,6 +76,25 @@ flowchart LR
     W0 --> W1 --> W2 --> W3 --> W4 --> W5 --> W6
 ```
 
+The six GitHub coordination issues connect this summary to every epic and its
+native subissue tree. `Priority` below is the planning rank; the GitHub issue
+Priority field records the separate urgency value. Sizes are relative scopes,
+not durations.
+
+| Order | Coordination issue | Priority | Urgency | Size | Main iteration |
+| ---: | --- | --- | --- | --- | --- |
+| 1 | [File units, imports and visibility](https://github.com/moislang/moil/issues/145) | P0 | Urgent | XL | I2; C1.1 starts in I1 |
+| 2 | [Semantics and diagnostics](https://github.com/moislang/moil/issues/146) | P0 | Urgent | XL | I2 |
+| 3 | [Verified typed IR](https://github.com/moislang/moil/issues/147) | P0 | Urgent | XL | I3; C3.1 starts in I1 |
+| 4 | [Selected v1 language contracts](https://github.com/moislang/moil/issues/148) | P1 | High | XL | I3; contract work starts in I1 |
+| 5 | [Libraries, project, CLI and editor API](https://github.com/moislang/moil/issues/149) | P1 | High | XL | I4; selected library work starts in I3 |
+| 6 | [Portability, reproducibility and release quality](https://github.com/moislang/moil/issues/150) | P0 | High | XL | I5; candidate verdict is I6 |
+
+All 23 C/A/R epics have exactly one of these six coordination issues as a
+native parent. The five retrospective records are attached as completed-work
+context; the agent workflow issue is attached to release governance. Their
+dates are evidence dates, not backdated GitHub creation timestamps.
+
 | Wave | First closure gate | Work that can start in parallel | Exit evidence |
 | --- | --- | --- | --- |
 | W0 | R1.2 stable/preview/deferred matrix | R1.1 specification inventory; C3.1 IR coverage inventory | Every advertised feature and target has a status. |
