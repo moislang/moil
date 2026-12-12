@@ -82,6 +82,7 @@ func arityFail(src: int[], cx: CompilerContext, expected: int, found: int, nameS
     cx.error_expected = expected
     cx.error_found = found
     cx.error_start = nameStart
+    cx.error_end = nameStart + 1
     cx.error_line = sourceLine(src, nameStart, cx.user_end)
 }
 
@@ -93,6 +94,7 @@ func typeFail(src: int[], cx: CompilerContext, phase: int, start: int): unit {
     cx.failed = 1
     cx.error_phase = phase
     cx.error_start = start
+    cx.error_end = start + 1
     cx.error_line = sourceLine(src, start, cx.user_end)
 }
 

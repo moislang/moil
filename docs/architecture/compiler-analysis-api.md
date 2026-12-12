@@ -75,8 +75,9 @@ stream and retains declarations it can recover. Each related entry contains
 empty: producers for secondary spans are still pending. Lexical recovery
 continues after invalid bytes; parser recovery synchronizes at statement and
 declaration boundaries, `;`, `}` and EOF. The build still stops at its first
-error. Independent borrow errors in separate functions are collected during
-analysis, while dependent checks after malformed syntax are skipped.
+error. Independent borrow and emission-time semantic errors in separate
+functions are collected during analysis, while dependent checks after malformed
+syntax are skipped.
 
 For the four UTF-8 bytes `#\n@\n`, the current CLI produces:
 
@@ -97,7 +98,7 @@ For the four UTF-8 bytes `#\n@\n`, the current CLI produces:
 The compiler currently reports specific expected-token messages for some
 parse errors; other parser, lexical and semantic messages still use fixed text.
 Recovery is bounded by `maxDiagnostics` for returned entries, but does not
-yet expose the internal error nodes or all later semantic errors. Source
+yet expose the internal error nodes or multiple errors within one function. Source
 offsets and lines use the same UTF-8 byte and one-based conventions as
 version 1.
 

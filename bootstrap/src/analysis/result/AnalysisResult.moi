@@ -107,7 +107,7 @@ class AnalysisResult {
             if bg.st_kind[index] == 4 { kind = 8 }
             symbolKinds.push(kind)
             symbolStarts.push(bg.st_ns[index])
-            symbolLengths.push(nameLength(bg, bg.st_ns[index]))
+            symbolLengths.push(bg.st_nl[index])
             symbolOwners.push(-1)
             symbolArities.push(0)
             addSymbolIdentity(source, kind, -1, 0, bg.st_ns[index], bg.st_nl[index], 0)
@@ -118,14 +118,14 @@ class AnalysisResult {
             if bg.fn_own[index] < 0 {
                 symbolKinds.push(1)
                 symbolStarts.push(bg.fn_ns[index])
-                symbolLengths.push(nameLength(bg, bg.fn_ns[index]))
+                symbolLengths.push(bg.fn_nl[index])
                 symbolOwners.push(-1)
                 symbolArities.push(bg.fn_ar[index])
                 addSymbolIdentity(source, 1, -1, 0, bg.fn_ns[index], bg.fn_nl[index], bg.fn_ar[index])
             } else {
                 symbolKinds.push(4)
                 symbolStarts.push(bg.fn_ns[index])
-                symbolLengths.push(nameLength(bg, bg.fn_ns[index]))
+                symbolLengths.push(bg.fn_nl[index])
                 symbolOwners.push(bg.fn_own[index])
                 var arity = bg.fn_ar[index]
                 if bg.fn_static[index] == 0 { arity = arity - 1 }
@@ -250,15 +250,6 @@ class AnalysisResult {
         symbolIdentityLengths.push(symbolIdentityBytes.len() - start)
     }
 
-    private method nameLength(bg: CompilerState, start: int): int {
-        var index = 0
-        while index < bg.ts.len() {
-            if bg.ts[index] == start { return bg.tn[index] }
-            index = index + 1
-        }
-        return 0
-    }
-
     private method lineStart(bg: CompilerState, line: int): int {
         var index = 0
         while index < bg.tl.len() {
@@ -306,7 +297,7 @@ class AnalysisResult {
         var start = cx.error_start
         var end = cx.error_end
         var line = cx.error_line
-        if cx.error_phase == 2 && cx.error_token >= 0 && cx.error_token < bg.tk.len() {
+        if (cx.error_phase == 2 || cx.error_phase == 7) && cx.error_token >= 0 && cx.error_token < bg.tk.len() {
             start = bg.ts[cx.error_token]
             end = start + bg.tn[cx.error_token]
             line = bg.tl[cx.error_token]

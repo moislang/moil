@@ -234,6 +234,7 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
             cx.failed = 1
             cx.error_phase = 8
             cx.error_start = bg.na[lhs]
+            cx.error_end = bg.na[lhs] + 1
             cx.error_line = 1
             var byteIndex = 0
             while byteIndex < bg.na[lhs] {
@@ -253,6 +254,7 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
             cx.failed = 1
             cx.error_phase = 5
             cx.error_start = bg.na[lhs]
+            cx.error_end = bg.na[lhs] + 1
             cx.error_line = 1
             var byteIndex = 0
             while byteIndex < bg.na[lhs] {
@@ -291,6 +293,7 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
             cx.failed = 1
             cx.error_phase = 6
             cx.error_start = bg.nc[lhs]
+            cx.error_end = bg.nc[lhs] + 1
             cx.error_line = 1
             var byteIndex = 0
             while byteIndex < bg.nc[lhs] {

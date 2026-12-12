@@ -28,5 +28,12 @@ func main(): int {
     if semantic.diagnosticCodes.len() != 2 { return 14 }
     if semantic.diagnosticCodes[0] != 5001 || semantic.diagnosticCodes[1] != 5001 { return 15 }
     if semantic.diagnosticStarts[0] >= semantic.diagnosticStarts[1] { return 16 }
+    let emitted = AnalysisResult()
+    if api.analyzeAtPath(read_bytes("bootstrap/fixtures/AnalysisEmitMultiSource.moi"), "emission.moi", emitted) != 1 { return 17 }
+    if emitted.diagnosticCodes.len() != 2 { return 18 }
+    if emitted.diagnosticCodes[0] != 4001 || emitted.diagnosticCodes[1] != 4005 { return 19 }
+    if emitted.diagnosticStarts[0] >= emitted.diagnosticStarts[1] { return 20 }
+    if emitted.diagnosticEnds[0] != emitted.diagnosticStarts[0] + 1 { return 21 }
+    if emitted.diagnosticEnds[1] != emitted.diagnosticStarts[1] + 1 { return 22 }
     return 42
 }

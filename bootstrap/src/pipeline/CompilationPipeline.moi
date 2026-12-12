@@ -186,6 +186,10 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
     }
     cx.phase = 3
     emitUnit(src, bg, cx)
+    if analysisMode != 0 && cx.analysisErrorPhases.len() > 0 {
+        analysis.capture(src, bg, cx, 1)
+        return 1
+    }
     if cx.failed != 0 {
         if analysisMode != 0 { analysis.capture(src, bg, cx, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }

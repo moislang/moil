@@ -194,6 +194,7 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
             cx.failed = 1
             cx.error_phase = 4
             cx.error_start = bg.na[nd]
+            cx.error_end = bg.na[nd] + 1
             cx.error_line = 1
             var byteIndex = 0
             while byteIndex < bg.na[nd] {
@@ -491,6 +492,12 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
             emitStmt(src, bg, cx, code, fat, fb, bg.fn_body[fi])
         }
     }
+    // Analysis can continue with another function after a failed body. Its
+    // partial bytecode has no consumer and must not enter the shared image.
+    if cx.failed != 0 && cx.analysisMode != 0 {
+        cx.owner = -1
+        return
+    }
     code.push(5)
     code.push(35)
     cx.owner = -1
@@ -514,7 +521,15 @@ func emitUnit(src: int[], bg: CompilerState, cx: CompilerContext): unit {
             // MOISL3001 reports the function index; typed diagnostics (phase
             // 4 and above) keep their own token or span.
             if cx.error_phase < 4 { cx.error_token = fi }
-            return
+            if cx.analysisMode == 0 { return }
+            recordAnalysisError(cx)
+            cx.failed = 0
+            cx.error_token = -1
+            cx.error_start = -1
+            cx.error_end = -1
+            cx.error_expected = 0
+            cx.error_found = 0
+            cx.line = 1
         }
         fi = fi + 1
     }

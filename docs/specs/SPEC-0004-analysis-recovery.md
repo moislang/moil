@@ -27,8 +27,10 @@ recoverable declarations. On parser failure, it records an
 internal error node, then seeks `;`, `}`, EOF or the next declaration or
 statement start at the current brace depth. The loop must consume input or
 stop at EOF. Code depending on an incomplete node is not checked; intact
-later declarations remain available to analysis. Independent borrow errors
-in separate functions can be collected without aborting the whole pass.
+later declarations remain available to analysis. Independent borrow and
+emission-time semantic errors in separate functions can be collected without
+aborting the whole pass. Partial bytecode for a failed function is discarded
+in analysis mode.
 
 The current slice does not expose AST nodes. It does not yet collect all
 semantic errors, and `relatedDiagnostics` is empty until checks provide
@@ -39,7 +41,8 @@ identifiers and selected delimiters; other diagnostic text remains generic.
 
 - `bootstrap-analysis-recovery` checks two parser errors with a limit of two,
   two lexical errors, an unfinished expression and block at EOF, two
-  independent borrow errors, and an accepted source. It compares CLI schema 2
+  independent borrow errors, two independent emission-time semantic errors,
+  and an accepted source. It compares CLI schema 2
   output byte for byte with a checked-in expected JSON fixture.
 - `bootstrap-analysis-identity` continues to check canonical symbol identity.
 - The predecessor and self-host gates must be reported individually; a syntax
