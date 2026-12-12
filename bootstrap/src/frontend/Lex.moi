@@ -171,11 +171,26 @@ func lexOne(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor)
         return
     }
     if c == 47 && punctPair(src, lx, 47, 47) {
+        let commentStart = lx.i
+        let commentLine = lx.line
+        let isDoc = lx.i + 2 < src.len() && src[lx.i + 2] == 47
         lexLineComment(src, lx)
+        if isDoc {
+            lx.docStarts.push(commentStart)
+            lx.docLengths.push(lx.i - commentStart)
+            lx.docEndLines.push(commentLine)
+        }
         return
     }
     if c == 47 && punctPair(src, lx, 47, 42) {
+        let commentStart = lx.i
+        let isDoc = lx.i + 2 < src.len() && src[lx.i + 2] == 42
         lexBlockComment(src, cx, lx)
+        if isDoc && cx.failed == 0 {
+            lx.docStarts.push(commentStart)
+            lx.docLengths.push(lx.i - commentStart)
+            lx.docEndLines.push(lx.line)
+        }
         return
     }
     if c == 34 {
@@ -232,8 +247,11 @@ func lexOne(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor)
     lx.i = lx.i + 1
 }
 
-func lexAll(src: int[], bg: CompilerState, cx: CompilerContext): unit {
-    var lx = LexerCursor { i: 0, line: 1 }
+func lexAll(src: int[], bg: CompilerState, cx: CompilerContext): LexerCursor {
+    var docStarts: int[] = []
+    var docLengths: int[] = []
+    var docEndLines: int[] = []
+    var lx = LexerCursor { i: 0, line: 1, docStarts: docStarts, docLengths: docLengths, docEndLines: docEndLines }
     cx.phase = 1
     var go = 1
     while go == 1 {
@@ -263,4 +281,5 @@ func lexAll(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     if cx.failed == 0 {
         pushTok(bg, 0, lx.i, 0, 0, lx.line)
     }
+    return lx
 }

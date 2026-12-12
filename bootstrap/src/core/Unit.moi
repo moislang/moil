@@ -309,6 +309,9 @@ struct CompilerContext {
 struct LexerCursor {
     public var i: int
     public var line: int
+    public var docStarts: int[]
+    public var docLengths: int[]
+    public var docEndLines: int[]
 }
 
 func fail(cx: CompilerContext): unit {
@@ -425,4 +428,3 @@ func node(bg: CompilerState, k: int, a: int, b: int, c: int, d: int): int {
     bg.nline.push(bg.parse_line)
     return id
 }
-

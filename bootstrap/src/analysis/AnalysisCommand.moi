@@ -50,6 +50,16 @@ class AnalysisCommand {
             Console.print(result.symbolOwners[index])
             Console.print(",\"arity\":")
             Console.print(result.symbolArities[index])
+            if schemaVersion >= 3 {
+                Console.print(",\"rangeStart\":")
+                Console.print(result.syntax.symbolRangeStarts[index])
+                Console.print(",\"rangeEnd\":")
+                Console.print(result.syntax.symbolRangeEnds[index])
+                Console.print(",\"docStart\":")
+                Console.print(result.syntax.symbolDocStarts[index])
+                Console.print(",\"docLength\":")
+                Console.print(result.syntax.symbolDocLengths[index])
+            }
             Console.print("}")
             index = index + 1
         }
@@ -82,7 +92,7 @@ class AnalysisCommand {
             Console.print("}")
             index = index + 1
         }
-        if schemaVersion == 2 {
+        if schemaVersion >= 2 {
             Console.print("],\"relatedDiagnostics\":[")
             index = 0
             while index < result.relatedDiagnosticIndexes.len() {
@@ -95,6 +105,27 @@ class AnalysisCommand {
                 Console.print(result.relatedStarts[index])
                 Console.print(",\"end\":")
                 Console.print(result.relatedEnds[index])
+                Console.print("}")
+                index = index + 1
+            }
+        }
+        if schemaVersion >= 3 {
+            Console.print("],\"nodes\":[")
+            index = 0
+            while index < result.syntax.nodeKinds.len() {
+                if index > 0 { Console.print(",") }
+                Console.print("{\"kind\":")
+                Console.print(result.syntax.nodeKinds[index])
+                Console.print(",\"start\":")
+                Console.print(result.syntax.nodeStarts[index])
+                Console.print(",\"end\":")
+                Console.print(result.syntax.nodeEnds[index])
+                Console.print(",\"parent\":")
+                Console.print(result.syntax.nodeParents[index])
+                Console.print(",\"firstChild\":")
+                Console.print(result.syntax.nodeFirstChildren[index])
+                Console.print(",\"nextSibling\":")
+                Console.print(result.syntax.nodeNextSiblings[index])
                 Console.print("}")
                 index = index + 1
             }

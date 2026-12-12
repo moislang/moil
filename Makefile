@@ -34,7 +34,7 @@ LIBRARY_ROOT := bootstrap/library
 LIBRARY_ROOT_FIXTURES := LibrarySearch LibrarySorting LibraryIntArray LibraryBinaryHeap LibraryBinaryTree LibraryIntMap
 ROOT_PROJECT := $(BUILD_DIR)/root-project
 
-.PHONY: toolchain-bootstrap-check toolchain-check toolchain-native-types bootstrap-target-cli bootstrap-native-target bootstrap-native-self-target bootstrap-native-self-emit bootstrap-native-self-run bootstrap-native-linux-aarch64-emit bootstrap-native-linux-aarch64-run bootstrap-root-project bootstrap-architecture bootstrap-check bootstrap-build bootstrap-self-host bootstrap-fixed-point bootstrap-seed-stage bootstrap-seed-fixed-point bootstrap-seed-refresh bootstrap-smoke bootstrap-diagnostics bootstrap-generics bootstrap-analysis-identity bootstrap-analysis-recovery bootstrap-decimal-scale bootstrap-typed-cfg-unary-negation bootstrap-self-imports bootstrap-self-project-closure bootstrap-image-check bootstrap-vm bootstrap-vm-self bootstrap-native bootstrap-native-self bootstrap-library bootstrap-library-root bootstrap-project bootstrap-project-listing
+.PHONY: toolchain-bootstrap-check toolchain-check toolchain-native-types bootstrap-target-cli bootstrap-native-target bootstrap-native-self-target bootstrap-native-self-emit bootstrap-native-self-run bootstrap-native-linux-aarch64-emit bootstrap-native-linux-aarch64-run bootstrap-root-project bootstrap-architecture bootstrap-check bootstrap-build bootstrap-self-host bootstrap-fixed-point bootstrap-seed-stage bootstrap-seed-fixed-point bootstrap-seed-refresh bootstrap-smoke bootstrap-diagnostics bootstrap-generics bootstrap-analysis-identity bootstrap-analysis-recovery bootstrap-analysis-syntax bootstrap-decimal-scale bootstrap-typed-cfg-unary-negation bootstrap-self-imports bootstrap-self-project-closure bootstrap-image-check bootstrap-vm bootstrap-vm-self bootstrap-native bootstrap-native-self bootstrap-library bootstrap-library-root bootstrap-project bootstrap-project-listing
 
 # Exercise the pinned compiler from the separate moi-toolchain repository.
 # The fixture covers fixed-width values, typed collections, and native method calls.
@@ -83,6 +83,16 @@ bootstrap-analysis-recovery:
 	$(MOIL) build --project $(BUILD_DIR)/analysis-recovery/cli/root-project -o $(BUILD_DIR)/analysis-recovery/cli/mois-bootstrap
 	@status=0; $(BUILD_DIR)/analysis-recovery/cli/mois-bootstrap analyze bootstrap/fixtures/AnalysisLexMinimal.moi --schema-version 2 > $(BUILD_DIR)/analysis-recovery/cli/actual.json || status=$$?; test "$$status" -eq 1
 	cmp bootstrap/fixtures/expected/AnalysisLexMinimal.schema2.json $(BUILD_DIR)/analysis-recovery/cli/actual.json
+
+bootstrap-analysis-syntax:
+	$(MAKE) bootstrap-root-project BUILD_DIR=$(BUILD_DIR)/analysis-syntax
+	$(MOIL) build --project $(BUILD_DIR)/analysis-syntax/root-project -o $(BUILD_DIR)/analysis-syntax/mois-bootstrap
+	@$(BUILD_DIR)/analysis-syntax/mois-bootstrap analyze bootstrap/fixtures/AnalysisSyntaxSource.moi --schema-version 3 > $(BUILD_DIR)/analysis-syntax/source.json
+	cmp bootstrap/fixtures/expected/AnalysisSyntaxSource.schema3.json $(BUILD_DIR)/analysis-syntax/source.json
+	@$(BUILD_DIR)/analysis-syntax/mois-bootstrap analyze bootstrap/fixtures/AnalysisSyntaxMatchSource.moi --schema-version 3 > $(BUILD_DIR)/analysis-syntax/match.json
+	cmp bootstrap/fixtures/expected/AnalysisSyntaxMatchSource.schema3.json $(BUILD_DIR)/analysis-syntax/match.json
+	@status=0; $(BUILD_DIR)/analysis-syntax/mois-bootstrap analyze bootstrap/fixtures/AnalysisSyntaxIncompleteSource.moi --schema-version 3 > $(BUILD_DIR)/analysis-syntax/incomplete.json || status=$$?; test "$$status" -eq 1
+	cmp bootstrap/fixtures/expected/AnalysisSyntaxIncompleteSource.schema3.json $(BUILD_DIR)/analysis-syntax/incomplete.json
 
 bootstrap-decimal-scale:
 	$(MAKE) bootstrap-root-project BUILD_DIR=$(BUILD_DIR)/decimal-scale

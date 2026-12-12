@@ -38,6 +38,7 @@ class NativeTargetResolver {
     public method analysisSchemaVersion(value: string, scratchPath: string): int {
         if equalsAsciiFile(value, scratchPath, [49]) { return 1 }
         if equalsAsciiFile(value, scratchPath, [50]) { return 2 }
+        if equalsAsciiFile(value, scratchPath, [51]) { return 3 }
         return 0
     }
 

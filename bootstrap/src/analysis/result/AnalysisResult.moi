@@ -29,6 +29,7 @@ class AnalysisResult {
     public var symbolLengths: int[]
     public var symbolOwners: int[]
     public var symbolArities: int[]
+    public var syntax: AnalysisSyntax
     // Canonical identity is (symbolPaths[i], identity bytes at offset/length).
     // Bytes encode kind, owner name, symbol name and arity; declaration order
     // and source offsets do not enter this identity.
@@ -60,6 +61,9 @@ class AnalysisResult {
         symbolLengths = emptyIntArray()
         symbolOwners = emptyIntArray()
         symbolArities = emptyIntArray()
+        let tree = AnalysisSyntax()
+        tree.reset()
+        syntax = tree
         symbolIdentityBytes = emptyIntArray()
         symbolIdentityStarts = emptyIntArray()
         symbolIdentityLengths = emptyIntArray()
@@ -84,7 +88,7 @@ class AnalysisResult {
         }
     }
 
-    public method capture(source: int[], bg: CompilerState, cx: CompilerContext, failure: int): unit {
+    public method capture(source: int[], bg: CompilerState, cx: CompilerContext, lexerCursor: LexerCursor, failure: int): unit {
         let requestedLimit = maxDiagnostics
         reset()
         maxDiagnostics = requestedLimit
@@ -157,6 +161,31 @@ class AnalysisResult {
             addSymbolIdentity(source, 9, bg.st_ns[owner], bg.st_nl[owner], bg.va_ns[index], bg.va_nl[index], 0)
             index = index + 1
         }
+        let tree = AnalysisSyntax()
+        tree.reset()
+        tree.captureNodes(bg)
+        index = 0
+        while index < symbolKinds.len() {
+            let start = declarationStart(bg, symbolStarts[index], symbolKinds[index])
+            let end = declarationEnd(bg, symbolStarts[index], symbolKinds[index])
+            tree.symbolRangeStarts.push(start)
+            tree.symbolRangeEnds.push(end)
+            let docStart = attachedDocStart(bg, lexerCursor, start)
+            tree.symbolDocStarts.push(docStart)
+            var docLength = 0
+            if docStart >= 0 {
+                var docIndex = 0
+                while docIndex < lexerCursor.docStarts.len() {
+                    if lexerCursor.docStarts[docIndex] >= docStart && lexerCursor.docStarts[docIndex] < start {
+                        docLength = lexerCursor.docStarts[docIndex] + lexerCursor.docLengths[docIndex] - docStart
+                    }
+                    docIndex = docIndex + 1
+                }
+            }
+            tree.symbolDocLengths.push(docLength)
+            index = index + 1
+        }
+        syntax = tree
 
         let pendingPhase = cx.error_phase
         let pendingToken = cx.error_token
@@ -195,6 +224,76 @@ class AnalysisResult {
             index = index + 1
         }
         orderDiagnostics()
+    }
+
+    private method declarationStart(bg: CompilerState, nameStart: int, kind: int): int {
+        var index = 0
+        while index < bg.ts.len() && bg.ts[index] < nameStart { index = index + 1 }
+        if kind == 9 { return nameStart }
+        var boundary = index
+        while boundary > 0 {
+            let tokenKind = bg.tk[boundary - 1]
+            if tokenKind == 9 || tokenKind == 60 || tokenKind == 8 || tokenKind == 50 || tokenKind == 51 || tokenKind == 52 || tokenKind == 65 || tokenKind == 11 || tokenKind == 12 {
+                return declarationModifierStart(bg, boundary - 1)
+            }
+            if tokenKind == 19 || tokenKind == 20 || tokenKind == 24 || tokenKind == 25 { return nameStart }
+            boundary = boundary - 1
+        }
+        return nameStart
+    }
+
+    private method declarationModifierStart(bg: CompilerState, keywordToken: int): int {
+        var startToken = keywordToken
+        while startToken > 0 {
+            let kind = bg.tk[startToken - 1]
+            if kind == 10 || kind == 61 || kind == 64 || kind == 54 || kind == 56 {
+                startToken = startToken - 1
+            } else { break }
+        }
+        return bg.ts[startToken]
+    }
+
+    private method declarationEnd(bg: CompilerState, nameStart: int, kind: int): int {
+        var index = 0
+        while index < bg.ts.len() && bg.ts[index] < nameStart { index = index + 1 }
+        if kind == 9 { return nameStart + bg.tn[index] }
+        var depth = 0
+        var opened = 0
+        while index < bg.tk.len() {
+            let tokenKind = bg.tk[index]
+            if tokenKind == 19 {
+                depth = depth + 1
+                opened = 1
+            } else if tokenKind == 20 {
+                if depth > 0 {
+                    depth = depth - 1
+                    if depth == 0 && opened == 1 && kind != 3 { return bg.ts[index] + bg.tn[index] }
+                } else { return bg.ts[index] }
+            } else if depth == 0 && (tokenKind == 24 || (kind == 3 && tokenKind == 25)) {
+                return bg.ts[index] + bg.tn[index]
+            } else if tokenKind == 0 { return bg.ts[index] }
+            index = index + 1
+        }
+        return nameStart
+    }
+
+    private method attachedDocStart(bg: CompilerState, lexerCursor: LexerCursor, declarationStart: int): int {
+        var line = 0
+        var index = 0
+        while index < bg.ts.len() {
+            if bg.ts[index] >= declarationStart { line = bg.tl[index]; break }
+            index = index + 1
+        }
+        var start = -1
+        index = lexerCursor.docStarts.len()
+        while index > 0 {
+            index = index - 1
+            if lexerCursor.docEndLines[index] == line - 1 {
+                start = lexerCursor.docStarts[index]
+                line = lexerCursor.docEndLines[index]
+            } else if lexerCursor.docEndLines[index] < line - 1 { break }
+        }
+        return start
     }
 
     private method orderDiagnostics(): unit {

@@ -552,3 +552,9 @@ This file started with no technical results. Entries must record observed facts,
 - `scripts/bootstrap-clean-git.py` checked out commit `101e91075dd90de951c08b713aaacab5d85c9186` twice from a Git repository into detached clean clones on Darwin arm64. Both passed `bootstrap-check`, `bootstrap-fixed-point` and `bootstrap-native-self`.
 - The SnBC stages matched within and across clones (SHA-256 `44eaa5e760fe2f0da03ae2b6bc91fb4389c486d9372df0741236818096cf53c0`). The three native assemblies matched within and across clones (SHA-256 `63b9d9154fa4be3dc14a9aaf26de5b50bca85b2c0814c2438a3a3a2b11c5e8c3`). The report records hashes and Git revision without a repository URL or compiler path.
 - This establishes repeatability for one Git revision, one predecessor and one host. The report explicitly marks independent DDC as unproven.
+
+## 2026-12-12 — analysis schema 3 syntax tables
+
+- `make bootstrap-analysis-syntax MOIL="$MOIL_PREDECESSOR"` passed on Darwin arm64. Its CLI build succeeded and `cmp` matched the three schema 3 fixtures byte for byte: nested declarations and doc comments, array/match syntax, and an incomplete source with two diagnostics and error nodes.
+- `bootstrap-check`, `bootstrap-analysis-identity`, `bootstrap-analysis-recovery`, `bootstrap-fixed-point` and `bootstrap-native-self` passed on the schema 3 source snapshot. The fixed point compared `stage1.mlbc` with `stage2.mlbc` (both SHA-256 `46e1fa7a08a4b3af6c91d6c07a5bdc3e1b4a52c6872d3f5d21d45b01247286c7`); native self-host compared three assemblies (all SHA-256 `ee7d1cddeefee1e77dff7a36af5f68ef450e85a86ae3f10f319e6cbe8c6e3bc1`).
+- The direct result exposes 10 integer arrays in `AnalysisSyntax`. Schema 3 adds full declaration ranges and raw doc spans while retaining schema 1 and 2 CLI output. Declaration nodes, precise ranges for all malformed constructs, name uses and types remain outside this slice.

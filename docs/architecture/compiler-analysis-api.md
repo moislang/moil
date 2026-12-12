@@ -8,6 +8,7 @@ is `AnalysisApi.analyze(source, result)`. The CLI adapter is:
 ```sh
 moil analyze path/to/File.moi
 moil analyze path/to/File.moi --schema-version 2
+moil analyze path/to/File.moi --schema-version 3
 ```
 
 The command writes one JSON object to stdout and exits `0` when the source is
@@ -102,10 +103,54 @@ yet expose the internal error nodes or multiple errors within one function. Sour
 offsets and lines use the same UTF-8 byte and one-based conventions as
 version 1.
 
+## JSON schema version 3
+
+Pass `--schema-version 3` to expose the syntax captured by the build parser.
+The in-process `AnalysisResult.syntax` is a simple `AnalysisSyntax` object with
+parallel arrays. It contains `nodeKinds`, `nodeStarts`, `nodeEnds`,
+`nodeParents`, `nodeFirstChildren`, `nodeNextSiblings`, and four arrays aligned
+with `symbols`: `symbolRangeStarts`, `symbolRangeEnds`, `symbolDocStarts`,
+`symbolDocLengths`. Node and symbol ranges use half-open UTF-8 byte offsets.
+The parent, first-child and next-sibling values are indexes into the node
+table; `-1` means absent. Nodes are ordered by start offset, with longer nodes
+first at equal starts. A node kind is the parser's internal kind, including
+list and recovery nodes; declaration ranges are carried by symbols.
+
+Schema 3 keeps every version 2 field. Each symbol gains `rangeStart`,
+`rangeEnd`, `docStart` and `docLength`; the response also gains `nodes`:
+
+```json
+{
+  "schemaVersion": 3,
+  "status": "ok",
+  "tokens": [],
+  "symbols": [{"kind": 1, "start": 5, "length": 4, "owner": -1, "arity": 0,
+    "rangeStart": 0, "rangeEnd": 25, "docStart": -1, "docLength": 0}],
+  "diagnostics": [],
+  "relatedDiagnostics": [],
+  "nodes": [{"kind": 26, "start": 12, "end": 25, "parent": -1,
+    "firstChild": -1, "nextSibling": -1}]
+}
+```
+
+`docStart`/`docLength` identify a raw source span, including comment markers;
+`-1`/`0` means no attached doc. Consecutive `///` lines or a `/** ... */`
+comment attach when the final comment line immediately precedes the
+declaration. The schema 3 fixture JSON files under `bootstrap/fixtures/expected`
+are exact examples for nested, match and incomplete source.
+
+The AST still has no declaration nodes. Symbols therefore carry full
+declaration ranges separately from expression and statement nodes. Malformed
+code has ranges for the recognized prefix or synchronized span, and an orphan
+node can remain when recovery replaces an expression. Capture currently
+performs repeated token scans; the planned indexes in phase 6 will reduce
+that cost. The symbol table retains its version 1 ordering, which can differ
+from source order when declaration categories are interleaved.
+
 ## Current boundary
 
 The API reports the compiler's current accepted subset. Project import
 resolution and a full checked-type/symbol graph are not exposed yet. It returns
-lexical tokens and declaration names, not AST nodes or inferred types. The CLI
+lexical tokens, declaration names and syntax nodes, but no inferred types. The CLI
 adapter is one-shot; the direct Mois API is the intended in-process boundary
 for future compiler consumers. Schema changes require a new `schemaVersion`.

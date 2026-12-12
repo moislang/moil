@@ -1,0 +1,5 @@
+package bootstrap.fixture
+
+/// Incomplete source.
+func unfinished(): int {
+    let value = answer.

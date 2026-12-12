@@ -1,0 +1,426 @@
+package mois.compiler.analysis.result
+import mois.compiler.core
+
+func emptySyntaxIntArray(): int[] {
+    var values: int[] = []
+    return values
+}
+
+class AnalysisSyntax {
+    public var symbolRangeStarts: int[]
+    public var symbolRangeEnds: int[]
+    public var symbolDocStarts: int[]
+    public var symbolDocLengths: int[]
+    public var nodeKinds: int[]
+    public var nodeStarts: int[]
+    public var nodeEnds: int[]
+    public var nodeParents: int[]
+    public var nodeFirstChildren: int[]
+    public var nodeNextSiblings: int[]
+
+    public method reset(): unit {
+        symbolRangeStarts = emptySyntaxIntArray()
+        symbolRangeEnds = emptySyntaxIntArray()
+        symbolDocStarts = emptySyntaxIntArray()
+        symbolDocLengths = emptySyntaxIntArray()
+        nodeKinds = emptySyntaxIntArray()
+        nodeStarts = emptySyntaxIntArray()
+        nodeEnds = emptySyntaxIntArray()
+        nodeParents = emptySyntaxIntArray()
+        nodeFirstChildren = emptySyntaxIntArray()
+        nodeNextSiblings = emptySyntaxIntArray()
+    }
+
+    private method addNodeChild(parent: int, child: int): unit {
+        if child < 0 || child >= nodeKinds.len() { return }
+        if nodeParents[child] >= 0 { return }
+        nodeParents[child] = parent
+        if nodeFirstChildren[parent] < 0 {
+            nodeFirstChildren[parent] = child
+            return
+        }
+        var current = nodeFirstChildren[parent]
+        while nodeNextSiblings[current] >= 0 { current = nodeNextSiblings[current] }
+        nodeNextSiblings[current] = child
+    }
+
+    public method captureNodes(bg: CompilerState): unit {
+        var index = 0
+        while index < bg.nk.len() {
+            nodeKinds.push(bg.nk[index])
+            nodeStarts.push(-1)
+            nodeEnds.push(-1)
+            nodeParents.push(-1)
+            nodeFirstChildren.push(-1)
+            nodeNextSiblings.push(-1)
+            index = index + 1
+        }
+        index = 0
+        while index < bg.nk.len() {
+            let kind = bg.nk[index]
+            if kind == 13 {
+                addNodeChild(index, bg.nc[index])
+                addNodeChild(index, bg.nb[index])
+            } else if kind == 5 || kind == 10 || kind == 16 || kind == 20 || kind == 23 || kind == 31 || kind == 32 {
+                addNodeChild(index, bg.nb[index])
+            } else if kind == 8 || kind == 11 || kind == 14 || kind == 21 || kind == 26 || kind == 36 {
+                addNodeChild(index, bg.nc[index])
+            } else if kind == 6 || kind == 7 || kind == 9 || kind == 12 || kind == 17 || kind == 25 || kind == 29 || kind == 30 {
+                addNodeChild(index, bg.nb[index])
+                addNodeChild(index, bg.nc[index])
+                if kind == 29 { addNodeChild(index, bg.nd[index]) }
+            } else if kind == 24 {
+                addNodeChild(index, bg.nb[index])
+                addNodeChild(index, bg.nc[index])
+                addNodeChild(index, bg.nd[index])
+            } else if kind == 33 {
+                if bg.na[index] == 2 { addNodeChild(index, bg.nb[index]) }
+            } else if kind == 34 {
+                addNodeChild(index, bg.na[index])
+                addNodeChild(index, bg.nb[index])
+            }
+            index = index + 1
+        }
+        index = 0
+        while index < bg.nk.len() {
+            let kind = bg.nk[index]
+            var start = -1
+            var end = -1
+            if start < 0 {
+                if kind == 1 || kind == 2 { start = bg.nb[index] }
+                if kind == 3 || kind == 4 || kind == 11 || kind == 14 || kind == 18 || kind == 21 || kind == 36 { start = bg.na[index] }
+                if kind == 8 || kind == 37 { start = bg.na[index] }
+                if kind == 5 { start = tokenStart(bg, bg.nd[index]) }
+                if kind == 23 && bg.nd[index] >= 0 { start = tokenStart(bg, bg.nd[index]) }
+                if kind == 7 || kind == 9 { start = tokenStart(bg, bg.nd[index]) }
+            }
+            if end < 0 {
+                if kind == 3 || kind == 4 || kind == 14 || kind == 18 || kind == 21 || kind == 36 { end = bg.na[index] + bg.nb[index] }
+                if kind == 11 { end = bracedEndAfterOffset(bg, bg.na[index] + bg.nb[index]) }
+                if kind == 18 { end = genericEndAfter(bg, bg.na[index] + bg.nb[index]) }
+                if kind == 37 { end = bg.nb[index] }
+                if kind == 1 || kind == 2 { end = tokenEndAt(bg, start) }
+                if kind == 10 { end = bg.nc[index] + bg.nd[index] }
+                if kind == 33 && bg.na[index] >= 3 { end = bg.nb[index] + bg.nc[index] }
+                if kind == 7 { end = closingTokenEnd(bg, bg.nd[index], 17, 18) }
+                if kind == 9 { end = closingTokenEnd(bg, bg.nd[index], 21, 22) }
+                if kind == 8 { end = closingTokenEndAtStart(bg, bg.na[index], 21, 22) }
+                if kind == 15 { start = tokenForLeaf(bg, index, 15, 49); end = tokenEndAt(bg, start) }
+                if kind == 27 { start = tokenForLeaf(bg, index, 27, 47); end = tokenEndAt(bg, start) }
+                if kind == 28 { start = tokenForLeaf(bg, index, 28, 48); end = tokenEndAt(bg, start) }
+                if kind == 33 && bg.na[index] >= 3 { start = bg.nb[index] }
+                if kind == 33 && bg.na[index] == 1 {
+                    start = wildcardPatternStart(bg, index)
+                    end = tokenEndAt(bg, start)
+                }
+            }
+            if kind == 33 && bg.na[index] == 3 { start = qualifiedPatternStart(bg, bg.nb[index]) }
+            if kind == 26 && nodeFirstChildren[index] < 0 {
+                let opening = emptyBlockOpening(bg, index)
+                if opening >= 0 {
+                    start = opening
+                    end = closingTokenEndAtStart(bg, opening, 19, 20)
+                }
+            }
+            var child = nodeFirstChildren[index]
+            while child >= 0 {
+                if nodeStarts[child] >= 0 && (start < 0 || nodeStarts[child] < start) { start = nodeStarts[child] }
+                if nodeEnds[child] > end { end = nodeEnds[child] }
+                child = nodeNextSiblings[child]
+            }
+            if kind == 20 || kind == 21 || kind == 23 || kind == 27 || kind == 28 || kind == 31 || kind == 32 || kind == 36 {
+                let semicolonEnd = followingSemicolonEnd(bg, end)
+                if semicolonEnd > end { end = semicolonEnd }
+            }
+            if kind == 21 { start = precedingTokenStart(bg, bg.na[index], 12) }
+            if kind == 36 { start = precedingTokenStart(bg, bg.na[index], 11) }
+            if kind == 24 { start = precedingTokenStart(bg, start, 14) }
+            if kind == 25 { start = precedingTokenStart(bg, start, 16) }
+            if kind == 29 { start = precedingTokenStart(bg, bg.na[index], 57) }
+            if kind == 16 { start = precedingTokenStart(bg, start, 55) }
+            if kind == 31 { start = precedingTokenStart(bg, start, 58) }
+            if kind == 32 { start = precedingTokenStart(bg, start, 56) }
+            if kind == 17 || kind == 30 {
+                start = tokenStart(bg, bg.nd[index])
+                let braceEnd = bracedEndAfter(bg, bg.nd[index])
+                if braceEnd > end { end = braceEnd }
+            }
+            if kind == 26 {
+                let blockStart = enclosingBraceStart(bg, start, end)
+                if blockStart >= 0 {
+                    start = blockStart
+                    let braceEnd = closingTokenEndAtStart(bg, blockStart, 19, 20)
+                    if braceEnd > end { end = braceEnd }
+                }
+            }
+            if start < 0 { start = 0 }
+            if end < start { end = start }
+            nodeStarts[index] = start
+            nodeEnds[index] = end
+            index = index + 1
+        }
+        orderBySource()
+    }
+
+    private method orderBySource(): unit {
+        var order: int[] = []
+        var inverse: int[] = []
+        var index = 0
+        while index < nodeKinds.len() {
+            order.push(index)
+            inverse.push(0)
+            index = index + 1
+        }
+        index = 1
+        while index < order.len() {
+            var at = index
+            while at > 0 && (nodeStarts[order[at]] < nodeStarts[order[at - 1]] ||
+                (nodeStarts[order[at]] == nodeStarts[order[at - 1]] && nodeEnds[order[at]] > nodeEnds[order[at - 1]])) {
+                let previous = order[at - 1]
+                order[at - 1] = order[at]
+                order[at] = previous
+                at = at - 1
+            }
+            index = index + 1
+        }
+        index = 0
+        while index < order.len() {
+            inverse[order[index]] = index
+            index = index + 1
+        }
+        var kinds: int[] = []
+        var starts: int[] = []
+        var ends: int[] = []
+        var parents: int[] = []
+        var firstChildren: int[] = []
+        var nextSiblings: int[] = []
+        index = 0
+        while index < order.len() {
+            let oldIndex = order[index]
+            kinds.push(nodeKinds[oldIndex])
+            starts.push(nodeStarts[oldIndex])
+            ends.push(nodeEnds[oldIndex])
+            var parent = nodeParents[oldIndex]
+            if parent >= 0 { parent = inverse[parent] }
+            parents.push(parent)
+            var firstChild = nodeFirstChildren[oldIndex]
+            if firstChild >= 0 { firstChild = inverse[firstChild] }
+            firstChildren.push(firstChild)
+            var nextSibling = nodeNextSiblings[oldIndex]
+            if nextSibling >= 0 { nextSibling = inverse[nextSibling] }
+            nextSiblings.push(nextSibling)
+            index = index + 1
+        }
+        nodeKinds = kinds
+        nodeStarts = starts
+        nodeEnds = ends
+        nodeParents = parents
+        nodeFirstChildren = firstChildren
+        nodeNextSiblings = nextSiblings
+    }
+
+    private method tokenEndAt(bg: CompilerState, start: int): int {
+        var index = 0
+        while index < bg.ts.len() {
+            if bg.ts[index] == start { return start + bg.tn[index] }
+            index = index + 1
+        }
+        return start
+    }
+
+    private method firstBraceAfter(bg: CompilerState, offset: int): int {
+        var token = 0
+        while token < bg.tk.len() {
+            if bg.ts[token] >= offset && bg.tk[token] == 19 { return bg.ts[token] }
+            token = token + 1
+        }
+        return -1
+    }
+
+    private method emptyBlockOpening(bg: CompilerState, nodeIndex: int): int {
+        let parent = nodeParents[nodeIndex]
+        if parent >= 0 {
+            let parentKind = bg.nk[parent]
+            if parentKind == 24 {
+                if bg.nc[parent] == nodeIndex && bg.nb[parent] >= 0 { return firstBraceAfter(bg, nodeEnds[bg.nb[parent]]) }
+                if bg.nd[parent] == nodeIndex && bg.nc[parent] >= 0 { return firstBraceAfter(bg, nodeEnds[bg.nc[parent]]) }
+            }
+            if parentKind == 25 && bg.nb[parent] >= 0 { return firstBraceAfter(bg, nodeEnds[bg.nb[parent]]) }
+            if parentKind == 29 && bg.nc[parent] >= 0 { return firstBraceAfter(bg, nodeEnds[bg.nc[parent]]) }
+        }
+        var functionIndex = 0
+        while functionIndex < bg.fn_body.len() {
+            if bg.fn_body[functionIndex] == nodeIndex {
+                return firstBraceAfter(bg, bg.fn_ns[functionIndex] + bg.fn_nl[functionIndex])
+            }
+            functionIndex = functionIndex + 1
+        }
+        let line = bg.nline[nodeIndex]
+        if line <= 0 { return -1 }
+        var lowerBound = 0
+        var previousNode = 0
+        while previousNode < nodeIndex {
+            if bg.nk[previousNode] == 26 && bg.nline[previousNode] == line && nodeEnds[previousNode] > lowerBound {
+                lowerBound = nodeEnds[previousNode]
+            }
+            previousNode = previousNode + 1
+        }
+        var bestStart = -1
+        var bestEnd = 0
+        var token = 0
+        while token < bg.tk.len() {
+            if bg.tk[token] == 19 && bg.tl[token] == line {
+                let opening = bg.ts[token]
+                let closing = closingTokenEnd(bg, token, 19, 20)
+                if closing > lowerBound && (bestStart < 0 || closing < bestEnd) {
+                    bestStart = opening
+                    bestEnd = closing
+                }
+            }
+            token = token + 1
+        }
+        return bestStart
+    }
+
+    private method tokenForLeaf(bg: CompilerState, nodeIndex: int, nodeKind: int, tokenKind: int): int {
+        var ordinal = 0
+        var index = 0
+        while index < nodeIndex {
+            if bg.nk[index] == nodeKind { ordinal = ordinal + 1 }
+            index = index + 1
+        }
+        index = 0
+        while index < bg.tk.len() {
+            if bg.tk[index] == tokenKind {
+                if ordinal == 0 { return bg.ts[index] }
+                ordinal = ordinal - 1
+            }
+            index = index + 1
+        }
+        return 0
+    }
+
+    private method wildcardPatternStart(bg: CompilerState, nodeIndex: int): int {
+        var ordinal = 0
+        var index = 0
+        while index < nodeIndex {
+            if bg.nk[index] == 33 { ordinal = ordinal + 1 }
+            index = index + 1
+        }
+        index = 0
+        while index < bg.tk.len() {
+            if bg.tk[index] == 62 {
+                if ordinal == 0 && index > 0 { return bg.ts[index - 1] }
+                ordinal = ordinal - 1
+            }
+            index = index + 1
+        }
+        return 0
+    }
+
+    private method qualifiedPatternStart(bg: CompilerState, nameStart: int): int {
+        var index = 0
+        while index < bg.ts.len() && bg.ts[index] < nameStart { index = index + 1 }
+        if index >= 2 && bg.tk[index - 1] == 26 && bg.tk[index - 2] == 1 { return bg.ts[index - 2] }
+        return nameStart
+    }
+
+    private method closingTokenEnd(bg: CompilerState, openingToken: int, openKind: int, closeKind: int): int {
+        if openingToken < 0 || openingToken >= bg.tk.len() { return 0 }
+        var depth = 0
+        var index = openingToken
+        while index < bg.tk.len() {
+            if bg.tk[index] == openKind { depth = depth + 1 }
+            if bg.tk[index] == closeKind {
+                depth = depth - 1
+                if depth == 0 { return bg.ts[index] + bg.tn[index] }
+            }
+            index = index + 1
+        }
+        return bg.ts[openingToken] + bg.tn[openingToken]
+    }
+
+    private method closingTokenEndAtStart(bg: CompilerState, openingStart: int, openKind: int, closeKind: int): int {
+        var index = 0
+        while index < bg.ts.len() {
+            if bg.ts[index] == openingStart && bg.tk[index] == openKind { return closingTokenEnd(bg, index, openKind, closeKind) }
+            index = index + 1
+        }
+        return openingStart
+    }
+
+    private method precedingTokenStart(bg: CompilerState, start: int, kind: int): int {
+        var result = start
+        var index = 0
+        while index < bg.ts.len() && bg.ts[index] < start {
+            if bg.tk[index] == kind { result = bg.ts[index] }
+            index = index + 1
+        }
+        return result
+    }
+
+    private method followingSemicolonEnd(bg: CompilerState, end: int): int {
+        var index = 0
+        while index < bg.ts.len() && bg.ts[index] < end { index = index + 1 }
+        if index < bg.tk.len() && bg.tk[index] == 24 { return bg.ts[index] + bg.tn[index] }
+        return end
+    }
+
+    private method bracedEndAfter(bg: CompilerState, token: int): int {
+        var index = token
+        while index < bg.tk.len() {
+            if bg.tk[index] == 19 { return closingTokenEnd(bg, index, 19, 20) }
+            index = index + 1
+        }
+        return 0
+    }
+
+    private method bracedEndAfterOffset(bg: CompilerState, offset: int): int {
+        var token = 0
+        while token < bg.tk.len() && bg.ts[token] < offset { token = token + 1 }
+        return bracedEndAfter(bg, token)
+    }
+
+    private method genericEndAfter(bg: CompilerState, offset: int): int {
+        var token = 0
+        while token < bg.tk.len() && bg.ts[token] < offset { token = token + 1 }
+        if token >= bg.tk.len() || bg.tk[token] != 30 { return offset }
+        var depth = 0
+        while token < bg.tk.len() {
+            if bg.tk[token] == 30 { depth = depth + 1 }
+            if bg.tk[token] == 32 { depth = depth - 1 }
+            if bg.tk[token] == 46 { depth = depth - 2 }
+            if depth <= 0 { return bg.ts[token] + bg.tn[token] }
+            token = token + 1
+        }
+        return offset
+    }
+
+    private method enclosingBraceStart(bg: CompilerState, start: int, end: int): int {
+        var best = -1
+        var openings: int[] = []
+        var depth = 0
+        var index = 0
+        while index < bg.tk.len() {
+            if bg.tk[index] == 19 {
+                if depth < openings.len() { openings[depth] = index }
+                else { openings.push(index) }
+                depth = depth + 1
+            }
+            if bg.tk[index] == 20 && depth > 0 {
+                depth = depth - 1
+                let openStart = bg.ts[openings[depth]]
+                let closeEnd = bg.ts[index] + bg.tn[index]
+                if openStart <= start && closeEnd >= end && openStart > best { best = openStart }
+            }
+            index = index + 1
+        }
+        while depth > 0 {
+            depth = depth - 1
+            let openStart = bg.ts[openings[depth]]
+            if openStart <= start && openStart > best { best = openStart }
+        }
+        return best
+    }
+
+}

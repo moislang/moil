@@ -136,50 +136,50 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
         analysisMode: analysisMode, analysisLimit: analysis.maxDiagnostics,
         analysisErrorPhases: [], analysisErrorTokens: [], analysisErrorStarts: [], analysisErrorEnds: [], analysisErrorLines: [], analysisErrorExpected: []
     }
-    lexAll(src, bg, cx)
+    let lexerCursor = lexAll(src, bg, cx)
     if cx.failed != 0 {
-        if analysisMode != 0 { analysis.capture(src, bg, cx, 1) }
+        if analysisMode != 0 { analysis.capture(src, bg, cx, lexerCursor, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }
         recordFailure(src, bg, cx, failure)
         return 1
     }
     parseFile(src, bg, cx)
     if analysisMode != 0 && cx.analysisErrorPhases.len() > 0 {
-        analysis.capture(src, bg, cx, 1)
+        analysis.capture(src, bg, cx, lexerCursor, 1)
         return 1
     }
     if cx.failed != 0 {
-        if analysisMode != 0 { analysis.capture(src, bg, cx, 1) }
+        if analysisMode != 0 { analysis.capture(src, bg, cx, lexerCursor, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }
         recordFailure(src, bg, cx, failure)
         return 1
     }
     if checkAmbiguousCalls(src, bg, cx) != 0 {
-        if analysisMode != 0 { analysis.capture(src, bg, cx, 1) }
+        if analysisMode != 0 { analysis.capture(src, bg, cx, lexerCursor, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }
         recordFailure(src, bg, cx, failure)
         return 1
     }
     if bg.fn_ns.len() == 0 {
         fail(cx)
-        if analysisMode != 0 { analysis.capture(src, bg, cx, 1) }
+        if analysisMode != 0 { analysis.capture(src, bg, cx, lexerCursor, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }
         recordFailure(src, bg, cx, failure)
         return 1
     }
     let borrowStatus = borrowCheck(src, bg, cx)
     if analysisMode != 0 && cx.analysisErrorPhases.len() > 0 {
-        analysis.capture(src, bg, cx, 1)
+        analysis.capture(src, bg, cx, lexerCursor, 1)
         return 1
     }
     if borrowStatus != 0 {
-        if analysisMode != 0 { analysis.capture(src, bg, cx, 1) }
+        if analysisMode != 0 { analysis.capture(src, bg, cx, lexerCursor, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }
         recordFailure(src, bg, cx, failure)
         return 1
     }
     if buildTypedIr(src, bg, cx) != 0 {
-        if analysisMode != 0 { analysis.capture(src, bg, cx, 1) }
+        if analysisMode != 0 { analysis.capture(src, bg, cx, lexerCursor, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }
         recordFailure(src, bg, cx, failure)
         return 1
@@ -187,24 +187,24 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
     cx.phase = 3
     emitUnit(src, bg, cx)
     if analysisMode != 0 && cx.analysisErrorPhases.len() > 0 {
-        analysis.capture(src, bg, cx, 1)
+        analysis.capture(src, bg, cx, lexerCursor, 1)
         return 1
     }
     if cx.failed != 0 {
-        if analysisMode != 0 { analysis.capture(src, bg, cx, 1) }
+        if analysisMode != 0 { analysis.capture(src, bg, cx, lexerCursor, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }
         recordFailure(src, bg, cx, failure)
         return 1
     }
     if bg.fn_loc.len() != bg.fn_ns.len() {
         fail(cx)
-        if analysisMode != 0 { analysis.capture(src, bg, cx, 1) }
+        if analysisMode != 0 { analysis.capture(src, bg, cx, lexerCursor, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }
         recordFailure(src, bg, cx, failure)
         return 1
     }
     if analysisMode != 0 {
-        analysis.capture(src, bg, cx, 0)
+        analysis.capture(src, bg, cx, lexerCursor, 0)
         return 0
     }
     reportWarnings(bg)

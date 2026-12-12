@@ -1,0 +1,16 @@
+package bootstrap.fixture
+
+/// Computes the answer.
+/// Used by the editor.
+func answer(): int {
+    let value: int = 40;
+    if true {
+        return value + 2;
+    }
+    return 0;
+}
+
+/** A named type. */
+struct Point {
+    let x: int;
+}
