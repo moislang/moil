@@ -42,6 +42,7 @@ diagnostics still need regression fixtures and recorded probes.
 | `MOISL4013` | Executable entry function is missing, duplicated, or has parameters | No seed diagnostic | `main` name, or line 1 for a missing entry | project entry validation |
 | `MOISL4014` | Duplicate top-level function declaration | `MOISL0120` | Duplicate name | duplicate declaration |
 | `MOISL6017` | Nested library dependencies exceed the 16-level limit | No reference diagnostic | Project properties path | nested library graph |
+| `MOISL6018` | Duplicate type export with the same package-qualified name | No reference differential for the project index | Type name in the later file | `homonyms/Duplicate.moi` |
 | `MOISW0001` | (unused) Was a warning for `==`/`!=` between known, different types; those cases are now `MOISL4008` | `MOISL0133` rejects them as errors | — | — |
 
 In native mode the Mois runtime is appended to the user source. Line

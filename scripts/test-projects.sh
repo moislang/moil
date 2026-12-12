@@ -41,6 +41,21 @@ expect() {
 }
 
 if [ "$mode" = portable ]; then
+    expect homonyms-index 0 "export demo.left.Item $projects/homonyms/left/Item.moi" \
+        "$compiler" index $projects/homonyms/Main.moi
+    if ! grep -Fqx "export demo.right.Item $projects/homonyms/right/Item.moi" "$out/homonyms-index.txt"; then
+        echo "homonyms-index: missing second qualified export"
+        failures=$((failures + 1))
+    fi
+    expect homonyms-reversed 0 - "$compiler" index $projects/homonyms/MainReverse.moi
+    if ! cmp -s "$out/homonyms-index.txt" "$out/homonyms-reversed.txt"; then
+        echo "homonyms: export identities depend on import order"
+        failures=$((failures + 1))
+    fi
+    expect homonyms-duplicate 1 "error[MOISL6018]: duplicate qualified type declaration at line 6, span 41..49 in $projects/homonyms/Duplicate.moi" \
+        "$compiler" index $projects/homonyms/Duplicate.moi
+    expect homonyms-keyword-import 0 "export demo.class.Item $projects/homonyms/class/Item.moi" \
+        "$compiler" index $projects/homonyms/MainKeyword.moi
     expect app-run 42 "project app ok" "$compiler" run $projects/app/App.moi
     expect app-build 0 - "$compiler" build $projects/app/App.moi -o "$out/app.mlbc"
     expect app-image 42 "project app ok" "$compiler" "$out/app.mlbc" run

@@ -2,12 +2,78 @@ package mois.compiler.project
 
 import builtin.io.console
 
+// Export identity is a qualified name, independent of traversal order and
+// source offset. The file path and kind are provenance, not the lookup key.
+class ProjectExports {
+    public var pool: int[]
+    public var qualifiedStart: int[]
+    public var qualifiedCount: int[]
+    public var pathStart: int[]
+    public var pathCount: int[]
+    public var kinds: int[]
+
+    public method store(value: int[]): int {
+        let start = pool.len()
+        var index = 0
+        while index < value.len() { pool.push(value[index]); index = index + 1 }
+        return start
+    }
+
+    public method find(qualified: int[], text: ProjectText): int {
+        var index = 0
+        while index < qualifiedStart.len() {
+            if text.compareRange(pool, qualifiedStart[index], qualifiedCount[index], qualified, 0, qualified.len()) == 0 { return index }
+            index = index + 1
+        }
+        return -1
+    }
+
+    // Returns false for a duplicate qualified declaration.
+    public method add(packageName: int[], name: int[], path: int[], kind: int, text: ProjectText): bool {
+        let qualified = text.dottedJoin(packageName, name)
+        if find(qualified, text) >= 0 { return false }
+        qualifiedStart.push(store(qualified))
+        qualifiedCount.push(qualified.len())
+        pathStart.push(store(path))
+        pathCount.push(path.len())
+        kinds.push(kind)
+        return true
+    }
+
+    public method count(): int { return kinds.len() }
+
+    public method qualified(index: int): int[] {
+        var result: int[] = []
+        var at = 0
+        while at < qualifiedCount[index] { result.push(pool[qualifiedStart[index] + at]); at = at + 1 }
+        return result
+    }
+
+    public method filePath(index: int): int[] {
+        var result: int[] = []
+        var at = 0
+        while at < pathCount[index] { result.push(pool[pathStart[index] + at]); at = at + 1 }
+        return result
+    }
+}
+
+func emptyProjectExports(): ProjectExports {
+    var pool: int[] = []
+    var qualifiedStart: int[] = []
+    var qualifiedCount: int[] = []
+    var pathStart: int[] = []
+    var pathCount: int[] = []
+    var kinds: int[] = []
+    return ProjectExports(pool, qualifiedStart, qualifiedCount, pathStart, pathCount, kinds)
+}
+
 // `moil index` (SPEC-0003): walks every root with the host listing and
 // prints its packages and files in byte order. Each `.moi` file must declare
 // the package that its folder implies. Folders that start with `.` and
 // folders with their own moislang.properties (nested projects) are skipped.
 class ProjectIndexer {
     public method listProject(model: Project, text: ProjectText, report: ProjectReport): unit {
+        let exports = emptyProjectExports()
         var root = 0
         while root < model.rootCount() {
             let packageName = model.rootPackage(root)
@@ -26,12 +92,12 @@ class ProjectIndexer {
             let projectPath = model.rootDirectory(root)
             let rootName = packageName.bytes()
             let rootPath = projectPath.bytes()
-            walk(rootName, rootPath, true, text, report)
+            walk(rootName, rootPath, true, text, report, exports)
             root = root + 1
         }
     }
 
-    private method walk(name: int[], folder: int[], valid: bool, text: ProjectText, report: ProjectReport): unit {
+    private method walk(name: int[], folder: int[], valid: bool, text: ProjectText, report: ProjectReport, exports: ProjectExports): unit {
         let entries = text.listing(folder)
         if entries[0] == 2 {
             report.fail(6010, folder, 0, 0, 0)
@@ -59,6 +125,7 @@ class ProjectIndexer {
             if report.passing() {
                 Console.print("  ")
                 Console.printline(text.text(fileName))
+                collectFileExports(name, text.joinPath(folder, fileName), text, report, exports)
             }
             which = which + 1
         }
@@ -69,7 +136,7 @@ class ProjectIndexer {
             let childFolder = text.joinPath(folder, child)
             if child[0] != 46 && text.negate(text.fileExists(text.joinPath(childFolder, text.propertiesName()))) {
                 let childValid = valid && text.isIdentifier(child, 0, child.len())
-                walk(text.dottedJoin(name, child), childFolder, childValid, text, report)
+                walk(text.dottedJoin(name, child), childFolder, childValid, text, report, exports)
             }
             which = which + 1
         }
@@ -88,6 +155,62 @@ class ProjectIndexer {
         }
         if text.compareRange(source, header.packageStart, header.packageCount, name, 0, name.len()) != 0 {
             report.fail(6008, path, header.packageLine, header.packageStart, header.packageStart + header.packageCount)
+        }
+    }
+
+    // The same table can be built from the resolved import closure before
+    // compilation. This is the bridge to per-file symbol resolution.
+    public method closureExports(model: Project, text: ProjectText, report: ProjectReport): ProjectExports {
+        let exports = emptyProjectExports()
+        var position = 0
+        while position < model.orderCount() && report.passing() {
+            let file = model.orderFile(position)
+            let packageName = model.filePackage(file)
+            let path = model.filePath(file)
+            collectFileExports(packageName.bytes(), path.bytes(), text, report, exports)
+            position = position + 1
+        }
+        return exports
+    }
+
+    public method printExports(exports: ProjectExports, text: ProjectText): unit {
+        let listing = ProjectListing()
+        let order = listing.sortedOrder(exports.pool, exports.qualifiedStart, exports.qualifiedCount, text)
+        var position = 0
+        while position < order.len() {
+            let index = order[position]
+            Console.print("export ")
+            Console.print(text.text(exports.qualified(index)))
+            Console.print(" ")
+            Console.printline(text.text(exports.filePath(index)))
+            position = position + 1
+        }
+    }
+
+    private method collectFileExports(name: int[], path: int[], text: ProjectText, report: ProjectReport, exports: ProjectExports): unit {
+        let source = text.readFile(path)
+        var starts: int[] = []
+        var counts: int[] = []
+        var lines: int[] = []
+        let header = SourceHeader(-1, 0, 0, 0, starts, counts, lines, 0, 0)
+        header.scan(source)
+        let declarations = header.topLevelTypes(source)
+        var index = 0
+        while index < declarations.len() && report.passing() {
+            let kind = declarations[index]
+            let start = declarations[index + 1]
+            let length = declarations[index + 2]
+            let typeName = text.slice(source, start, length)
+            if text.negate(exports.add(name, typeName, path, kind, text)) {
+                var line = 1
+                var offset = 0
+                while offset < start {
+                    if source[offset] == 10 { line = line + 1 }
+                    offset = offset + 1
+                }
+                report.fail(6018, path, line, start, start + length)
+            }
+            index = index + 3
         }
     }
 }

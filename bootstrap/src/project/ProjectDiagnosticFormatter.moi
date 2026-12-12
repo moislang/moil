@@ -20,6 +20,7 @@ func projectDiagnosticMessage(code: int): string {
     if code == 6015 { return "--root-package does not match root.package in moislang.properties" }
     if code == 6016 { return "source folder cannot be listed" }
     if code == 6017 { return "library dependency nesting exceeds 16 levels" }
+    if code == 6018 { return "duplicate qualified type declaration" }
     return "project error"
 }
 

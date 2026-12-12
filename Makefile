@@ -8,10 +8,10 @@ ifeq ($(OS),Windows_NT)
 COMPILER_BUNDLE := $(BUILD_DIR)/mois-bootstrap.exe
 endif
 VM_STAGE_IMAGE := $(BUILD_DIR)/vm-stage.mlbc
-VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow StaticMethods VmEnumMatch
+VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters StaticMethods VmEnumMatch
 NATIVE_FIXTURES := NumericVm NumericFlow NativeCalls
-NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm
-GENERIC_FIXTURES := GenericArray GenericBox GenericTraitBound GenericBoundDispatch GenericClassBound GenericBoundForward TwoTraitsOneClass
+NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm
+GENERIC_FIXTURES := GenericArray GenericBox GenericTraitBound GenericBoundDispatch GenericClassBound GenericBoundForward GenericMethodBound GenericStaticMethodBound TwoTraitsOneClass
 # Programs that end normally must free every block before exit.
 NATIVE_OWNERSHIP_FIXTURES := Hello VmCalls VmComposite VmArraySet VmEquality NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmEnumMatch VmVariantValue
 SDK_PATH = $(shell xcrun --show-sdk-path)
@@ -359,6 +359,10 @@ bootstrap-generics: bootstrap-build
 	tr '\r' '\n' < $(BUILD_DIR)/mixed-impl-error.txt | grep -Fqx "error[MOISL4018]: duplicate implementation for type and trait at line 8, span 146..153"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericBoundForward.moi $(BUILD_DIR)/invalidGenericBoundForward.mlbc > $(BUILD_DIR)/generic-bound-forward-error.txt; then echo "expected generic bound forwarding failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/generic-bound-forward-error.txt | grep -Fqx "error[MOISL4016]: type argument does not satisfy trait bound at line 14, span 260..261"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericMethodBound.moi $(BUILD_DIR)/invalidGenericMethodBound.mlbc > $(BUILD_DIR)/generic-method-bound-error.txt; then echo "expected generic method bound failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/generic-method-bound-error.txt | grep -Fqx "error[MOISL4016]: type argument does not satisfy trait bound at line 20, span 354..355"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericStaticMethodBound.moi $(BUILD_DIR)/invalidGenericStaticMethodBound.mlbc > $(BUILD_DIR)/generic-static-method-bound-error.txt; then echo "expected static generic method bound failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/generic-static-method-bound-error.txt | grep -Fqx "error[MOISL4016]: type argument does not satisfy trait bound at line 18, span 311..312"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericImplSpecialization.moi $(BUILD_DIR)/invalidGenericImplSpecialization.mlbc > $(BUILD_DIR)/generic-impl-specialization-error.txt; then echo "expected specialized generic impl rejection"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/generic-impl-specialization-error.txt | grep -Fqx "error[MOISL2001]: parse error at line 8, span 122..125"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericImplParameter.moi $(BUILD_DIR)/invalidGenericImplParameter.mlbc > $(BUILD_DIR)/generic-impl-parameter-error.txt; then echo "expected generic impl parameter mismatch"; exit 1; fi

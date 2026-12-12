@@ -570,7 +570,8 @@ func cfgScalarType(ty: int): bool {
 }
 
 // Stack operations: 1 integer, 2 bool, 3 local load, 4 local store,
-// 5 integer arithmetic, 6 direct zero-argument call.
+// 5 integer arithmetic, 6 direct zero-argument call, 7 comparison,
+// 8 boolean negation.
 func cfgLowerExpr(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, nd: int): int {
     if nd < 0 || env.failed != 0 { env.failed = 1; return 0 }
     let kind = bg.nk[nd]
@@ -589,6 +590,12 @@ func cfgLowerExpr(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, n
         cfgAddOp(bg, block, 3, slot, env.types[slot], bg.na[nd])
         return env.types[slot]
     }
+    if kind == 5 && bg.na[nd] == 42 {
+        let operandType = cfgLowerExpr(src, bg, env, block, bg.nb[nd])
+        if operandType != -2 { env.failed = 1; return 0 }
+        cfgAddOp(bg, block, 8, 42, -2, tokenStart(bg, bg.nd[nd]))
+        return -2
+    }
     if kind == 6 && typedIrArithmeticOperator(bg.na[nd]) {
         let left = cfgLowerExpr(src, bg, env, block, bg.nb[nd])
         let right = cfgLowerExpr(src, bg, env, block, bg.nc[nd])
@@ -596,6 +603,19 @@ func cfgLowerExpr(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, n
         if ty == 0 { env.failed = 1; return 0 }
         cfgAddOp(bg, block, 5, bg.na[nd], ty, tokenStart(bg, bg.nd[nd]))
         return ty
+    }
+    if kind == 6 && bg.na[nd] >= 28 && bg.na[nd] <= 33 {
+        let left = cfgLowerExpr(src, bg, env, block, bg.nb[nd])
+        let right = cfgLowerExpr(src, bg, env, block, bg.nc[nd])
+        let op = bg.na[nd]
+        if op >= 30 {
+            if typedIrIntegerType(left, right) == 0 { env.failed = 1; return 0 }
+        } else if left != right && typedIrIntegerType(left, right) == 0 {
+            env.failed = 1
+            return 0
+        }
+        cfgAddOp(bg, block, 7, op, -2, tokenStart(bg, bg.nd[nd]))
+        return -2
     }
     if kind == 7 {
         let call = typedIrDirectCallAt(bg, nd)
@@ -698,7 +718,7 @@ func buildTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext): int {
     var fi = 0
     while fi < bg.fn_ns.len() {
         var index = -1
-        if bg.fn_own[fi] < 0 && bg.fn_ar[fi] == 0 &&
+        if bg.fn_own[fi] < 0 &&
            fi < bg.fn_return_ty.len() &&
            (bg.fn_return_ty[fi] == -7 || bg.fn_return_ty[fi] == -1) &&
            bg.fn_body[fi] >= 0 {
@@ -709,6 +729,18 @@ func buildTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext): int {
             var types: int[] = []
             var mutable: int[] = []
             let env = CfgBuildEnv(names, lengths, types, mutable, 0, 0, bg.fn_return_ty[fi])
+            var parameter = 0
+            while parameter < bg.par_fn.len() {
+                if bg.par_fn[parameter] == fi {
+                    if cfgScalarType(bg.par_ty[parameter]) == false { env.failed = 1 }
+                    env.names.push(bg.par_ns[parameter])
+                    env.lengths.push(bg.par_nl[parameter])
+                    env.types.push(bg.par_ty[parameter])
+                    env.mutable.push(0)
+                }
+                parameter = parameter + 1
+            }
+            if env.names.len() != bg.fn_ar[fi] { env.failed = 1 }
             let end = cfgLowerStmt(src, bg, env, entry, bg.fn_body[fi], 0)
             if end >= 0 { env.failed = 1 }
             if env.failed == 0 && env.hasControl != 0 {
@@ -744,39 +776,88 @@ func cfgVerifyFunction(src: int[], bg: CompilerState, fi: int, index: int): bool
     let count = cfgFunctionCount(bg.cfg_functions[index])
     let locals = cfgFunctionLocals(bg.cfg_functions[index])
     if count < 1 || first < 0 || first + count > bg.cfg_blocks.len() { return false }
+    var localTypes: int[] = []
+    var local = 0
+    while local < locals {
+        localTypes.push(0)
+        local = local + 1
+    }
+    var parameter = 0
+    var slot = 0
+    while parameter < bg.par_fn.len() {
+        if bg.par_fn[parameter] == fi {
+            if slot >= locals || cfgScalarType(bg.par_ty[parameter]) == false { return false }
+            localTypes[slot] = bg.par_ty[parameter]
+            slot = slot + 1
+        }
+        parameter = parameter + 1
+    }
+    if slot != bg.fn_ar[fi] { return false }
     var block = first
     while block < first + count {
         let start = cfgBlockFirst(bg.cfg_blocks[block])
         let opCount = cfgBlockCount(bg.cfg_blocks[block])
         if opCount > 0 && (start < 0 || start + opCount > bg.cfg_ops.len()) { return false }
         var depth = 0
+        var stack: int[] = []
         var offset = 0
         while offset < opCount {
             let opIndex = start + offset
             let kind = cfgOpKind(bg.cfg_ops[opIndex])
             let ty = cfgOpType(bg.cfg_ops[opIndex])
             let origin = cfgOpStart(bg.cfg_ops[opIndex])
-            if kind < 1 || kind > 6 || cfgScalarType(ty) == false ||
+            if kind < 1 || kind > 8 || cfgScalarType(ty) == false ||
                origin < 0 || origin >= src.len() { return false }
             if kind == 3 || kind == 4 {
                 if cfgOpOperand(bg.cfg_ops[opIndex]) < 0 || cfgOpOperand(bg.cfg_ops[opIndex]) >= locals { return false }
             }
             if kind == 5 {
-                if typedIrArithmeticOperator(cfgOpOperand(bg.cfg_ops[opIndex])) == false || depth < 2 { return false }
+                if typedIrArithmeticOperator(cfgOpOperand(bg.cfg_ops[opIndex])) == false || depth < 2 ||
+                   typedIrIntegerType(stack[depth - 2], stack[depth - 1]) != ty { return false }
                 depth = depth - 1
+                stack[depth - 1] = ty
+            } else if kind == 7 {
+                if cfgOpOperand(bg.cfg_ops[opIndex]) < 28 ||
+                   cfgOpOperand(bg.cfg_ops[opIndex]) > 33 || ty != -2 || depth < 2 { return false }
+                if cfgOpOperand(bg.cfg_ops[opIndex]) >= 30 {
+                    if typedIrIntegerType(stack[depth - 2], stack[depth - 1]) == 0 { return false }
+                } else if stack[depth - 2] != stack[depth - 1] &&
+                          typedIrIntegerType(stack[depth - 2], stack[depth - 1]) == 0 { return false }
+                depth = depth - 1
+                stack[depth - 1] = -2
+            } else if kind == 8 {
+                if cfgOpOperand(bg.cfg_ops[opIndex]) != 42 || ty != -2 || depth < 1 || stack[depth - 1] != -2 { return false }
             } else if kind == 4 {
-                if depth < 1 { return false }
+                let target = cfgOpOperand(bg.cfg_ops[opIndex])
+                if depth < 1 || stack[depth - 1] != ty { return false }
+                if localTypes[target] != 0 && localTypes[target] != ty { return false }
+                localTypes[target] = ty
                 depth = depth - 1
+            } else if kind == 3 {
+                if localTypes[cfgOpOperand(bg.cfg_ops[opIndex])] != ty { return false }
+                if depth == stack.len() { stack.push(ty) } else { stack[depth] = ty }
+                depth = depth + 1
             } else {
+                if kind == 1 && integerLiteralType(cfgOpOperand(bg.cfg_ops[opIndex])) != ty { return false }
+                if kind == 2 && ty != -2 { return false }
+                if kind == 6 {
+                    let target = cfgOpOperand(bg.cfg_ops[opIndex])
+                    if target < 0 || target >= bg.fn_return_ty.len() || bg.fn_ar[target] != 0 ||
+                       bg.fn_return_ty[target] != ty { return false }
+                }
+                if depth == stack.len() { stack.push(ty) } else { stack[depth] = ty }
                 depth = depth + 1
             }
             offset = offset + 1
         }
         let term = cfgBlockTerm(bg.cfg_blocks[block])
         if term == 1 {
-            if depth != 1 || cfgBlockType(bg.cfg_blocks[block]) != bg.fn_return_ty[fi] { return false }
+            if depth != 1 { return false }
+            if stack[depth - 1] != bg.fn_return_ty[fi] ||
+               cfgBlockType(bg.cfg_blocks[block]) != bg.fn_return_ty[fi] { return false }
         } else if term == 2 {
-            if depth != 1 || cfgBlockType(bg.cfg_blocks[block]) != -2 ||
+            if depth != 1 { return false }
+            if stack[depth - 1] != -2 || cfgBlockType(bg.cfg_blocks[block]) != -2 ||
                cfgBlockTrue(bg.cfg_blocks[block]) < first ||
                cfgBlockTrue(bg.cfg_blocks[block]) >= first + count ||
                cfgBlockFalse(bg.cfg_blocks[block]) < first ||

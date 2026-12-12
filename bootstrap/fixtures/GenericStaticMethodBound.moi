@@ -1,0 +1,19 @@
+package bootstrap.fixture
+trait HasCode {
+    method code(): int
+}
+class Encoded {
+}
+class Plain {
+}
+impl HasCode for Encoded {
+    method code(): int { return 42 }
+}
+class Helper {
+    static method read<U: HasCode>(other: U): int {
+        return other.code()
+    }
+}
+func main(): int {
+    return Helper.read(Encoded())
+}

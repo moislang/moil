@@ -220,10 +220,10 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
                             return 1
                         }
                         if arityMismatch(src, bg, cx, m, consCount(bg, args), 0, ns) != 0 { return 1 }
-                        emitArgsChecked(src, bg, cx, code, fat, fb, args, m, parenStart)
+                        let methodInstance = emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, m, parenStart, st + 1)
                         if cx.failed != 0 { return 1 }
                         scopeCallOp(code, m, consCount(bg, args), bg.fn_async[m])
-                        cx.expr_ty = callResultType(bg, m)
+                        cx.expr_ty = substituteGenericType(bg, 0 - m - 1, callResultType(bg, m), methodInstance)
                         return 1
                     }
                 }
@@ -331,10 +331,10 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
         let m = scopeFindMethod(src, bg, cx.owner, ns, nl)
         if m >= 0 && bg.fn_static[m] != 0 {
             if arityMismatch(src, bg, cx, m, consCount(bg, args), 0, ns) != 0 { return 1 }
-            emitArgsChecked(src, bg, cx, code, fat, fb, args, m, parenStart)
+            let methodInstance = emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, m, parenStart, cx.owner + 1)
             if cx.failed != 0 { return 1 }
             scopeCallOp(code, m, consCount(bg, args), bg.fn_async[m])
-            cx.expr_ty = callResultType(bg, m)
+            cx.expr_ty = substituteGenericType(bg, 0 - m - 1, callResultType(bg, m), methodInstance)
             return 1
         }
         if m >= 0 {

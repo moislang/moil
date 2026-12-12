@@ -153,6 +153,51 @@ class SourceHeader {
         return 0
     }
 
+    // Flat triples (kind, name start, name length) for type declarations at
+    // brace depth zero. The project index keeps these file-local offsets.
+    public method topLevelTypes(source: int[]): int[] {
+        var types: int[] = []
+        var position = headerEnd
+        var braces = 0
+        while position < source.len() {
+            let code = source[position]
+            if position + 1 < source.len() && code == 47 && source[position + 1] == 47 {
+                while position < source.len() && source[position] != 10 { position = position + 1 }
+            } else if position + 1 < source.len() && code == 47 && source[position + 1] == 42 {
+                position = position + 2
+                while position + 1 < source.len() && (source[position] != 42 || source[position + 1] != 47) { position = position + 1 }
+                if position + 1 < source.len() { position = position + 2 }
+            } else if code == 34 {
+                position = skipString(source, position)
+            } else if isIdentifierStart(code) {
+                let start = position
+                position = identifierEnd(source, position)
+                if braces == 0 {
+                    var kind = 0
+                    if wordEquals(source, start, position - start, [115, 116, 114, 117, 99, 116]) { kind = 1 }
+                    if wordEquals(source, start, position - start, [99, 108, 97, 115, 115]) { kind = 2 }
+                    if wordEquals(source, start, position - start, [116, 114, 97, 105, 116]) { kind = 3 }
+                    if wordEquals(source, start, position - start, [105, 110, 116, 101, 114, 102, 97, 99, 101]) { kind = 4 }
+                    if wordEquals(source, start, position - start, [101, 110, 117, 109]) { kind = 5 }
+                    if kind != 0 {
+                        let nameStart = skipTrivia(source, position)
+                        let nameEnd = identifierEnd(source, nameStart)
+                        if nameEnd > nameStart {
+                            types.push(kind)
+                            types.push(nameStart)
+                            types.push(nameEnd - nameStart)
+                        }
+                    }
+                }
+            } else {
+                if code == 123 { braces = braces + 1 }
+                if code == 125 && braces > 0 { braces = braces - 1 }
+                position = position + 1
+            }
+        }
+        return types
+    }
+
     private method skipString(source: int[], start: int): int {
         var at = start + 1
         while at < source.len() && source[at] != 34 && source[at] != 10 {

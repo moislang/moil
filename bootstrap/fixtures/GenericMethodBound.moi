@@ -1,0 +1,21 @@
+package bootstrap.fixture
+trait HasCode {
+    method code(): int
+}
+class Encoded {
+}
+class Plain {
+}
+impl HasCode for Encoded {
+    method code(): int { return 42 }
+}
+class Box<T> {
+    var value: T
+    method read<U: HasCode>(other: U): int {
+        return other.code()
+    }
+}
+func main(): int {
+    let box: Box<int> = Box<int>(1)
+    return box.read(Encoded())
+}

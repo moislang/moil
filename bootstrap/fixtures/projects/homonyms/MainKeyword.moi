@@ -1,0 +1,5 @@
+package demo
+
+import demo.class.Item
+
+func main(): int { return 42 }

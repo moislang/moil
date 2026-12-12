@@ -1,0 +1,18 @@
+package bootstrap.fixture
+
+func accumulate(limit: int, expected: int): int {
+    var index = 0
+    var total = 0
+    while index < limit {
+        total = total + 3
+        index = index + 1
+    }
+    if !(total == expected) {
+        return 99
+    }
+    return total + 30
+}
+
+func main(): int {
+    return accumulate(4, 12)
+}

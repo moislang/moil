@@ -96,7 +96,16 @@ class ProjectCommand {
         }
         if command == 7 {
             let indexer = ProjectIndexer()
-            indexer.listProject(model, text, report)
+            if entryFile >= 0 {
+                let closure = ProjectResolver()
+                closure.visit(model, entryFile, entryFile, text, report)
+                if report.passing() {
+                    let exports = indexer.closureExports(model, text, report)
+                    if report.passing() { indexer.printExports(exports, text) }
+                }
+            } else {
+                indexer.listProject(model, text, report)
+            }
             if report.failed() {
                 describeProjectDiagnostic(report, text)
                 return 1
@@ -105,6 +114,12 @@ class ProjectCommand {
         }
         let closure = ProjectResolver()
         closure.visit(model, entryFile, entryFile, text, report)
+        if report.failed() {
+            describeProjectDiagnostic(report, text)
+            return 1
+        }
+        let indexer = ProjectIndexer()
+        let exports = indexer.closureExports(model, text, report)
         if report.failed() {
             describeProjectDiagnostic(report, text)
             return 1
