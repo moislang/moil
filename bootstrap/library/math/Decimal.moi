@@ -95,10 +95,10 @@ class Decimal {
 
     private method scaledDigits(value: int[], zeros: int): int[] {
         var result: int[] = []
-        var index = 0
-        while index < value.len() { result.push(value[index]); index = index + 1 }
         var count = 0
         while count < zeros { result.push(0); count = count + 1 }
+        var index = 0
+        while index < value.len() { result.push(value[index]); index = index + 1 }
         return result
     }
 

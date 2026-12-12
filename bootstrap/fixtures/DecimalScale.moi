@@ -1,0 +1,29 @@
+package mois.compiler.app
+
+import mois.library.math
+
+func main(): int {
+    let left = Decimal([2, 1], 1, 1, true)
+    let right = Decimal([3, 2, 1], 2, 1, true)
+    let expectedSum = Decimal([3, 4, 2], 2, 1, true)
+    let sum = left.add(right)
+    if sum.compare(expectedSum) != 0 { return 1 }
+    if left.compare(right) >= 0 { return 2 }
+    let expectedDifference = Decimal([3], 2, -1, true)
+    let difference = left.subtract(right)
+    if difference.compare(expectedDifference) != 0 { return 3 }
+    let opposite = Decimal([0, 2, 1], 2, -1, true)
+    let zero = Decimal([0], 2, 0, true)
+    let cancelled = left.add(opposite)
+    if cancelled.compare(zero) != 0 { return 4 }
+
+    let unsignedLeft = UnsignedDecimal([2, 1], 1, true)
+    let unsignedRight = UnsignedDecimal([3, 2, 1], 2, true)
+    let unsignedSum = UnsignedDecimal([3, 4, 2], 2, true)
+    let total = unsignedLeft.add(unsignedRight)
+    if total.compare(unsignedSum) != 0 { return 5 }
+    if unsignedLeft.compare(unsignedRight) >= 0 { return 6 }
+    let underflow = unsignedLeft.subtract(unsignedRight)
+    if underflow.isValid() { return 7 }
+    return 42
+}
