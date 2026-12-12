@@ -570,3 +570,9 @@ This file started with no technical results. Entries must record observed facts,
 - `Decimal.divideToScale` and `UnsignedDecimal.divideToScale` use decimal long division, truncate discarded digits toward zero and return an invalid value for zero divisors. The fixture covers signs, mixed and negative scales, repeating fractions, multiple coefficient digits and invalid division.
 - In an isolated Git snapshot containing only the decimal slice, `scripts/test-decimal-divide-to-scale.sh "$MOIL_PREDECESSOR"` passed both fixtures (status 42), `bootstrap-check` passed, `bootstrap-fixed-point` matched stage images (SHA-256 `46e1fa7a08a4b3af6c91d6c07a5bdc3e1b4a52c6872d3f5d21d45b01247286c7`), and `bootstrap-native-self` matched three assemblies (SHA-256 `ee7d1cddeefee1e77dff7a36af5f68ef450e85a86ae3f10f319e6cbe8c6e3bc1`).
 - Rounding modes, contexts, parsing and formatting are still absent. The tests do not establish performance for very large coefficients.
+
+## 2026-12-12 — source-local name tables (analysis schema 4)
+
+- `make bootstrap-analysis-names MOIL="$MOIL_PREDECESSOR"` passed: the in-process fixture returned status 42 for nested scopes, parameters, `let`/`var`, shadowing and direct read/write/call uses; the CLI schema 4 JSON matched its expected file byte for byte. Schemas 1 through 3 remain selectable.
+- `bootstrap-check`, `bootstrap-analysis-identity`, `bootstrap-analysis-recovery`, `bootstrap-analysis-syntax`, `bootstrap-fixed-point` and `bootstrap-native-self` passed on the final schema 4 source snapshot. The two SnBC stages share SHA-256 `9c3e1dd32d745286d4bcf9866ecff25a997a94efcc4945d51b25dbfd9adc88d6`; the three native assemblies share SHA-256 `b6af374bb4f862fd800b8b4d20d83c654011f49bc894bfa5ebe0fbc5816ba0e0`.
+- This is a partial Fase 3 result. `visibleAt`, member/type/import uses, `for`/`match` bindings and trait/interface links are pending. Ambiguous global names resolve to `-1` rather than an arbitrary target.

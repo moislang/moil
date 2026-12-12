@@ -1,0 +1,233 @@
+package mois.compiler.analysis.result
+import mois.compiler.core
+
+func emptyNamesArray(): int[] {
+    var values: int[] = []
+    return values
+}
+
+// Source-local name graph. Targets use the declaration symbol index for a
+// global, or globalCount + local index for a local or parameter.
+class AnalysisNames {
+    public var sourceBytes: int[]
+    public var scopeStarts: int[]
+    public var scopeEnds: int[]
+    public var scopeParents: int[]
+    public var localKinds: int[]
+    public var localStarts: int[]
+    public var localLengths: int[]
+    public var localScopes: int[]
+    public var useStarts: int[]
+    public var useLengths: int[]
+    public var useKinds: int[]
+    public var useTargets: int[]
+
+    public method reset(): unit {
+        sourceBytes = emptyNamesArray()
+        scopeStarts = emptyNamesArray()
+        scopeEnds = emptyNamesArray()
+        scopeParents = emptyNamesArray()
+        localKinds = emptyNamesArray()
+        localStarts = emptyNamesArray()
+        localLengths = emptyNamesArray()
+        localScopes = emptyNamesArray()
+        useStarts = emptyNamesArray()
+        useLengths = emptyNamesArray()
+        useKinds = emptyNamesArray()
+        useTargets = emptyNamesArray()
+    }
+
+    private method sameName(firstStart: int, firstLength: int, secondStart: int, secondLength: int): bool {
+        if firstLength != secondLength || firstStart < 0 || secondStart < 0 { return false }
+        if firstStart + firstLength > sourceBytes.len() || secondStart + secondLength > sourceBytes.len() { return false }
+        var index = 0
+        while index < firstLength {
+            if sourceBytes[firstStart + index] != sourceBytes[secondStart + index] { return false }
+            index = index + 1
+        }
+        return true
+    }
+
+    private method scopeAt(offset: int): int {
+        var best = 0
+        var index = 1
+        while index < scopeStarts.len() {
+            if scopeStarts[index] <= offset && offset < scopeEnds[index] &&
+               scopeEnds[index] - scopeStarts[index] <= scopeEnds[best] - scopeStarts[best] {
+                best = index
+            }
+            index = index + 1
+        }
+        return best
+    }
+
+    private method isAncestor(ancestor: int, descendant: int): bool {
+        var current = descendant
+        while current >= 0 {
+            if current == ancestor { return true }
+            current = scopeParents[current]
+        }
+        return false
+    }
+
+    private method orderLocals(): unit {
+        var index = 1
+        while index < localStarts.len() {
+            var at = index
+            while at > 0 && localStarts[at] < localStarts[at - 1] {
+                let previousStart = localStarts[at - 1]
+                localStarts[at - 1] = localStarts[at]
+                localStarts[at] = previousStart
+                let previousLength = localLengths[at - 1]
+                localLengths[at - 1] = localLengths[at]
+                localLengths[at] = previousLength
+                let previousKind = localKinds[at - 1]
+                localKinds[at - 1] = localKinds[at]
+                localKinds[at] = previousKind
+                let previousScope = localScopes[at - 1]
+                localScopes[at - 1] = localScopes[at]
+                localScopes[at] = previousScope
+                at = at - 1
+            }
+            index = index + 1
+        }
+    }
+
+    private method orderUses(): unit {
+        var index = 1
+        while index < useStarts.len() {
+            var at = index
+            while at > 0 && useStarts[at] < useStarts[at - 1] {
+                let previousStart = useStarts[at - 1]
+                useStarts[at - 1] = useStarts[at]
+                useStarts[at] = previousStart
+                let previousLength = useLengths[at - 1]
+                useLengths[at - 1] = useLengths[at]
+                useLengths[at] = previousLength
+                let previousKind = useKinds[at - 1]
+                useKinds[at - 1] = useKinds[at]
+                useKinds[at] = previousKind
+                let previousTarget = useTargets[at - 1]
+                useTargets[at - 1] = useTargets[at]
+                useTargets[at] = previousTarget
+                at = at - 1
+            }
+            index = index + 1
+        }
+    }
+
+    private method captureBindings(bg: CompilerState): unit {
+        var index = 0
+        while index < bg.nk.len() {
+            if bg.nk[index] == 21 || bg.nk[index] == 36 {
+                let scope = scopeAt(bg.na[index])
+                var kind = 10
+                if bg.nk[index] == 21 { kind = 11 }
+                localKinds.push(kind)
+                localStarts.push(bg.na[index])
+                localLengths.push(bg.nb[index])
+                localScopes.push(scope)
+            }
+            index = index + 1
+        }
+    }
+
+    private method captureScopes(bg: CompilerState, sourceLength: int): unit {
+        scopeStarts.push(0)
+        scopeEnds.push(sourceLength)
+        scopeParents.push(-1)
+        var current = 0
+        var index = 0
+        while index < bg.tk.len() {
+            if bg.tk[index] == 19 {
+                let next = scopeStarts.len()
+                scopeStarts.push(bg.ts[index])
+                scopeEnds.push(sourceLength)
+                scopeParents.push(current)
+                current = next
+            } else if bg.tk[index] == 20 && current > 0 {
+                scopeEnds[current] = bg.ts[index] + bg.tn[index]
+                current = scopeParents[current]
+            }
+            index = index + 1
+        }
+    }
+
+    private method captureParams(bg: CompilerState): unit {
+        var index = 0
+        while index < bg.par_ns.len() {
+            let functionIndex = bg.par_fn[index]
+            var scope = 0
+            if functionIndex >= 0 && functionIndex < bg.fn_ns.len() && bg.fn_body[functionIndex] >= 0 {
+                var next = 1
+                while next < scopeStarts.len() {
+                    if scopeStarts[next] > bg.fn_ns[functionIndex] &&
+                       (scope == 0 || scopeStarts[next] < scopeStarts[scope]) { scope = next }
+                    next = next + 1
+                }
+            }
+            localKinds.push(12)
+            localStarts.push(bg.par_ns[index])
+            localLengths.push(bg.par_nl[index])
+            localScopes.push(scope)
+            index = index + 1
+        }
+    }
+
+    private method captureUses(bg: CompilerState, globalKinds: int[], globalStarts: int[], globalLengths: int[]): unit {
+        var index = 0
+        while index < bg.nk.len() {
+            if bg.nk[index] == 4 {
+                let start = bg.na[index]
+                let length = bg.nb[index]
+                useStarts.push(start)
+                useLengths.push(length)
+                var kind = 1
+                var parent = 0
+                while parent < bg.nk.len() {
+                    if bg.nk[parent] == 12 && bg.nb[parent] == index { kind = 2 }
+                    if bg.nk[parent] == 7 && bg.nb[parent] == index { kind = 3 }
+                    parent = parent + 1
+                }
+                useKinds.push(kind)
+                var target = -1
+                var matched = false
+                var symbol = 0
+                while symbol < globalStarts.len() {
+                    let symbolKind = globalKinds[symbol]
+                    if (symbolKind == 1 || symbolKind == 2 || symbolKind == 5 || symbolKind == 6 || symbolKind == 7 || symbolKind == 8) &&
+                       sameName(start, length, globalStarts[symbol], globalLengths[symbol]) {
+                        if matched { target = -1 } else { target = symbol }
+                        matched = true
+                    }
+                    symbol = symbol + 1
+                }
+                let scope = scopeAt(start)
+                var local = 0
+                while local < localStarts.len() {
+                    if localStarts[local] <= start && isAncestor(localScopes[local], scope) &&
+                       sameName(start, length, localStarts[local], localLengths[local]) {
+                        target = globalStarts.len() + local
+                    }
+                    local = local + 1
+                }
+                useTargets.push(target)
+            }
+            index = index + 1
+        }
+    }
+
+    public method capture(source: int[], bg: CompilerState, syntax: AnalysisSyntax,
+                          globalKinds: int[], globalStarts: int[], globalLengths: int[]): unit {
+        reset()
+        var index = 0
+        while index < source.len() { sourceBytes.push(source[index]); index = index + 1 }
+        captureScopes(bg, source.len())
+        captureBindings(bg)
+        captureParams(bg)
+        orderLocals()
+        captureUses(bg, globalKinds, globalStarts, globalLengths)
+        orderUses()
+    }
+}
+

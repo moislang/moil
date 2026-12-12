@@ -130,6 +130,51 @@ class AnalysisCommand {
                 index = index + 1
             }
         }
+        if schemaVersion >= 4 {
+            Console.print("],\"scopes\":[")
+            index = 0
+            while index < result.names.scopeStarts.len() {
+                if index > 0 { Console.print(",") }
+                Console.print("{\"start\":")
+                Console.print(result.names.scopeStarts[index])
+                Console.print(",\"end\":")
+                Console.print(result.names.scopeEnds[index])
+                Console.print(",\"parent\":")
+                Console.print(result.names.scopeParents[index])
+                Console.print("}")
+                index = index + 1
+            }
+            Console.print("],\"locals\":[")
+            index = 0
+            while index < result.names.localKinds.len() {
+                if index > 0 { Console.print(",") }
+                Console.print("{\"kind\":")
+                Console.print(result.names.localKinds[index])
+                Console.print(",\"start\":")
+                Console.print(result.names.localStarts[index])
+                Console.print(",\"length\":")
+                Console.print(result.names.localLengths[index])
+                Console.print(",\"scope\":")
+                Console.print(result.names.localScopes[index])
+                Console.print("}")
+                index = index + 1
+            }
+            Console.print("],\"uses\":[")
+            index = 0
+            while index < result.names.useStarts.len() {
+                if index > 0 { Console.print(",") }
+                Console.print("{\"start\":")
+                Console.print(result.names.useStarts[index])
+                Console.print(",\"length\":")
+                Console.print(result.names.useLengths[index])
+                Console.print(",\"kind\":")
+                Console.print(result.names.useKinds[index])
+                Console.print(",\"target\":")
+                Console.print(result.names.useTargets[index])
+                Console.print("}")
+                index = index + 1
+            }
+        }
         Console.printline("]}")
     }
 }

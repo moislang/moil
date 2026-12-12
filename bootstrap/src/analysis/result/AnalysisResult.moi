@@ -30,6 +30,7 @@ class AnalysisResult {
     public var symbolOwners: int[]
     public var symbolArities: int[]
     public var syntax: AnalysisSyntax
+    public var names: AnalysisNames
     // Canonical identity is (symbolPaths[i], identity bytes at offset/length).
     // Bytes encode kind, owner name, symbol name and arity; declaration order
     // and source offsets do not enter this identity.
@@ -64,6 +65,9 @@ class AnalysisResult {
         let tree = AnalysisSyntax()
         tree.reset()
         syntax = tree
+        let nameGraph = AnalysisNames()
+        nameGraph.reset()
+        names = nameGraph
         symbolIdentityBytes = emptyIntArray()
         symbolIdentityStarts = emptyIntArray()
         symbolIdentityLengths = emptyIntArray()
@@ -185,7 +189,10 @@ class AnalysisResult {
             tree.symbolDocLengths.push(docLength)
             index = index + 1
         }
+        let nameGraph = AnalysisNames()
+        nameGraph.capture(source, bg, tree, symbolKinds, symbolStarts, symbolLengths)
         syntax = tree
+        names = nameGraph
 
         let pendingPhase = cx.error_phase
         let pendingToken = cx.error_token
@@ -225,6 +232,7 @@ class AnalysisResult {
         }
         orderDiagnostics()
     }
+
 
     private method declarationStart(bg: CompilerState, nameStart: int, kind: int): int {
         var index = 0

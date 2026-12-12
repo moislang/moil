@@ -147,10 +147,47 @@ performs repeated token scans; the planned indexes in phase 6 will reduce
 that cost. The symbol table retains its version 1 ordering, which can differ
 from source order when declaration categories are interleaved.
 
+## JSON schema version 4
+
+Pass `--schema-version 4` for source-local lexical name data. The in-process
+`AnalysisResult.names` is a simple `AnalysisNames` object. Its parallel arrays
+record scopes (`scopeStarts`, `scopeEnds`, `scopeParents`), local declarations
+(`localKinds`, `localStarts`, `localLengths`, `localScopes`) and identifier uses
+(`useStarts`, `useLengths`, `useKinds`, `useTargets`). Scope and use spans use
+half-open UTF-8 byte offsets. Parent and target indexes are zero-based; `-1`
+means absent or unresolved. Scopes, locals and uses are ordered by source
+start. The root scope covers `0..sourceLength`.
+
+The CLI retains schema 3 data and adds `scopes`, `locals` and `uses`. This
+fragment shows the new fields; `symbols` and the other unchanged fields are
+omitted here. The exact complete JSON is in
+`bootstrap/fixtures/expected/AnalysisNamesSource.schema4.json`.
+
+```json
+{
+  "scopes": [{"start": 0, "end": 248, "parent": -1}],
+  "locals": [{"kind": 12, "start": 39, "length": 5, "scope": 1}],
+  "uses": [{"start": 69, "length": 5, "kind": 1, "target": 2}]
+}
+```
+
+Local kinds are `10` immutable binding, `11` mutable binding and `12`
+parameter. Use kinds are `1` read, `2` write and `3` call. A use target below
+`symbols.len()` indexes a declaration symbol; a larger target is
+`symbols.len() + localIndex`. The caller can recover a local's source span and
+scope from that index. Unresolved and ambiguous globals use `-1`.
+
+This first name slice resolves direct identifiers within one source file.
+Members, type names, imports, `for`/`match` bindings, trait/interface links
+and overrides are not resolved here. The table does not yet provide
+`visibleAt(offset)`; consumers can inspect the scope and local arrays. The
+current matching is lexical and does not establish type or package aware
+resolution.
+
 ## Current boundary
 
 The API reports the compiler's current accepted subset. Project import
 resolution and a full checked-type/symbol graph are not exposed yet. It returns
-lexical tokens, declaration names and syntax nodes, but no inferred types. The CLI
+lexical tokens, declaration names, syntax nodes and direct identifier uses, but no inferred types. The CLI
 adapter is one-shot; the direct Mois API is the intended in-process boundary
 for future compiler consumers. Schema changes require a new `schemaVersion`.

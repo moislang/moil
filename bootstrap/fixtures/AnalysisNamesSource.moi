@@ -1,0 +1,15 @@
+package mois.compiler.app
+
+func helper(value: int): int {
+    return value
+}
+
+func main(): int {
+    let value: int = 1
+    var total: int = helper(value)
+    {
+        let value: int = 2
+        total = total + value
+    }
+    return total + 39
+}

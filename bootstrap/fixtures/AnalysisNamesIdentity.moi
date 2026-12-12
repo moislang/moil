@@ -1,0 +1,41 @@
+package mois.compiler.app
+
+import mois.compiler.analysis
+import mois.compiler.analysis.result
+
+func targetFor(result: AnalysisResult, start: int): int {
+    var index = 0
+    while index < result.names.useStarts.len() {
+        if result.names.useStarts[index] == start { return result.names.useTargets[index] }
+        index = index + 1
+    }
+    return -2
+}
+
+func useKindFor(result: AnalysisResult, start: int): int {
+    var index = 0
+    while index < result.names.useStarts.len() {
+        if result.names.useStarts[index] == start { return result.names.useKinds[index] }
+        index = index + 1
+    }
+    return -1
+}
+
+func main(): int {
+    let source = read_bytes("bootstrap/fixtures/AnalysisNamesSource.moi")
+    let result = AnalysisResult()
+    let api = AnalysisApi()
+    if api.analyzeAtPath(source, "fixtures/AnalysisNamesSource.moi", result) != 0 { return 1 }
+    if result.symbolKinds.len() != 2 { return 2 }
+    if result.names.localKinds.len() != 4 { return 3 }
+    if result.names.scopeStarts.len() != 4 { return 4 }
+    if targetFor(result, 69) != 2 { return 5 }
+    if targetFor(result, 141) != 0 { return 6 }
+    if targetFor(result, 148) != 3 { return 7 }
+    if targetFor(result, 196) != 4 { return 8 }
+    if targetFor(result, 204) != 4 { return 9 }
+    if targetFor(result, 212) != 5 { return 10 }
+    if targetFor(result, 235) != 4 { return 11 }
+    if useKindFor(result, 141) != 3 || useKindFor(result, 196) != 2 { return 13 }
+    return 42
+}
