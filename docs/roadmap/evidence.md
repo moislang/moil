@@ -576,3 +576,9 @@ This file started with no technical results. Entries must record observed facts,
 - `make bootstrap-analysis-names MOIL="$MOIL_PREDECESSOR"` passed: the in-process fixture returned status 42 for nested scopes, parameters, `let`/`var`, shadowing and direct read/write/call uses; the CLI schema 4 JSON matched its expected file byte for byte. Schemas 1 through 3 remain selectable.
 - `bootstrap-check`, `bootstrap-analysis-identity`, `bootstrap-analysis-recovery`, `bootstrap-analysis-syntax`, `bootstrap-fixed-point` and `bootstrap-native-self` passed on the final schema 4 source snapshot. The two SnBC stages share SHA-256 `9c3e1dd32d745286d4bcf9866ecff25a997a94efcc4945d51b25dbfd9adc88d6`; the three native assemblies share SHA-256 `b6af374bb4f862fd800b8b4d20d83c654011f49bc894bfa5ebe0fbc5816ba0e0`.
 - This is a partial Fase 3 result. `visibleAt`, member/type/import uses, `for`/`match` bindings and trait/interface links are pending. Ambiguous global names resolve to `-1` rather than an arbitrary target.
+
+## 2026-12-12 — integrated clean Git comparison after schema 4
+
+- `scripts/bootstrap-clean-git.py` compared two detached clean clones of commit `967777cdb5f70f60749f4a3840f44d02fe22e390` on Darwin arm64. Each passed `bootstrap-check`, `bootstrap-fixed-point` and `bootstrap-native-self`; the script compared five artifacts within and across clones.
+- Both SnBC stages in both clones have SHA-256 `9c3e1dd32d745286d4bcf9866ecff25a997a94efcc4945d51b25dbfd9adc88d6`. All three native assemblies in both clones have SHA-256 `b6af374bb4f862fd800b8b4d20d83c654011f49bc894bfa5ebe0fbc5816ba0e0`.
+- The JSON provenance records `independentDdc: false`. This comparison establishes same-host repeatability for the committed tree, not an independent trusted root.
