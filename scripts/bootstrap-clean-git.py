@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 
 
-ARTIFACTS = (
+artifactNames = (
     "stage1.mlbc",
     "stage2.mlbc",
     "compiler-native.s",
@@ -66,14 +66,14 @@ def build(clonePath: Path, predecessor: Path, checkOnly: bool, log: Path) -> dic
         return {}
     buildPath = clonePath / "build" / "bootstrap-clean-git"
     hashes: dict[str, str] = {}
-    for name in ARTIFACTS:
+    for name in artifactNames:
         artifact = buildPath / name
         if not artifact.is_file():
             raise RuntimeError(f"missing bootstrap artifact: {name}")
         hashes[name] = digest(artifact)
     if hashes["stage1.mlbc"] != hashes["stage2.mlbc"]:
         raise RuntimeError("SnBC fixed point differs inside a clean clone")
-    if len({hashes[name] for name in ARTIFACTS[2:]}) != 1:
+    if len({hashes[name] for name in artifactNames[2:]}) != 1:
         raise RuntimeError("native assembly stages differ inside a clean clone")
     return hashes
 
