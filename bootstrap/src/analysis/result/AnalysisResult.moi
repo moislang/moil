@@ -234,6 +234,7 @@ class AnalysisResult {
         if cx.error_phase == 21 { code = 5002 }
         if cx.error_phase == 30 { code = 4012 }
         if cx.error_phase == 31 { code = 4018 }
+        if cx.error_phase == 32 { code = 4020 }
 
         var start = cx.error_start
         var end = cx.error_end
@@ -291,6 +292,7 @@ class AnalysisResult {
         if code == 4018 { return "duplicate implementation for type and trait" }
         if code == 4015 { return "binding requires a type or initializer" }
         if code == 4019 { return "function may finish without returning a value" }
+        if code == 4020 { return "duplicate method declaration" }
         if code == 5001 { return "use of a moved value" }
         if code == 5002 { return "cannot move a field or array element" }
         return "compiler analysis error"

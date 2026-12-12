@@ -350,8 +350,7 @@ func parseFunc(src: int[], bg: CompilerState, cx: CompilerContext): unit {
 
 // Register top-level type names before parsing signatures and bodies. A
 // project joins files into one token stream, so later files are visible here.
-// Names are still global in that unit; package-qualified symbols require a
-// per-file parse and symbol table in the project pipeline.
+// Duplicate checks use the file package; lookup also checks explicit imports.
 func predeclareTypes(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     var depth = 0
     var index = 0
@@ -367,7 +366,7 @@ func predeclareTypes(src: int[], bg: CompilerState, cx: CompilerContext): unit {
             if typeKind >= 0 {
                 let start = bg.ts[index + 1]
                 let length = bg.tn[index + 1]
-                if findStruct(src, bg, start, length) >= 0 {
+                if findLocalStruct(src, bg, start, length) >= 0 {
                     cx.pos = index + 1
                     fail(cx)
                     return

@@ -161,6 +161,21 @@ func scopeValidateImplementations(src: int[], bg: CompilerState, cx: CompilerCon
         }
         implementationIndex = implementationIndex + 1
     }
+    var methodIndex = 0
+    while methodIndex < bg.fn_own.len() && cx.failed == 0 {
+        if bg.fn_own[methodIndex] >= 0 {
+            var previousMethod = 0
+            while previousMethod < methodIndex && cx.failed == 0 {
+                if bg.fn_own[previousMethod] == bg.fn_own[methodIndex] &&
+                    spanEq(src, bg.fn_ns[previousMethod], bg.fn_nl[previousMethod], bg.fn_ns[methodIndex], bg.fn_nl[methodIndex]) {
+                    scopeFailContract(src, cx, bg.fn_ns[methodIndex], bg.fn_nl[methodIndex])
+                    cx.error_phase = 32
+                }
+                previousMethod = previousMethod + 1
+            }
+        }
+        methodIndex = methodIndex + 1
+    }
 }
 
 func scopeSkipToBrace(src: int[], bg: CompilerState, cx: CompilerContext, owner: int): unit {

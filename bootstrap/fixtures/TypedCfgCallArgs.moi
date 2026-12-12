@@ -1,0 +1,18 @@
+package bootstrap.fixture
+
+func combine(first: int, second: int): int {
+    if first < second {
+        return first + second
+    }
+    return 0
+}
+
+func main(): int {
+    var result = 0
+    if true {
+        result = combine(20, 22)
+    } else {
+        result = 1
+    }
+    return result
+}

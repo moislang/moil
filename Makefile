@@ -8,10 +8,10 @@ ifeq ($(OS),Windows_NT)
 COMPILER_BUNDLE := $(BUILD_DIR)/mois-bootstrap.exe
 endif
 VM_STAGE_IMAGE := $(BUILD_DIR)/vm-stage.mlbc
-VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters StaticMethods VmEnumMatch
+VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs StaticMethods VmEnumMatch
 NATIVE_FIXTURES := NumericVm NumericFlow NativeCalls
-NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm
-GENERIC_FIXTURES := GenericArray GenericBox GenericTraitBound GenericBoundDispatch GenericClassBound GenericBoundForward GenericMethodBound GenericStaticMethodBound TwoTraitsOneClass
+NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm
+GENERIC_FIXTURES := GenericArray GenericBox GenericTraitBound GenericBoundDispatch GenericClassBound GenericBoundForward GenericMethodBound GenericStaticMethodBound GenericDistinctMethods TwoTraitsOneClass
 # Programs that end normally must free every block before exit.
 NATIVE_OWNERSHIP_FIXTURES := Hello VmCalls VmComposite VmArraySet VmEquality NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmEnumMatch VmVariantValue
 SDK_PATH = $(shell xcrun --show-sdk-path)
@@ -369,6 +369,10 @@ bootstrap-generics: bootstrap-build
 	tr '\r' '\n' < $(BUILD_DIR)/generic-impl-parameter-error.txt | grep -Fqx "error[MOISL2001]: parse error at line 8, span 122..123"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericImplDuplicate.moi $(BUILD_DIR)/invalidGenericImplDuplicate.mlbc > $(BUILD_DIR)/generic-impl-duplicate-error.txt; then echo "expected duplicate generic impl failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/generic-impl-duplicate-error.txt | grep -Fqx "error[MOISL4018]: duplicate implementation for type and trait at line 11, span 171..178"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidDuplicateGenericMethod.moi $(BUILD_DIR)/invalidDuplicateGenericMethod.mlbc > $(BUILD_DIR)/duplicate-generic-method-error.txt; then echo "expected duplicate generic method failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/duplicate-generic-method-error.txt | grep -Fqx "error[MOISL4020]: duplicate method declaration at line 5, span 105..109"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidClassImplMethod.moi $(BUILD_DIR)/invalidClassImplMethod.mlbc > $(BUILD_DIR)/class-impl-method-error.txt; then echo "expected conflicting class and impl method failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/class-impl-method-error.txt | grep -Fqx "error[MOISL4020]: duplicate method declaration at line 10, span 174..178"
 
 bootstrap-native: bootstrap-build
 	@for fixture in $(NATIVE_FIXTURES); do \

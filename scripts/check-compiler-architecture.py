@@ -20,7 +20,7 @@ ALLOWED_IMPORTS = {
     "mois.compiler.vm": {"mois.compiler.runtime"},
     "mois.compiler.backend": set(),
     "mois.compiler.backend.native": {"mois.compiler.backend"},
-    "mois.compiler.project": {"mois.compiler.backend", "mois.compiler.analysis", "mois.compiler.analysis.result", "mois.compiler.pipeline", "mois.compiler.vm", "mois.compiler.runtime", "mois.compiler.source"},
+    "mois.compiler.project": {"mois.compiler.backend", "mois.compiler.core", "mois.compiler.analysis", "mois.compiler.analysis.result", "mois.compiler.pipeline", "mois.compiler.vm", "mois.compiler.runtime", "mois.compiler.source"},
     "mois.compiler.source": set(),
     "mois.compiler.pipeline": {"mois.compiler.core", "mois.compiler.frontend", "mois.compiler.codegen", "mois.compiler.semantic", "mois.compiler.ir", "mois.compiler.analysis", "mois.compiler.analysis.result", "mois.compiler.diagnostics", "mois.compiler.vm", "mois.compiler.runtime"},
     "mois.compiler.app": {"mois.compiler.app", "mois.compiler.backend", "mois.compiler.backend.native", "mois.compiler.analysis", "mois.compiler.analysis.result", "mois.compiler.project", "mois.compiler.pipeline", "mois.compiler.vm", "mois.compiler.runtime", "mois.compiler.source"},

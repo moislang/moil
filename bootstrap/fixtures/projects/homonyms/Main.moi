@@ -3,4 +3,4 @@ package demo
 import demo.left.Item
 import demo.right.Item
 
-func main(): int { return 42 }
+func main(): int { return leftValue() + rightValue() }

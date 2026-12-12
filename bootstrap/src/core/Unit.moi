@@ -112,7 +112,50 @@ func integerLiteralType(value: int): int {
     return -7
 }
 
+// File/package scope for a joined project unit. Offsets stay in the joined
+// buffer for now; package and import names are stored as bytes.
+class CompilerScope {
+    public var bytes: int[]
+    public var moduleStarts: int[]
+    public var packageStarts: int[]
+    public var packageCounts: int[]
+    public var importFiles: int[]
+    public var importStarts: int[]
+    public var importCounts: int[]
+
+    public method store(value: int[]): int {
+        let start = bytes.len()
+        var index = 0
+        while index < value.len() { bytes.push(value[index]); index = index + 1 }
+        return start
+    }
+
+    public method addModule(start: int, packageName: int[]): unit {
+        moduleStarts.push(start)
+        packageStarts.push(store(packageName))
+        packageCounts.push(packageName.len())
+    }
+
+    public method addImport(file: int, name: int[]): unit {
+        importFiles.push(file)
+        importStarts.push(store(name))
+        importCounts.push(name.len())
+    }
+
+}
+
 struct CompilerState {
+    // Transitional flat view of CompilerScope. The Moic v0.3.0 bootstrap
+    // root cannot lower a method call through `bg.scope`, nor a borrowed
+    // local alias of that nested class field (MOISL0400/MOISL0251).
+    // Replace these arrays with one module object when the root supports it.
+    public var scopeBytes: int[]
+    public var scopeModuleStarts: int[]
+    public var scopePackageStarts: int[]
+    public var scopePackageCounts: int[]
+    public var scopeImportFiles: int[]
+    public var scopeImportStarts: int[]
+    public var scopeImportCounts: int[]
     public var tk: int[]
     public var ts: int[]
     public var tn: int[]

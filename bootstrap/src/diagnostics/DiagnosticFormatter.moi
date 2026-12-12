@@ -169,6 +169,16 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         Console.printline("")
         return
     }
+    if cx.error_phase == 32 {
+        Console.print("error[MOISL4020]: duplicate method declaration at line ")
+        Console.print(cx.error_line)
+        Console.print(", span ")
+        Console.print(cx.error_start)
+        Console.print("..")
+        Console.print(cx.error_end)
+        Console.printline("")
+        return
+    }
     if cx.error_phase == 8 {
         Console.print("error[MOISL4005]: cannot assign to immutable binding at line ")
         Console.print(cx.error_line)

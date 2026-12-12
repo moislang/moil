@@ -13,12 +13,12 @@ the compiler's own fixed point and must never be edited by hand.
 
 | Field | Value |
 |---|---|
-| Source revision | Compiler sources committed with this seed, based on `21d71a9` |
+| Source revision | Compiler sources committed with this seed, based on `3251638` |
 | Producing command | `make bootstrap-seed-refresh` with `MOIL` set to the local `moil v0.3.0` and an isolated `BUILD_DIR` |
 | Producing root | Local `moil v0.3.0` built in the sibling Moic checkout; the self-hosted compiler produced the seed |
 | Host | `aarch64-apple-darwin` |
-| Size | 284291 bytes |
-| SHA-256 | `44fd0e28a5595fbb9b6339b4ba45678167176c9c45dc70f57567391d18ed78b7` (also in `compiler.mlbc.sha256`) |
+| Size | 314847 bytes |
+| SHA-256 | `90f6c64b6b51ec074ccb91debc3b4e236efe8ac5a9d2217692e6ca4d6f1d46ee` (also in `compiler.mlbc.sha256`) |
 
 The seed fixed point was checked on `aarch64-apple-darwin` with this local
 root binary. This does not establish independent DDC or a clean-room build.

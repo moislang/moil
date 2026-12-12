@@ -347,7 +347,7 @@ func emitTypedCfg(bg: CompilerState, cx: CompilerContext, code: int[], fat: int[
             } else if kind == 6 {
                 code.push(33)
                 pushU32(code, operand)
-                pushU32(code, 0)
+                pushU32(code, bg.fn_ar[operand])
             } else if kind == 7 {
                 let opcode = binOp(operand)
                 if opcode < 0 { fail(cx); return }

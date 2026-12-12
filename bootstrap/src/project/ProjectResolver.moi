@@ -1,6 +1,7 @@
 package mois.compiler.project
 
 import builtin.runtime
+import mois.compiler.core
 import mois.compiler.runtime
 
 // Import closure and joined unit (SPEC-0003). Starting at the entry, every
@@ -184,6 +185,57 @@ class ProjectResolver {
             position = position + 1
         }
         return order
+    }
+
+    // File-local package and import scope for the joined compiler pipeline.
+    public method compilerScope(model: Project, text: ProjectText): CompilerScope {
+        var bytes: int[] = []
+        var moduleStarts: int[] = []
+        var packageStarts: int[] = []
+        var packageCounts: int[] = []
+        var importFiles: int[] = []
+        var importStarts: int[] = []
+        var importCounts: int[] = []
+        let scope = CompilerScope(bytes, moduleStarts, packageStarts, packageCounts, importFiles, importStarts, importCounts)
+        var position = 0
+        while position < model.orderCount() {
+            let file = model.orderFile(position)
+            let packageName = model.filePackage(file)
+            let firstByte = model.unitFirstByte(position)
+            let packageBytes = packageName.bytes()
+            scope.moduleStarts.push(firstByte)
+            scope.packageStarts.push(scope.bytes.len())
+            scope.packageCounts.push(packageBytes.len())
+            var byte = 0
+            while byte < packageBytes.len() {
+                scope.bytes.push(packageBytes[byte])
+                byte = byte + 1
+            }
+            let path = model.filePath(file)
+            let source = text.readFile(path.bytes())
+            var starts: int[] = []
+            var counts: int[] = []
+            var lines: int[] = []
+            let header = SourceHeader(-1, 0, 0, 0, starts, counts, lines, 0, 0)
+            header.scan(source)
+            var imported = 0
+            while imported < header.importCount() {
+                let name = text.slice(source, header.importStart(imported), header.importLength(imported))
+                if text.negate(text.startsWith(name, text.builtinPrefix())) {
+                    scope.importFiles.push(position)
+                    scope.importStarts.push(scope.bytes.len())
+                    scope.importCounts.push(name.len())
+                    byte = 0
+                    while byte < name.len() {
+                        scope.bytes.push(name[byte])
+                        byte = byte + 1
+                    }
+                }
+                imported = imported + 1
+            }
+            position = position + 1
+        }
+        return scope
     }
 
     // One compilation unit: the files in order, each header (package and

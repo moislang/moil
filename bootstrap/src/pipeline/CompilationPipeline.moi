@@ -85,7 +85,7 @@ func recordFailure(src: int[], bg: CompilerState, cx: CompilerContext, failure: 
         failure.push(start + bg.tn[cx.error_token])
         return
     }
-    if cx.error_phase == 19 || cx.error_phase == 30 || cx.error_phase == 31 { failure.push(cx.error_end); return }
+    if cx.error_phase == 19 || cx.error_phase == 30 || cx.error_phase == 31 || cx.error_phase == 32 { failure.push(cx.error_end); return }
     failure.push(start + 1)
 }
 
@@ -93,7 +93,23 @@ func recordFailure(src: int[], bg: CompilerState, cx: CompilerContext, failure: 
 // then receives the failing line of `src`. Analysis mode captures the same
 // compiler result without printing or writing an image.
 func compileSource(src: int[], image: int[], userEnd: int, failure: int[], analysisMode: int, analysis: AnalysisResult): int {
+    var bytes: int[] = []
+    var moduleStarts: int[] = []
+    var packageStarts: int[] = []
+    var packageCounts: int[] = []
+    var importFiles: int[] = []
+    var importStarts: int[] = []
+    var importCounts: int[] = []
+    let scope = CompilerScope(bytes, moduleStarts, packageStarts, packageCounts, importFiles, importStarts, importCounts)
+    return compileScopedSource(src, image, userEnd, failure, analysisMode, analysis, scope)
+}
+
+func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[], analysisMode: int, analysis: AnalysisResult, scope: CompilerScope): int {
     var bg: CompilerState = CompilerState {
+        scopeBytes: scope.bytes, scopeModuleStarts: scope.moduleStarts,
+        scopePackageStarts: scope.packageStarts, scopePackageCounts: scope.packageCounts,
+        scopeImportFiles: scope.importFiles, scopeImportStarts: scope.importStarts,
+        scopeImportCounts: scope.importCounts,
         tk: [], ts: [], tn: [], tv: [], tl: [],
         nk: [], na: [], nb: [], nc: [], nd: [], ir_integers: [], ir_integer_index: [], ir_integer_binaries: [], ir_integer_binary_index: [], ir_direct_calls: [], ir_direct_call_index: [], ir_return_blocks: [], ir_return_block_index: [], ir_local_return_blocks: [], ir_local_return_block_index: [], ir_if_return_blocks: [], ir_if_return_block_index: [], ir_while_return_blocks: [], ir_while_return_block_index: [], cfg_ops: [], cfg_blocks: [], cfg_functions: [], cfg_function_index: [],
         loc_slot: [], loc_ns: [], loc_nl: [], loc_ty: [], loc_mut: [], nline: [], parse_line: 0,

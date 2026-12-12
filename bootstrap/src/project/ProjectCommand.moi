@@ -125,10 +125,11 @@ class ProjectCommand {
             return 1
         }
         let unit = closure.join(model, text)
+        let scope = closure.compilerScope(model, text)
         var image: int[] = []
         var failure: int[] = []
         let analysis = AnalysisResult()
-        if compileSource(unit, image, unit.len(), failure, 0, analysis) != 0 {
+        if compileScopedSource(unit, image, unit.len(), failure, 0, analysis, scope) != 0 {
             printLocation(model, failure, text)
             return 1
         }

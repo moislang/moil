@@ -569,8 +569,70 @@ func cfgScalarType(ty: int): bool {
     return ty == -2 || ty == -7 || ty == -1
 }
 
+func cfgArgumentCount(bg: CompilerState, head: int): int {
+    var count = 0
+    var item = head
+    while item >= 0 {
+        count = count + 1
+        item = bg.nc[item]
+    }
+    return count
+}
+
+func cfgParameterType(bg: CompilerState, fi: int, position: int): int {
+    var index = 0
+    var current = 0
+    while index < bg.par_fn.len() {
+        if bg.par_fn[index] == fi {
+            if current == position { return bg.par_ty[index] }
+            current = current + 1
+        }
+        index = index + 1
+    }
+    return 0
+}
+
+// Only unambiguous, non-generic global calls enter this CFG slice.
+func cfgDirectCallTarget(src: int[], bg: CompilerState, node: int): int {
+    let callee = bg.nb[node]
+    if callee < 0 || bg.nk[callee] != 4 { return -1 }
+    let arity = cfgArgumentCount(bg, bg.nc[node])
+    var found = -1
+    var fi = 0
+    while fi < bg.fn_ns.len() {
+        if bg.fn_own[fi] < 0 && bg.fn_ar[fi] == arity && bg.fn_async[fi] == 0 &&
+           fi < bg.fn_return_ty.len() && cfgScalarType(bg.fn_return_ty[fi]) &&
+           spanEq(src, bg.fn_ns[fi], bg.fn_nl[fi], bg.na[callee], bg.nb[callee]) {
+            var generic = false
+            var parameter = 0
+            while parameter < bg.tp_scope.len() {
+                if bg.tp_scope[parameter] == 0 - fi - 1 { generic = true }
+                parameter = parameter + 1
+            }
+            if generic == false {
+                if found >= 0 { return -1 }
+                found = fi
+            }
+        }
+        fi = fi + 1
+    }
+    return found
+}
+
+func cfgLowerArgs(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, head: int, target: int): int {
+    if head < 0 { return 0 }
+    let position = cfgLowerArgs(src, bg, env, block, bg.nc[head], target)
+    if env.failed != 0 { return 0 }
+    let ty = cfgLowerExpr(src, bg, env, block, bg.nb[head])
+    if env.failed != 0 || ty != cfgParameterType(bg, target, position) {
+        env.failed = 1
+        return 0
+    }
+    return position + 1
+}
+
 // Stack operations: 1 integer, 2 bool, 3 local load, 4 local store,
-// 5 integer arithmetic, 6 direct zero-argument call, 7 comparison,
+// 5 integer arithmetic, 6 direct call, 7 comparison,
 // 8 boolean negation.
 func cfgLowerExpr(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, nd: int): int {
     if nd < 0 || env.failed != 0 { env.failed = 1; return 0 }
@@ -618,11 +680,12 @@ func cfgLowerExpr(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, n
         return -2
     }
     if kind == 7 {
-        let call = typedIrDirectCallAt(bg, nd)
-        if call < 0 { env.failed = 1; return 0 }
-        let target = irCallTarget(bg.ir_direct_calls[call])
-        let ty = irCallType(bg.ir_direct_calls[call])
-        cfgAddOp(bg, block, 6, target, ty, irCallStart(bg.ir_direct_calls[call]))
+        let target = cfgDirectCallTarget(src, bg, nd)
+        if target < 0 { env.failed = 1; return 0 }
+        let count = cfgLowerArgs(src, bg, env, block, bg.nc[nd], target)
+        if env.failed != 0 || count != bg.fn_ar[target] { env.failed = 1; return 0 }
+        let ty = bg.fn_return_ty[target]
+        cfgAddOp(bg, block, 6, target, ty, bg.na[bg.nb[nd]])
         return ty
     }
     env.failed = 1
@@ -837,14 +900,27 @@ func cfgVerifyFunction(src: int[], bg: CompilerState, fi: int, index: int): bool
                 if localTypes[cfgOpOperand(bg.cfg_ops[opIndex])] != ty { return false }
                 if depth == stack.len() { stack.push(ty) } else { stack[depth] = ty }
                 depth = depth + 1
+            } else if kind == 6 {
+                let target = cfgOpOperand(bg.cfg_ops[opIndex])
+                if target < 0 || target >= bg.fn_return_ty.len() ||
+                   bg.fn_own[target] >= 0 || bg.fn_async[target] != 0 ||
+                   bg.fn_ar[target] > depth || bg.fn_return_ty[target] != ty { return false }
+                var typeParameter = 0
+                while typeParameter < bg.tp_scope.len() {
+                    if bg.tp_scope[typeParameter] == 0 - target - 1 { return false }
+                    typeParameter = typeParameter + 1
+                }
+                var argument = 0
+                while argument < bg.fn_ar[target] {
+                    if stack[depth - bg.fn_ar[target] + argument] != cfgParameterType(bg, target, argument) { return false }
+                    argument = argument + 1
+                }
+                depth = depth - bg.fn_ar[target]
+                if depth == stack.len() { stack.push(ty) } else { stack[depth] = ty }
+                depth = depth + 1
             } else {
                 if kind == 1 && integerLiteralType(cfgOpOperand(bg.cfg_ops[opIndex])) != ty { return false }
                 if kind == 2 && ty != -2 { return false }
-                if kind == 6 {
-                    let target = cfgOpOperand(bg.cfg_ops[opIndex])
-                    if target < 0 || target >= bg.fn_return_ty.len() || bg.fn_ar[target] != 0 ||
-                       bg.fn_return_ty[target] != ty { return false }
-                }
                 if depth == stack.len() { stack.push(ty) } else { stack[depth] = ty }
                 depth = depth + 1
             }

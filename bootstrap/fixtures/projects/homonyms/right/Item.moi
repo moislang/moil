@@ -1,4 +1,10 @@
 package demo.right
 
 class Item {
+    method right(): int { return 2 }
+}
+
+func rightValue(): int {
+    let value = Item()
+    return value.right()
 }

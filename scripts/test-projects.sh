@@ -56,6 +56,8 @@ if [ "$mode" = portable ]; then
         "$compiler" index $projects/homonyms/Duplicate.moi
     expect homonyms-keyword-import 0 "export demo.class.Item $projects/homonyms/class/Item.moi" \
         "$compiler" index $projects/homonyms/MainKeyword.moi
+    expect homonyms-build 0 - "$compiler" build $projects/homonyms/Main.moi -o "$out/homonyms.mlbc"
+    expect homonyms-run 42 - "$compiler" "$out/homonyms.mlbc" run
     expect app-run 42 "project app ok" "$compiler" run $projects/app/App.moi
     expect app-build 0 - "$compiler" build $projects/app/App.moi -o "$out/app.mlbc"
     expect app-image 42 "project app ok" "$compiler" "$out/app.mlbc" run

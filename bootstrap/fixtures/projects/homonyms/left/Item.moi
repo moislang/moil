@@ -1,4 +1,10 @@
 package demo.left
 
 class Item {
+    method left(): int { return 40 }
+}
+
+func leftValue(): int {
+    let value = Item()
+    return value.left()
 }
