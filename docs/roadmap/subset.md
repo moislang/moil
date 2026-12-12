@@ -19,6 +19,11 @@ a previous stage can compile it.
 
 ## Implementation rule
 
+The restricted typed CFG supports signed integer unary negation, verifies its
+operand type and emits the corresponding SnBC instruction. The
+`bootstrap-typed-cfg-unary-negation` gate compares VM, reference and native
+execution. Other accepted expressions can still use direct emission.
+
 The semantic pass now reports `MOISL4019` before emission when an explicit
 non-`unit` function can finish without returning a value. It follows block
 order and requires both `if` arms to return; loops are treated as possibly

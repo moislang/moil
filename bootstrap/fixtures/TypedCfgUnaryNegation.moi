@@ -1,0 +1,13 @@
+package bootstrap.fixture
+
+func absoluteValue(value: int): int {
+    var result = -value
+    if result < 0 {
+        result = -result
+    }
+    return result
+}
+
+func main(): int {
+    return absoluteValue(42) + absoluteValue(0)
+}

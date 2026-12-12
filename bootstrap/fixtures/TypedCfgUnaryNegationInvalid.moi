@@ -1,0 +1,9 @@
+package bootstrap.fixture
+
+func main(): int {
+    var value = true
+    if value {
+        return -value
+    }
+    return 0
+}

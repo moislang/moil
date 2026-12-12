@@ -628,7 +628,8 @@ func cfgLowerArgs(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, h
 // Stack operations: 1 integer, 2 bool, 3 local load, 4 local store,
 // 5 integer arithmetic, 6 direct call, 7 comparison,
 // 8 boolean negation, 9 owned int[] allocation, 10 indexed read,
-// 11 indexed write, 12 discard, 13 array owner store, 14 array borrow load.
+// 11 indexed write, 12 discard, 13 array owner store, 14 array borrow load,
+// 15 signed integer negation.
 func cfgLowerExpr(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, nd: int): int {
     if nd < 0 || env.failed != 0 { env.failed = 1; return 0 }
     let kind = bg.nk[nd]
@@ -667,6 +668,12 @@ func cfgLowerExpr(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, n
         if operandType != -2 { env.failed = 1; return 0 }
         cfgAddOp(bg, block, 8, 42, -2, tokenStart(bg, bg.nd[nd]))
         return -2
+    }
+    if kind == 5 && bg.na[nd] == 35 {
+        let operandType = cfgLowerExpr(src, bg, env, block, bg.nb[nd])
+        if operandType != -7 && operandType != -1 { env.failed = 1; return 0 }
+        cfgAddOp(bg, block, 15, 35, operandType, tokenStart(bg, bg.nd[nd]))
+        return operandType
     }
     if kind == 6 && typedIrArithmeticOperator(bg.na[nd]) {
         let left = cfgLowerExpr(src, bg, env, block, bg.nb[nd])
@@ -899,7 +906,7 @@ func cfgVerifyFunction(src: int[], bg: CompilerState, fi: int, index: int): bool
             let kind = cfgOpKind(bg.cfg_ops[opIndex])
             let ty = cfgOpType(bg.cfg_ops[opIndex])
             let origin = cfgOpStart(bg.cfg_ops[opIndex])
-            if kind < 1 || kind > 14 || cfgValueType(ty) == false ||
+            if kind < 1 || kind > 15 || cfgValueType(ty) == false ||
                origin < 0 || origin >= src.len() { return false }
             if kind == 3 || kind == 4 || kind == 13 || kind == 14 {
                 if cfgOpOperand(bg.cfg_ops[opIndex]) < 0 || cfgOpOperand(bg.cfg_ops[opIndex]) >= locals { return false }
@@ -922,6 +929,9 @@ func cfgVerifyFunction(src: int[], bg: CompilerState, fi: int, index: int): bool
                 owners[depth - 1] = 0
             } else if kind == 8 {
                 if cfgOpOperand(bg.cfg_ops[opIndex]) != 42 || ty != -2 || depth < 1 || stack[depth - 1] != -2 { return false }
+            } else if kind == 15 {
+                if cfgOpOperand(bg.cfg_ops[opIndex]) != 35 || (ty != -7 && ty != -1) ||
+                   depth < 1 || stack[depth - 1] != ty || owners[depth - 1] != 0 { return false }
             } else if kind == 9 {
                 let count = cfgOpOperand(bg.cfg_ops[opIndex])
                 if ty != -27 || count < 1 || count > depth { return false }

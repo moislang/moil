@@ -540,3 +540,9 @@ This file started with no technical results. Entries must record observed facts,
 - `python3 scripts/differential-corpus.py --candidate-repo "$MOIL_REPO" --candidate "$MOIL_CANDIDATE" --reference-repo "$REFERENCE_REPO" --reference "$MOIL_REFERENCE" --output-dir "$REPORT_DIR" --warmups 1 --samples 3` completed 31 cases: 14 runtime parities, 16 rejection checks and one versioned known divergence.
 - Report schema 2 records host and target metadata plus direct-process peak RSS samples alongside timing and artifact provenance. `python3 -m py_compile scripts/differential-corpus.py` passed.
 - This run used development checkouts. It does not establish a clean benchmark baseline or a regression threshold; `--require-clean` remains available for publishable measurements.
+
+## 2026-12-12 — typed CFG unary negation
+
+- The CFG lowers signed integer unary negation to a typed operation, verifies its stack type and emits SnBC negation. A boolean operand is rejected with `MOISL4009`.
+- The fixture gate compared VM, reference and native execution; all returned status 42. In an isolated Git snapshot containing only this compiler slice, `bootstrap-fixed-point` and `bootstrap-native-self` passed their stage comparisons.
+- The shared checkout was undergoing separate analysis changes during this verification. Full integrated fixed point and native self-host are pending after those changes settle.
