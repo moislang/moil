@@ -337,6 +337,27 @@ func scopeParseImpl(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         scopeFailContract(src, cx, traitStart, traitLength)
         return
     }
+    // A generic impl is blanket over the class's own type parameters. A
+    // concrete specialization would need distinct runtime type identities.
+    if bg.st_tp_count[owner] > 0 {
+        if atTok(bg, cx, 30) == false { fail(cx); return }
+        bump(cx)
+        var parameter = 0
+        var declaration = 0
+        while declaration < bg.tp_scope.len() && cx.failed == 0 {
+            if bg.tp_scope[declaration] == owner {
+                if parameter > 0 { expectTok(bg, cx, 25) }
+                if kindOf(bg, cx) != 1 || spanEq(src, bg.tp_ns[declaration], bg.tp_nl[declaration], bg.ts[cx.pos], bg.tn[cx.pos]) == false {
+                    fail(cx)
+                    return
+                }
+                bump(cx)
+                parameter = parameter + 1
+            }
+            declaration = declaration + 1
+        }
+        expectTok(bg, cx, 32)
+    } else if atTok(bg, cx, 30) { fail(cx); return }
     bg.impl_owner.push(owner)
     bg.impl_ns.push(traitStart)
     bg.impl_nl.push(traitLength)

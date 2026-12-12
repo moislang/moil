@@ -95,7 +95,7 @@ func recordFailure(src: int[], bg: CompilerState, cx: CompilerContext, failure: 
 func compileSource(src: int[], image: int[], userEnd: int, failure: int[], analysisMode: int, analysis: AnalysisResult): int {
     var bg: CompilerState = CompilerState {
         tk: [], ts: [], tn: [], tv: [], tl: [],
-        nk: [], na: [], nb: [], nc: [], nd: [], ir_integers: [], ir_integer_index: [], ir_integer_binaries: [], ir_integer_binary_index: [], ir_direct_calls: [], ir_direct_call_index: [], ir_return_blocks: [], ir_return_block_index: [], ir_local_return_blocks: [], ir_local_return_block_index: [], ir_if_return_blocks: [], ir_if_return_block_index: [], ir_while_return_blocks: [], ir_while_return_block_index: [],
+        nk: [], na: [], nb: [], nc: [], nd: [], ir_integers: [], ir_integer_index: [], ir_integer_binaries: [], ir_integer_binary_index: [], ir_direct_calls: [], ir_direct_call_index: [], ir_return_blocks: [], ir_return_block_index: [], ir_local_return_blocks: [], ir_local_return_block_index: [], ir_if_return_blocks: [], ir_if_return_block_index: [], ir_while_return_blocks: [], ir_while_return_block_index: [], cfg_ops: [], cfg_blocks: [], cfg_functions: [], cfg_function_index: [],
         loc_slot: [], loc_ns: [], loc_nl: [], loc_ty: [], loc_mut: [], nline: [], parse_line: 0,
         fd_st: [], fd_ns: [], fd_nl: [], fd_ty: [],
         st_ns: [], st_nl: [],

@@ -105,9 +105,9 @@ func typesClash(want: int, got: int): bool {
 
 func implementsContract(src: int[], bg: CompilerState, contractType: int, concreteType: int): bool {
     if contractType <= 0 || concreteType <= 0 { return false }
-    let contract = contractType - 1
-    let concrete = concreteType - 1
-    if contract >= bg.st_kind.len() || concrete >= bg.st_kind.len() { return false }
+    let contract = genericTypeBase(bg, contractType)
+    let concrete = genericTypeBase(bg, concreteType)
+    if contract < 0 || concrete < 0 || contract >= bg.st_kind.len() || concrete >= bg.st_kind.len() { return false }
     if bg.st_kind[concrete] != 1 || (bg.st_kind[contract] != 2 && bg.st_kind[contract] != 4) { return false }
     var implementation = 0
     while implementation < bg.impl_owner.len() {

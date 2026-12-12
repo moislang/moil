@@ -82,6 +82,31 @@ class TypedIrWhileReturnBlock {
     public var ty: int
 }
 
+// Typed control-flow IR. A block owns a contiguous operation range and one
+// explicit terminator; successor indices are relative to the function.
+class TypedCfgOp {
+    public var kind: int
+    public var operand: int
+    public var ty: int
+    public var start: int
+}
+
+class TypedCfgBlock {
+    public var first: int
+    public var count: int
+    public var terminator: int
+    public var trueTarget: int
+    public var falseTarget: int
+    public var ty: int
+}
+
+class TypedCfgFunction {
+    public var functionIndex: int
+    public var firstBlock: int
+    public var blockCount: int
+    public var localCount: int
+}
+
 func integerLiteralType(value: int): int {
     if value < -2147483647 - 1 || value > 2147483647 { return -1 }
     return -7
@@ -113,6 +138,10 @@ struct CompilerState {
     public var ir_if_return_block_index: int[]
     public var ir_while_return_blocks: TypedIrWhileReturnBlock[]
     public var ir_while_return_block_index: int[]
+    public var cfg_ops: TypedCfgOp[]
+    public var cfg_blocks: TypedCfgBlock[]
+    public var cfg_functions: TypedCfgFunction[]
+    public var cfg_function_index: int[]
     public var loc_slot: int[]
     public var loc_ns: int[]
     public var loc_nl: int[]
