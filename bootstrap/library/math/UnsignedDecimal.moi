@@ -64,6 +64,23 @@ class UnsignedDecimal {
         return UnsignedDecimal(multiplyMagnitude(digits, other.digits), scaleValue + other.scale(), true)
     }
 
+    // Divides at the requested scale and discards fractional digits.
+    // A zero divisor or invalid input yields an invalid value.
+    public method divideToScale(other: UnsignedDecimal, resultScale: int): UnsignedDecimal {
+        if initialized == false || other.isValid() == false || other.signum() == 0 { return invalidValue() }
+        let shift = other.scale() + resultScale - scaleValue
+        var dividend: int[] = []
+        var divisor: int[] = []
+        if shift >= 0 {
+            dividend = scaledDigits(digits, shift)
+            divisor = trimMagnitude(other.digits)
+        } else {
+            dividend = trimMagnitude(digits)
+            divisor = scaledDigits(other.digits, 0 - shift)
+        }
+        return UnsignedDecimal(divideMagnitude(dividend, divisor), resultScale, true)
+    }
+
     public method compare(other: UnsignedDecimal): int {
         if initialized == false || other.isValid() == false { return -2 }
         let commonScale = maximum(scaleValue, other.scale())
@@ -142,6 +159,25 @@ class UnsignedDecimal {
             i = i + 1
         }
         return trimMagnitude(result)
+    }
+    private method divideMagnitude(dividend: int[], divisor: int[]): int[] {
+        var quotient: int[] = []
+        var index = 0
+        while index < dividend.len() { quotient.push(0); index = index + 1 }
+        var remainder: int[] = [0]
+        index = dividend.len() - 1
+        while index >= 0 {
+            remainder = scaledDigits(remainder, 1)
+            remainder[0] = dividend[index]
+            var digit = 0
+            while compareMagnitude(remainder, divisor) >= 0 {
+                remainder = subtractMagnitude(remainder, divisor)
+                digit = digit + 1
+            }
+            quotient[index] = digit
+            index = index - 1
+        }
+        return trimMagnitude(quotient)
     }
     private method compareMagnitude(left: int[], right: int[]): int {
         let a = trimMagnitude(left)

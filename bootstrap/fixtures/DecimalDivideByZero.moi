@@ -1,0 +1,16 @@
+package mois.compiler.app
+
+import mois.library.math
+
+func main(): int {
+    let one = Decimal([1], 0, 1, true)
+    let zero = Decimal([0], 0, 0, true)
+    let invalid = one.divideToScale(zero, 2)
+    if invalid.isValid() { return 1 }
+
+    let unsignedOne = UnsignedDecimal([1], 0, true)
+    let unsignedZero = UnsignedDecimal([0], 0, true)
+    let unsignedInvalid = unsignedOne.divideToScale(unsignedZero, 2)
+    if unsignedInvalid.isValid() { return 2 }
+    return 42
+}

@@ -53,8 +53,10 @@ and `int64`.
 `mois.library.math.Decimal` and `UnsignedDecimal` store arbitrary-length
 base-10 coefficients with an explicit scale. They provide addition,
 subtraction, multiplication, comparison, scale and precision. Mixed-scale
-alignment is covered by `bootstrap-decimal-scale`. Division,
-rounding contexts, parsing and formatting remain future work; these classes
+alignment is covered by `bootstrap-decimal-scale`. `divideToScale` performs
+decimal long division to a requested scale, truncating toward zero, and is
+covered by `bootstrap-decimal-divide-to-scale`. Rounding contexts, parsing and
+formatting remain future work; these classes
 are a decimal arithmetic subset inspired by `BigDecimal`, not a complete API
 clone.
 

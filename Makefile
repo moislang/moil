@@ -34,7 +34,7 @@ LIBRARY_ROOT := bootstrap/library
 LIBRARY_ROOT_FIXTURES := LibrarySearch LibrarySorting LibraryIntArray LibraryBinaryHeap LibraryBinaryTree LibraryIntMap
 ROOT_PROJECT := $(BUILD_DIR)/root-project
 
-.PHONY: toolchain-bootstrap-check toolchain-check toolchain-native-types bootstrap-target-cli bootstrap-native-target bootstrap-native-self-target bootstrap-native-self-emit bootstrap-native-self-run bootstrap-native-linux-aarch64-emit bootstrap-native-linux-aarch64-run bootstrap-root-project bootstrap-architecture bootstrap-check bootstrap-build bootstrap-self-host bootstrap-fixed-point bootstrap-seed-stage bootstrap-seed-fixed-point bootstrap-seed-refresh bootstrap-smoke bootstrap-diagnostics bootstrap-generics bootstrap-analysis-identity bootstrap-analysis-recovery bootstrap-analysis-syntax bootstrap-decimal-scale bootstrap-typed-cfg-unary-negation bootstrap-project-source-bindings bootstrap-self-imports bootstrap-self-project-closure bootstrap-image-check bootstrap-vm bootstrap-vm-self bootstrap-native bootstrap-native-self bootstrap-library bootstrap-library-root bootstrap-project bootstrap-project-listing
+.PHONY: toolchain-bootstrap-check toolchain-check toolchain-native-types bootstrap-target-cli bootstrap-native-target bootstrap-native-self-target bootstrap-native-self-emit bootstrap-native-self-run bootstrap-native-linux-aarch64-emit bootstrap-native-linux-aarch64-run bootstrap-root-project bootstrap-architecture bootstrap-check bootstrap-build bootstrap-self-host bootstrap-fixed-point bootstrap-seed-stage bootstrap-seed-fixed-point bootstrap-seed-refresh bootstrap-smoke bootstrap-diagnostics bootstrap-generics bootstrap-analysis-identity bootstrap-analysis-recovery bootstrap-analysis-syntax bootstrap-decimal-scale bootstrap-decimal-divide-to-scale bootstrap-typed-cfg-unary-negation bootstrap-project-source-bindings bootstrap-self-imports bootstrap-self-project-closure bootstrap-image-check bootstrap-vm bootstrap-vm-self bootstrap-native bootstrap-native-self bootstrap-library bootstrap-library-root bootstrap-project bootstrap-project-listing
 
 # Exercise the pinned compiler from the separate moi-toolchain repository.
 # The fixture covers fixed-width values, typed collections, and native method calls.
@@ -99,6 +99,9 @@ bootstrap-decimal-scale:
 	cp bootstrap/fixtures/DecimalScale.moi $(BUILD_DIR)/decimal-scale/root-project/Main.moi
 	$(MOIL) build --project $(BUILD_DIR)/decimal-scale/root-project -o $(BUILD_DIR)/decimal-scale/decimal-scale
 	@status=0; $(BUILD_DIR)/decimal-scale/decimal-scale || status=$$?; test "$$status" -eq 42
+
+bootstrap-decimal-divide-to-scale:
+	sh scripts/test-decimal-divide-to-scale.sh $(MOIL) $(BUILD_DIR)/decimal-divide-to-scale
 
 bootstrap-typed-cfg-unary-negation: bootstrap-build
 	sh scripts/test-typed-cfg-unary-negation.sh $(COMPILER_BUNDLE) $(MOIL) $(BUILD_DIR)/typed-cfg-unary-negation

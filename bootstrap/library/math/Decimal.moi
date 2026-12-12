@@ -72,6 +72,27 @@ class Decimal {
         return Decimal(result, scaleValue + other.scale(), signValue * other.signum(), true)
     }
 
+    // Divides at the requested scale, truncating the discarded fractional
+    // digits toward zero. A zero divisor or invalid input yields invalidValue.
+    public method divideToScale(other: Decimal, resultScale: int): Decimal {
+        if initialized == false || other.isValid() == false || other.signum() == 0 { return invalidValue() }
+        let shift = other.scale() + resultScale - scaleValue
+        var dividend: int[] = []
+        var divisor: int[] = []
+        if shift >= 0 {
+            dividend = scaledDigits(digits, shift)
+            divisor = trimMagnitude(other.digits)
+        } else {
+            dividend = trimMagnitude(digits)
+            divisor = scaledDigits(other.digits, 0 - shift)
+        }
+        let quotient = divideMagnitude(dividend, divisor)
+        var resultSign = signValue * other.signum()
+        let zero = [0]
+        if compareMagnitude(quotient, zero) == 0 { resultSign = 0 }
+        return Decimal(quotient, resultScale, resultSign, true)
+    }
+
     // Numeric comparison ignores representational scale differences.
     public method compare(other: Decimal): int {
         if initialized == false || other.isValid() == false { return -2 }
@@ -160,6 +181,26 @@ class Decimal {
             i = i + 1
         }
         return trimMagnitude(result)
+    }
+
+    private method divideMagnitude(dividend: int[], divisor: int[]): int[] {
+        var quotient: int[] = []
+        var index = 0
+        while index < dividend.len() { quotient.push(0); index = index + 1 }
+        var remainder: int[] = [0]
+        index = dividend.len() - 1
+        while index >= 0 {
+            remainder = scaledDigits(remainder, 1)
+            remainder[0] = dividend[index]
+            var digit = 0
+            while compareMagnitude(remainder, divisor) >= 0 {
+                remainder = subtractMagnitude(remainder, divisor)
+                digit = digit + 1
+            }
+            quotient[index] = digit
+            index = index - 1
+        }
+        return trimMagnitude(quotient)
     }
 
     private method compareMagnitude(left: int[], right: int[]): int {
