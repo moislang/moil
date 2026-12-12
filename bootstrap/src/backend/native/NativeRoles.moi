@@ -17,7 +17,7 @@ class NativeRoles {
     // function index -> 1 for methods of runtime types
     public var runtimeFunction: int[]
 
-    public method count(): int { return 29 }
+    public method count(): int { return 30 }
     public method lastNative(): int { return 13 }
 
     public method addName(names: int[], bytes: int[]): unit {
@@ -90,6 +90,8 @@ class NativeRoles {
         addName(names, [79, 119, 110, 101, 114, 115, 104, 105, 112, 46, 114, 101, 108, 101, 97, 115, 101, 83, 108, 111, 116, 115])
         // 28: Runtime.finish
         addName(names, [82, 117, 110, 116, 105, 109, 101, 46, 102, 105, 110, 105, 115, 104])
+        // 29: Ownership.storeIndex
+        addName(names, [79, 119, 110, 101, 114, 115, 104, 105, 112, 46, 115, 116, 111, 114, 101, 73, 110, 100, 101, 120])
         return names
     }
 

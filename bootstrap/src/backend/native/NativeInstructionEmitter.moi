@@ -359,6 +359,8 @@ class NativeInstructionEmitter {    public var functionIndex: int
             values.fromStack(output, stack, output.roleArrayFromStack(), image.u32(operandAt))
         } else if opcode == 40 {
             values.getIndex(output, stack, label)
+        } else if opcode == 41 {
+            values.setIndex(output, stack)
         } else if opcode == 45 {
             values.display(output, stack, image.byteAt(operandAt))
         } else if opcode == 46 {

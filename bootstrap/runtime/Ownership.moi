@@ -108,4 +108,18 @@ class Ownership {
         Primitive.store(slot + 8, valueTag)
         Ownership.release(oldTag, oldPayload)
     }
+
+    // SET_INDEX (41): array and value are borrowed from the caller's stack.
+    public static method storeIndex(arrayTag: int, array: int, index: int, valueTag: int, value: int): unit {
+        if arrayTag != 4 || valueTag == 0 { Runtime.fail(2, 41) }
+        if index < 0 || index >= Container.arrayLength(array) { Runtime.fail(13, index) }
+        if Ownership.reaches(valueTag, value, array) { Runtime.fail(10, 41) }
+        let slot = Container.slot(array, index)
+        let oldPayload = Primitive.load(slot)
+        let oldTag = Primitive.load(slot + 8)
+        Ownership.retain(valueTag, value)
+        Primitive.store(slot, value)
+        Primitive.store(slot + 8, valueTag)
+        Ownership.release(oldTag, oldPayload)
+    }
 }

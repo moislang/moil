@@ -79,7 +79,7 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
         code.push(57)
         pushU32(code, 9)
         pushU32(code, 1)
-        cx.expr_ty = 0
+        cx.expr_ty = arrayOf(-7)
         return
     }
     if ck == 4 && isWord(src, ns, nl, 10, 114, 101, 97, 100, 95, 98, 121, 116, 101, 115, 0, 0) && consCount(bg, args) == 1 {

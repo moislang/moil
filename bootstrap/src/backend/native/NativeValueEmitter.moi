@@ -199,6 +199,42 @@ class NativeValueEmitter {
         stack.releaseIfOwned(output, arrayOrigin, stack.stash(21), stack.stash(22))
     }
 
+    // SET_INDEX (41): keep the assigned value on the evaluation stack while
+    // Ownership.storeIndex validates bounds, cycles and element ownership.
+    public method setIndex(output: NativeAssembly, stack: NativeOwnership): unit {
+        let valueOrigin = stack.popSlot()
+        let indexOrigin = stack.popSlot()
+        let arrayOrigin = stack.popSlot()
+        output.popPair("x0", "x1")
+        output.popPair("x2", "x3")
+        output.popPair("x4", "x5")
+        output.pushRegisters("x0", "x1")
+        output.pushRegisters("x2", "x3")
+        output.pushRegisters("x4", "x5")
+        output.line("ldp x4, x5, [sp]")
+        output.line("ldp x2, x3, [sp, #16]")
+        output.line("ldp x0, x1, [sp, #32]")
+        let validIndexTag = output.newLabel()
+        output.line("cmp x3, #1")
+        output.line("b.eq " + validIndexTag)
+        output.callFail(2, 41)
+        output.label(validIndexTag)
+        output.beginArguments()
+        output.pushInteger("x5")
+        output.pushInteger("x4")
+        output.pushInteger("x2")
+        output.pushInteger("x1")
+        output.pushInteger("x0")
+        output.callRole(output.roleStoreIndex(), 5)
+        output.popPair("x4", "x5")
+        output.popPair("x2", "x3")
+        stack.releaseIfOwned(output, indexOrigin, "x2", "x3")
+        stack.releaseIfOwned(output, arrayOrigin, "x4", "x5")
+        output.popPair("x0", "x1")
+        output.pushRegisters("x0", "x1")
+        stack.pushSlot(valueOrigin)
+    }
+
     // ARRAY_LEN (49).
     public method arrayLength(output: NativeAssembly, stack: NativeOwnership, label: string): unit {
         let origin = stack.popSlot()

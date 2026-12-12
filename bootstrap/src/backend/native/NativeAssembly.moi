@@ -113,6 +113,7 @@ class NativeAssembly {
     public method roleDestroy(): int { return 25 }
     public method roleStoreField(): int { return 26 }
     public method roleReleaseSlots(): int { return 27 }
+    public method roleStoreIndex(): int { return 29 }
     public method roleFinish(): int { return 28 }
 
     public method codeLabel(functionIndex: int, offset: int): string {
