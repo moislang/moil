@@ -8,10 +8,10 @@ ifeq ($(OS),Windows_NT)
 COMPILER_BUNDLE := $(BUILD_DIR)/mois-bootstrap.exe
 endif
 VM_STAGE_IMAGE := $(BUILD_DIR)/vm-stage.mlbc
-VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn StaticMethods VmEnumMatch
+VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal StaticMethods VmEnumMatch
 NATIVE_FIXTURES := NumericVm NumericFlow NativeCalls
-NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm
-GENERIC_FIXTURES := GenericArray GenericBox GenericTraitBound GenericBoundDispatch GenericClassBound TwoTraitsOneClass
+NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm
+GENERIC_FIXTURES := GenericArray GenericBox GenericTraitBound GenericBoundDispatch GenericClassBound GenericBoundForward TwoTraitsOneClass
 # Programs that end normally must free every block before exit.
 NATIVE_OWNERSHIP_FIXTURES := Hello VmCalls VmComposite VmArraySet VmEquality NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmEnumMatch VmVariantValue
 SDK_PATH = $(shell xcrun --show-sdk-path)
@@ -70,6 +70,9 @@ bootstrap-analysis-identity:
 	cp bootstrap/fixtures/AnalysisIdentity.moi $(BUILD_DIR)/identity/root-project/Main.moi
 	$(MOIL) build --project $(BUILD_DIR)/identity/root-project -o $(BUILD_DIR)/identity/analysis-identity
 	@output=$$($(BUILD_DIR)/identity/analysis-identity); status=$$?; test "$$status" -eq 42 && test "$$output" = "fixtures/Hello.moi"
+	cp bootstrap/fixtures/AnalysisIdentityStable.moi $(BUILD_DIR)/identity/root-project/Main.moi
+	$(MOIL) build --project $(BUILD_DIR)/identity/root-project -o $(BUILD_DIR)/identity/analysis-identity-stable
+	@$(BUILD_DIR)/identity/analysis-identity-stable; test "$$?" -eq 42
 
 bootstrap-build: bootstrap-check
 	mkdir -p $(BUILD_DIR)
@@ -345,6 +348,8 @@ bootstrap-generics: bootstrap-build
 	tr '\r' '\n' < $(BUILD_DIR)/duplicate-impl-error.txt | grep -Fqx "error[MOISL4018]: duplicate implementation for type and trait at line 10, span 156..163"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMixedImpl.moi $(BUILD_DIR)/invalidMixedImpl.mlbc > $(BUILD_DIR)/mixed-impl-error.txt; then echo "expected mixed impl failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/mixed-impl-error.txt | grep -Fqx "error[MOISL4018]: duplicate implementation for type and trait at line 8, span 146..153"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericBoundForward.moi $(BUILD_DIR)/invalidGenericBoundForward.mlbc > $(BUILD_DIR)/generic-bound-forward-error.txt; then echo "expected generic bound forwarding failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/generic-bound-forward-error.txt | grep -Fqx "error[MOISL4016]: type argument does not satisfy trait bound at line 14, span 260..261"
 
 bootstrap-native: bootstrap-build
 	@for fixture in $(NATIVE_FIXTURES); do \

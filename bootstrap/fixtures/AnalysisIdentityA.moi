@@ -1,0 +1,11 @@
+package bootstrap.fixture
+
+struct Alpha {
+    public var value: int
+}
+
+struct Beta {
+    public var value: int
+}
+
+func main(): int { return 0 }

@@ -309,7 +309,7 @@ func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerConte
             if bg.tp_scope[declaration] == methodScope {
                 if current == parameter {
                     let bound = bg.tp_bound[declaration]
-                    if bound > 0 && implementsContract(src, bg, bound, inferred) == false {
+                    if bound > 0 && genericTypeSatisfiesBound(src, bg, bound, inferred) == false {
                         typeFail(src, cx, 17, start)
                         return 0
                     }
@@ -337,13 +337,25 @@ func typeParameterIndex(bg: CompilerState, owner: int, ty: int): int {
     return -1
 }
 
+func genericTypeSatisfiesBound(src: int[], bg: CompilerState, bound: int, ty: int): bool {
+    if ty >= 1000000 && ty < 2000000 {
+        var parameter = 0
+        while parameter < bg.tp_ty.len() {
+            if bg.tp_ty[parameter] == ty { return bg.tp_bound[parameter] == bound }
+            parameter = parameter + 1
+        }
+        return false
+    }
+    return implementsContract(src, bg, bound, ty)
+}
+
 func genericInstanceSatisfiesBounds(src: int[], bg: CompilerState, owner: int, instance: int): bool {
     var parameter = 0
     var declaration = 0
     while declaration < bg.tp_scope.len() {
         if bg.tp_scope[declaration] == owner {
             let bound = bg.tp_bound[declaration]
-            if bound > 0 && implementsContract(src, bg, bound, genericTypeArg(bg, instance, parameter)) == false { return false }
+            if bound > 0 && genericTypeSatisfiesBound(src, bg, bound, genericTypeArg(bg, instance, parameter)) == false { return false }
             parameter = parameter + 1
         }
         declaration = declaration + 1
@@ -423,7 +435,7 @@ func emitArgsAndInferGeneric(src: int[], bg: CompilerState, cx: CompilerContext,
             if bg.tp_scope[declaration] == owner {
                 if current == parameter {
                     let bound = bg.tp_bound[declaration]
-                    if bound > 0 && implementsContract(src, bg, bound, inferred) == false {
+                    if bound > 0 && genericTypeSatisfiesBound(src, bg, bound, inferred) == false {
                         typeFail(src, cx, 17, start)
                         return 0
                     }

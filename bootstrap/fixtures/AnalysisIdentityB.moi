@@ -1,0 +1,12 @@
+package bootstrap.fixture
+
+// The same symbols have different declaration indexes and byte offsets.
+struct Beta {
+    public var value: int
+}
+
+struct Alpha {
+    public var value: int
+}
+
+func main(): int { return 0 }

@@ -28,6 +28,12 @@ class AnalysisResult {
     public var symbolLengths: int[]
     public var symbolOwners: int[]
     public var symbolArities: int[]
+    // Canonical identity is (symbolPaths[i], identity bytes at offset/length).
+    // Bytes encode kind, owner name, symbol name and arity; declaration order
+    // and source offsets do not enter this identity.
+    public var symbolIdentityBytes: int[]
+    public var symbolIdentityStarts: int[]
+    public var symbolIdentityLengths: int[]
     public var diagnosticCodes: int[]
     public var diagnosticMessages: string[]
     // 1 error, 2 warning. Offsets are zero-based byte offsets into the source.
@@ -48,6 +54,9 @@ class AnalysisResult {
         symbolLengths = emptyIntArray()
         symbolOwners = emptyIntArray()
         symbolArities = emptyIntArray()
+        symbolIdentityBytes = emptyIntArray()
+        symbolIdentityStarts = emptyIntArray()
+        symbolIdentityLengths = emptyIntArray()
         diagnosticCodes = emptyIntArray()
         diagnosticMessages = emptyStringArray()
         diagnosticSeverities = emptyIntArray()
@@ -89,6 +98,7 @@ class AnalysisResult {
             symbolLengths.push(nameLength(bg, bg.st_ns[index]))
             symbolOwners.push(-1)
             symbolArities.push(0)
+            addSymbolIdentity(source, kind, -1, 0, bg.st_ns[index], bg.st_nl[index], 0)
             index = index + 1
         }
         index = 0
@@ -99,6 +109,7 @@ class AnalysisResult {
                 symbolLengths.push(nameLength(bg, bg.fn_ns[index]))
                 symbolOwners.push(-1)
                 symbolArities.push(bg.fn_ar[index])
+                addSymbolIdentity(source, 1, -1, 0, bg.fn_ns[index], bg.fn_nl[index], bg.fn_ar[index])
             } else {
                 symbolKinds.push(4)
                 symbolStarts.push(bg.fn_ns[index])
@@ -107,6 +118,8 @@ class AnalysisResult {
                 var arity = bg.fn_ar[index]
                 if bg.fn_static[index] == 0 { arity = arity - 1 }
                 symbolArities.push(arity)
+                let owner = bg.fn_own[index]
+                addSymbolIdentity(source, 4, bg.st_ns[owner], bg.st_nl[owner], bg.fn_ns[index], bg.fn_nl[index], arity)
             }
             index = index + 1
         }
@@ -117,6 +130,8 @@ class AnalysisResult {
             symbolLengths.push(bg.fd_nl[index])
             symbolOwners.push(bg.fd_st[index])
             symbolArities.push(0)
+            let owner = bg.fd_st[index]
+            addSymbolIdentity(source, 3, bg.st_ns[owner], bg.st_nl[owner], bg.fd_ns[index], bg.fd_nl[index], 0)
             index = index + 1
         }
         index = 0
@@ -126,6 +141,8 @@ class AnalysisResult {
             symbolLengths.push(bg.va_nl[index])
             symbolOwners.push(bg.va_en[index])
             symbolArities.push(0)
+            let owner = bg.va_en[index]
+            addSymbolIdentity(source, 9, bg.st_ns[owner], bg.st_nl[owner], bg.va_ns[index], bg.va_nl[index], 0)
             index = index + 1
         }
 
@@ -143,6 +160,30 @@ class AnalysisResult {
                 index = index + 1
             }
         }
+    }
+
+    private method addSymbolIdentity(source: int[], kind: int, ownerStart: int, ownerLength: int, nameStart: int, nameLength: int, arity: int): unit {
+        let start = symbolIdentityBytes.len()
+        symbolIdentityBytes.push(kind)
+        var index = 0
+        while index < ownerLength {
+            symbolIdentityBytes.push(source[ownerStart + index])
+            index = index + 1
+        }
+        symbolIdentityBytes.push(0)
+        index = 0
+        while index < nameLength {
+            symbolIdentityBytes.push(source[nameStart + index])
+            index = index + 1
+        }
+        symbolIdentityBytes.push(0)
+        // Base-256 arity distinguishes declarations with different counts.
+        symbolIdentityBytes.push(arity % 256)
+        symbolIdentityBytes.push((arity / 256) % 256)
+        symbolIdentityBytes.push((arity / 65536) % 256)
+        symbolIdentityBytes.push((arity / 16777216) % 256)
+        symbolIdentityStarts.push(start)
+        symbolIdentityLengths.push(symbolIdentityBytes.len() - start)
     }
 
     private method nameLength(bg: CompilerState, start: int): int {

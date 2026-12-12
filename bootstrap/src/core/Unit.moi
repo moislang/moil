@@ -64,6 +64,7 @@ class TypedIrLocalReturnBlock {
 class TypedIrIfReturnBlock {
     public var functionIndex: int
     public var block: int
+    public var binding: int
     public var condition: int
     public var conditionValue: int
     public var thenExpression: int

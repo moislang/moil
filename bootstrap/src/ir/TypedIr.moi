@@ -30,6 +30,7 @@ func irLocalExpression(op: TypedIrLocalReturnBlock): int { return op.expression 
 func irLocalType(op: TypedIrLocalReturnBlock): int { return op.ty }
 func irIfFunction(op: TypedIrIfReturnBlock): int { return op.functionIndex }
 func irIfBlock(op: TypedIrIfReturnBlock): int { return op.block }
+func irIfBinding(op: TypedIrIfReturnBlock): int { return op.binding }
 func irIfCondition(op: TypedIrIfReturnBlock): int { return op.condition }
 func irIfValue(op: TypedIrIfReturnBlock): int { return op.conditionValue }
 func irIfThen(op: TypedIrIfReturnBlock): int { return op.thenExpression }
@@ -130,15 +131,37 @@ func typedIrSingleReturn(bg: CompilerState, block: int): int {
     return bg.nb[statement]
 }
 
-func typedIrIfReturn(bg: CompilerState, functionIndex: int): int {
+func typedIrIfBinding(src: int[], bg: CompilerState, functionIndex: int): int {
+    let block = bg.fn_body[functionIndex]
+    if block < 0 || bg.nk[block] != 26 { return -1 }
+    let last = bg.nc[block]
+    if last < 0 { return -1 }
+    let first = bg.nc[last]
+    if first < 0 || bg.nc[first] >= 0 { return -1 }
+    let binding = bg.nb[first]
+    let statement = bg.nb[last]
+    if binding < 0 || statement < 0 || bg.nk[binding] != 36 || bg.nk[statement] != 24 { return -1 }
+    let initializer = bg.nc[binding]
+    let condition = bg.nb[statement]
+    if initializer < 0 || bg.nk[initializer] != 2 || condition < 0 || bg.nk[condition] != 4 { return -1 }
+    if bg.nd[binding] != 0 && bg.nd[binding] != -2 { return -1 }
+    if spanEq(src, bg.na[binding], bg.nb[binding], bg.na[condition], bg.nb[condition]) == false { return -1 }
+    return binding
+}
+
+func typedIrIfReturn(src: int[], bg: CompilerState, functionIndex: int): int {
     let block = bg.fn_body[functionIndex]
     if block < 0 || bg.nk[block] != 26 { return -1 }
     let head = bg.nc[block]
-    if head < 0 || bg.nc[head] >= 0 { return -1 }
+    if head < 0 { return -1 }
+    let first = bg.nc[head]
+    if first >= 0 && typedIrIfBinding(src, bg, functionIndex) < 0 { return -1 }
     let statement = bg.nb[head]
     if statement < 0 || bg.nk[statement] != 24 { return -1 }
     let condition = bg.nb[statement]
-    if condition < 0 || bg.nk[condition] != 2 { return -1 }
+    if condition < 0 { return -1 }
+    if first < 0 && bg.nk[condition] != 2 { return -1 }
+    if first >= 0 && bg.nk[condition] != 4 { return -1 }
     let thenExpression = typedIrSingleReturn(bg, bg.nc[statement])
     let elseExpression = typedIrSingleReturn(bg, bg.nd[statement])
     if thenExpression < 0 || elseExpression < 0 { return -1 }
@@ -396,14 +419,17 @@ func buildTypedIr(src: int[], bg: CompilerState, cx: CompilerContext): int {
     functionIndex = 0
     var expectedIf = 0
     while functionIndex < bg.fn_ns.len() {
-        let statement = typedIrIfReturn(bg, functionIndex)
+        let statement = typedIrIfReturn(src, bg, functionIndex)
         var index = -1
         if statement >= 0 {
             let thenExpression = typedIrSingleReturn(bg, bg.nc[statement])
             let elseExpression = typedIrSingleReturn(bg, bg.nd[statement])
+            let binding = typedIrIfBinding(src, bg, functionIndex)
+            var value = bg.na[bg.nb[statement]]
+            if binding >= 0 { value = bg.na[bg.nc[binding]] }
             index = bg.ir_if_return_blocks.len()
             bg.ir_if_return_blocks.push(TypedIrIfReturnBlock(
-                functionIndex, bg.fn_body[functionIndex], bg.nb[statement], bg.na[bg.nb[statement]],
+                functionIndex, bg.fn_body[functionIndex], binding, bg.nb[statement], value,
                 thenExpression, elseExpression, typedIrExpressionType(bg, thenExpression)))
         }
         bg.ir_if_return_block_index.push(index)
@@ -414,12 +440,16 @@ func buildTypedIr(src: int[], bg: CompilerState, cx: CompilerContext): int {
     while functionIndex < bg.fn_ns.len() {
         let index = bg.ir_if_return_block_index[functionIndex]
         if index >= 0 {
-            let statement = typedIrIfReturn(bg, functionIndex)
+            let statement = typedIrIfReturn(src, bg, functionIndex)
+            let binding = typedIrIfBinding(src, bg, functionIndex)
+            var value = bg.na[bg.nb[statement]]
+            if binding >= 0 { value = bg.na[bg.nc[binding]] }
             if index != expectedIf || index >= bg.ir_if_return_blocks.len() ||
                statement < 0 || irIfFunction(bg.ir_if_return_blocks[index]) != functionIndex ||
                irIfBlock(bg.ir_if_return_blocks[index]) != bg.fn_body[functionIndex] ||
+               irIfBinding(bg.ir_if_return_blocks[index]) != binding ||
                irIfCondition(bg.ir_if_return_blocks[index]) != bg.nb[statement] ||
-               irIfValue(bg.ir_if_return_blocks[index]) != bg.na[bg.nb[statement]] ||
+               irIfValue(bg.ir_if_return_blocks[index]) != value ||
                irIfThen(bg.ir_if_return_blocks[index]) != typedIrSingleReturn(bg, bg.nc[statement]) ||
                irIfElse(bg.ir_if_return_blocks[index]) != typedIrSingleReturn(bg, bg.nd[statement]) ||
                irIfType(bg.ir_if_return_blocks[index]) != bg.fn_return_ty[functionIndex] {

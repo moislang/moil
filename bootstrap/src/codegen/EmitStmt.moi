@@ -339,6 +339,15 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
     } else if ifReturnBlock >= 0 {
         code.push(4)
         code.push(irIfValue(bg.ir_if_return_blocks[ifReturnBlock]))
+        let binding = irIfBinding(bg.ir_if_return_blocks[ifReturnBlock])
+        if binding >= 0 {
+            let slot = addLocalWith(bg, cx, bg.na[binding], bg.nb[binding], -2, 0)
+            code.push(9)
+            pushU32(code, slot)
+            code.push(6)
+            code.push(8)
+            pushU32(code, slot)
+        }
         let jelse = emitJump(code, 31)
         emitTypedIrIntegerExpression(bg, cx, code, irIfThen(bg.ir_if_return_blocks[ifReturnBlock]))
         if cx.failed == 0 { code.push(35) }

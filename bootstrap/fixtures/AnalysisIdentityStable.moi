@@ -1,0 +1,34 @@
+package mois.compiler.app
+
+import mois.compiler.analysis
+import mois.compiler.analysis.result
+
+func sameIdentity(left: AnalysisResult, atLeft: int, right: AnalysisResult, atRight: int): bool {
+    let aStart = left.symbolIdentityStarts[atLeft]
+    let bStart = right.symbolIdentityStarts[atRight]
+    let count = left.symbolIdentityLengths[atLeft]
+    if count != right.symbolIdentityLengths[atRight] { return false }
+    var index = 0
+    while index < count {
+        if left.symbolIdentityBytes[aStart + index] != right.symbolIdentityBytes[bStart + index] { return false }
+        index = index + 1
+    }
+    return true
+}
+
+func main(): int {
+    let api = AnalysisApi()
+    let left = AnalysisResult()
+    let right = AnalysisResult()
+    if api.analyzeAtPath(read_bytes("bootstrap/fixtures/AnalysisIdentityA.moi"), "fixture.moi", left) != 0 { return 1 }
+    if api.analyzeAtPath(read_bytes("bootstrap/fixtures/AnalysisIdentityB.moi"), "fixture.moi", right) != 0 { return 2 }
+    if left.symbolKinds.len() != 5 || right.symbolKinds.len() != 5 { return 3 }
+    if left.symbolStarts[0] == right.symbolStarts[1] { return 4 }
+    if sameIdentity(left, 0, right, 1) == false { return 5 }
+    if sameIdentity(left, 1, right, 0) == false { return 6 }
+    if sameIdentity(left, 2, right, 2) == false { return 7 }
+    if sameIdentity(left, 3, right, 4) == false { return 8 }
+    if sameIdentity(left, 4, right, 3) == false { return 9 }
+    if sameIdentity(left, 3, right, 3) { return 10 }
+    return 42
+}

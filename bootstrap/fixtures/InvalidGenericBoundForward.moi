@@ -1,0 +1,16 @@
+package bootstrap.fixture
+trait HasCode {
+    method code(): int
+}
+class Alpha {
+}
+impl HasCode for Alpha {
+    method code(): int { return 42 }
+}
+func read<T: HasCode>(value: T): int {
+    return value.code()
+}
+func forward<T>(value: T): int {
+    return read(value)
+}
+func main(): int { return forward(Alpha()) }

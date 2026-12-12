@@ -9,8 +9,9 @@ class AnalysisApi {
         return analyzeAtPath(source, "", result)
     }
 
-    // Callers provide a consistent path for each file. Keeping it separate
-    // from table indexes makes identity stable across parse order changes.
+    // Callers provide a consistent path for each file. AnalysisResult pairs
+    // it with the symbol's kind, owner name, name and arity; table indexes
+    // and byte offsets are navigation data, not identity.
     public method analyzeAtPath(source: int[], path: string, result: AnalysisResult): int {
         var image: int[] = []
         var failure: int[] = []
