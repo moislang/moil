@@ -197,13 +197,18 @@ standalone `AnalysisTypes` object returns a UTF-8 spelling as `int[]`.
 Unknown or invalid IDs print `?`. IDs are local to one analysis result; named
 types currently print their source spelling without a package qualifier.
 
-This preview does not change CLI schema 4. It does not yet provide the
-planned `typeText(typeId): string`, `typeAt(offset)` or `membersOf(typeId)`.
+This preview does not change CLI schema 4. A standalone `AnalysisTypes`
+object now provides a conservative `typeAt(offset)` for selected expressions,
+including a uniquely bound receiver before an incomplete `value.`. It returns
+`0` when the type is not proved, including forward or shadowed bindings,
+duplicate structure names and dots inside comments. It does not yet provide
+the planned `typeText(typeId): string`, a result-level `typeAt(offset)` or
+`membersOf(typeId)`.
 The current predecessor cannot convert arbitrary UTF-8 bytes to `string` in
 memory, and calling a method through the nested `result.types` field is not
 supported by that stage. A separately constructed `AnalysisTypes` object can
-perform the text query. `for`/`match` binding types and full expression types
-remain outside this slice.
+perform the text and offset queries. `for`/`match` binding types and full
+expression types remain outside this slice.
 
 ## In-process source indexes
 

@@ -1,0 +1,9 @@
+package mois.compiler.app
+
+struct Item { var value: int }
+struct Item { var value: int }
+
+func main(): int {
+    let item = Item { value: 1 }
+    return 0
+}

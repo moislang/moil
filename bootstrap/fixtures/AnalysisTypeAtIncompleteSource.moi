@@ -1,0 +1,8 @@
+package mois.compiler.app
+
+func first(value: int): int {
+    return value
+}
+
+func second(value: bool): int {
+    value.

@@ -1,0 +1,5 @@
+package mois.compiler.app
+
+func main(value: int): int {
+    let value: bool = true
+    value.

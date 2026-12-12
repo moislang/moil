@@ -1,0 +1,7 @@
+package mois.compiler.app
+
+func main(): int {
+    let value: int = 1
+    // value.
+    return value
+}

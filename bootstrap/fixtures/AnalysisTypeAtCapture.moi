@@ -1,0 +1,142 @@
+package mois.compiler.app
+
+import mois.compiler.analysis
+import mois.compiler.analysis.result
+
+func findNth(source: int[], pattern: int[], occurrence: int): int {
+    var found = 0
+    var start = 0
+    while start + pattern.len() <= source.len() {
+        var matches = true
+        var index = 0
+        while index < pattern.len() {
+            if source[start + index] != pattern[index] { matches = false }
+            index = index + 1
+        }
+        if matches {
+            found = found + 1
+            if found == occurrence { return start }
+        }
+        start = start + 1
+    }
+    return -1
+}
+
+func copyTypes(result: AnalysisResult, types: AnalysisTypes): unit {
+    types.reset()
+    var index = 0
+    while index < result.types.sourceBytes.len() {
+        types.sourceBytes.push(result.types.sourceBytes[index])
+        index = index + 1
+    }
+    index = 0
+    while index < result.types.expressionStarts.len() {
+        types.expressionStarts.push(result.types.expressionStarts[index])
+        types.expressionEnds.push(result.types.expressionEnds[index])
+        types.expressionTypes.push(result.types.expressionTypes[index])
+        index = index + 1
+    }
+    index = 0
+    while index < result.types.localStarts.len() {
+        types.localStarts.push(result.types.localStarts[index])
+        types.localLengths.push(result.types.localLengths[index])
+        types.localTypes.push(result.types.localTypes[index])
+        types.localScopes.push(result.types.localScopes[index])
+        index = index + 1
+    }
+    index = 0
+    while index < result.types.scopeStarts.len() {
+        types.scopeStarts.push(result.types.scopeStarts[index])
+        types.scopeEnds.push(result.types.scopeEnds[index])
+        index = index + 1
+    }
+    index = 0
+    while index < result.types.dotStarts.len() {
+        types.dotStarts.push(result.types.dotStarts[index])
+        index = index + 1
+    }
+    index = 0
+    while index < result.types.parameterStarts.len() {
+        types.parameterStarts.push(result.types.parameterStarts[index])
+        types.parameterLengths.push(result.types.parameterLengths[index])
+        types.parameterTypes.push(result.types.parameterTypes[index])
+        index = index + 1
+    }
+    index = 0
+    while index < result.types.structureStarts.len() {
+        types.structureStarts.push(result.types.structureStarts[index])
+        types.structureLengths.push(result.types.structureLengths[index])
+        index = index + 1
+    }
+}
+
+func main(): int {
+    let source = read_bytes("bootstrap/fixtures/AnalysisTypeAtSource.moi")
+    let result = AnalysisResult()
+    let api = AnalysisApi()
+    if api.analyze(source, result) != 0 { return 1 }
+    let types = AnalysisTypes()
+    copyTypes(result, types)
+    let boxUse = findNth(source, [98, 111, 120, 46, 118, 97, 108, 117, 101], 1)
+    if boxUse < 0 { return 2 }
+    if types.typeAt(boxUse + 3) != 1 { return 3 }
+    if types.typeAt(boxUse + 4) != -7 { return 4 }
+    let boolUse = findNth(source, [105, 102, 32, 102, 108, 97, 103], 1)
+    if boolUse < 0 || types.typeAt(boolUse + 3) != -2 { return 5 }
+    let callUse = findNth(source, [109, 97, 107, 101, 66, 111, 120, 40, 51], 1)
+    if callUse < 0 || types.typeAt(callUse) != 1 { return 6 }
+    let incomplete = read_bytes("bootstrap/fixtures/AnalysisTypeAtIncompleteSource.moi")
+    let partial = AnalysisResult()
+    if api.analyze(incomplete, partial) != 1 { return 7 }
+    let partialTypes = AnalysisTypes()
+    copyTypes(partial, partialTypes)
+    let partialDot = findNth(incomplete, [118, 97, 108, 117, 101, 46], 1)
+    if partialDot < 0 || partialTypes.typeAt(partialDot + 6) != 0 { return 8 }
+    let uniqueSource = read_bytes("bootstrap/fixtures/AnalysisTypeAtUniqueIncompleteSource.moi")
+    let uniqueResult = AnalysisResult()
+    if api.analyze(uniqueSource, uniqueResult) != 1 { return 9 }
+    let uniqueTypes = AnalysisTypes()
+    copyTypes(uniqueResult, uniqueTypes)
+    let uniqueDot = findNth(uniqueSource, [118, 97, 108, 117, 101, 46], 1)
+    if uniqueDot < 0 || uniqueTypes.typeAt(uniqueDot + 6) != -7 { return 10 }
+    let shadowSource = read_bytes("bootstrap/fixtures/AnalysisTypeAtShadowSource.moi")
+    let shadowResult = AnalysisResult()
+    if api.analyze(shadowSource, shadowResult) != 1 { return 11 }
+    let shadowTypes = AnalysisTypes()
+    copyTypes(shadowResult, shadowTypes)
+    let shadowDot = findNth(shadowSource, [118, 97, 108, 117, 101, 46], 1)
+    if shadowDot < 0 || shadowTypes.typeAt(shadowDot + 6) != 0 { return 12 }
+    let forwardSource = read_bytes("bootstrap/fixtures/AnalysisTypeAtForwardSource.moi")
+    let forwardResult = AnalysisResult()
+    if api.analyze(forwardSource, forwardResult) != 1 { return 13 }
+    let forwardTypes = AnalysisTypes()
+    copyTypes(forwardResult, forwardTypes)
+    if forwardTypes.localStarts.len() != 1 { return 19 }
+    let forwardDot = findNth(forwardSource, [118, 97, 108, 117, 101, 46], 1)
+    if forwardDot < 0 || forwardTypes.typeAt(forwardDot + 6) != 0 { return 14 }
+    let otherScopeSource = read_bytes("bootstrap/fixtures/AnalysisTypeAtOtherScopeSource.moi")
+    let otherScopeResult = AnalysisResult()
+    if api.analyze(otherScopeSource, otherScopeResult) != 1 { return 15 }
+    let otherScopeTypes = AnalysisTypes()
+    copyTypes(otherScopeResult, otherScopeTypes)
+    if otherScopeTypes.localStarts.len() != 1 { return 20 }
+    let otherScopeDot = findNth(otherScopeSource, [118, 97, 108, 117, 101, 46], 1)
+    if otherScopeDot < 0 || otherScopeTypes.typeAt(otherScopeDot + 6) != 0 { return 16 }
+    let duplicateSource = read_bytes("bootstrap/fixtures/AnalysisTypeAtDuplicateStructSource.moi")
+    let duplicateResult = AnalysisResult()
+    if api.analyze(duplicateSource, duplicateResult) != 1 { return 17 }
+    let duplicateTypes = AnalysisTypes()
+    copyTypes(duplicateResult, duplicateTypes)
+    if duplicateResult.types.structureStarts.len() != 2 { return 21 }
+    let itemUse = findNth(duplicateSource, [73, 116, 101, 109, 32, 123], 1)
+    if itemUse < 0 || duplicateTypes.typeAt(itemUse) != 0 { return 18 }
+    if duplicateTypes.structureTypeAtName(itemUse, 4) != 0 { return 22 }
+    let commentSource = read_bytes("bootstrap/fixtures/AnalysisTypeAtCommentSource.moi")
+    let commentResult = AnalysisResult()
+    if api.analyze(commentSource, commentResult) != 0 { return 23 }
+    let commentTypes = AnalysisTypes()
+    copyTypes(commentResult, commentTypes)
+    let commentDot = findNth(commentSource, [118, 97, 108, 117, 101, 46], 1)
+    if commentDot < 0 || commentTypes.typeAt(commentDot + 6) != 0 { return 24 }
+    return 42
+}

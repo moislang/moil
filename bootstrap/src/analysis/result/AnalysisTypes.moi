@@ -6,6 +6,8 @@ func emptyTypeInts(): int[] {
     return values
 }
 
+func analysisIntegerType(value: TypedIrInteger): int { return value.ty }
+
 // Declared and emission-inferred types, copied from the build's compiler state.
 // Type codes are snapshot-local; typeTextBytes gives a stable UTF-8 spelling.
 class AnalysisTypes {
@@ -32,6 +34,13 @@ class AnalysisTypes {
     public var localStarts: int[]
     public var localLengths: int[]
     public var localTypes: int[]
+    public var expressionStarts: int[]
+    public var expressionEnds: int[]
+    public var expressionTypes: int[]
+    public var scopeStarts: int[]
+    public var scopeEnds: int[]
+    public var localScopes: int[]
+    public var dotStarts: int[]
 
     public method reset(): unit {
         sourceBytes = emptyTypeInts()
@@ -57,6 +66,13 @@ class AnalysisTypes {
         localStarts = emptyTypeInts()
         localLengths = emptyTypeInts()
         localTypes = emptyTypeInts()
+        expressionStarts = emptyTypeInts()
+        expressionEnds = emptyTypeInts()
+        expressionTypes = emptyTypeInts()
+        scopeStarts = emptyTypeInts()
+        scopeEnds = emptyTypeInts()
+        localScopes = emptyTypeInts()
+        dotStarts = emptyTypeInts()
     }
 
     private method appendSpan(output: int[], start: int, length: int): unit {
@@ -149,6 +165,225 @@ class AnalysisTypes {
         return output
     }
 
+    private method sameSpan(firstStart: int, firstLength: int, secondStart: int, secondLength: int): bool {
+        if firstLength != secondLength || firstStart < 0 || secondStart < 0 { return false }
+        if firstStart + firstLength > sourceBytes.len() || secondStart + secondLength > sourceBytes.len() { return false }
+        var index = 0
+        while index < firstLength {
+            if sourceBytes[firstStart + index] != sourceBytes[secondStart + index] { return false }
+            index = index + 1
+        }
+        return true
+    }
+
+    private method scopeAt(offset: int): int {
+        var result = 0
+        var index = 1
+        while index < scopeStarts.len() {
+            if scopeStarts[index] <= offset && offset < scopeEnds[index] &&
+               scopeEnds[index] - scopeStarts[index] < scopeEnds[result] - scopeStarts[result] { result = index }
+            index = index + 1
+        }
+        return result
+    }
+
+    private method captureScopes(bg: CompilerState): unit {
+        scopeStarts.push(0)
+        scopeEnds.push(sourceBytes.len())
+        var stack: int[] = []
+        var stackDepth = 0
+        var tokenIndex = 0
+        while tokenIndex < bg.tk.len() {
+            if bg.tk[tokenIndex] == 19 {
+                let scope = scopeStarts.len()
+                scopeStarts.push(bg.ts[tokenIndex])
+                scopeEnds.push(sourceBytes.len())
+                if stackDepth < stack.len() { stack[stackDepth] = scope }
+                else { stack.push(scope) }
+                stackDepth = stackDepth + 1
+            }
+            if bg.tk[tokenIndex] == 20 && stackDepth > 0 {
+                stackDepth = stackDepth - 1
+                let scope = stack[stackDepth]
+                scopeEnds[scope] = bg.ts[tokenIndex] + bg.tn[tokenIndex]
+            }
+            tokenIndex = tokenIndex + 1
+        }
+    }
+
+    // A local is typed only if it is the sole binding with that spelling,
+    // declared earlier in the same lexical block. Parameters remain unknown
+    // until the analysis graph can prove their function-body scope.
+    private method uniqueBindingType(start: int, length: int): int {
+        var matches = 0
+        var result = 0
+        var localScope = -1
+        var index = 0
+        while index < localStarts.len() {
+            if sameSpan(start, length, localStarts[index], localLengths[index]) {
+                matches = matches + 1
+                result = localTypes[index]
+                if localStarts[index] < start { localScope = localScopes[index] }
+            }
+            index = index + 1
+        }
+        index = 0
+        while index < parameterStarts.len() {
+            if sameSpan(start, length, parameterStarts[index], parameterLengths[index]) {
+                matches = matches + 1
+                result = parameterTypes[index]
+            }
+            index = index + 1
+        }
+        if matches == 1 && localScope >= 0 && localScope == scopeAt(start) { return result }
+        return 0
+    }
+
+    private method tokenEnd(bg: CompilerState, start: int): int {
+        var index = 0
+        while index < bg.ts.len() {
+            if bg.ts[index] == start { return start + bg.tn[index] }
+            index = index + 1
+        }
+        return start
+    }
+
+    // Returns the unique declared structure with this source spelling.
+    public method structureTypeAtName(start: int, length: int): int {
+        var matches = 0
+        var result = 0
+        var structure = 0
+        while structure < structureStarts.len() {
+            if sameSpan(start, length, structureStarts[structure], structureLengths[structure]) {
+                matches = matches + 1
+                result = structure + 1
+            }
+            structure = structure + 1
+        }
+        if matches == 1 { return result }
+        return 0
+    }
+
+    private method expressionType(bg: CompilerState, nodeIndex: int): int {
+        let kind = bg.nk[nodeIndex]
+        if kind == 1 {
+            if nodeIndex < bg.ir_integer_index.len() {
+                let irIndex = bg.ir_integer_index[nodeIndex]
+                if irIndex >= 0 { return analysisIntegerType(bg.ir_integers[irIndex]) }
+            }
+        }
+        if kind == 2 { return -2 }
+        if kind == 3 { return -3 }
+        if kind == 4 { return uniqueBindingType(bg.na[nodeIndex], bg.nb[nodeIndex]) }
+        if kind == 11 {
+            let result = structureTypeAtName(bg.na[nodeIndex], bg.nb[nodeIndex])
+            if result != 0 {
+                if bg.nd[nodeIndex] >= 2000000 { return bg.nd[nodeIndex] }
+                return result
+            }
+        }
+        if kind == 10 {
+            let receiver = bg.nb[nodeIndex]
+            if receiver < 0 || receiver >= expressionTypes.len() { return 0 }
+            let receiverType = expressionTypes[receiver]
+            if receiverType <= 0 || receiverType >= 10000 { return 0 }
+            var field = 0
+            while field < bg.fd_st.len() {
+                if bg.fd_st[field] + 1 == receiverType &&
+                   sameSpan(bg.nc[nodeIndex], bg.nd[nodeIndex], fieldStarts[field], fieldLengths[field]) { return fieldTypes[field] }
+                field = field + 1
+            }
+        }
+        if kind == 7 {
+            let callee = bg.nb[nodeIndex]
+            if callee < 0 || bg.nk[callee] != 4 { return 0 }
+            var matches = 0
+            var result = 0
+            var functionIndex = 0
+            while functionIndex < functionStarts.len() {
+                if bg.fn_own[functionIndex] < 0 &&
+                   sameSpan(bg.na[callee], bg.nb[callee], functionStarts[functionIndex], functionLengths[functionIndex]) {
+                    matches = matches + 1
+                    result = functionReturns[functionIndex]
+                }
+                functionIndex = functionIndex + 1
+            }
+            if matches == 1 { return result }
+        }
+        return 0
+    }
+
+    private method captureExpressions(bg: CompilerState): unit {
+        var nodeIndex = 0
+        while nodeIndex < bg.nk.len() {
+            let kind = bg.nk[nodeIndex]
+            var start = -1
+            var end = -1
+            if kind == 1 || kind == 2 { start = bg.nb[nodeIndex]; end = tokenEnd(bg, start) }
+            if kind == 3 || kind == 4 { start = bg.na[nodeIndex]; end = start + bg.nb[nodeIndex] }
+            if kind == 10 { start = bg.nc[nodeIndex]; end = start + bg.nd[nodeIndex] }
+            if kind == 11 { start = bg.na[nodeIndex]; end = start + bg.nb[nodeIndex] }
+            if kind == 7 {
+                let callee = bg.nb[nodeIndex]
+                if callee >= 0 && bg.nk[callee] == 4 {
+                    start = bg.na[callee]
+                    end = start + bg.nb[callee]
+                }
+            }
+            expressionStarts.push(start)
+            expressionEnds.push(end)
+            expressionTypes.push(expressionType(bg, nodeIndex))
+            nodeIndex = nodeIndex + 1
+        }
+    }
+
+    // Returns 0 (unknown) when the snapshot does not prove the static type.
+    // At an incomplete `value.` suffix, the receiver identifier is queried.
+    public method typeAt(offset: int): int {
+        if offset < 0 || offset > sourceBytes.len() { return 0 }
+        var queryOffset = offset
+        var afterDot = false
+        if offset > 1 && sourceBytes[offset - 1] == 46 {
+            var dotIndex = 0
+            while dotIndex < dotStarts.len() {
+                if dotStarts[dotIndex] == offset - 1 { afterDot = true }
+                dotIndex = dotIndex + 1
+            }
+            if offset < sourceBytes.len() && afterDot {
+                let next = sourceBytes[offset]
+                if (next >= 65 && next <= 90) || (next >= 97 && next <= 122) ||
+                   (next >= 48 && next <= 57) || next == 95 { afterDot = false }
+            }
+        }
+        if afterDot {
+            var nameStart = offset - 1
+            while nameStart > 0 {
+                let character = sourceBytes[nameStart - 1]
+                if (character >= 65 && character <= 90) || (character >= 97 && character <= 122) ||
+                   (character >= 48 && character <= 57) || character == 95 {
+                    nameStart = nameStart - 1
+                } else { break }
+            }
+            if nameStart < offset - 1 { return uniqueBindingType(nameStart, offset - 1 - nameStart) }
+            return 0
+        }
+        if offset < sourceBytes.len() && sourceBytes[offset] == 46 { queryOffset = offset - 1 }
+        var bestLength = sourceBytes.len() + 1
+        var result = 0
+        var index = 0
+        while index < expressionStarts.len() {
+            let start = expressionStarts[index]
+            let end = expressionEnds[index]
+            if expressionTypes[index] != 0 && start >= 0 && start <= queryOffset && queryOffset < end &&
+               end - start < bestLength {
+                bestLength = end - start
+                result = expressionTypes[index]
+            }
+            index = index + 1
+        }
+        return result
+    }
+
     private method localType(bg: CompilerState, start: int, length: int, declaredType: int): int {
         if declaredType != 0 { return declaredType }
         var result = 0
@@ -176,6 +411,9 @@ class AnalysisTypes {
                 let priorType = localTypes[at - 1]
                 localTypes[at - 1] = localTypes[at]
                 localTypes[at] = priorType
+                let priorScope = localScopes[at - 1]
+                localScopes[at - 1] = localScopes[at]
+                localScopes[at] = priorScope
                 at = at - 1
             }
             index = index + 1
@@ -186,6 +424,12 @@ class AnalysisTypes {
         reset()
         var index = 0
         while index < source.len() { sourceBytes.push(source[index]); index = index + 1 }
+        captureScopes(bg)
+        index = 0
+        while index < bg.tk.len() {
+            if bg.tk[index] == 26 { dotStarts.push(bg.ts[index]) }
+            index = index + 1
+        }
         index = 0
         while index < bg.st_ns.len() {
             structureStarts.push(bg.st_ns[index])
@@ -239,9 +483,11 @@ class AnalysisTypes {
                 localStarts.push(start)
                 localLengths.push(length)
                 localTypes.push(ty)
+                localScopes.push(scopeAt(start))
             }
             index = index + 1
         }
         orderLocals()
+        captureExpressions(bg)
     }
 }

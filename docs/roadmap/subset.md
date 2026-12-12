@@ -37,7 +37,9 @@ the predecessor cannot call that method through `AnalysisResult.names`, so the
 result-level `visibleAt` contract is still pending. `AnalysisResult.types`
 previews function signatures and field/local types. Its `typeTextBytes` method
 prints UTF-8 bytes on a standalone type object; `typeText` as `string`,
-expression types and member lookup remain future work.
+full expression typing and member lookup remain future work. A standalone
+`AnalysisTypes.typeAt` now proves selected expression and incomplete receiver
+types, returning unknown on ambiguous or out-of-scope names.
 
 `AnalysisSyntax` now builds line starts and a byte-to-token map once, and
 warning lookup uses binary search. Project cache and one-file reanalysis are

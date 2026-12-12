@@ -1,0 +1,15 @@
+package mois.compiler.app
+
+struct Box {
+    var value: int
+}
+
+func makeBox(value: int): Box { return Box(value) }
+
+func main(): int {
+    let box: Box = makeBox(3)
+    let number: int = box.value
+    let flag: bool = true
+    if flag { return number }
+    return 0
+}
