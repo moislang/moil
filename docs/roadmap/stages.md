@@ -7,6 +7,9 @@ and analysis API requirements through the first stable release. The related
 English GitHub issue drafts are grouped by [compiler](issue-drafts-stable-compiler.md),
 [analysis API](issue-drafts-stable-analysis.md), [release qualification](issue-drafts-stable-release.md)
 and [retrospective work](issue-drafts-stable-history.md).
+The [issue priority and dependency graph](stable-issue-priorities.md),
+[milestone plan](stable-release-milestones.md) and
+[publication audit](stable-issue-audit.md) map these drafts to GitHub fields.
 
 | Phase | Deliverable | Gate to advance |
 |---|---|---|
