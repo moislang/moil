@@ -3,8 +3,8 @@ name: Extended platforms
 # macOS x86_64 and Windows ARM64, kept out of pull requests so they stay
 # fast. Runs weekly and on demand:
 #   gh workflow run extended-platforms.yml
-# The official moil release has no binary for them, so setup-snl downloads
-# the moil seed binaries published once by publish-snl-seed.yml (no build).
+# setup-toolchain builds the pinned revision for these hosts, which have no
+# packaged toolchain archive. Both use the same bootstrap gates as the main CI.
 
 on:
   schedule:
@@ -44,9 +44,11 @@ jobs:
           msystem: CLANGARM64
           update: false
           cache: true
-          install: make diffutils python mingw-w64-clang-aarch64-clang
+          install: git make diffutils python mingw-w64-clang-aarch64-clang
       - id: moil
-        uses: ./.github/actions/setup-snl
+        uses: ./.github/actions/setup-toolchain
+        with:
+          token: ${{ secrets.SNL_SOURCE_TOKEN }}
       - name: Build and test the Mois CLI
         run: bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli
         env:

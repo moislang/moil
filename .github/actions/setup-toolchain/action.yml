@@ -1,17 +1,54 @@
 name: Set up Moislang toolchain
-description: Download a pinned release of the separate moi-toolchain repository
+description: Install the pinned toolchain, building the same revision on extended platforms
 inputs:
   token:
-    description: Read token for the private moi-toolchain release assets
+    description: Read token for the toolchain repository and release assets
     required: true
 outputs:
   moil:
     description: Path to the moi-toolchain compiler
-    value: ${{ steps.install.outputs.moil }}
+    value: ${{ steps.install.outputs.moil || steps.buildMac.outputs.moil || steps.buildWindows.outputs.moil }}
 runs:
   using: composite
   steps:
+    - name: Check out the pinned toolchain for extended platforms
+      if: (runner.os == 'macOS' && runner.arch == 'X64') || (runner.os == 'Windows' && runner.arch == 'ARM64')
+      uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      with:
+        repository: moislang/moi-toolchain
+        ref: 40c9ed594cb5a5688e6e7325308b7f7399c1d58b # v0.4.2
+        token: ${{ inputs.token }}
+        path: build/toolchain-source
+        persist-credentials: false
+    - id: buildMac
+      name: Build the pinned toolchain for macOS Intel
+      if: runner.os == 'macOS' && runner.arch == 'X64'
+      shell: bash
+      run: |
+        set -euo pipefail
+        sourceDir="$GITHUB_WORKSPACE/build/toolchain-source"
+        test "$(git -C "$sourceDir" rev-parse HEAD)" = 40c9ed594cb5a5688e6e7325308b7f7399c1d58b
+        make -C "$sourceDir" -j2 build/moil SNOVAC_VERSION=v0.4.2
+        moilExe="$sourceDir/build/moil"
+        test "$("$moilExe" --version)" = "moil v0.4.2"
+        echo "moil=$moilExe" >> "$GITHUB_OUTPUT"
+        echo "$(dirname "$moilExe")" >> "$GITHUB_PATH"
+    - id: buildWindows
+      name: Build the pinned toolchain for Windows ARM64
+      if: runner.os == 'Windows' && runner.arch == 'ARM64'
+      shell: msys2 {0}
+      run: |
+        set -euo pipefail
+        sourceDir=$(cygpath -u "$GITHUB_WORKSPACE/build/toolchain-source")
+        test "$(git -C "$sourceDir" rev-parse HEAD)" = 40c9ed594cb5a5688e6e7325308b7f7399c1d58b
+        make -C "$sourceDir" -j2 build/moil.exe OS=Windows_NT CC=clang EXTRA_LIBS="-lws2_32 -static" SNOVAC_VERSION=v0.4.2
+        moilExe="$sourceDir/build/moil.exe"
+        test "$("$moilExe" --version)" = "moil v0.4.2"
+        moilExe=$(cygpath -m "$moilExe")
+        echo "moil=$moilExe" >> "$GITHUB_OUTPUT"
+        echo "$(dirname "$moilExe")" >> "$GITHUB_PATH"
     - id: install
+      if: "!((runner.os == 'macOS' && runner.arch == 'X64') || (runner.os == 'Windows' && runner.arch == 'ARM64'))"
       shell: bash
       env:
         TOOLCHAIN_VERSION: v0.4.2
@@ -37,6 +74,6 @@ runs:
         esac
         moil_exe="$dir/bin/$exe"
         if command -v cygpath > /dev/null; then moil_exe=$(cygpath -m "$moil_exe"); fi
-        "$moil_exe" --version
+        test "$("$moil_exe" --version)" = "moil $TOOLCHAIN_VERSION"
         echo "moil=$moil_exe" >> "$GITHUB_OUTPUT"
         echo "$(dirname "$moil_exe")" >> "$GITHUB_PATH"

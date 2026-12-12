@@ -64,7 +64,7 @@ def main() -> None:
     if not root_paths or not native_paths:
         fail("manifest must define both root and native source sets")
     source_paths = {
-        str(path.relative_to(ROOT)) for path in (ROOT / "bootstrap/src").rglob("*.moi")
+        path.relative_to(ROOT).as_posix() for path in (ROOT / "bootstrap/src").rglob("*.moi")
     }
     if set(root_paths) != source_paths:
         missing = sorted(source_paths - set(root_paths))
@@ -88,7 +88,7 @@ def main() -> None:
     if not runtime_paths or len(runtime_paths) != len(set(runtime_paths)):
         fail("runtime manifest is empty or has duplicate paths")
     actual_runtime_paths = {
-        str(path.relative_to(ROOT)) for path in (ROOT / "bootstrap/runtime").glob("*.moi")
+        path.relative_to(ROOT).as_posix() for path in (ROOT / "bootstrap/runtime").glob("*.moi")
     }
     if set(runtime_paths) != actual_runtime_paths:
         fail("runtime manifest must cover every native runtime source")

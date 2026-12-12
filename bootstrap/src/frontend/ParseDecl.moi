@@ -103,12 +103,25 @@ func parseBlock(src: int[], bg: CompilerState, cx: CompilerContext): int {
                     cx.error_expected = 20
                     fail(cx)
                     go = 0
+                } else if cx.analysisMode != 0 && kindOf(bg, cx) != 1 && analysisDeclarationStart(src, bg, cx) {
+                    // A declaration cannot be a statement in this grammar.
+                    // Leave it untouched and unwind every unclosed block so
+                    // parseFile can resume at the declaration's first token.
+                    cx.error_expected = 20
+                    fail(cx)
+                    go = 0
                 } else {
                     let origin = cx.pos
                     let st = parseStmt(src, bg, cx)
                     if cx.failed != 0 && cx.analysisMode != 0 {
                         head = node(bg, 13, 0, node(bg, 37, tokenStart(bg, origin), tokenStart(bg, cx.pos), -1, -1), head, -1)
-                        recoverAnalysis(src, bg, cx, 1, origin)
+                        if analysisDeclarationStart(src, bg, cx) {
+                            // Preserve the original expression error while
+                            // unwinding nested blocks at this same boundary.
+                            go = 0
+                        } else {
+                            recoverAnalysis(src, bg, cx, 1, origin)
+                        }
                     } else {
                         head = node(bg, 13, 0, st, head, -1)
                     }

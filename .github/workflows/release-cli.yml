@@ -38,7 +38,7 @@ jobs:
             runner: windows-11-arm
             shell: msys2 {0}
             msystem: CLANGARM64
-            packages: make diffutils python mingw-w64-clang-aarch64-clang zip
+            packages: git make diffutils python mingw-w64-clang-aarch64-clang zip
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     defaults:
@@ -54,7 +54,9 @@ jobs:
           cache: true
           install: ${{ matrix.packages }}
       - id: moil
-        uses: ./.github/actions/setup-snl
+        uses: ./.github/actions/setup-toolchain
+        with:
+          token: ${{ secrets.SNL_SOURCE_TOKEN }}
       - name: Resolve version
         id: version
         env:

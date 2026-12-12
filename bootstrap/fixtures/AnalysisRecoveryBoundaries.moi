@@ -1,0 +1,22 @@
+package bootstrap.fixture
+
+// UTF-8 before the errors: ação λ.
+func missingCall(): int {
+    let broken = compute(1
+    let kept = 40
+    return kept
+}
+
+func missingMember(): int {
+    let broken = receiver.
+    let kept = 41
+    return kept
+}
+
+func missingBlock(): int {
+    if true {
+        return 1
+
+func survives(): int {
+    return 42
+}

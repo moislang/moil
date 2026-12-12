@@ -1,0 +1,25 @@
+package bootstrap.fixture
+
+// The root compiler must lower the operations used by the current sources.
+struct BootstrapState {
+    public var value: int
+    public var values: int[]
+}
+
+func update(state: BootstrapState): unit {
+    state.values[1] = state.value + 1
+}
+
+func main(): int {
+    var values: int[] = [0, 0, 0]
+    values[0] = 19
+    values[2] = 20
+    var state = BootstrapState { value: values[0] + values[2], values: values }
+    update(state)
+    state.value = state.values[1] + 2
+    if values[1] != 40 { return 1 }
+    var text: string[] = ["before", "unchanged"]
+    text[0] = "after"
+    if text[0] != "after" || text[1] != "unchanged" { return 2 }
+    return state.value
+}

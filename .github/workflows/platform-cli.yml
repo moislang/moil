@@ -13,7 +13,6 @@ on:
       - 'scripts/test-native-linux-aarch64.py'
       - 'Makefile'
       - '.gitattributes'
-      - '.github/actions/setup-snl/**'
       - '.github/actions/setup-toolchain/**'
       - '.github/workflows/platform-cli.yml'
   pull_request:
@@ -23,7 +22,6 @@ on:
       - 'scripts/test-native-linux-aarch64.py'
       - 'Makefile'
       - '.gitattributes'
-      - '.github/actions/setup-snl/**'
       - '.github/actions/setup-toolchain/**'
       - '.github/workflows/platform-cli.yml'
   workflow_dispatch:

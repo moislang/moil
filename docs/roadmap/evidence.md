@@ -2,6 +2,27 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-12 — incomplete-source recovery (A1.1, #39)
+
+- Base revision: `6ff2e643c8030afb18b6723ca58c9bd0b992ac55`, with working-tree changes for [#39](https://github.com/moislang/moil/issues/39) and the previously validated #151 work. Host: Windows x86_64, Git Bash, GNU Make and GCC.
+- Parser: an unclosed block now unwinds at a declaration boundary without consuming the next function. Incomplete calls/member accesses retain later statements. Contextual async/pulsar modifiers remain distinct from expression statements. Recovery advances, exits, or returns to the enclosing parser at a synchronization boundary.
+- Passed: `bootstrap-build` (including `bootstrap-check` and architecture), `bootstrap-analysis-syntax`, and the standalone `scripts/test-analysis-recovery.py` suite. Four exact schema 2/3 snapshots cover UTF-8 offsets, one-based lines and surviving functions. The suite also checks schema 1 default compatibility, deterministic output, build rejection and termination at every line-prefix plus malformed-token probes. The pre-change parser fails the new boundary snapshot.
+- Direct API: diagnostic limits 1, 3 and the nonpositive default preserve all four function symbols. These new assertions pass before the existing semantic assertion in `AnalysisRecovery.moi` (the executable subsequently returns 18).
+- Passed: `bootstrap-analysis-identity` and `bootstrap-fixed-point` with the already rebuilt compiler (`-o bootstrap-build`). Stage 1 and stage 2 are both 370442 bytes, SHA-256 `3f07857f8b86417a1f0df4d21db6a07eb2350a67b557cb61efa89abe9e8dbd94`. Planning-document validation and `git diff --check` also pass.
+- Existing blocker: `bootstrap-analysis-recovery` still fails because `AnalysisEmitMultiSource.moi` reports only 4005 instead of both 4001 and 4005. A separately built compiler using the pre-change parser reproduces this result. This relates to independent semantic-error collection in [#41](https://github.com/moislang/moil/issues/41); the expectation was not weakened.
+- Portability: snapshot comparisons normalize Windows stdout CRLF only; JSON content remains byte-exact. All added language fixtures use `.moi`; no specialized collection or `Generic`-prefixed file was introduced.
+- Limits: `bootstrap-native-self` requires the macOS/ARM64 assembler/linker and was not run here. This is working-tree evidence, not clean-revision or remote-platform qualification; #39 remains open.
+
+## 2026-12-12 — platform bootstrap root compatibility (#151)
+
+- Base revision: `6ff2e643c8030afb18b6723ca58c9bd0b992ac55`, with the working-tree changes for [#151](https://github.com/moislang/moil/issues/151). Host: Windows x86_64, Git Bash, GNU Make and GCC.
+- Cause: release and extended-platform workflows still selected the legacy public seed. `BootstrapCapabilities.moi` reproduces its indexed-assignment and local-field lowering errors; the supported toolchain already used by the main platform workflow builds the same fixture, which returns 42. It checks integer and string array writes, retained aliases and fields accessed after a call.
+- Change: all active bootstrap consumers use one setup action. Existing release archives retain their checksum pins; hosts without an archive build the pinned source revision. Staging preserves `.moi` unconditionally. The architecture checker normalizes manifest paths on Windows. No specialized collection implementation was introduced.
+- Passed: `bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli`, with `MOIL` set to the supported compiler and `CC=gcc`. Architecture reports 67 root modules and 66 native modules. Both fixed-point images contain 370210 bytes and have SHA-256 `054a580abc5603762e1f7ce472a2f20c2f585ac2380fc7210ecc9d8879e1c800`.
+- Naming: twelve existing fixtures dropped the `Generic` filename prefix (including `Array.moi`, `Box.moi` and `Identity.moi`); Makefile references were updated. All twelve compile and execute in the Mois VM with their expected exit statuses (42, or 84 for `ImplBoundTwo`). These tests exercise existing generic behavior, not complete generic collection qualification.
+- Validation: workflow YAML and the setup action's steps pass actionlint with optional external shell/Python linters disabled. Architecture and planning-document validation pass. The staged project contains only `.moi` files.
+- Limits: macOS, Linux and Windows ARM64 execution, including the two extended-platform source builds, requires remote CI. Native generic execution was not run on this Windows host. This is local validation of a working tree, not a clean-release or independent DDC claim.
+
 ## Entry template
 
 ```text
@@ -484,7 +505,7 @@ This file started with no technical results. Entries must record observed facts,
 
 - `ProjectIndexer` records top-level type exports by qualified package and name, with kind and source path as provenance. `moil index <entry.moi>` follows explicit imports and prints exports in qualified order. Project fixtures verify two packages with a same-named type, invariant output under reversed imports, duplicate qualified type rejection (`MOISL6018`) with a file-local span, and an import path containing `class`. Project builds still join file bodies into a global parser namespace, so the same-named types cannot yet compile together.
 - The typed CFG now covers scalar parameters, integer and boolean comparisons and boolean negation in selected control-flow functions. Its verifier checks stack and local slot types as well as block edges and return types. `TypedCfgParameters` returns 42 through the CFG emitter in both VM and native tests.
-- Generic instance and static method calls with inferred type arguments now apply method bounds in the covered cases. Previously the static call failed with `MOISL4007`; `GenericStaticMethodBound` now returns 42 in VM and native, while the wrong type fails with `MOISL4016`. Instance method counterparts have positive and negative fixtures. This remains dynamic dispatch without general specialization.
+- Generic instance and static method calls with inferred type arguments now apply method bounds in the covered cases. Previously the static call failed with `MOISL4007`; `StaticMethodBound` now returns 42 in VM and native, while the wrong type fails with `MOISL4016`. Instance method counterparts have positive and negative fixtures. This remains dynamic dispatch without general specialization.
 - On a frozen source snapshot, `bootstrap-build`, `bootstrap-vm`, `bootstrap-native`, `bootstrap-fixed-point`, `bootstrap-generics`, the portable project gate and `git diff --check` passed. No clean-environment or cross-target claim follows from these local gates.
 
 ## 2026-12-12 — package-scoped type lookup and checked CFG calls

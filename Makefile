@@ -1,5 +1,4 @@
 MOIL ?= moil
-MOIL_SOURCE_EXT ?= moi
 BUILD_DIR ?= build/bootstrap
 MOIS_RELEASE_VERSION ?= 0.1.0-preview.1
 # `moil build` gera SnBC e empacota a VM C do snl; não é código de máquina.
@@ -8,10 +7,10 @@ ifeq ($(OS),Windows_NT)
 COMPILER_BUNDLE := $(BUILD_DIR)/mois-bootstrap.exe
 endif
 VM_STAGE_IMAGE := $(BUILD_DIR)/vm-stage.mlbc
-VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership StaticMethods VmEnumMatch
+VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership StaticMethods VmEnumMatch
 NATIVE_FIXTURES := NumericVm NumericFlow NativeCalls
-NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite GenericIdentity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm
-GENERIC_FIXTURES := GenericArray GenericBox GenericTraitBound GenericBoundDispatch GenericClassBound GenericBoundForward GenericMethodBound GenericStaticMethodBound GenericDistinctMethods TwoTraitsOneClass GenericMultiBound
+NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm
+GENERIC_FIXTURES := Array Box TraitBound BoundDispatch ClassBound BoundForward MethodBound StaticMethodBound DistinctMethods TwoTraitsOneClass MultiBound
 # Programs that end normally must free every block before exit.
 NATIVE_OWNERSHIP_FIXTURES := Hello VmCalls VmComposite VmArraySet VmEquality TypedCfgArrayOwnership NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmEnumMatch VmVariantValue
 SDK_PATH = $(shell xcrun --show-sdk-path)
@@ -40,7 +39,7 @@ ROOT_PROJECT := $(BUILD_DIR)/root-project
 # The fixture covers fixed-width values, typed collections, and native method calls.
 toolchain-bootstrap-check:
 	@test -n "$(MOIL_TOOLCHAIN)" || { echo "MOIL_TOOLCHAIN must point to the pinned moi-toolchain compiler"; exit 2; }
-	$(MAKE) bootstrap-root-project MOIL_SOURCE_EXT=moi
+	$(MAKE) bootstrap-root-project
 	$(MOIL_TOOLCHAIN) check --project $(ROOT_PROJECT)
 
 toolchain-check:
@@ -58,11 +57,17 @@ bootstrap-architecture:
 bootstrap-root-project:
 	rm -rf $(ROOT_PROJECT)
 	mkdir -p $(ROOT_PROJECT)/library
-	@find $(COMPILER_ROOT) -type f -name '*.moi' ! -path '$(COMPILER_ROOT)/app/Main.moi' -print | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/$${source#$(COMPILER_ROOT)/}; target=$${target%.moi}.$(MOIL_SOURCE_EXT); mkdir -p "$${target%/*}"; cp "$$source" "$$target" || exit 1; done
-	@cp $(COMPILER_ROOT)/app/Main.moi $(ROOT_PROJECT)/Main.$(MOIL_SOURCE_EXT)
-	@find $(LIBRARY_ROOT) -type f -name '*.moi' -print | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/library/$${source#$(LIBRARY_ROOT)/}; target=$${target%.moi}.$(MOIL_SOURCE_EXT); mkdir -p "$${target%/*}"; cp "$$source" "$$target" || exit 1; done
+	@find $(COMPILER_ROOT) -type f -name '*.moi' ! -path '$(COMPILER_ROOT)/app/Main.moi' -print | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/$${source#$(COMPILER_ROOT)/}; mkdir -p "$${target%/*}"; cp "$$source" "$$target" || exit 1; done
+	@cp $(COMPILER_ROOT)/app/Main.moi $(ROOT_PROJECT)/Main.moi
+	@find $(LIBRARY_ROOT) -type f -name '*.moi' -print | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/library/$${source#$(LIBRARY_ROOT)/}; mkdir -p "$${target%/*}"; cp "$$source" "$$target" || exit 1; done
 
-bootstrap-check: bootstrap-architecture bootstrap-root-project
+.PHONY: bootstrap-toolchain-capabilities
+bootstrap-toolchain-capabilities:
+	mkdir -p $(BUILD_DIR)
+	$(MOIL) build bootstrap/fixtures/BootstrapCapabilities.moi -o $(BUILD_DIR)/bootstrap-capabilities$(if $(filter Windows_NT,$(OS)),.exe,)
+	@status=0; $(BUILD_DIR)/bootstrap-capabilities$(if $(filter Windows_NT,$(OS)),.exe,) || status=$$?; test "$$status" -eq 42 || { echo "bootstrap toolchain lacks required array/field behavior (exit $$status)"; exit 1; }
+
+bootstrap-check: bootstrap-architecture bootstrap-toolchain-capabilities bootstrap-root-project
 	$(MOIL) check --project $(ROOT_PROJECT)
 
 bootstrap-analysis-identity:
@@ -82,17 +87,19 @@ bootstrap-analysis-recovery:
 	$(MAKE) bootstrap-root-project BUILD_DIR=$(BUILD_DIR)/analysis-recovery/cli
 	$(MOIL) build --project $(BUILD_DIR)/analysis-recovery/cli/root-project -o $(BUILD_DIR)/analysis-recovery/cli/mois-bootstrap
 	@status=0; $(BUILD_DIR)/analysis-recovery/cli/mois-bootstrap analyze bootstrap/fixtures/AnalysisLexMinimal.moi --schema-version 2 > $(BUILD_DIR)/analysis-recovery/cli/actual.json || status=$$?; test "$$status" -eq 1
-	cmp bootstrap/fixtures/expected/AnalysisLexMinimal.schema2.json $(BUILD_DIR)/analysis-recovery/cli/actual.json
+	python3 scripts/test-analysis-recovery.py --compare bootstrap/fixtures/expected/AnalysisLexMinimal.schema2.json $(BUILD_DIR)/analysis-recovery/cli/actual.json
+	python3 scripts/test-analysis-recovery.py $(BUILD_DIR)/analysis-recovery/cli/mois-bootstrap $(BUILD_DIR)/analysis-recovery/checks
 
 bootstrap-analysis-syntax:
 	$(MAKE) bootstrap-root-project BUILD_DIR=$(BUILD_DIR)/analysis-syntax
 	$(MOIL) build --project $(BUILD_DIR)/analysis-syntax/root-project -o $(BUILD_DIR)/analysis-syntax/mois-bootstrap
 	@$(BUILD_DIR)/analysis-syntax/mois-bootstrap analyze bootstrap/fixtures/AnalysisSyntaxSource.moi --schema-version 3 > $(BUILD_DIR)/analysis-syntax/source.json
-	cmp bootstrap/fixtures/expected/AnalysisSyntaxSource.schema3.json $(BUILD_DIR)/analysis-syntax/source.json
+	python3 scripts/test-analysis-recovery.py --compare bootstrap/fixtures/expected/AnalysisSyntaxSource.schema3.json $(BUILD_DIR)/analysis-syntax/source.json
 	@$(BUILD_DIR)/analysis-syntax/mois-bootstrap analyze bootstrap/fixtures/AnalysisSyntaxMatchSource.moi --schema-version 3 > $(BUILD_DIR)/analysis-syntax/match.json
-	cmp bootstrap/fixtures/expected/AnalysisSyntaxMatchSource.schema3.json $(BUILD_DIR)/analysis-syntax/match.json
+	python3 scripts/test-analysis-recovery.py --compare bootstrap/fixtures/expected/AnalysisSyntaxMatchSource.schema3.json $(BUILD_DIR)/analysis-syntax/match.json
 	@status=0; $(BUILD_DIR)/analysis-syntax/mois-bootstrap analyze bootstrap/fixtures/AnalysisSyntaxIncompleteSource.moi --schema-version 3 > $(BUILD_DIR)/analysis-syntax/incomplete.json || status=$$?; test "$$status" -eq 1
-	cmp bootstrap/fixtures/expected/AnalysisSyntaxIncompleteSource.schema3.json $(BUILD_DIR)/analysis-syntax/incomplete.json
+	python3 scripts/test-analysis-recovery.py --compare bootstrap/fixtures/expected/AnalysisSyntaxIncompleteSource.schema3.json $(BUILD_DIR)/analysis-syntax/incomplete.json
+	python3 scripts/test-analysis-recovery.py $(BUILD_DIR)/analysis-syntax/mois-bootstrap $(BUILD_DIR)/analysis-syntax/checks
 
 bootstrap-analysis-names:
 	sh scripts/test-analysis-names.sh $(MOIL) $(BUILD_DIR)/analysis-names
@@ -384,7 +391,7 @@ bootstrap-generics: bootstrap-build
 		$(BUILD_DIR)/$$fixture.native >/dev/null; test "$$?" -eq 42 || exit 1; \
 		echo "generic vm/native ok: $$fixture"; \
 	done
-	@fixture=GenericImplBoundTwo; \
+	@fixture=ImplBoundTwo; \
 		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
 		$(COMPILER_BUNDLE) $(BUILD_DIR)/$$fixture.mlbc run >/dev/null; test "$$?" -eq 84 || exit 1; \
 		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.s native || exit 1; \

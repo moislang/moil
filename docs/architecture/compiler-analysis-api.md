@@ -80,6 +80,16 @@ error. Independent borrow and emission-time semantic errors in separate
 functions are collected during analysis, while dependent checks after malformed
 syntax are skipped.
 
+Incomplete calls and member accesses produce recovery nodes while preserving
+later valid statements. A declaration encountered inside an unclosed block
+unwinds the enclosing blocks without consuming that declaration; file parsing
+then resumes at its first token. Async/pulsar keywords are declaration boundaries
+only in modifier position. Recovery either advances the token cursor, exits at
+EOF, or returns to the enclosing parser at a synchronization boundary. The
+diagnostic cap limits reporting, not parsing or discovery of later declarations.
+Schema 2/3 snapshots cover UTF-8 byte offsets and one-based lines; schema 1 keeps
+its existing default shape and first-error behavior.
+
 For the four UTF-8 bytes `#\n@\n`, the current CLI produces:
 
 ```json

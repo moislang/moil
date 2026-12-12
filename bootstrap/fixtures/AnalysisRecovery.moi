@@ -28,6 +28,19 @@ func main(): int {
     if semantic.diagnosticCodes.len() != 2 { return 14 }
     if semantic.diagnosticCodes[0] != 5001 || semantic.diagnosticCodes[1] != 5001 { return 15 }
     if semantic.diagnosticStarts[0] >= semantic.diagnosticStarts[1] { return 16 }
+    let boundaries = AnalysisResult()
+    let boundarySource = read_bytes("bootstrap/fixtures/AnalysisRecoveryBoundaries.moi")
+    if api.analyzeAtPathWithLimit(boundarySource, "boundaries.moi", 1, boundaries) != 1 { return 23 }
+    if boundaries.diagnosticCodes.len() != 1 { return 24 }
+    // The diagnostic cap must not stop recovery before the fourth function.
+    if boundaries.symbolKinds.len() != 4 { return 25 }
+    if api.analyzeAtPathWithLimit(boundarySource, "boundaries.moi", 3, boundaries) != 1 { return 26 }
+    if boundaries.diagnosticCodes.len() != 3 || boundaries.symbolKinds.len() != 4 { return 27 }
+    if api.analyzeAtPathWithLimit(boundarySource, "boundaries.moi", 0, boundaries) != 1 { return 28 }
+    if boundaries.diagnosticCodes.len() != 3 { return 29 }
+    let declaration = AnalysisResult()
+    if api.analyzeAtPath(read_bytes("bootstrap/fixtures/AnalysisRecoveryDeclaration.moi"), "declaration.moi", declaration) != 1 { return 30 }
+    if declaration.symbolKinds.len() != 2 || declaration.diagnosticCodes.len() != 1 { return 31 }
     let emitted = AnalysisResult()
     if api.analyzeAtPath(read_bytes("bootstrap/fixtures/AnalysisEmitMultiSource.moi"), "emission.moi", emitted) != 1 { return 17 }
     if emitted.diagnosticCodes.len() != 2 { return 18 }

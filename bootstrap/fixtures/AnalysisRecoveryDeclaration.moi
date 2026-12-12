@@ -1,0 +1,5 @@
+package bootstrap.fixture
+
+func unfinished(): int {
+    let broken = compute(
+func survives(): int { return 42 }
