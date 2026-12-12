@@ -506,8 +506,8 @@ This file started with no technical results. Entries must record observed facts,
 
 ## 2026-12-12 — analysis schema 2 recovery slice (worktree)
 
-- Checkout: Git revision `2a3cf9c` with uncommitted analysis changes; Darwin arm64. The predecessor came from a private Git checkout at revision `40c9ed594cb5a5688e6e7325308b7f7399c1d58b` and was supplied through `MOIL_PREDECESSOR`.
-- To reproduce, obtain that Git revision through the authorized repository and set `MOIL_PREDECESSOR` to its built compiler; the commands below use `MOIL="$MOIL_PREDECESSOR"` without a machine-specific path.
+- Checkout: Git revision `2a3cf9c` with uncommitted analysis changes; Darwin arm64. The predecessor was supplied through `MOIL_PREDECESSOR` from an authorized Git checkout.
+- To reproduce, obtain the predecessor from the authorized Git repository and set `MOIL_PREDECESSOR` to its built compiler; the commands below use `MOIL="$MOIL_PREDECESSOR"` without a machine-specific path.
 - `make bootstrap-check MOIL="$MOIL_PREDECESSOR" BUILD_DIR=build/bootstrap/analysis-docs-check` passed (`compiler architecture ok: 63 root modules, 62 native modules`; project check exited 0).
 - `make bootstrap-analysis-identity MOIL="$MOIL_PREDECESSOR" BUILD_DIR=build/bootstrap/analysis-docs-check` passed; both fixture project builds completed and returned the expected exit status 42.
 - `make bootstrap-analysis-recovery MOIL="$MOIL_PREDECESSOR"` passed; the fixture returned 42 for bounded parser diagnostics, lexical diagnostics, unfinished EOF input, independent borrow errors and accepted input. The gate also built the CLI and compared schema 2 JSON byte for byte with `AnalysisLexMinimal.schema2.json`.
@@ -546,3 +546,9 @@ This file started with no technical results. Entries must record observed facts,
 - The CFG lowers signed integer unary negation to a typed operation, verifies its stack type and emits SnBC negation. A boolean operand is rejected with `MOISL4009`.
 - The fixture gate compared VM, reference and native execution; all returned status 42. In an isolated Git snapshot containing only this compiler slice, `bootstrap-fixed-point` and `bootstrap-native-self` passed their stage comparisons.
 - The shared checkout was undergoing separate analysis changes during this verification. Full integrated fixed point and native self-host are pending after those changes settle.
+
+## 2026-12-12 — clean Git clone comparison
+
+- `scripts/bootstrap-clean-git.py` checked out commit `101e91075dd90de951c08b713aaacab5d85c9186` twice from a Git repository into detached clean clones on Darwin arm64. Both passed `bootstrap-check`, `bootstrap-fixed-point` and `bootstrap-native-self`.
+- The SnBC stages matched within and across clones (SHA-256 `44eaa5e760fe2f0da03ae2b6bc91fb4389c486d9372df0741236818096cf53c0`). The three native assemblies matched within and across clones (SHA-256 `63b9d9154fa4be3dc14a9aaf26de5b50bca85b2c0814c2438a3a3a2b11c5e8c3`). The report records hashes and Git revision without a repository URL or compiler path.
+- This establishes repeatability for one Git revision, one predecessor and one host. The report explicitly marks independent DDC as unproven.

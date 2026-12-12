@@ -24,6 +24,10 @@ operand type and emits the corresponding SnBC instruction. The
 `bootstrap-typed-cfg-unary-negation` gate compares VM, reference and native
 execution. Other accepted expressions can still use direct emission.
 
+`scripts/bootstrap-clean-git.py` compares bootstrap artifacts from two clean
+Git clones of one commit on one host. Its report records provenance and marks
+independent DDC as unproven.
+
 The semantic pass now reports `MOISL4019` before emission when an explicit
 non-`unit` function can finish without returning a value. It follows block
 order and requires both `if` arms to return; loops are treated as possibly
