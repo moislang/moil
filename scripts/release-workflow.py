@@ -118,4 +118,10 @@ if __name__ == '__main__':
             raise ValueError('Expected resolve or publish')
     except (ValueError, subprocess.CalledProcessError) as error:
         print(f'::error::{error}', file=sys.stderr)
+        if isinstance(error, subprocess.CalledProcessError) and error.stderr:
+            diagnostic = error.stderr
+            token = os.environ.get('GH_TOKEN', '')
+            if token:
+                diagnostic = diagnostic.replace(token, '***')
+            print(diagnostic.rstrip(), file=sys.stderr)
         sys.exit(1)
