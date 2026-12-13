@@ -1,0 +1,12 @@
+package example
+
+import builtin.io.console
+import mois.library.text.Regex
+
+func main(): int {
+    let regex = Regex()
+    let code = regex.compile(textBytes("^MOI-\\d+$"))
+    let ticket = "MOI-${6 * 7}"
+    Console.printline("${ticket} matches ${code.matches(textBytes(ticket))}")
+    return 0
+}

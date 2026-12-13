@@ -339,6 +339,8 @@ struct CompilerContext {
 }
 
 struct LexerCursor {
+    public var interpolationDepth: int
+    public var firstByte: int
     public var i: int
     public var line: int
     public var docStarts: int[]

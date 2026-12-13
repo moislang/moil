@@ -7,9 +7,9 @@ ifeq ($(OS),Windows_NT)
 COMPILER_BUNDLE := $(BUILD_DIR)/mois-bootstrap.exe
 endif
 VM_STAGE_IMAGE := $(BUILD_DIR)/vm-stage.mlbc
-VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership StaticMethods VmEnumMatch
+VM_DIFF_FIXTURES := StringInterpolation NumericVm NumericFlow Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership StaticMethods VmEnumMatch
 NATIVE_FIXTURES := NumericVm NumericFlow NativeCalls
-NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm Pulsar PulsarAlias VmUtf8 VmUtf8RoundTrip PulsarFailure PulsarNestedFailure PulsarMainFailure
+NATIVE_RUNTIME_FIXTURES := StringInterpolation Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm Pulsar PulsarAlias VmUtf8 VmUtf8RoundTrip PulsarFailure PulsarNestedFailure PulsarMainFailure
 GENERIC_FIXTURES := Array Box TraitBound BoundDispatch ClassBound BoundForward MethodBound StaticMethodBound DistinctMethods TwoTraitsOneClass MultiBound
 # Programs that end normally must free every block before exit.
 NATIVE_OWNERSHIP_FIXTURES := Hello VmCalls VmComposite VmArraySet VmEquality TypedCfgArrayOwnership NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmEnumMatch VmVariantValue VmUtf8RoundTrip
@@ -251,6 +251,16 @@ bootstrap-oop-native: bootstrap-build
 	done
 
 bootstrap-diagnostics: bootstrap-build
+	@for invalid in Empty Unclosed Type; do \
+		source=bootstrap/fixtures/InvalidInterpolation$$invalid.moi; \
+		status=0; $(COMPILER_BUNDLE) "$$source" $(BUILD_DIR)/invalid.mlbc > $(BUILD_DIR)/invalid$$invalid.txt || status=$$?; \
+		test "$$status" -eq 1 || exit 1; \
+		status=0; $(COMPILER_BUNDLE) analyze "$$source" --schema-version 2 > $(BUILD_DIR)/invalid$$invalid.json || status=$$?; \
+		test "$$status" -eq 1 || exit 1; \
+		python3 -c 'import json,sys; errors=json.load(sys.stdin)["diagnostics"]; expected=(4024,64,65) if sys.argv[1]=="Type" else (1002,62,64); sys.exit([(e["code"],e["start"],e["end"]) for e in errors] != [expected])' "$$invalid" < $(BUILD_DIR)/invalid$$invalid.json || exit 1; \
+	done
+	@for invalid in Empty Unclosed; do tr -d '\r' < $(BUILD_DIR)/invalid$$invalid.txt | grep -Fqx "error[MOISL1002]: invalid string interpolation at line 4, span 62..64" || exit 1; done
+	tr -d '\r' < $(BUILD_DIR)/invalidType.txt | grep -Fqx "error[MOISL4024]: interpolation requires a string, integer or boolean at line 4, span 64..65"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidPulsarCapture.moi $(BUILD_DIR)/invalidCapture.mlbc > $(BUILD_DIR)/invalidCapture.txt; then exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/invalidCapture.txt | grep -Fqx "error[MOISL5003]: cannot prove pulsar capture is isolated at line 9, span 147..150"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidPulsarAddress.moi $(BUILD_DIR)/invalidAddress.s native > $(BUILD_DIR)/invalidAddress.txt; then exit 1; fi
@@ -379,7 +389,7 @@ bootstrap-image-check: bootstrap-self-host
 # Diferencial: stdout e código de saída da VM Mois contra `moil run-mlbc`.
 # vmEquality e vmHostText têm saída esperada fixa porque o run-mlbc v0.3.0
 # compara strings por identidade e não repassa argumentos (ver evidence.md).
-bootstrap-vm: bootstrap-build
+bootstrap-vm: bootstrap-build bootstrap-regex
 	@for fixture in $(VM_DIFF_FIXTURES); do \
 		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
 		$(MOIL) run-mlbc $(BUILD_DIR)/$$fixture.mlbc > $(BUILD_DIR)/$$fixture.ref.txt; referenceExit=$$?; \
@@ -388,6 +398,7 @@ bootstrap-vm: bootstrap-build
 		cmp $(BUILD_DIR)/$$fixture.ref.txt $(BUILD_DIR)/$$fixture.vm.txt || exit 1; \
 		echo "vm differential ok: $$fixture (exit $$vmExit)"; \
 	done
+	tr -d '\r' < $(BUILD_DIR)/StringInterpolation.vm.txt | cmp - bootstrap/fixtures/expected/StringInterpolation.stdout
 	$(COMPILER_BUNDLE) bootstrap/fixtures/VmEquality.moi $(BUILD_DIR)/vmEquality.mlbc
 	test "$$( $(COMPILER_BUNDLE) $(BUILD_DIR)/vmEquality.mlbc run | tr -d '\r' | tr '\n' ' ')" = "true true true true true "
 	$(COMPILER_BUNDLE) bootstrap/fixtures/VmHostText.moi $(BUILD_DIR)/vmHostText.mlbc
@@ -741,7 +752,22 @@ JOIN_LIBRARY_FIXTURE = { \
 	done; \
 } > "$$joined"
 
-bootstrap-library: bootstrap-build
+# textBytes belongs to the self-hosted compiler. Keep this fixture out of
+# the predecessor source checker and compare the two supporting backends.
+.PHONY: bootstrap-regex
+bootstrap-regex: bootstrap-build
+	@{ cat bootstrap/fixtures/LibraryRegex.moi && grep -hEv '^(package|import) ' $(LIBRARY_ROOT)/collections/array/IntCell.moi $(LIBRARY_ROOT)/text/Regex.moi; } > $(BUILD_DIR)/LibraryRegex.joined.moi
+	$(COMPILER_BUNDLE) $(BUILD_DIR)/LibraryRegex.joined.moi $(BUILD_DIR)/LibraryRegex.mlbc
+	$(COMPILER_BUNDLE) $(BUILD_DIR)/LibraryRegex.mlbc run > $(BUILD_DIR)/LibraryRegex.vm.txt
+	tr -d '\r' < $(BUILD_DIR)/LibraryRegex.vm.txt | grep -Fxq 'regex ok'
+
+bootstrap-library: bootstrap-build bootstrap-regex
+	@fixture=LibraryRegex; \
+		$(COMPILER_BUNDLE) $(BUILD_DIR)/LibraryRegex.joined.moi $(BUILD_DIR)/LibraryRegex.s native && \
+		$(NATIVE_LINK) && \
+		MOIS_MEMORY_REPORT=1 $(BUILD_DIR)/LibraryRegex.native > $(BUILD_DIR)/LibraryRegex.native.txt 2> $(BUILD_DIR)/LibraryRegex.memory.txt && \
+		cmp $(BUILD_DIR)/LibraryRegex.vm.txt $(BUILD_DIR)/LibraryRegex.native.txt && \
+		grep -q "live blocks 0, live bytes 0" $(BUILD_DIR)/LibraryRegex.memory.txt
 	@for fixture in $(LIBRARY_FIXTURES); do \
 		joined=$(BUILD_DIR)/$$fixture.joined.moi; \
 		$(JOIN_LIBRARY_FIXTURE) || exit 1; \

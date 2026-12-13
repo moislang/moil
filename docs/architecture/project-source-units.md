@@ -40,7 +40,11 @@ the first. At a shared byte boundary the EOF token belongs to the preceding
 file. The split declaration fixture in `make bootstrap-project` checks that
 the error points to byte 38 of `left/Item.moi`.
 
-The frontend still rebases token offsets for name lookup and code generation.
+The cursor reads each file with a local index. It adds the file's starting
+byte when recording token and documentation spans, including the EOF offset.
+This keeps name lookup and code generation in common coordinates without an
+indexed rewrite of every token. The portable project gate exercises an
+imported file with over 80,000 tokens and a call from the following file.
 A common byte store preserves original spelling, including package headers.
 Type checking and emission share compiler state. Independent object emission,
 file-local spans throughout the syntax and symbol tables, and multi-file

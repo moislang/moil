@@ -41,6 +41,23 @@ expect() {
 }
 
 if [ "$mode" = portable ]; then
+    expect regex-import 0 "MOI-42 matches true" "$compiler" run "$projects/regex/Main.moi"
+    # Exercise >80k tokens in one imported file without a deeply nested
+    # expression. The bundled bootstrap used to overflow during rebasing.
+    largeDir="$out/large"
+    mkdir -p "$largeDir/model"
+    awk 'BEGIN {
+        print "package demo.model"
+        for (i = 0; i < 128; i++) {
+            print "func value" i "(): int { var x = 0"
+            for (j = 0; j < 128; j++) print "x = x + 1"
+            print "return x }"
+        }
+        print "public func Values(): int { return value127() }"
+    }' > "$largeDir/model/Values.moi" || exit 1
+    printf '%s\n' 'package demo' 'import demo.model.Values' 'func main(): int { return Values() - 86 }' > "$largeDir/Main.moi"
+    expect large-import 42 - "$compiler" run "$largeDir/Main.moi"
+
     headerDir="$out/headers"
     mkdir -p "$headerDir/model"
     printf '%s\n' 'package demo.model;' 'public class User { private id: string }' > "$headerDir/model/User.moi"

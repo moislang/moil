@@ -418,6 +418,8 @@ class AnalysisResult {
         if cx.error_phase == 34 { code = 4022 }
         if cx.error_phase == 35 { code = 5003 }
         if cx.error_phase == 37 { code = 5005 }
+        if cx.error_phase == 39 { code = 4024 }
+        if cx.error_phase == 40 { code = 1002 }
         if cx.error_phase == 38 { code = 4023 }
         if cx.error_phase == 36 { code = 5004 }
 
@@ -495,6 +497,8 @@ class AnalysisResult {
         if code == 4020 { return "duplicate method declaration" }
         if code == 4021 { return "ambiguous imported function" }
         if code == 5005 { return "incompatible access or escaping pointer loan" }
+        if code == 4024 { return "interpolation requires a string, integer or boolean" }
+        if code == 1002 { return "invalid string interpolation" }
         if code == 4023 { return "field is private to its declaring type" }
         if code == 5004 { return "direct native runtime access bypasses memory isolation" }
         if code == 5003 { return "cannot prove pulsar capture is isolated" }

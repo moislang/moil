@@ -21,11 +21,50 @@ bootstrap/library/
 ├── io/               FileSystem
 ├── net/address/      Ipv4Address
 ├── serialization/json/ JsonFrame, JsonWriter
-└── testing/assertions/ Assertions
+├── testing/assertions/ Assertions
+└── text/             Regex, RegexProgram
 ```
 
 `moislang.properties` declares the library root package `mois.library`, so
 applications can add this folder to `library.paths` and import its packages.
+
+## Regular expressions (preview)
+
+Use `import mois.library.text.Regex` with `bootstrap/library` on
+`library.paths`. The [example project](../../bootstrap/fixtures/projects/regex/Main.moi)
+runs with the self-hosted compiler.
+
+```moi
+let regex = Regex()
+let code = regex.compile(textBytes("^MOI-\\d+$"))
+let ticket = "MOI-${6 * 7}"
+Console.printline("${ticket} matches ${code.matches(textBytes(ticket))}")
+```
+
+The result is `MOI-42 matches true`. Compilation copies the pattern.
+Use `isValid()` or `errorOffset()` before reusing the program. The offset
+is a zero-based byte index on failure and -1 on success. An invalid
+program returns false for both operations. `matches` requires the whole
+input and `search` accepts a match at any byte boundary, including at EOF.
+
+- Parentheses group alternatives separated by `|`. Concatenation binds
+  more tightly than alternation. Empty branches match the empty string.
+- `*`, `+` and `?` repeat the preceding atom or group. Stacked quantifiers,
+  unclosed groups and classes, descending ranges and dangling escapes fail.
+- `^` and `$` anchor to the absolute start and end. Dot excludes LF.
+  Bracket classes support ranges and leading `^` negation.
+- `\d`, `\w` and `\s` use ASCII digits, word bytes and whitespace.
+  Capital letters negate those classes. Use `\n`, `\r` and `\t` for
+  controls. Escape punctuation with a backslash. Moi string literals
+  require doubling regex backslashes.
+
+Both arguments are byte arrays. UTF-8 literal sequences match exactly.
+Dot, ranges and repetition operate on individual bytes. Group an entire
+multibyte literal to repeat it. Captures, backreferences, lookaround,
+Unicode categories and counted quantifiers are outside this subset.
+Braces are literal. The matcher uses active states and a visit stamp per
+input position. For pattern length m and input length n it uses O(m + 1)
+working space and O((m + 1)(n + 1)) time, including nullable loops.
 
 ## Domain model
 

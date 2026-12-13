@@ -216,8 +216,12 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         Console.printline("")
         return
     }
-    if cx.error_phase == 37 || cx.error_phase == 38 {
-        if cx.error_phase == 37 {
+    if cx.error_phase == 37 || cx.error_phase == 38 || cx.error_phase == 39 || cx.error_phase == 40 {
+        if cx.error_phase == 40 {
+            Console.print("error[MOISL1002]: invalid string interpolation at line ")
+        } else if cx.error_phase == 39 {
+            Console.print("error[MOISL4024]: interpolation requires a string, integer or boolean at line ")
+        } else if cx.error_phase == 37 {
             Console.print("error[MOISL5005]: incompatible access or escaping pointer loan at line ")
         } else {
             Console.print("error[MOISL4023]: field is private to its declaring type at line ")

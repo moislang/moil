@@ -1,0 +1,35 @@
+package bootstrap.fixture
+
+import builtin.io.console
+
+func main(): int {
+    let regex = Regex()
+    let identifier = regex.compile(textBytes("^[A-Za-z_]\\w*$"))
+    if !(identifier.isValid()) { return 1 }
+    if !(identifier.matches(textBytes("Moi_42"))) { return 2 }
+    if identifier.search(textBytes("42Moi")) { return 3 }
+    let version = regex.compile(textBytes("(moi|lang|v)\\d+\\.\\d+(-dev)?"))
+    if !(version.matches(textBytes("lang1.02-dev"))) { return 4 }
+    if !(version.search(textBytes("release v2.1!"))) { return 5 }
+    if version.matches(textBytes("v1a0")) { return 6 }
+    if version.matches(textBytes("moi1.0!")) { return 7 }
+    let nullable = regex.compile(textBytes("^(a?|aa)*b$"))
+    if nullable.matches(textBytes("aaaaaaaaaaaaaaaaaaaaaaaaaaaa")) { return 8 }
+    if !(nullable.matches(textBytes("b"))) { return 9 }
+    let blank = regex.compile(textBytes(""))
+    if !(blank.matches(textBytes(""))) { return 10 }
+    if !(blank.search(textBytes("abc"))) { return 11 }
+    let utf = regex.compile(textBytes("olá\\s+[^0-9]."))
+    if !(utf.search(textBytes("olá xy"))) { return 12 }
+    if utf.search(textBytes("olá 1x")) { return 13 }
+    let bad = regex.compile(textBytes("a[z-a]"))
+    if bad.errorOffset() != 1 || bad.search(textBytes("a")) { return 14 }
+    let group = regex.compile(textBytes("(abc"))
+    if group.isValid() { return 15 }
+    let repeat = regex.compile(textBytes("a**"))
+    if repeat.isValid() { return 16 }
+    let slash = regex.compile(textBytes("abc\\"))
+    if slash.isValid() { return 17 }
+    Console.printline("regex ok")
+    return 0
+}

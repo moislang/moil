@@ -2,6 +2,83 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-13 — interpolation and regex ([#158](https://github.com/moislang/moil/issues/158), [#159](https://github.com/moislang/moil/issues/159))
+
+Working tree based on `cde86e0d08dd1ffb646796392d2f010927fe96cd`, Darwin
+ARM64 with the pinned v0.4.2 binary. The bundled bootstrap run selected
+`BOOTSTRAP_HOST=Darwin-x86_64`. Both images from `bootstrap-fixed-point`
+matched SHA-256
+`2c777198f2b0a3b101c2a99cdc24461acf7d987aab080feb48c7286beab2a610`.
+
+- `bootstrap-vm` compared `StringInterpolation` with the reference image
+  executor and the expected output. The two calls append once each,
+  printing `12:2`. Other checks cover nested quotes, escaped markers,
+  UTF-8, arithmetic, boolean results, zero and signed 32-bit endpoints.
+- The same five portable targets listed under #103 passed on the bundled
+  Darwin route with the new features. `bootstrap-project`,
+  `bootstrap-analysis-identity` and `bootstrap-analysis-recovery` passed.
+  The native Darwin compiler also passed `bootstrap-vm` and
+  `bootstrap-library` and `bootstrap-native`. The native interpolation output
+  matched the VM with zero live blocks at exit.
+  `bootstrap-native-self` produced identical assembly for three stages
+  (SHA-256 `c1bb41ee1bc0edd57143fe400d9164575f40b977b1bf563b38c2c11206043e4d`).
+- `bootstrap-diagnostics` checked CLI and schema 2. Empty and unfinished
+  interpolations each produced only MOISL1002 at bytes 62..64. An array
+  produced MOISL4024 at 64..65. The positive fixture had no diagnostics.
+- `bootstrap-regex` printed `regex ok` on the self-hosted VM. The same
+  joined source assembled and ran on Darwin ARM64, returning 0 with
+  zero live blocks. The project fixture imported the library and printed
+  `MOI-42 matches true`. The six existing `bootstrap-library-root` cases
+  retained their expected outputs and statuses.
+- An additional local differential probe ran 28 ASCII patterns against
+  37 inputs using both full matches and searches. All 2072 native results
+  agreed with Python's `re.fullmatch` and `re.search`. This sampled the
+  documented intersection, including nested nullable groups. The fixture
+  suite remains the reproducible gate. Regex consumes bytes, and the
+  transitional source checker lacks the self-hosted `textBytes` builtin.
+
+## 2026-12-12 — bundled self-host token offsets ([#103](https://github.com/moislang/moil/issues/103))
+
+On `cde86e0d08dd1ffb646796392d2f010927fe96cd`, the Linux x86_64 CI
+report showed smoke passing, followed by `value stack overflow` and
+status 70 during `--self-build`. On Darwin ARM64 the pinned v0.4.2
+toolchain reproduced both results when selecting the bundled route with
+`BOOTSTRAP_HOST=Darwin-x86_64`. This selects the Makefile branch and
+does not emulate an Intel CPU. Instrumenting an isolated staged copy
+localized the failure to lexing. A separate 100000-element indexed
+rewrite also exited 70 with the same message.
+
+The cursor now records absolute offsets as tokens are emitted. The
+portable project gate generates over 80000 tokens in an imported file.
+Running that input through the old bundle exited 70 and the corrected
+bundle returned 42. The split-file negative case still locates EOF at
+bytes 38..38. The fixed bundled path passed bootstrap-project, and the
+pinned analysis recovery, syntax and index checks passed.
+
+With MOIL pointing at the checksummed v0.4.2 binary and isolated build
+directories, the following sequence passed on the corrected Darwin
+bundle, using the Makefile override above.
+
+```sh
+bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli
+```
+
+Both SnBC stages matched SHA-256
+`de8911e48852d4c67a6c2d291e40b78ae71ef91d454d8ba345aa0b8429baa6cf`.
+The same five targets passed under Linux x86_64 emulation in Ubuntu
+24.04 with the pinned Linux binary. Both Linux stages had the Darwin
+hash above. This run began before the interpolation and regex changes.
+An extra Darwin `bootstrap-native` run forcing the transitional bundle
+failed the VM half of `PulsarProgress`. The old bundle and the bundle
+with both features each printed only one of the two expected lines in
+three isolated reruns. The default ARM64 compiler's VM printed both
+lines in all three reruns. All three generated the same fixture image
+(SHA-256 `86ec184f248d3acd3384b0a25ee94a96f38566f319afe0a904e197a43a490959`).
+The progress assertion remains in place.
+
+This change removes the per-token rewrite from the compiler. It makes
+no claim about arbitrary indexed writes in the external executor.
+
 ## 2026-12-12 — local Pointer contracts and project boundaries
 
 Working tree based on `3abd287`. The [Pointer subset](../architecture/pointer-trait.md)

@@ -66,6 +66,17 @@ func emitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
             return
         }
         emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
+        if bg.na[nd] == 66 {
+            if cx.failed != 0 { return }
+            if isIntType(cx.expr_ty) { emitDecimalText(bg, cx, code, fat, fb) }
+            else if isBoolType(cx.expr_ty) { emitBooleanText(bg, code, fat, fb) }
+            else if isStringType(cx.expr_ty) == false {
+                typeFail(src, cx, 39, exprStart(bg, bg.nb[nd]))
+                return
+            }
+            cx.expr_ty = -3
+            return
+        }
         let operandType = cx.expr_ty
         let start = tokenStart(bg, bg.nd[nd])
         if bg.na[nd] == 35 {

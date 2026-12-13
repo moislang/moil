@@ -87,7 +87,7 @@ func recordFailure(src: int[], bg: CompilerState, cx: CompilerContext, failure: 
         failure.push(start + bg.tn[cx.error_token])
         return
     }
-    if cx.error_phase == 3 || cx.error_phase == 19 || cx.error_phase == 30 || cx.error_phase == 31 || cx.error_phase == 32 || cx.error_phase == 33 || cx.error_phase == 34 || cx.error_phase == 35 || cx.error_phase == 36 || cx.error_phase == 37 || cx.error_phase == 38 { failure.push(cx.error_end); return }
+    if cx.error_phase == 3 || cx.error_phase == 19 || cx.error_phase == 30 || cx.error_phase == 31 || cx.error_phase == 32 || cx.error_phase == 33 || cx.error_phase == 34 || cx.error_phase == 35 || cx.error_phase == 36 || cx.error_phase == 37 || cx.error_phase == 38 || cx.error_phase == 39 || cx.error_phase == 40 { failure.push(cx.error_end); return }
     failure.push(start + 1)
 }
 

@@ -1,0 +1,6 @@
+package bootstrap.fixture
+
+func main(): int {
+    let text = "${[1, 2]}"
+    return 0
+}

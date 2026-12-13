@@ -378,3 +378,100 @@ func emitPrint(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], 
     cx.expr_ty = 0
 }
 
+
+func emitTextConstant(bg: CompilerState, code: int[], bytes: int[]): unit {
+    code.push(3)
+    pushU32(code, internBytes(bytes, bg))
+}
+
+func emitBooleanText(bg: CompilerState, code: int[], fat: int[], fb: int[]): unit {
+    let otherwise = emitJump(code, 31)
+    emitTextConstant(bg, code, [116, 114, 117, 101])
+    let done = emitJump(code, 30)
+    patchAt(code, fat, fb, otherwise)
+    emitTextConstant(bg, code, [102, 97, 108, 115, 101])
+    patchAt(code, fat, fb, done)
+}
+
+func emitTempStore(code: int[], slot: int): unit {
+    code.push(9)
+    pushU32(code, slot)
+    code.push(6)
+}
+
+func emitTempLoad(code: int[], slot: int): unit {
+    code.push(8)
+    pushU32(code, slot)
+}
+
+// Use ordinary image operations so the seed VM and both backends agree.
+// Scratch slots live only for this conversion, after operand evaluation.
+func emitDecimalText(bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[]): unit {
+    let value = cx.locals
+    let negative = value + 1
+    let digits = value + 2
+    let result = value + 3
+    if result >= 256 { fail(cx); return }
+    if cx.water <= result { cx.water = result + 1 }
+    emitTempStore(code, value)
+    emitTempLoad(code, value)
+    emitDefault(bg, code, -1)
+    code.push(26)
+    emitTempStore(code, negative)
+
+    // Work in the negative half of the range to include the minimum int.
+    emitTempLoad(code, negative)
+    code.push(18)
+    let ready = emitJump(code, 31)
+    emitTempLoad(code, value)
+    code.push(17)
+    emitTempStore(code, value)
+    patchAt(code, fat, fb, ready)
+    var digit = 0
+    while digit < 10 {
+        emitTextConstant(bg, code, [48 + digit])
+        digit = digit + 1
+    }
+    code.push(39)
+    pushU32(code, 10)
+    emitTempStore(code, digits)
+    emitDefault(bg, code, -3)
+    emitTempStore(code, result)
+
+    // Prepend digits[-(value % 10)] at least once, including for zero.
+    let loopStart = code.len()
+    emitTempLoad(code, digits)
+    emitTempLoad(code, value)
+    code.push(1)
+    pushI64(code, 10)
+    code.push(16)
+    code.push(17)
+    code.push(40)
+    emitTempLoad(code, result)
+    code.push(12)
+    emitTempStore(code, result)
+    emitTempLoad(code, value)
+    code.push(1)
+    pushI64(code, 10)
+    code.push(15)
+    emitTempStore(code, value)
+    emitTempLoad(code, value)
+    emitDefault(bg, code, -1)
+    code.push(24)
+    code.push(31)
+    pushU32(code, loopStart - (code.len() + 4))
+
+    emitTempLoad(code, negative)
+    let positive = emitJump(code, 31)
+    emitTextConstant(bg, code, [45])
+    emitTempLoad(code, result)
+    code.push(12)
+    emitTempStore(code, result)
+    patchAt(code, fat, fb, positive)
+    emitTempLoad(code, result)
+    // Drop owned temporaries before the next expression reuses the slots.
+    emitDefault(bg, code, -1)
+    emitTempStore(code, result)
+    emitDefault(bg, code, -1)
+    emitTempStore(code, digits)
+}

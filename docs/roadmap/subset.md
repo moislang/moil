@@ -17,6 +17,27 @@ a previous stage can compile it.
 | Full compatibility | Not demonstrated                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `moisc` corpus with differential results and explicit gaps                                                                                                                                                                               |
 | Analysis API | Schema 2 collects bounded lexical, parse, borrow and independent emission diagnostics. Schema 3 adds AST node relationships, declaration ranges and doc spans. Schema 4 adds source-local scopes, `let`/`var`/parameter symbols and direct identifier uses. The CLI defaults to schema 1. | Complete semantic diagnostics before emission, full name resolution, types, project analysis and incremental indexes. |
 
+## String interpolation (preview)
+
+The self-hosted compiler accepts expressions between `${` and `}` inside
+double quotes. Each expression runs once in source order. Strings retain
+their bytes, booleans render as `true` or `false` and integers use decimal
+notation. Escape the dollar with a backslash to keep the marker literal.
+
+```moi
+let name = "Moi"
+Console.printline("Olá, ${name}! ${6 * 7} ${true}")
+Console.printline("\${name}")
+```
+
+The lines print `Olá, Moi! 42 true` and `${name}`. The ordinary expression
+grammar handles calls, nested strings and comments. The lexer limits
+interpolation nesting to 32. Empty or unterminated markers report
+`MOISL1002`. Unsupported values such as arrays report `MOISL4024`.
+There are no format specifiers or implicit object conversions.
+Decimal conversion uses four temporary local slots within the existing
+256-slot limit. The compiler emits existing image operations.
+
 ## Experimental pointer contracts
 
 The [Pointer trait subset](../architecture/pointer-trait.md) is available

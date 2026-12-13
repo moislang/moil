@@ -222,6 +222,29 @@ func atStructLit(bg: CompilerState, cx: CompilerContext, lhs: int): bool {
     return false
 }
 
+// A head (66) or middle (67) ends in two delimiter bytes. Exclude
+// the brace so decodeString can strip one delimiter at either end.
+func parseInterpolation(src: int[], bg: CompilerState, cx: CompilerContext): int {
+    var result = -1
+    while cx.failed == 0 {
+        let token = cx.pos
+        let kind = kindOf(bg, cx)
+        if kind != 66 && kind != 67 && kind != 68 { fail(cx); return -1 }
+        var length = bg.tn[token]
+        if kind != 68 { length = length - 1 }
+        let part = node(bg, 3, bg.ts[token], length, -1, -1)
+        if result < 0 { result = part }
+        else { result = node(bg, 6, 34, result, part, token) }
+        bump(cx)
+        if kind == 68 { return result }
+        let value = parseExpr(src, bg, cx, 1)
+        if cx.failed != 0 { return -1 }
+        let rendered = node(bg, 5, 66, value, -1, token)
+        result = node(bg, 6, 34, result, rendered, token)
+    }
+    return -1
+}
+
 func parsePrimary(src: int[], bg: CompilerState, cx: CompilerContext): int {
     if cx.failed != 0 { return -1 }
     let k = kindOf(bg, cx)
@@ -231,6 +254,7 @@ func parsePrimary(src: int[], bg: CompilerState, cx: CompilerContext): int {
         bump(cx)
         return node(bg, 1, v, start, -1, -1)
     }
+    if k == 66 { return parseInterpolation(src, bg, cx) }
     if k == 3 {
         let s = bg.ts[cx.pos]
         let n = bg.tn[cx.pos]

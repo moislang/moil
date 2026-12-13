@@ -358,6 +358,7 @@ func borrowExpr(src: int[], bg: CompilerState, cx: CompilerContext, frame: Borro
             return 0
         }
         let operand = borrowExpr(src, bg, cx, frame, bg.nb[nd], 0)
+        if bg.na[nd] == 66 { return -3 }
         if bg.na[nd] == 42 { return -2 }
         return operand
     }

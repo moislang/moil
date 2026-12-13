@@ -25,43 +25,82 @@ func punctPair(src: int[], lx: LexerCursor, a: int, b: int): bool {
     return true
 }
 
-func lexString(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor): unit {
-    let start = lx.i
-    let line = lx.line
-    lx.i = lx.i + 1
-    var go = 1
-    while go == 1 {
-        if lx.i >= src.len() {
-            fail(cx)
-            go = 0
-        } else {
-            let d = src[lx.i]
-            if d == 10 {
-                fail(cx)
-                go = 0
-            } else {
-                if d == 92 {
-                    lx.i = lx.i + 1
-                    if lx.i >= src.len() {
-                        fail(cx)
-                        go = 0
-                    } else {
-                        lx.i = lx.i + 1
-                    }
-                } else {
-                    if d == 34 {
-                        lx.i = lx.i + 1
-                        go = 0
-                    } else {
-                        lx.i = lx.i + 1
-                    }
-                }
-            }
+// Leave the matching brace for the following segment. Nested literals and
+// comments consume their own delimiters through the ordinary lexer.
+func lexInterpolation(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor): unit {
+    var braces = 0
+    while lx.i < src.len() && cx.failed == 0 {
+        if src[lx.i] == 125 {
+            if braces == 0 { return }
+            braces = braces - 1
         }
+        if src[lx.i] == 123 { braces = braces + 1 }
+        lexOne(src, bg, cx, lx)
     }
-    if cx.failed == 0 {
-        pushTok(bg, 3, start, lx.i - start, 0, line)
+    fail(cx)
+}
+
+func lexString(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor): unit {
+    var start = lx.i
+    var line = lx.line
+    var segment = 3
+    lx.i = lx.i + 1
+    while lx.i < src.len() {
+        let d = src[lx.i]
+        if d == 10 { fail(cx); return }
+        if d == 34 {
+            lx.i = lx.i + 1
+            pushTok(bg, segment, lx.firstByte + start, lx.i - start, 0, line)
+            return
+        }
+        if d == 92 {
+            lx.i = lx.i + 1
+            if lx.i >= src.len() { fail(cx); return }
+        } else if d == 36 && punctPair(src, lx, 36, 123) {
+            let marker = lx.i
+            var kind = 66
+            if segment == 68 { kind = 67 }
+            lx.i = lx.i + 2
+            pushTok(bg, kind, lx.firstByte + start, lx.i - start, 0, line)
+            if lx.interpolationDepth >= 32 { fail(cx) }
+            lx.interpolationDepth = lx.interpolationDepth + 1
+            let firstToken = bg.tk.len()
+            lexInterpolation(src, bg, cx, lx)
+            if bg.tk.len() == firstToken { fail(cx) }
+            lx.interpolationDepth = lx.interpolationDepth - 1
+            if cx.failed != 0 {
+                if cx.error_start < 0 {
+                    cx.error_phase = 40
+                    cx.error_start = lx.firstByte + marker
+                    cx.error_end = cx.error_start + 2
+                    cx.error_line = line
+                }
+                // Close the failed segment in analysis mode so a missing
+                // operand or brace does not consume the next statement.
+                if cx.analysisMode != 0 && cx.error_phase == 40 {
+                    recordAnalysisError(cx)
+                    cx.failed = 0
+                    cx.error_start = -1
+                    if bg.tk.len() == firstToken {
+                        pushTok(bg, 3, lx.firstByte + lx.i, 0, 0, lx.line)
+                    }
+                    let tail = lx.i
+                    if lx.i < src.len() && src[lx.i] == 125 {
+                        lx.i = lx.i + 1
+                        while lx.i < src.len() && src[lx.i] != 10 && src[lx.i] != 34 { lx.i = lx.i + 1 }
+                        if lx.i < src.len() && src[lx.i] == 34 { lx.i = lx.i + 1 }
+                    }
+                    pushTok(bg, 68, lx.firstByte + tail, lx.i - tail, 0, lx.line)
+                }
+                return
+            }
+            segment = 68
+            start = lx.i
+            line = lx.line
+        }
+        lx.i = lx.i + 1
     }
+    fail(cx)
 }
 
 func lexNumber(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor): unit {
@@ -89,7 +128,7 @@ func lexNumber(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCurs
         }
     }
     if cx.failed == 0 {
-        pushTok(bg, 2, start, lx.i - start, v, line)
+        pushTok(bg, 2, lx.firstByte + start, lx.i - start, v, line)
     }
 }
 
@@ -110,7 +149,7 @@ func lexIdent(src: int[], bg: CompilerState, lx: LexerCursor): unit {
         }
     }
     let n = lx.i - start
-    pushTok(bg, classify(src, start, n), start, n, 0, line)
+    pushTok(bg, classify(src, start, n), lx.firstByte + start, n, 0, line)
 }
 
 func lexLineComment(src: int[], lx: LexerCursor): unit {
@@ -176,7 +215,7 @@ func lexOne(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor)
         let isDoc = lx.i + 2 < src.len() && src[lx.i + 2] == 47
         lexLineComment(src, lx)
         if isDoc {
-            lx.docStarts.push(commentStart)
+            lx.docStarts.push(lx.firstByte + commentStart)
             lx.docLengths.push(lx.i - commentStart)
             lx.docEndLines.push(commentLine)
         }
@@ -187,7 +226,7 @@ func lexOne(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor)
         let isDoc = lx.i + 2 < src.len() && src[lx.i + 2] == 42
         lexBlockComment(src, cx, lx)
         if isDoc && cx.failed == 0 {
-            lx.docStarts.push(commentStart)
+            lx.docStarts.push(lx.firstByte + commentStart)
             lx.docLengths.push(lx.i - commentStart)
             lx.docEndLines.push(lx.line)
         }
@@ -210,7 +249,7 @@ func lexOne(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor)
         return
     }
     let line = lx.line
-    let start = lx.i
+    let start = lx.firstByte + lx.i
     if punctPair(src, lx, 61, 61) { pushTok(bg, 28, start, 2, 0, line); lx.i = lx.i + 2; return }
     if punctPair(src, lx, 33, 61) { pushTok(bg, 29, start, 2, 0, line); lx.i = lx.i + 2; return }
     if punctPair(src, lx, 60, 61) { pushTok(bg, 31, start, 2, 0, line); lx.i = lx.i + 2; return }
@@ -247,8 +286,8 @@ func lexOne(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor)
     lx.i = lx.i + 1
 }
 
-// Each file gets an independent cursor and EOF token. Rebase token
-// spellings only after lexing, so lookahead can never read the next file.
+// Read and classify bytes in file-local coordinates. Record absolute
+// spelling offsets once, including EOF, without rewriting the token array.
 func lexProjectFile(file: CompilerFile, bg: CompilerState, cx: CompilerContext): LexerCursor {
     file.firstToken = bg.tk.len()
     var line = file.firstLine
@@ -257,18 +296,13 @@ func lexProjectFile(file: CompilerFile, bg: CompilerState, cx: CompilerContext):
         if file.source[offset] == 10 { line = line + 1 }
         offset = offset + 1
     }
-    let cursor = lexBuffer(file.source, bg, cx, file.bodyStart, line)
+    let cursor = lexBuffer(file.source, bg, cx, file.bodyStart, line, file.firstByte)
     file.tokenLimit = bg.tk.len()
-    var token = file.firstToken
-    while token < bg.tk.len() {
-        bg.ts[token] = bg.ts[token] + file.firstByte
-        token = token + 1
-    }
     return cursor
 }
 
 func lexSources(src: int[], bg: CompilerState, cx: CompilerContext, scope: CompilerScope): LexerCursor {
-    if scope.files.len() == 0 || cx.failed != 0 { return lexBuffer(src, bg, cx, 0, 1) }
+    if scope.files.len() == 0 || cx.failed != 0 { return lexBuffer(src, bg, cx, 0, 1, 0) }
     var index = 0
     while index + 1 < scope.files.len() {
         let cursor = lexProjectFile(scope.files[index], bg, cx)
@@ -278,11 +312,11 @@ func lexSources(src: int[], bg: CompilerState, cx: CompilerContext, scope: Compi
     return lexProjectFile(scope.files[index], bg, cx)
 }
 
-func lexBuffer(src: int[], bg: CompilerState, cx: CompilerContext, start: int, firstLine: int): LexerCursor {
+func lexBuffer(src: int[], bg: CompilerState, cx: CompilerContext, start: int, firstLine: int, firstByte: int): LexerCursor {
     var docStarts: int[] = []
     var docLengths: int[] = []
     var docEndLines: int[] = []
-    var lx = LexerCursor { i: start, line: firstLine, docStarts: docStarts, docLengths: docLengths, docEndLines: docEndLines }
+    var lx = LexerCursor { interpolationDepth: 0, firstByte: firstByte, i: start, line: firstLine, docStarts: docStarts, docLengths: docLengths, docEndLines: docEndLines }
     cx.phase = 1
     var go = 1
     while go == 1 {
@@ -293,12 +327,15 @@ func lexBuffer(src: int[], bg: CompilerState, cx: CompilerContext, start: int, f
                 go = 0
             } else {
                 let origin = lx.i
+                if cx.analysisMode != 0 { cx.error_start = -1 }
                 cx.line = lx.line
                 lexOne(src, bg, cx, lx)
                 if cx.failed != 0 && cx.analysisMode != 0 {
-                    cx.error_start = origin
-                    cx.error_end = lx.i
-                    if cx.error_end <= origin { cx.error_end = origin + 1 }
+                    if cx.error_start < 0 {
+                        cx.error_start = firstByte + origin
+                        cx.error_end = firstByte + lx.i
+                    }
+                    if cx.error_end <= cx.error_start { cx.error_end = cx.error_start + 1 }
                     recordAnalysisError(cx)
                     cx.failed = 0
                     if lx.i <= origin { lx.i = origin + 1 }
@@ -310,7 +347,7 @@ func lexBuffer(src: int[], bg: CompilerState, cx: CompilerContext, start: int, f
         }
     }
     if cx.failed == 0 {
-        pushTok(bg, 0, lx.i, 0, 0, lx.line)
+        pushTok(bg, 0, lx.firstByte + lx.i, 0, 0, lx.line)
     }
     return lx
 }

@@ -46,7 +46,7 @@ func main(): int {
         analysisErrorPhases: [], analysisErrorTokens: [], analysisErrorStarts: [],
         analysisErrorEnds: [], analysisErrorLines: [], analysisErrorExpected: []
     }
-    let cursor = LexerCursor { i: 0, line: 1, docStarts: [], docLengths: [], docEndLines: [] }
+    let cursor = LexerCursor { interpolationDepth: 0, firstByte: 0, i: 0, line: 1, docStarts: [], docLengths: [], docEndLines: [] }
     independent.maxDiagnostics = 2
     independent.capture(source, state, context, cursor, 1)
     if independent.diagnosticCodes.len() != 2 { return 10 }

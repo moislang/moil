@@ -1,0 +1,19 @@
+package bootstrap.fixture
+
+import builtin.io.console
+
+func next(values: int[]): int {
+    values.push(0)
+    return values.len()
+}
+
+func main(): int {
+    let name = "Moi"
+    var values: int[] = []
+    Console.printline("Olá, ${name}! ${6 * 7} ${true} ${1 > 2}")
+    Console.printline("${next(values)}${next(values)}:${values.len()} ${-12345}")
+    Console.printline("🪐 ${"nested ${"ok"}"} \${literal} $")
+    let maximum = 2147483647
+    Console.printline("${-maximum - 1} ${maximum} ${1 /* } */ - 1}")
+    return 0
+}
