@@ -1,0 +1,17 @@
+package memory
+
+import builtin.memory.contract.Pointer
+import builtin.memory.pointer.SoloPointer
+
+func accept<P: Pointer>(pointer: P): int { return 1 }
+
+func main(): int {
+    var number = SoloPointer.new(40)
+    *number = *number + 2
+    let previous = number.replace(7)
+    let second = number
+    if second.read() != 7 { return 1 }
+    let text = SoloPointer.new("Moi")
+    if *text != "Moi" { return 2 }
+    return previous + accept(second) - 1
+}

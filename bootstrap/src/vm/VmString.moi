@@ -1,6 +1,6 @@
 package mois.compiler.vm
 
-import builtin.runtime
+import mois.compiler.runtime
 
 // Guest strings keep the host string (for printing and paths) and its bytes
 // in vm.stringBytes. stringSpans[handle] uses tag = start and value = length;
@@ -23,27 +23,10 @@ func vmNewStringFrom(vm: VmState, text: string, source: int[], start: int, lengt
     return vm.strings.len() - 1
 }
 
-// Provisional boundary (ADR-0004): converts a host string into bytes by
-// writing it to a scratch file and reading the bytes back. Native programs do
-// not need it (ADR-0006); it goes away once the executor is built natively.
-// The directory comes from the environment because a native Windows
-// executable has no /tmp: TEMP/TMP on Windows, TMPDIR on macOS, else /tmp.
-// An unset variable compares equal to "" in the seed; a variable set to an
-// empty value does not (identity comparison), which is not handled here.
-public func vmScratchPath(): string {
-    var directory = Runtime.environment("TEMP")
-    if directory == "" { directory = Runtime.environment("TMP") }
-    if directory == "" { directory = Runtime.environment("TMPDIR") }
-    if directory == "" { directory = "/tmp" }
-    return directory + "/mois-vm-string.bin"
-}
-
 func vmStringStart(vm: VmState, handle: int): int {
     let known = cellTag(vm.stringSpans[handle])
     if known >= 0 { return known }
-    let path = vmScratchPath() + vm.taskSuffix
-    Runtime.writeText(path, vm.strings[handle])
-    let bytes = read_bytes(path)
+    let bytes = textBytes(vm.strings[handle])
     let start = vm.stringBytes.len()
     var index = 0
     while index < bytes.len() {

@@ -1,0 +1,12 @@
+package memory
+
+import builtin.memory.pointer.SoloPointer
+
+func combine(first: SoloPointer<int>, second: SoloPointer<int>): int {
+    return *first + *second
+}
+
+func main(): int {
+    let number = SoloPointer.new(21)
+    return combine(number, number)
+}

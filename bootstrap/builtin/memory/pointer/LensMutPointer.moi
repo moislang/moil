@@ -1,0 +1,24 @@
+package builtin.memory.pointer
+
+import builtin.memory.contract.Pointer
+import builtin.memory.contract.Readable
+import builtin.memory.contract.Writable
+import builtin.memory.pointer.CorePointer
+
+class LensMutPointer<T> {
+    private var storage: CorePointer<T>
+
+    public method read(): T {
+        let cell = storage
+        return cell.read()
+    }
+
+    public method write(next: T): unit {
+        let cell = storage
+        cell.write(next)
+    }
+}
+
+impl Pointer for LensMutPointer<T> {}
+impl Readable for LensMutPointer<T> {}
+impl Writable for LensMutPointer<T> {}

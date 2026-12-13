@@ -5,7 +5,8 @@ The seed keeps its own diagnostic namespace: `MOISL1xxx` for lexical errors,
 type errors, and `MOISL5xxx` for borrow and capture errors. The implemented
 borrow and capture codes are `MOISL5001` (use after move; SPEC-0002,
 corresponds to `MOISL0240`), `MOISL5002` (move out of a field or element;
-corresponds to `MOISL0251`), and `MOISL5003` (pulsar capture).
+corresponds to `MOISL0251`), `MOISL5003` (pulsar capture), `MOISL5004`
+(direct calls to the appended native runtime) and `MOISL5005` (pointer loans).
 `MOISW0xxx` codes are warnings. `MOISL4013` and `MOISL4014` are reserved below
 and are not produced: a duplicate top-level function sets phase 16, and the
 formatter prints `MOISL3001`. `MOISL6017` is produced by the project formatter.
@@ -45,9 +46,12 @@ needs a recorded regression probe.
 | `MOISL4020` | Duplicate method name in one type, including a class method repeated in an `impl` | No reference differential for this compiler subset | Later method name | `InvalidDuplicateGenericMethod`, `InvalidClassImplMethod` |
 | `MOISL4021` | A top-level call names multiple imported functions with no local-package winner | No reference differential for package-scoped function lookup | Called name, mapped to its file | `homonyms/AmbiguousMain.moi` |
 | `MOISL4022` | Method name appears in more than one trait bound of a type parameter | No reference differential for this compiler subset | Method name at the call | `InvalidGenericAmbiguousBoundMethod` |
+| `MOISL4023` | Private field access from outside its type | Self-hosted subset | Field name | `PointerPrivate`, bytes 138..145 |
 | `MOISL5001` | Use of a moved value | `MOISL0240` | Used binding | `InvalidUseAfterMove`, `InvalidConditionalMove` |
 | `MOISL5002` | Cannot move a value out of a field or array element | `MOISL0251` | `.` of a field, or `[` of an index | `InvalidFieldMove`, `InvalidElementMove` |
 | `MOISL5003` | Pulsar capture cannot be proved isolated | No reference differential | Span recorded by phase 35 | phase 35 in `DiagnosticFormatter.moi`; JSON uses the same code |
+| `MOISL5004` | Direct native runtime access bypasses memory isolation | Native compilation with runtime declarations appended | Called method name, phase 36 | `InvalidPulsarAddress`, line 4, bytes 68..73 |
+| `MOISL5005` | Incompatible access or escaping pointer loan | Self-hosted subset | Owner or view name | `PointerOverlap`, `PointerEscape`, `PointerOwnerWrite` |
 | `MOISL4012` | Type does not satisfy its declared interface or trait contract (missing method, wrong arity or signature) | None: `moil check` v0.3.0 accepts the interface fixtures and rejects the trait fixtures earlier with `MOISL0102` | Contract name in the declaration | `InterfaceMissingMethod`, `InterfaceWrongSignature`, `TraitMissingMethod`, `TraitWrongArity` |
 | `MOISL4013` | Reserved for a missing, duplicated, or parameterized entry. Not emitted | No seed diagnostic | — | none |
 | `MOISL4014` | Reserved for a duplicate top-level function. Not emitted: phase 16 prints `MOISL3001` | `MOISL0120` | Duplicate name | none |

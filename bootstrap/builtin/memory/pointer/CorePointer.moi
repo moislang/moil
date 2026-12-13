@@ -1,0 +1,26 @@
+package builtin.memory.pointer
+
+import builtin.memory.contract.Pointer
+import builtin.memory.contract.Readable
+import builtin.memory.contract.Writable
+
+class CorePointer<T> {
+    private var value: T
+
+    public static method new<U>(initial: U): CorePointer<U> {
+        return CorePointer<U>(initial)
+    }
+
+    public method read(): T { return value }
+    public method write(next: T): unit { value = next }
+
+    public method replace(next: T): T {
+        let previous = value
+        value = next
+        return previous
+    }
+}
+
+impl Pointer for CorePointer<T> {}
+impl Readable for CorePointer<T> {}
+impl Writable for CorePointer<T> {}

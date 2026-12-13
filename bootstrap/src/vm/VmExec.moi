@@ -75,6 +75,24 @@ func vmRuntimeCall(vm: VmState, callId: int): unit {
         vmPush(vm, 3, vmNewStringFrom(vm, Runtime.readText(path), bytes, 0, bytes.len()))
         return
     }
+    if callId == 12 && argumentTag == 1 && argumentValue > 0 && argumentValue % 256 > 0 {
+        vmFail(vm, argumentValue % 256, argumentValue / 256)
+        return
+    }
+    if callId == 10 && argumentTag == 3 {
+        vmPush(vm, 4, vmBytesArray(vm, textBytes(vm.strings[argumentValue])))
+        return
+    }
+    if callId == 11 && argumentTag == 4 {
+        let bytes = vmHostBytes(vm, vm.arrays[argumentValue])
+        var index = 0
+        while index < bytes.len() {
+            if bytes[index] < 0 || bytes[index] > 255 { vmFail(vm, 2, 57); return }
+            index = index + 1
+        }
+        if vm.failed == 0 { vmPush(vm, 3, vmNewStringFrom(vm, bytesText(bytes), bytes, 0, bytes.len())) }
+        return
+    }
     if callId == 9 && argumentTag == 3 {
         vmPush(vm, 4, vmBytesArray(vm, read_dir(vm.strings[argumentValue])))
         return

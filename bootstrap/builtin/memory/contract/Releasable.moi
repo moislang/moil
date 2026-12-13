@@ -1,0 +1,5 @@
+package builtin.memory.contract
+
+trait Releasable {
+    method release(): unit
+}

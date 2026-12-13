@@ -1,0 +1,9 @@
+package memory
+
+import builtin.memory.pointer.CorePointer
+
+func main(): int {
+    var cell = CorePointer.new(39)
+    *cell = *cell + 3
+    return *cell
+}

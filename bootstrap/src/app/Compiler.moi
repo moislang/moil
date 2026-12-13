@@ -28,45 +28,71 @@ func printUsage(): unit {
 // of the target triple, 0 when none is given (default target), or -2 for
 // a malformed command line. Accepted forms:
 //   native | native <triple> | native --target <triple> | --target <triple>
-func nativeTargetIndex(resolver: NativeTargetResolver, scratchPath: string, argc: int): int {
-    let mode = resolver.optionKind(Runtime.argument(2), scratchPath)
+func nativeTargetIndex(resolver: NativeTargetResolver, argc: int): int {
+    let mode = resolver.optionKind(textBytes(Runtime.argument(2)))
     if mode == 1 {
         if argc == 3 { return 0 }
-        if argc == 4 && resolver.optionKind(Runtime.argument(3), scratchPath) != 2 { return 3 }
-        if argc == 5 && resolver.optionKind(Runtime.argument(3), scratchPath) == 2 { return 4 }
+        if argc == 4 && resolver.optionKind(textBytes(Runtime.argument(3))) != 2 { return 3 }
+        if argc == 5 && resolver.optionKind(textBytes(Runtime.argument(3))) == 2 { return 4 }
         return -2
     }
     if mode == 2 && argc == 4 { return 3 }
     return -2
 }
 
+func manifestPath(data: int[], start: int, count: int): string {
+    var bytes: int[] = []
+    var index = 0
+    while index < count {
+        bytes.push(data[start + index])
+        index = index + 1
+    }
+    return bytesText(bytes)
+}
+
+func runtimeFiles(): string[] {
+    let manifest = runtimeManifest()
+    var files: string[] = []
+    var start = 0
+    var index = 0
+    while index <= manifest.len() {
+        if index == manifest.len() || manifest[index] == 10 {
+            var end = index
+            if end > start && manifest[end - 1] == 13 { end = end - 1 }
+            if end > start { files.push(manifestPath(manifest, start, end - start)) }
+            start = index + 1
+        }
+        index = index + 1
+    }
+    return files
+}
+
 func compilerMain(): int {
     let argc = cliArgumentCount()
     let resolver = NativeTargetResolver()
-    let scratchPath = vmScratchPath()
     if argc == 0 && Runtime.environment("MOIL_SELF_BUILD") == "" {
         printUsage()
         return 2
     }
-    if argc > 0 && resolver.optionKind(Runtime.argument(0), scratchPath) == 10 {
+    if argc > 0 && resolver.optionKind(textBytes(Runtime.argument(0))) == 10 {
         if argc != 2 && argc != 4 {
             printUsage()
             return 2
         }
         var schemaVersion = 1
         if argc == 4 {
-            if resolver.optionKind(Runtime.argument(2), scratchPath) != 11 { printUsage(); return 2 }
-            schemaVersion = resolver.analysisSchemaVersion(Runtime.argument(3), scratchPath)
+            if resolver.optionKind(textBytes(Runtime.argument(2))) != 11 { printUsage(); return 2 }
+            schemaVersion = resolver.analysisSchemaVersion(textBytes(Runtime.argument(3)))
             if schemaVersion == 0 { printUsage(); return 2 }
         }
         let command = AnalysisCommand()
         return command.run(Runtime.argument(1), schemaVersion)
     }
     let project = ProjectCommand()
-    let projectStatus = project.dispatch(resolver, scratchPath, argc)
+    let projectStatus = project.dispatch(resolver, argc)
     if projectStatus >= 0 { return projectStatus }
     if argc == 1 {
-        let command = resolver.optionKind(Runtime.argument(0), scratchPath)
+        let command = resolver.optionKind(textBytes(Runtime.argument(0)))
         if command == 4 {
             printUsage()
             return 0
@@ -80,7 +106,7 @@ func compilerMain(): int {
             return 0
         }
     }
-    if argc == 0 || (argc == 1 && resolver.optionKind(Runtime.argument(0), scratchPath) == 3) {
+    if argc == 0 || (argc == 1 && resolver.optionKind(textBytes(Runtime.argument(0))) == 3) {
         return project.selfBuild()
     }
     var src: int[] = []
@@ -90,7 +116,7 @@ func compilerMain(): int {
         return runImage(src, 2)
     }
     userEnd = src.len()
-    if argc >= 3 { appendNativeRuntime(src) }
+    if argc >= 3 { appendNativeRuntime(src, runtimeFiles()) }
     var image: int[] = []
     var failure: int[] = []
     let analysis = AnalysisResult()
@@ -102,14 +128,14 @@ func compilerMain(): int {
         return 1
     }
     if argc >= 3 {
-        let targetIndex = nativeTargetIndex(resolver, scratchPath, argc)
+        let targetIndex = nativeTargetIndex(resolver, argc)
         if targetIndex == -2 {
             printUsage()
             return 2
         }
         var targetKind = 1
         if targetIndex > 0 {
-            targetKind = resolver.status(Runtime.argument(targetIndex), scratchPath)
+            targetKind = resolver.status(textBytes(Runtime.argument(targetIndex)))
             if targetKind == 0 {
                 Console.printline(resolver.diagnostic(targetKind))
                 return 1

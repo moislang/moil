@@ -1,0 +1,50 @@
+package builtin.memory.pointer
+
+import builtin.memory.contract.LocalOnly
+import builtin.memory.contract.Pointer
+import builtin.memory.contract.Readable
+import builtin.memory.contract.Releasable
+import builtin.memory.pointer.EchoPointer
+
+// One shared payload slot, one local pair of counts and a per-handle flag.
+// Removing the last payload leaves only the control data for observers.
+class OrbitPointer<T> {
+    private var slot: T[]
+    private var counts: int[]
+    private var active: bool
+
+    public static method new<U>(initial: U): OrbitPointer<U> {
+        var items: U[] = []
+        items.push(initial)
+        return OrbitPointer<U>(items, [1, 0], true)
+    }
+
+    public method read(): T { return slot[0] }
+    public method ownerCount(): int { return counts[0] }
+    public method observerCount(): int { return counts[1] }
+    public method isExclusive(): bool { return active && counts[0] == 1 }
+
+    public method share(): OrbitPointer<T> {
+        if active { counts[0] = counts[0] + 1 }
+        return OrbitPointer<T>(slot, counts, active)
+    }
+
+    public method observe(): EchoPointer<T> {
+        if active { counts[1] = counts[1] + 1 }
+        return EchoPointer<T>(slot, counts, active)
+    }
+
+    public method release(): unit {
+        if active {
+            active = false
+            counts[0] = counts[0] - 1
+            if counts[0] == 0 { slot.pop() }
+            slot = []
+        }
+    }
+}
+
+impl Pointer for OrbitPointer<T> {}
+impl Readable for OrbitPointer<T> {}
+impl LocalOnly for OrbitPointer<T> {}
+impl Releasable for OrbitPointer<T> {}

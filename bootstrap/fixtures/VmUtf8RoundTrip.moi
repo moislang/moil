@@ -1,0 +1,22 @@
+package probe
+
+import builtin.io.console
+
+func main(): int {
+    // Combining acute, embedded NUL, a three-byte scalar and a planet.
+    let original = [101, 204, 129, 0, 226, 130, 172, 240, 159, 170, 144]
+    let text = bytesText(original)
+    let copy = textBytes(text)
+    if copy.len() != original.len() { return 1 }
+    var index = 0
+    while index < copy.len() {
+        if copy[index] != original[index] { return 2 }
+        index = index + 1
+    }
+    copy[0] = 65
+    if original[0] != 101 { return 3 }
+    let again = textBytes(text)
+    if again[0] != 101 { return 4 }
+    Console.printline("é € 🪐")
+    return 0
+}

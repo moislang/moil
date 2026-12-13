@@ -1,0 +1,32 @@
+package builtin.memory.pointer
+
+import builtin.memory.contract.Pointer
+import builtin.memory.contract.Readable
+import builtin.memory.contract.Releasable
+import builtin.memory.contract.Writable
+
+// A slot is never refilled after release. All views of the same slot
+// observe invalidation, even after new allocations at the same depth.
+class RegionPointer<T> {
+    private var slot: T[]
+    public method isAlive(): bool { return slot.len() == 1 }
+    // pop is checked on both executors. Indexing an empty array can
+    // produce unit on this bootstrap, which must never pass for a T.
+    public method read(): T {
+        let value = slot.pop()
+        slot.push(value)
+        return value
+    }
+    public method write(next: T): unit {
+        slot.pop()
+        slot.push(next)
+    }
+    public method release(): unit {
+        if slot.len() == 1 { slot.pop() }
+    }
+}
+
+impl Pointer for RegionPointer<T> {}
+impl Readable for RegionPointer<T> {}
+impl Writable for RegionPointer<T> {}
+impl Releasable for RegionPointer<T> {}

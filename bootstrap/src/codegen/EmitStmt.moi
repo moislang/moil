@@ -61,6 +61,10 @@ func emitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
         return
     }
     if k == 5 {
+        if bg.na[nd] == 36 {
+            emitPointerAccess(src, bg, cx, code, fat, fb, nd, -1)
+            return
+        }
         emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
         let operandType = cx.expr_ty
         let start = tokenStart(bg, bg.nd[nd])
@@ -191,6 +195,9 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         return
     }
     let k = bg.nk[nd]
+    if (k == 27 || k == 28) && bg.loopLocals.len() > 0 {
+        releaseBindings(src, bg, cx, code, fat, fb, bg.loopLocals[bg.loopLocals.len() - 1], -1)
+    }
     if scopeEmitStmt(src, bg, cx, code, fat, fb, nd) != 0 { return }
     if k == 20 {
         emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
@@ -237,10 +244,17 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         if declaredType != 0 { ty = declaredType }
         var mutable = 1
         if k == 36 { mutable = 0 }
+        let moved = releaseSource(src, bg, cx, bg.nc[nd])
         let slot = addLocalWith(bg, cx, bg.na[nd], bg.nb[nd], ty, mutable)
         code.push(9)
         pushU32(code, slot)
         code.push(6)
+        if moved >= cx.firstBinding {
+            code.push(5)
+            code.push(9)
+            pushU32(code, moved)
+            code.push(6)
+        }
         return
     }
     if k == 23 {
@@ -251,6 +265,7 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
             code.push(5)
             if checkReturnType(src, bg, cx, nd, -4) != 0 { return }
         }
+        releaseBindings(src, bg, cx, code, fat, fb, cx.firstBinding, releaseSource(src, bg, cx, bg.nb[nd]))
         code.push(35)
         return
     }
@@ -288,6 +303,7 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
     if k == 26 {
         let saved = cx.locals
         emitForward(src, bg, cx, code, fat, fb, bg.nc[nd], 1)
+        if cx.failed == 0 { releaseBindings(src, bg, cx, code, fat, fb, saved, -1) }
         cx.locals = saved
         return
     }
@@ -460,6 +476,7 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
         }
         i = i + 1
     }
+    cx.firstBinding = cx.locals
     var code: int[] = []
     var fat: int[] = []
     var fb: int[] = []

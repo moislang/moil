@@ -1,0 +1,15 @@
+package memory
+
+import builtin.memory.contract.Pointer
+
+class OpaquePointer<T> {
+    private var item: T
+    public method read(): T { return item }
+}
+
+impl Pointer for OpaquePointer<T> {}
+
+func main(): int {
+    let opaque = OpaquePointer<int>(42)
+    return *opaque
+}

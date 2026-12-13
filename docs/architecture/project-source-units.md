@@ -1,7 +1,7 @@
 # Project source units
 
-`ProjectResolver` exposes the resolved project as file-local data before the
-transitional source join. After `visit` has validated package declarations and
+`ProjectResolver` exposes the resolved project as file-local data for project
+inspection. After `visit` has validated package declarations and
 built the import closure, `sourceOrder(model, text)` returns file indexes in
 deterministic emission order. `sourceUnit(model, text, order, position)` returns
 one `ProjectSourceUnit` for an index in that order.
@@ -26,15 +26,25 @@ import declaration's file, line and UTF-8 byte span. `MOISL6009` suggests
 checking the import name and project package/source-directory settings;
 `MOISL6010` explains that package imports need directory listing and suggests
 checking the explicit file path or setting `MOIS_MODULE_MANIFEST`. Compiler errors
-found after joining retain a note mapping the unit line and byte span back to
+found during parsing retain a note mapping the unit line and byte span back to
 their source file. The CLI shows the source line and one-based byte column.
 When only a line is known, the marker points to its first nonblank byte.
 
-The current project build still calls `join` and compiles one buffer. The new
-unit boundary is a preparatory API; parsing, semantic resolution and emission
-per file are not implemented by this slice. The compiler predecessor currently
-does not lower borrowing an element of an array of these objects, so callers
-request a unit by position instead of receiving an array of units.
+The project build uses `ProjectResolver.compilerScope`. Each `CompilerFile`
+retains its file index, path, original bytes, header boundary and half-open
+token range. The resolver passes the same snapshot to the import scope and
+lexer. Each lexer cursor stops at its own end of input. The parser predeclares
+types across the closure, parses declarations through each EOF, then checks
+implementations. A closing brace in a second file cannot close a function in
+the first. At a shared byte boundary the EOF token belongs to the preceding
+file. The split declaration fixture in `make bootstrap-project` checks that
+the error points to byte 38 of `left/Item.moi`.
+
+The frontend still rebases token offsets for name lookup and code generation.
+A common byte store preserves original spelling, including package headers.
+Type checking and emission share compiler state. Independent object emission,
+file-local spans throughout the syntax and symbol tables, and multi-file
+AnalysisApi results remain open.
 
 The fixture `ProjectSourceUnits.moi` checks order, path, package, source bytes
 and an import span. `ProjectSourceBindings.moi` checks type, builtin and package

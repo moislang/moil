@@ -1,0 +1,10 @@
+package probe
+func child() {
+    var values: int[] = []
+    values.pop()
+}
+func divide(value: int): int { return 1 / value }
+func main(): int {
+    pulsar child()
+    return divide(0)
+}

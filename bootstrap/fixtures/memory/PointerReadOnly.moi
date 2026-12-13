@@ -1,0 +1,18 @@
+package memory
+
+import builtin.memory.contract.Pointer
+import builtin.memory.contract.Readable
+
+class ViewPointer<T> {
+    private var item: T
+    public method read(): T { return item }
+}
+
+impl Pointer for ViewPointer<T> {}
+impl Readable for ViewPointer<T> {}
+
+func main(): int {
+    var view: ViewPointer<int> = ViewPointer<int>(1)
+    *view = 42
+    return *view
+}

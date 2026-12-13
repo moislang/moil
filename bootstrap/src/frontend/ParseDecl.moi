@@ -370,13 +370,14 @@ func parseFunc(src: int[], bg: CompilerState, cx: CompilerContext): unit {
 }
 
 // Register top-level type names before parsing signatures and bodies. A
-// project joins files into one token stream, so later files are visible here.
+// project exposes all file declarations before parsing any function body.
 // Duplicate checks use the file package; lookup also checks explicit imports.
 func predeclareTypes(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     var depth = 0
     var index = 0
     while index < bg.tk.len() {
         let kind = bg.tk[index]
+        if kind == 0 { depth = 0 }
         if depth == 0 && index + 1 < bg.tk.len() && bg.tk[index + 1] == 1 {
             var typeKind = -1
             if kind == 8 { typeKind = 0 }
@@ -399,7 +400,18 @@ func predeclareTypes(src: int[], bg: CompilerState, cx: CompilerContext): unit {
                     bg.st_ns.push(start)
                     bg.st_nl.push(length)
                     bg.st_kind.push(typeKind)
-                    bg.st_tp_count.push(0)
+                    // A method can return a generic class declared later
+                    // (including mutually referring owner/observer pairs).
+                    var arity = 0
+                    if index + 2 < bg.tk.len() && bg.tk[index + 2] == 30 {
+                        arity = 1
+                        var cursor = index + 3
+                        while cursor < bg.tk.len() && bg.tk[cursor] != 32 && bg.tk[cursor] != 0 && bg.tk[cursor] != 19 {
+                            if bg.tk[cursor] == 25 { arity = arity + 1 }
+                            cursor = cursor + 1
+                        }
+                    }
+                    bg.st_tp_count.push(arity)
                 }
             }
         }
@@ -412,7 +424,20 @@ func predeclareTypes(src: int[], bg: CompilerState, cx: CompilerContext): unit {
 func parseFile(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     cx.phase = 2
     predeclareTypes(src, bg, cx)
-    if cx.failed != 0 { return }
+    while cx.failed == 0 && cx.pos < bg.tk.len() {
+        parseFileDeclarations(src, bg, cx)
+        if cx.failed != 0 { return }
+        // Only the project driver may consume a file boundary.
+        if kindOf(bg, cx) != 0 { fail(cx); return }
+        if cx.pos + 1 >= bg.tk.len() {
+            if cx.analysisErrorPhases.len() == 0 { scopeValidateImplementations(src, bg, cx) }
+            return
+        }
+        bump(cx)
+    }
+}
+
+func parseFileDeclarations(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     if atTok(bg, cx, 6) {
         let origin = cx.pos
         bump(cx)
@@ -463,5 +488,4 @@ func parseFile(src: int[], bg: CompilerState, cx: CompilerContext): unit {
             }
         }
     }
-    if cx.analysisErrorPhases.len() == 0 { scopeValidateImplementations(src, bg, cx) }
 }

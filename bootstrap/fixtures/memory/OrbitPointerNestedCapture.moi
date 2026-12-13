@@ -1,0 +1,15 @@
+package memory
+import builtin.memory.pointer.OrbitPointer
+
+class Envelope<T> {
+    public var value: T
+}
+
+func process(data: Envelope<OrbitPointer<int>>): unit {}
+
+func main(): int {
+    let local = OrbitPointer.new(42)
+    let payload = Envelope<OrbitPointer<int>>(local)
+    pulsar process(payload)
+    return 0
+}

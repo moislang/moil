@@ -2,6 +2,163 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-12 — local Pointer contracts and project boundaries
+
+Working tree based on `3abd287`. The [Pointer subset](../architecture/pointer-trait.md)
+tracks [#157](https://github.com/moislang/moil/issues/157) under
+[#89](https://github.com/moislang/moil/issues/89). No independent DDC,
+clean-clone or release claim.
+
+On Darwin ARM64, `make bootstrap-pointers` ran all 29 entries of
+`bootstrap/fixtures/memory/manifest`. The VM path compiles project imports
+from disk. The native path stages a single compilation buffer. Nine programs
+returned 42 with matching output and zero live native blocks and bytes at
+exit. Nineteen programs failed compilation with the expected diagnostic in
+both modes and the recorded source range in project mode. A stale region
+pointer originally produced status 0. After switching to checked slot
+access, both executors reported `pop from empty array` and exited 70.
+The trap path does not emit a final native heap report. The example in
+the architecture document returned 42 through the project CLI.
+
+The ten executable cases were also emitted with
+`--target aarch64-unknown-linux-gnu`, assembled with GNU as, linked with
+`ld -static -e _start` and run in disposable Ubuntu 24.04 ARM64 with a
+ten-second timeout per program. All matched the Darwin VM statuses and
+output. All nine normal exits reported zero live blocks and bytes.
+
+The argument-transfer probe previously passed a SoloPointer through a
+function returning its argument, wrote 42 through the result and observed
+42 through the original. The revised checker reports MOISL5001 at bytes
+248..249. Using only the result returns 42. A duplicate argument fails
+at bytes 244..245. A generic container holding a local owner is rejected
+at the pulsar argument with MOISL5003.
+
+In an additional analysis check, the first run matched 112 of 116 cases.
+All four JSON schemas reported 3001 for PointerBound while the compiler
+reported 4016. After adding the missing generic trait diagnostic mappings
+to AnalysisResult, all 29 staged inputs matched across schemas 1 through 4.
+For each input, the probe checked the CLI exit status and first error code
+or absence of errors. The ten executable fixtures produced byte-identical
+assembly before and after the mapping fix, checked separately for Darwin
+and Linux ARM64.
+
+After the mapping fix the previous self-hosted compiler emitted the final
+Darwin compiler from the ordered native manifest. With that compiler
+and `-o bootstrap-build`, bootstrap-pointers, bootstrap-analysis-identity,
+bootstrap-analysis-recovery, bootstrap-fixed-point, bootstrap-seed-fixed-point
+and bootstrap-native-self passed. Four 404218-byte SnBC images matched at
+`53f0e5a3e6c98e6a376d1ace5dde91b0c81851ed1f6e4ac75f7fef9fe25662fd`.
+Three Darwin ARM64 assemblies matched at
+`a3481d19476bdbda6817e32ee42ed95b41e2b2bb907ede2577b53fd2ad73329a`.
+The last full VM self-build and Linux self-build below precede this
+diagnostic-only change.
+
+### Exclusive argument transfer before the JSON mapping fix
+
+The four Darwin SnBC images and bootstrap-vm-self matched at 403981 bytes, SHA-256
+`a72cdea4244eeb79d14f68fe031d72839bf595042ccc80e12755933671c0a086`.
+The three Darwin assembly stages matched at
+`a55764b146a2e3436a7da51eac9e5af8dd972a40ad3ff8267e97e2eaf24af346`.
+The strict Linux ARM64 runner again passed 13 differentials, project listing
+and three identical assembly stages at
+`0886e3bc68bdcb3e3bb44480dfec73fb022f3c3e865384aa97a35ab8fa99e768`.
+The project, generics, analysis, diagnostics, dispatch, VM, native, library,
+self-import, project closure, target selection and shared TEMP checks passed.
+
+### Bootstrap immediately before exclusive argument transfer
+
+The integrated Darwin tree passed bootstrap-check, bootstrap-project,
+bootstrap-generics, bootstrap-diagnostics, bootstrap-oop, bootstrap-vm,
+bootstrap-native, bootstrap-library, bootstrap-library-root,
+bootstrap-self-imports, bootstrap-self-project-closure, bootstrap-target-cli,
+bootstrap-concurrency and the analysis identity, recovery, syntax, names,
+types, visible-at, type-at and index checks. The final shared TEMP gate
+passed 1,000 invocations. Target selection alone does not establish native
+execution on other architectures.
+
+- bootstrap-vm-self matched the SnBC stages below.
+- bootstrap-fixed-point and bootstrap-seed-fixed-point produced four
+  identical 402891-byte SnBC stages with SHA-256
+  `72244f5a44b241d0ef3b11c3dc3bd24b976ebfc88e9a99ef432ce0c5349db62d`.
+- bootstrap-native-self compared three identical Darwin assemblies with
+  SHA-256 `4f28e732975475bb8bf85f087c8e9ec2b74e1802fee9de4ad9eb5eb203d5035e`.
+
+The strict Linux ARM64 runner also passed all 13 differentials, project
+listing and three-stage assembly comparison at
+`40e2119627050906c826dc49e4c110bdbbbbb19cbba6106ead2d8991356e6562`.
+
+### File boundaries before the pointer changes
+
+For [#27](https://github.com/moislang/moil/issues/27),
+[#28](https://github.com/moislang/moil/issues/28) and
+[#29](https://github.com/moislang/moil/issues/29), splitting a function
+across two files used to produce a runnable project returning 7.
+The same project now fails with MOISL2001 at line 3, bytes 38..38 in
+`left/Item.moi`. The source-unit and source-binding scripts passed.
+File-local lexing and parsing still feed shared semantic state and a
+common byte store. Separate object compilation remains pending.
+
+Before adding the Pointer contracts, the two SnBC chains and bootstrap-vm-self
+matched at `ae0f8187ca49bb9896d548f894bccb8edd2aec8b6583af0ec2ec7ee56daa2e53`.
+Darwin native stages matched at
+`f75042d8cd905e8d0ef1d22d88cd4b24ce2ba4abadd0dbdd401dd10921070d5b`.
+The strict Linux ARM64 runner passed 13 differentials and project listing.
+Three assembly stages matched at
+`5a5f3a2083ba7fbdbdbf3c30e6bc9e3fbb044a2e4b7f6e790c83a6f84c1dc877`.
+This Linux self-build predates the pointer changes.
+
+## 2026-12-12 — ARM64 text, VM and worker regression checks (#118, #87, #144)
+
+Local working tree based on `3abd287d919a2ab84c179fc3ed6f745741881b90`,
+Darwin ARM64, transitional `moil v0.3.0`. No clean checkout or independent
+DDC claim. Use an isolated `BUILD_DIR` and set `MOIL` to the transitional
+compiler. The self-hosted CLI on the search path emits bytecode for
+`build` and cannot replace that first-stage compiler.
+
+| Probe | Before | Observed after the change |
+|---|---|---|
+| Four simultaneous processes alternating help and Hello | 32 mismatches in 100 with shared TEMP, 0 with individual directories | `make bootstrap-concurrency` passed 10 batches of 100 with two more commands for separate project roots exporting homonymous types, statuses 42 and 43. Shared directory remained empty. |
+| `VmUtf8` | VM status 70 at byte 195 | VM and native printed `ação 🪐` and exited 0. `VmUtf8RoundTrip` checked combining characters, an embedded zero and independence of byte copies. |
+| Malformed input | Surrogate encoding in a string compiled | Five malformed inputs rejected in both compilation modes. All 20 schema 1–4 probes returned 1001 at the offending leading byte after a Unicode prefix. A damaged constant in a bytecode image trapped with status 70. |
+| `PulsarFailure` and `PulsarNestedFailure` | VM returned 0 and 42 respectively | VM and native returned 70 with one empty-pop message. `PulsarMainFailure` reported only division by zero. Each of the three cases passed 100 repetitions per executor. |
+| `PulsarAlias` | Additional regression coverage | Interface dispatch via a static method kept the alias within the snapshot. Worker printed 42 and parent returned 7. |
+
+Native ARM64 Linux probes ran in a disposable Ubuntu 24.04 container
+with binutils. The Darwin host emitted assembly with
+`--target aarch64-unknown-linux-gnu`. Each program was assembled with
+`as`, linked with `ld -static -e _start` and run with a ten-second timeout.
+The eight programs were Pulsar, PulsarProgress, PulsarAlias, PulsarFailure,
+PulsarNestedFailure, PulsarMainFailure, VmUtf8 and VmUtf8RoundTrip.
+These probes do not qualify a full Linux self-build or other platforms.
+
+A single Darwin `/usr/bin/time -l` comparison of the VM before and after
+collecting completed successful workers at spawn measured maximum RSS of
+16,793,600 and 4,571,136 bytes for 256 short tasks. For a binary task tree
+with six levels below the first worker the corresponding values were
+9,076,736 and 8,863,744 bytes. These probes used the intermediate build
+before the main-error priority fix. The VM still copies the guest arenas.
+Resource saturation, large mappings after a trap and unbounded workloads
+need separate qualification. Direct predecessor runs still need private
+scratch space and do not implement the native completion protocol.
+
+### Bootstrap and compatibility checks (#103, #86, #142)
+
+The previous seed produced different code for `binOp` and `vmRun` in
+`make bootstrap-seed-fixed-point`. The first stage was 162 bytes shorter.
+The second stage matched both images from `make bootstrap-fixed-point`.
+After `make bootstrap-seed-refresh`, the seed and both chains matched at
+389873 bytes, SHA-256
+`2887f87fda2f8c500f38f9804fb603b34d313cf84cab53dea2e3a03b9bca06ed`.
+This seed predates the final change in `VmLoad.moi` that submits a main
+failure to the completion channel.
+
+The library test harness now puts the builtin runtime import in the header
+of the combined fixture. The IntMap fixture supplies its third constructor
+argument. Missing heap and tree expectations were checked against ordered
+values, checksums and the reference executor. Map expectations cover
+replacement, collisions and 104 distinct keys. Existing snapshots were
+left intact. These are compatibility tests of the integer adapters.
+
 ## 2026-12-12 — project diagnostics and pulsar investigation (#28, #40, #144)
 
 Local macOS ARM64 working tree based on `1a3061394b45cae6ec5abbcc1fcd0af4e3d2b8a3`.

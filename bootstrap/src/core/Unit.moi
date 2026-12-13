@@ -112,9 +112,21 @@ func integerLiteralType(value: int): int {
     return -7
 }
 
-// File/package scope for a joined project unit. Offsets stay in the joined
-// buffer for now; package and import names are stored as bytes.
+// A file owns its original bytes and local header boundary. firstByte and
+// firstLine translate locations for consumers of the shared spelling store.
+class CompilerFile {
+    public var fileIndex: int
+    public var path: int[]
+    public var source: int[]
+    public var bodyStart: int
+    public var firstByte: int
+    public var firstLine: int
+    public var firstToken: int
+    public var tokenLimit: int
+}
+
 class CompilerScope {
+    public var files: CompilerFile[]
     public var bytes: int[]
     public var moduleStarts: int[]
     public var packageStarts: int[]
@@ -128,6 +140,21 @@ class CompilerScope {
         var index = 0
         while index < value.len() { bytes.push(value[index]); index = index + 1 }
         return start
+    }
+
+    // An EOF token can share a byte offset with the next file's start.
+    // Its token interval, including EOF, always has one owner.
+    private method containsToken(file: CompilerFile, token: int): bool {
+        return token >= file.firstToken && token < file.tokenLimit
+    }
+
+    public method tokenFile(token: int): int {
+        var index = 0
+        while index < files.len() {
+            if containsToken(files[index], token) { return index }
+            index = index + 1
+        }
+        return -1
     }
 
     public method addModule(start: int, packageName: int[]): unit {
@@ -249,12 +276,14 @@ struct CompilerState {
     public var impl_ns: int[]
     public var impl_nl: int[]
     public var fd_init: int[]
+    public var privateFields: int[]
     public var va_ns: int[]
     public var va_nl: int[]
     public var va_en: int[]
     public var lp_id: int[]
     public var lp_known: int[]
     public var lp_pos: int[]
+    public var loopLocals: int[]
     public var brk_at: int[]
     public var brk_lv: int[]
     public var cont_at: int[]
@@ -272,6 +301,7 @@ struct CompilerContext {
     public var ret_ty: int
     public var no_struct: int
     public var loc_base: int
+    public var firstBinding: int
     public var main_idx: int
     public var owner: int
     public var seq: int

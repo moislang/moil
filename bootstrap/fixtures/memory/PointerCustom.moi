@@ -1,0 +1,23 @@
+package memory
+
+import builtin.memory.contract.Pointer
+import builtin.memory.contract.Readable
+
+class CountingPointer<T> {
+    private var item: T
+    private var reads: int
+    public method read(): T {
+        reads = reads + 1
+        return item
+    }
+    public method count(): int { return reads }
+}
+
+impl Pointer for CountingPointer<T> {}
+impl Readable for CountingPointer<T> {}
+
+func main(): int {
+    let tracked: CountingPointer<int> = CountingPointer<int>(20, 0)
+    let total = *tracked + *tracked
+    return total + tracked.count()
+}

@@ -11,6 +11,7 @@ func scopeCur(bg: CompilerState, which: int): int {
 }
 
 func scopeLoopEnter(bg: CompilerState, cx: CompilerContext, pos: int, known: int): unit {
+    bg.loopLocals.push(cx.locals)
     bg.lp_id.push(cx.seq)
     bg.lp_known.push(known)
     bg.lp_pos.push(pos)
@@ -18,16 +19,19 @@ func scopeLoopEnter(bg: CompilerState, cx: CompilerContext, pos: int, known: int
 }
 
 func scopeLoopLeave(bg: CompilerState): unit {
+    var savedLocals: int[] = []
     var ids: int[] = []
     var ks: int[] = []
     var ps: int[] = []
     var i = 0
     while i + 1 < bg.lp_id.len() {
+        savedLocals.push(bg.loopLocals[i])
         ids.push(bg.lp_id[i])
         ks.push(bg.lp_known[i])
         ps.push(bg.lp_pos[i])
         i = i + 1
     }
+    bg.loopLocals = savedLocals
     bg.lp_id = ids
     bg.lp_known = ks
     bg.lp_pos = ps
@@ -187,7 +191,16 @@ func scopeEmitCtor(src: int[], bg: CompilerState, cx: CompilerContext, code: int
     cx.expr_ty = resultType
 }
 
+// Host conversions use one borrowed argument and return an owned copy.
+func hostBuiltinId(src: int[], s: int, n: int): int {
+    if isWord(src, s, n, 9, 116, 101, 120, 116, 66, 121, 116, 101, 115, 0, 0, 0) { return 10 }
+    if isWord(src, s, n, 9, 98, 121, 116, 101, 115, 84, 101, 120, 116, 0, 0, 0) { return 11 }
+    if isWord(src, s, n, 9, 116, 97, 115, 107, 69, 114, 114, 111, 114, 0, 0, 0) { return 12 }
+    return 0
+}
+
 func scopeBuiltinName(src: int[], s: int, n: int): int {
+    if hostBuiltinId(src, s, n) != 0 { return 1 }
     if isWord(src, s, n, 9, 112, 114, 105, 110, 116, 108, 105, 110, 101, 0, 0, 0) { return 1 }
     if isWord(src, s, n, 7, 112, 114, 105, 110, 116, 108, 110, 0, 0, 0, 0, 0) { return 1 }
     if isWord(src, s, n, 5, 112, 114, 105, 110, 116, 0, 0, 0, 0, 0, 0, 0) { return 1 }
@@ -414,3 +427,59 @@ func scopeEmitEnumMember(src: int[], bg: CompilerState, cx: CompilerContext, cod
     return 1
 }
 
+
+// Only a declared Releasable implementation opts into lexical cleanup.
+// Method names alone never install a destructor.
+func releaseMethod(src: int[], bg: CompilerState, ty: int): int {
+    if ty <= 0 { return -1 }
+    let owner = genericTypeBase(bg, ty)
+    var index = 0
+    while index < bg.impl_owner.len() {
+        if bg.impl_owner[index] == owner &&
+           isWord(src, bg.impl_ns[index], bg.impl_nl[index], 10, 82, 101, 108, 101, 97, 115, 97, 98, 108, 101, 0, 0) {
+            let contract = findStruct(src, bg, bg.impl_ns[index], bg.impl_nl[index])
+            var fn = 0
+            while fn < bg.fn_own.len() {
+                if bg.fn_own[fn] == contract && bg.fn_ar[fn] == 1 && bg.fn_return_ty[fn] == -4 &&
+                   isWord(src, bg.fn_ns[fn], bg.fn_nl[fn], 7, 114, 101, 108, 101, 97, 115, 101, 0, 0, 0, 0, 0) {
+                    return scopeFindMethod(src, bg, owner, bg.fn_ns[fn], bg.fn_nl[fn])
+                }
+                fn = fn + 1
+            }
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+func releaseSource(src: int[], bg: CompilerState, cx: CompilerContext, nd: int): int {
+    if nd < 0 || bg.nk[nd] != 4 { return -1 }
+    let slot = findLocal(src, bg, cx, bg.na[nd], bg.nb[nd])
+    if slot < cx.firstBinding || releaseMethod(src, bg, localTypeOf(bg, cx, slot)) < 0 { return -1 }
+    return slot
+}
+
+// Release in reverse declaration order. A transferred binding contains
+// unit. Preserve any return value already below the cleanup calls.
+func releaseBindings(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], first: int, returned: int): unit {
+    if bg.impl_owner.len() == 0 { return }
+    var slot = cx.locals
+    while slot > first {
+        slot = slot - 1
+        if slot != returned {
+            let target = releaseMethod(src, bg, localTypeOf(bg, cx, slot))
+            if target >= 0 {
+                code.push(8)
+                pushU32(code, slot)
+                code.push(5)
+                code.push(25)
+                let skip = emitJump(code, 31)
+                code.push(8)
+                pushU32(code, slot)
+                scopeCallOp(bg, code, target, 1, 0)
+                code.push(6)
+                patchAt(code, fat, fb, skip)
+            }
+        }
+    }
+}

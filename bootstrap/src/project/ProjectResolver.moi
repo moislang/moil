@@ -4,7 +4,7 @@ import builtin.runtime
 import mois.compiler.core
 import mois.compiler.runtime
 
-// Import closure and joined unit (SPEC-0003). Starting at the entry, every
+// Import closure and source units (SPEC-0003). Starting at the entry, every
 // import is resolved against the root with the longest package prefix:
 // `root.a.B` is the type file `<source root>/a/B.moi` when it exists (no
 // listing needed), otherwise `root.a.B` is a package and brings every `.moi`
@@ -12,6 +12,13 @@ import mois.compiler.runtime
 // toolchain. Files are emitted depth-first, imports in byte order, so the
 // dependencies of a file come before it.
 class ProjectResolver {
+    private method sourceImport(name: int[], text: ProjectText): bool {
+        if text.startsWith(name, text.builtinPrefix()) {
+            return text.underPackage(name, text.bytesOf("builtin.memory"))
+        }
+        return true
+    }
+
     public method visit(model: Project, file: int, entryFile: int, text: ProjectText, report: ProjectReport): unit {
         if report.failed() { return }
         if text.negate(model.markVisited(file)) { return }
@@ -58,7 +65,13 @@ class ProjectResolver {
                 report.fail(6009, path, header.importLine(item), start, start + name.len())
                 return
             }
-            if text.negate(text.startsWith(name, text.builtinPrefix())) {
+            if sourceImport(name, text) {
+                if text.startsWith(name, text.builtinPrefix()) {
+                    let root = PackageName(text.bytesOf("builtin.memory"))
+                    if model.findRoot(root, text) < 0 {
+                        model.addRoot(root, ProjectPath(text.bytesOf("bootstrap/builtin/memory")), 1)
+                    }
+                }
                 let files = resolveImport(model, name, path, header.importLine(item), start, text, report)
                 var index = 0
                 while index < files.len() {
@@ -191,9 +204,7 @@ class ProjectResolver {
         return order
     }
 
-    // Typed, file-local input to the future per-file compiler pipeline.
-    // This does not rewrite headers or combine source buffers. The existing
-    // build path still calls join until the frontend accepts these units.
+    // Deterministic order for both source inspection and compilation.
     public method sourceOrder(model: Project, text: ProjectText): int[] {
         return emissionOrder(model, text)
     }
@@ -236,7 +247,7 @@ class ProjectResolver {
             let importEntry = unit.importAt(importIndex)
             targetStarts.push(targetFiles.len())
             var files: int[] = []
-            if report.passing() && text.negate(text.startsWith(importEntry.name, text.builtinPrefix())) {
+            if report.passing() && sourceImport(importEntry.name, text) {
                 files = resolveImport(model, importEntry.name, unit.path, importEntry.line, importEntry.start, text, report)
             }
             var targetIndex = 0
@@ -250,8 +261,11 @@ class ProjectResolver {
         return ProjectSourceBindings(unit.fileIndex, targetStarts, targetCounts, targetFiles)
     }
 
-    // File-local package and import scope for the joined compiler pipeline.
-    public method compilerScope(model: Project, text: ProjectText): CompilerScope {
+    // Read each file once for this phase. Scope and lexer use the same
+    // snapshot, including the original package and import declarations.
+    public method compilerScope(model: Project, text: ProjectText, storage: int[]): CompilerScope {
+        model.order = emissionOrder(model, text)
+        var files: CompilerFile[] = []
         var bytes: int[] = []
         var moduleStarts: int[] = []
         var packageStarts: int[] = []
@@ -259,80 +273,45 @@ class ProjectResolver {
         var importFiles: int[] = []
         var importStarts: int[] = []
         var importCounts: int[] = []
-        let scope = CompilerScope(bytes, moduleStarts, packageStarts, packageCounts, importFiles, importStarts, importCounts)
-        var position = 0
-        while position < model.orderCount() {
-            let file = model.orderFile(position)
-            let packageName = model.filePackage(file)
-            let firstByte = model.unitFirstByte(position)
-            let packageBytes = packageName.bytes()
-            scope.moduleStarts.push(firstByte)
-            scope.packageStarts.push(scope.bytes.len())
-            scope.packageCounts.push(packageBytes.len())
-            var byte = 0
-            while byte < packageBytes.len() {
-                scope.bytes.push(packageBytes[byte])
-                byte = byte + 1
-            }
-            let path = model.filePath(file)
-            let source = text.readFile(path.bytes())
-            var starts: int[] = []
-            var counts: int[] = []
-            var lines: int[] = []
-            let header = SourceHeader(-1, 0, 0, 0, starts, counts, lines, 0, 0)
-            header.scan(source)
-            var imported = 0
-            while imported < header.importCount() {
-                let name = text.slice(source, header.importStart(imported), header.importLength(imported))
-                if text.negate(text.startsWith(name, text.builtinPrefix())) {
-                    scope.importFiles.push(position)
-                    scope.importStarts.push(scope.bytes.len())
-                    scope.importCounts.push(name.len())
-                    byte = 0
-                    while byte < name.len() {
-                        scope.bytes.push(name[byte])
-                        byte = byte + 1
-                    }
-                }
-                imported = imported + 1
-            }
-            position = position + 1
-        }
-        return scope
-    }
-
-    // One compilation unit: the files in order, each header (package and
-    // import declarations) replaced by spaces so that every byte keeps its
-    // offset and line inside its file. The parser accepts a unit without a
-    // package declaration.
-    public method join(model: Project, text: ProjectText): int[] {
-        model.order = emissionOrder(model, text)
-        var unit: int[] = []
+        let scope = CompilerScope(files, bytes, moduleStarts, packageStarts, packageCounts, importFiles, importStarts, importCounts)
         var line = 1
         var position = 0
         while position < model.orderCount() {
-            let projectPath = model.filePath(model.orderFile(position))
-            let sourcePath = projectPath.bytes()
-            let source = text.readFile(sourcePath)
-            model.recordUnit(unit.len(), line)
+            let file = model.orderFile(position)
+            let projectPath = model.filePath(file)
+            let path = projectPath.bytes()
+            let source = text.readFile(path)
+            let packageName = model.filePackage(file)
+            scope.addModule(storage.len(), packageName.bytes())
+            model.recordUnit(storage.len(), line)
             var starts: int[] = []
             var counts: int[] = []
             var lines: int[] = []
             let header = SourceHeader(-1, 0, 0, 0, starts, counts, lines, 0, 0)
             header.scan(source)
+            scope.files.push(CompilerFile(file, path, source, header.headerEnd, storage.len(), line, 0, 0))
+            var imported = 0
+            while imported < header.importCount() {
+                let name = text.slice(source, header.importStart(imported), header.importLength(imported))
+                if sourceImport(name, text) {
+                    scope.addImport(position, name)
+                }
+                imported = imported + 1
+            }
+            // The downstream name and codegen APIs still index one byte
+            // array. Preserve all bytes for spelling and line lookup only.
             var index = 0
             while index < source.len() {
-                let code = source[index]
-                if index < header.headerEnd && code != 10 { unit.push(32) } else { unit.push(code) }
-                if code == 10 { line = line + 1 }
+                storage.push(source[index])
+                if source[index] == 10 { line = line + 1 }
                 index = index + 1
             }
             if source.len() == 0 || source[source.len() - 1] != 10 {
-                unit.push(10)
+                storage.push(10)
                 line = line + 1
             }
             position = position + 1
         }
-        return unit
+        return scope
     }
 }

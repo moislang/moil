@@ -58,6 +58,12 @@ class Host {
         if pathTag != 3 { Runtime.fail(2, 47) }
         let text = Host.readFile(path)
         if text == 0 { return Primitive.tagged(4, Container.newArray(0)) }
+        let array = Host.copyBytes(text)
+        Heap.free(text)
+        return Primitive.tagged(4, array)
+    }
+
+    private static method copyBytes(text: int): int {
         let length = Text.byteCount(text)
         let array = Container.newArray(length)
         var index = 0
@@ -65,8 +71,21 @@ class Host {
             Container.append(array, 1, Primitive.loadByte(text + 8 + index))
             index = index + 1
         }
-        Heap.free(text)
-        return Primitive.tagged(4, array)
+        return array
+    }
+
+    private static method copyText(array: int): int {
+        let length = Container.arrayLength(array)
+        let text = Text.create(length)
+        var index = 0
+        while index < length {
+            let slot = Container.slot(array, index)
+            let byte = Primitive.load(slot)
+            if Primitive.load(slot + 8) != 1 || byte < 0 || byte > 255 { Runtime.fail(2, 57) }
+            Primitive.storeByte(text + 8 + index, byte)
+            index = index + 1
+        }
+        return text
     }
 
     // WRITE_BYTES (48): every element must be an int; writes the low byte.
@@ -188,6 +207,18 @@ class Host {
     // 5 environment, 7 argument, 9 read_dir. Wrong types fail as in the SnBC
     // executor.
     public static method call(callId: int, tag: int, payload: int): int {
+        if callId == 12 && tag == 1 && payload > 0 && payload % 256 > 0 {
+            // VM codes 12 and 13 overlap native ownership diagnostics.
+            var code = payload % 256
+            if code == 12 { code = 16 }
+            if code == 13 { code = 17 }
+            let state = Primitive.state()
+            if Primitive.load(state + 120) == -1 { Runtime.fail(code, payload / 256) }
+            Primitive.store(state + 120, payload - payload % 256 + code)
+            return Primitive.tagged(2, 1)
+        }
+        if callId == 10 && tag == 3 { return Primitive.tagged(4, Host.copyBytes(payload)) }
+        if callId == 11 && tag == 4 { return Primitive.tagged(3, Host.copyText(payload)) }
         if callId == 9 && tag == 3 { return Primitive.tagged(4, Host.readDirectory(payload)) }
         if callId == 5 && tag == 3 { return Primitive.tagged(3, Host.environment(payload)) }
         if callId == 7 && tag == 1 { return Primitive.tagged(3, Host.argument(payload)) }

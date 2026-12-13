@@ -1,0 +1,46 @@
+package builtin.memory.pointer
+
+import builtin.memory.Option
+import builtin.memory.contract.LocalOnly
+import builtin.memory.contract.Pointer
+import builtin.memory.contract.Releasable
+import builtin.memory.pointer.OrbitPointer
+
+// Local observers only. A concurrent promotion requires a different control block.
+class EchoPointer<T> {
+    private var slot: T[]
+    private var counts: int[]
+    private var active: bool
+
+    public method isAlive(): bool { return active && slot.len() == 1 }
+    public method isExpired(): bool { return !active || slot.len() == 0 }
+    public method ownerCount(): int { return counts[0] }
+
+    public method acquire(): Option<OrbitPointer<T>> {
+        var result: OrbitPointer<T>[] = []
+        var cleanup: Releasable[] = []
+        if active && slot.len() == 1 {
+            counts[0] = counts[0] + 1
+            result.push(OrbitPointer<T>(slot, counts, true))
+            cleanup.push(result[0])
+        }
+        return Option<OrbitPointer<T>>(result, cleanup)
+    }
+
+    public method share(): EchoPointer<T> {
+        if active { counts[1] = counts[1] + 1 }
+        return EchoPointer<T>(slot, counts, active)
+    }
+
+    public method release(): unit {
+        if active {
+            active = false
+            counts[1] = counts[1] - 1
+            slot = []
+        }
+    }
+}
+
+impl Pointer for EchoPointer<T> {}
+impl LocalOnly for EchoPointer<T> {}
+impl Releasable for EchoPointer<T> {}

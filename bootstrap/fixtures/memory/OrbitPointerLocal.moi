@@ -1,0 +1,40 @@
+package memory
+
+import builtin.memory.pointer.EchoPointer
+import builtin.memory.pointer.OrbitPointer
+
+func observeLocal(): EchoPointer<int> {
+    let original = OrbitPointer.new(42)
+    let weak = original.observe()
+    return weak
+}
+
+func main(): int {
+    let owner = OrbitPointer.new(42)
+    let observer = owner.observe()
+    if owner.observerCount() != 1 { return 1 }
+    if true {
+        let alias = owner.share()
+        let moved = alias
+        if owner.ownerCount() != 2 { return 2 }
+        let result = observer.acquire()
+        if result.isNone() { return 3 }
+        let acquired = result.take()
+        if owner.ownerCount() != 3 { return 4 }
+        if *acquired != *moved { return 5 }
+    }
+    if owner.ownerCount() != 1 { return 6 }
+    if true {
+        let unused = observer.acquire()
+        if unused.isNone() { return 10 }
+    }
+    if owner.ownerCount() != 1 { return 11 }
+    let value = *owner
+    owner.release()
+    if observer.isAlive() { return 7 }
+    let expired = observer.acquire()
+    if expired.isSome() { return 8 }
+    let abandoned = observeLocal()
+    if abandoned.isAlive() { return 9 }
+    return value
+}

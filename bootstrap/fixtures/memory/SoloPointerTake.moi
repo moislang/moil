@@ -1,0 +1,11 @@
+package memory
+
+import builtin.memory.pointer.SoloPointer
+
+func main(): int {
+    var first = SoloPointer.new(40)
+    var second = SoloPointer.new(2)
+    first.swap(second)
+    if *first != 2 { return 1 }
+    return first.take() + second.intoValue()
+}

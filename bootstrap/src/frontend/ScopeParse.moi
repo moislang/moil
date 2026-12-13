@@ -103,17 +103,32 @@ func scopeParameterStart(bg: CompilerState, functionIndex: int): int {
     return bg.par_fn.len()
 }
 
+// Blanket implementations bind contract parameters to class parameters
+// in declaration order. Compare signatures after this substitution.
+func scopeContractType(bg: CompilerState, contract: int, owner: int, ty: int): int {
+    if bg.st_tp_count[contract] == 0 { return ty }
+    var arguments: int[] = []
+    var index = 0
+    while index < bg.tp_scope.len() {
+        if bg.tp_scope[index] == owner { arguments.push(bg.tp_ty[index]) }
+        index = index + 1
+    }
+    return substituteGenericType(bg, contract, ty, internGenericType(bg, owner, arguments))
+}
+
 func scopeSignatureMatches(bg: CompilerState, required: int, actual: int): bool {
     if bg.fn_pulsar[required] != bg.fn_pulsar[actual] { return false }
     if bg.fn_static[required] != 0 || bg.fn_static[actual] != 0 { return false }
     if bg.fn_ar[required] != bg.fn_ar[actual] { return false }
-    if bg.fn_return_ty[required] != bg.fn_return_ty[actual] { return false }
+    let contract = bg.fn_own[required]
+    let owner = bg.fn_own[actual]
+    if scopeContractType(bg, contract, owner, bg.fn_return_ty[required]) != bg.fn_return_ty[actual] { return false }
     let parameterCount = bg.fn_ar[required] - 1
     let requiredStart = scopeParameterStart(bg, required)
     let actualStart = scopeParameterStart(bg, actual)
     var index = 0
     while index < parameterCount {
-        if bg.par_ty[requiredStart + index] != bg.par_ty[actualStart + index] { return false }
+        if scopeContractType(bg, contract, owner, bg.par_ty[requiredStart + index]) != bg.par_ty[actualStart + index] { return false }
         index = index + 1
     }
     return true
@@ -127,6 +142,9 @@ func scopeValidateImplementations(src: int[], bg: CompilerState, cx: CompilerCon
         if owner < 0 || owner >= bg.st_kind.len() || bg.st_kind[owner] != 1 || interfaceIndex < 0 || (bg.st_kind[interfaceIndex] != 2 && bg.st_kind[interfaceIndex] != 4) {
             scopeFailContract(src, cx, bg.impl_ns[implementationIndex], bg.impl_nl[implementationIndex])
         } else {
+            if bg.st_tp_count[interfaceIndex] > 0 && bg.st_tp_count[interfaceIndex] != bg.st_tp_count[owner] {
+                scopeFailContract(src, cx, bg.impl_ns[implementationIndex], bg.impl_nl[implementationIndex])
+            }
             var previous = 0
             while previous < implementationIndex && cx.failed == 0 {
                 if bg.impl_owner[previous] == owner {
@@ -246,6 +264,7 @@ func scopeParseTypeBody(src: int[], bg: CompilerState, cx: CompilerContext, st: 
             if atTok(bg, cx, 20) || kindOf(bg, cx) == 0 {
                 go = 0
             } else {
+                let privateMember = atTok(bg, cx, 61)
                 scopeTakeMods(src, bg, cx)
                 cx.decl_owner = st
                 if atTok(bg, cx, 60) || atTok(bg, cx, 9) {
@@ -255,6 +274,7 @@ func scopeParseTypeBody(src: int[], bg: CompilerState, cx: CompilerContext, st: 
                         fail(cx)
                         go = 0
                     } else if atTok(bg, cx, 11) || atTok(bg, cx, 12) || kindOf(bg, cx) == 1 {
+                        if privateMember { bg.privateFields.push(bg.fd_st.len()) }
                         scopeParseField(src, bg, cx, st)
                     } else {
                         fail(cx)

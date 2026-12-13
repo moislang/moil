@@ -8,7 +8,7 @@ class ProjectSourceImport {
     public var line: int
 }
 
-// Resolved source before the transitional joined compilation unit is built.
+// Resolved source for project inspection and import binding.
 // The file path and package are byte strings to preserve exact identity.
 class ProjectSourceUnit {
     public var fileIndex: int

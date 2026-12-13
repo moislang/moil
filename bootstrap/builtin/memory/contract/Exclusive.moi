@@ -1,0 +1,4 @@
+package builtin.memory.contract
+
+// Passing a named handle by value transfers its ownership.
+trait Exclusive {}

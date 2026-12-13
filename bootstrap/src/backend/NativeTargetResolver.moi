@@ -1,13 +1,8 @@
 package mois.compiler.backend
 
-import builtin.runtime
-
-// Supplies target-specific metadata after the driver selects a target kind.
-// String-based triple resolution is blocked by identity-only seed equality.
+// The driver converts each argument once, before matching command words.
 class NativeTargetResolver {
-    private method equalsAsciiFile(value: string, scratchPath: string, expected: int[]): bool {
-        if Runtime.writeText(scratchPath, value) == false { return false }
-        let actual = read_bytes(scratchPath)
+    private method equalsAscii(actual: int[], expected: int[]): bool {
         if actual.len() != expected.len() { return false }
         var index = 0
         while index < expected.len() {
@@ -20,36 +15,36 @@ class NativeTargetResolver {
     // Command-line words: 1 for `native`, 2 for `--target`, 3 for the
     // internal self-build command, 4 for help, 5 `run`, 6 `build`, 7 `index`,
     // 8 `--root-package`, 9 `-o` (SPEC-0003), 10 `analyze`, 0 otherwise.
-    public method optionKind(value: string, scratchPath: string): int {
-        if equalsAsciiFile(value, scratchPath, [110, 97, 116, 105, 118, 101]) { return 1 }
-        if equalsAsciiFile(value, scratchPath, [45, 45, 116, 97, 114, 103, 101, 116]) { return 2 }
-        if equalsAsciiFile(value, scratchPath, [45, 45, 115, 101, 108, 102, 45, 98, 117, 105, 108, 100]) { return 3 }
-        if equalsAsciiFile(value, scratchPath, [45, 45, 104, 101, 108, 112]) { return 4 }
-        if equalsAsciiFile(value, scratchPath, [114, 117, 110]) { return 5 }
-        if equalsAsciiFile(value, scratchPath, [98, 117, 105, 108, 100]) { return 6 }
-        if equalsAsciiFile(value, scratchPath, [105, 110, 100, 101, 120]) { return 7 }
-        if equalsAsciiFile(value, scratchPath, [45, 45, 114, 111, 111, 116, 45, 112, 97, 99, 107, 97, 103, 101]) { return 8 }
-        if equalsAsciiFile(value, scratchPath, [45, 111]) { return 9 }
-        if equalsAsciiFile(value, scratchPath, [97, 110, 97, 108, 121, 122, 101]) { return 10 }
-        if equalsAsciiFile(value, scratchPath, [45, 45, 115, 99, 104, 101, 109, 97, 45, 118, 101, 114, 115, 105, 111, 110]) { return 11 }
+    public method optionKind(value: int[]): int {
+        if equalsAscii(value, [110, 97, 116, 105, 118, 101]) { return 1 }
+        if equalsAscii(value, [45, 45, 116, 97, 114, 103, 101, 116]) { return 2 }
+        if equalsAscii(value, [45, 45, 115, 101, 108, 102, 45, 98, 117, 105, 108, 100]) { return 3 }
+        if equalsAscii(value, [45, 45, 104, 101, 108, 112]) { return 4 }
+        if equalsAscii(value, [114, 117, 110]) { return 5 }
+        if equalsAscii(value, [98, 117, 105, 108, 100]) { return 6 }
+        if equalsAscii(value, [105, 110, 100, 101, 120]) { return 7 }
+        if equalsAscii(value, [45, 45, 114, 111, 111, 116, 45, 112, 97, 99, 107, 97, 103, 101]) { return 8 }
+        if equalsAscii(value, [45, 111]) { return 9 }
+        if equalsAscii(value, [97, 110, 97, 108, 121, 122, 101]) { return 10 }
+        if equalsAscii(value, [45, 45, 115, 99, 104, 101, 109, 97, 45, 118, 101, 114, 115, 105, 111, 110]) { return 11 }
         return 0
     }
 
-    public method analysisSchemaVersion(value: string, scratchPath: string): int {
-        if equalsAsciiFile(value, scratchPath, [49]) { return 1 }
-        if equalsAsciiFile(value, scratchPath, [50]) { return 2 }
-        if equalsAsciiFile(value, scratchPath, [51]) { return 3 }
-        if equalsAsciiFile(value, scratchPath, [52]) { return 4 }
+    public method analysisSchemaVersion(value: int[]): int {
+        if equalsAscii(value, [49]) { return 1 }
+        if equalsAscii(value, [50]) { return 2 }
+        if equalsAscii(value, [51]) { return 3 }
+        if equalsAscii(value, [52]) { return 4 }
         return 0
     }
 
     // Returns 1 for AArch64 Darwin, 2 for pending x86-64 Linux, 3 for
     // AArch64 Linux, and 0 for an unknown triple. Host strings in the seed are
     // identity-equal, so compare their bytes at this boundary (O(n)).
-    public method status(target: string, scratchPath: string): int {
-        if equalsAsciiFile(target, scratchPath, [97, 97, 114, 99, 104, 54, 52, 45, 97, 112, 112, 108, 101, 45, 100, 97, 114, 119, 105, 110]) { return 1 }
-        if equalsAsciiFile(target, scratchPath, [120, 56, 54, 95, 54, 52, 45, 117, 110, 107, 110, 111, 119, 110, 45, 108, 105, 110, 117, 120, 45, 103, 110, 117]) { return 2 }
-        if equalsAsciiFile(target, scratchPath, [97, 97, 114, 99, 104, 54, 52, 45, 117, 110, 107, 110, 111, 119, 110, 45, 108, 105, 110, 117, 120, 45, 103, 110, 117]) { return 3 }
+    public method status(target: int[]): int {
+        if equalsAscii(target, [97, 97, 114, 99, 104, 54, 52, 45, 97, 112, 112, 108, 101, 45, 100, 97, 114, 119, 105, 110]) { return 1 }
+        if equalsAscii(target, [120, 56, 54, 95, 54, 52, 45, 117, 110, 107, 110, 111, 119, 110, 45, 108, 105, 110, 117, 120, 45, 103, 110, 117]) { return 2 }
+        if equalsAscii(target, [97, 97, 114, 99, 104, 54, 52, 45, 117, 110, 107, 110, 111, 119, 110, 45, 108, 105, 110, 117, 120, 45, 103, 110, 117]) { return 3 }
         return 0
     }
 

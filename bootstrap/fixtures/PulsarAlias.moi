@@ -1,0 +1,29 @@
+package probe
+import builtin.io.console
+
+interface Observer {
+    method check(a: int[], b: int[]): unit
+}
+
+class Reader implements Observer {
+    var offset: int
+    public method check(a: int[], b: int[]): unit {
+        a[0] = a[0] + offset
+        Console.printline(b[0])
+    }
+}
+
+class Launch {
+    public static method start(reader: Observer, values: int[]): unit {
+        pulsar reader.check(values, values)
+    }
+}
+
+func main(): int {
+    var reader = Reader(2)
+    var values = [40]
+    Launch.start(reader, values)
+    reader.offset = 3
+    values[0] = 7
+    return values[0]
+}

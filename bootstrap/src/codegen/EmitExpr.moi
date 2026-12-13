@@ -70,6 +70,18 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
             return
         }
     }
+    if ck == 4 && hostBuiltinId(src, ns, nl) != 0 && findFunc(src, bg, ns, nl) < 0 {
+        if consCount(bg, args) != 1 { fail(cx); return }
+        let conversion = hostBuiltinId(src, ns, nl)
+        emitExpr(src, bg, cx, code, fat, fb, consFirst(bg, args))
+        code.push(57)
+        pushU32(code, conversion)
+        pushU32(code, 1)
+        cx.expr_ty = -3
+        if conversion == 10 { cx.expr_ty = arrayOf(-7) }
+        if conversion == 12 { cx.expr_ty = -2 }
+        return
+    }
     // read_dir(path): RUNTIME_CALL 9, the host directory listing (SPEC-0003).
     // A declared `read_dir` takes precedence: the SnBC compiler image calls
     // its root fallback (HostShim.moi), because `moil run-snbc` v0.3.0
@@ -228,6 +240,10 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         fail(cx)
         return
     }
+    if bg.nk[lhs] == 5 && bg.na[lhs] == 36 {
+        emitPointerAccess(src, bg, cx, code, fat, fb, lhs, rhs)
+        return
+    }
     if bg.nk[lhs] == 4 {
         emitExpr(src, bg, cx, code, fat, fb, rhs)
         if cx.failed != 0 { return }
@@ -294,6 +310,8 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         emitExpr(src, bg, cx, code, fat, fb, bg.nb[lhs])
         let ty = cx.expr_ty
         let st = genericTypeBase(bg, ty)
+        checkFieldVisibility(src, bg, cx, st, bg.nc[lhs], bg.nd[lhs])
+        if cx.failed != 0 { return }
         let fi = fieldIndex(src, bg, st, bg.nc[lhs], bg.nd[lhs])
         if fi < 0 {
             fail(cx)
@@ -359,10 +377,26 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
     fail(cx)
 }
 
+func checkFieldVisibility(src: int[], bg: CompilerState, cx: CompilerContext, owner: int, start: int, length: int): unit {
+    if owner == cx.owner { return }
+    var index = 0
+    while index < bg.privateFields.len() {
+        let field = bg.privateFields[index]
+        if bg.fd_st[field] == owner && spanEq(src, start, length, bg.fd_ns[field], bg.fd_nl[field]) {
+            typeFail(src, cx, 38, start)
+            cx.error_end = start + length
+            return
+        }
+        index = index + 1
+    }
+}
+
 func emitMember(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
     emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
     let ty = cx.expr_ty
     let st = genericTypeBase(bg, ty)
+    checkFieldVisibility(src, bg, cx, st, bg.nc[nd], bg.nd[nd])
+    if cx.failed != 0 { return }
     let fi = fieldIndex(src, bg, st, bg.nc[nd], bg.nd[nd])
     if fi < 0 {
         fail(cx)
@@ -373,3 +407,68 @@ func emitMember(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
     cx.expr_ty = substituteGenericType(bg, st, fieldTypeAt(src, bg, st, bg.nc[nd], bg.nd[nd]), ty)
 }
 
+
+// Resolve the common trait and the requested capability independently.
+// Only ordinary instance calls are emitted. No pointer layout is assumed.
+func pointerAccessMethod(src: int[], bg: CompilerState, owner: int, writing: bool): int {
+    var marker = false
+    var capability = -1
+    var index = 0
+    while index < bg.impl_owner.len() {
+        if bg.impl_owner[index] == owner {
+            let s = bg.impl_ns[index]
+            let n = bg.impl_nl[index]
+            let contract = findStruct(src, bg, s, n)
+            if contract >= 0 && bg.st_kind[contract] == 2 {
+                if isWord(src, s, n, 7, 80, 111, 105, 110, 116, 101, 114, 0, 0, 0, 0, 0) { marker = true }
+                if writing {
+                    if isWord(src, s, n, 8, 87, 114, 105, 116, 97, 98, 108, 101, 0, 0, 0, 0) { capability = contract }
+                } else {
+                    if isWord(src, s, n, 8, 82, 101, 97, 100, 97, 98, 108, 101, 0, 0, 0, 0) { capability = contract }
+                }
+            }
+        }
+        index = index + 1
+    }
+    if marker && capability >= 0 && bg.st_tp_count[capability] == 1 {
+        index = 0
+        while index < bg.fn_own.len() {
+            if bg.fn_own[index] == capability {
+                let s = bg.fn_ns[index]
+                let n = bg.fn_nl[index]
+                if writing {
+                    if bg.fn_ar[index] == 2 && isWord(src, s, n, 5, 119, 114, 105, 116, 101, 0, 0, 0, 0, 0, 0, 0) { return scopeFindMethod(src, bg, owner, s, n) }
+                } else {
+                    if bg.fn_ar[index] == 1 && isWord(src, s, n, 4, 114, 101, 97, 100, 0, 0, 0, 0, 0, 0, 0, 0) { return scopeFindMethod(src, bg, owner, s, n) }
+                }
+            }
+            index = index + 1
+        }
+    }
+    return -1
+}
+
+func emitPointerAccess(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int, rhs: int): unit {
+    emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
+    if cx.failed != 0 { return }
+    let ty = cx.expr_ty
+    let start = tokenStart(bg, bg.nd[nd])
+    let owner = genericTypeBase(bg, ty)
+    let target = pointerAccessMethod(src, bg, owner, rhs >= 0)
+    if target < 0 || bg.fn_pulsar[target] != 0 || bg.fn_async[target] != 0 {
+        typeFail(src, cx, 12, start)
+        return
+    }
+    let result = substituteGenericType(bg, owner, callResultType(bg, target), ty)
+    if rhs >= 0 {
+        let expected = substituteGenericType(bg, owner, bg.par_ty[scopeParameterStart(bg, target)], ty)
+        emitExpr(src, bg, cx, code, fat, fb, rhs)
+        if cx.failed != 0 { return }
+        if incompatibleTypes(src, bg, expected, cx.expr_ty) {
+            typeFail(src, cx, 12, start)
+            return
+        }
+    }
+    scopeCallOp(bg, code, target, bg.fn_ar[target], 0)
+    cx.expr_ty = result
+}

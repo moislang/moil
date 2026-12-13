@@ -54,6 +54,7 @@ func failureLine(bg: CompilerState, cx: CompilerContext): int {
 // Keep the line as the first entry for existing callers.
 func failureOffset(src: int[], bg: CompilerState, cx: CompilerContext): int {
     if cx.error_phase == 1 {
+        if cx.error_start >= 0 { return cx.error_start }
         var offset = 0
         var line = 1
         while offset < src.len() && line < cx.error_line {
@@ -76,6 +77,7 @@ func recordFailure(src: int[], bg: CompilerState, cx: CompilerContext, failure: 
     failure.push(start)
     if start < 0 { failure.push(-1); return }
     if cx.error_phase == 1 {
+        if cx.error_start >= 0 { failure.push(cx.error_end); return }
         var end = start
         while end < src.len() && src[end] != 10 { end = end + 1 }
         failure.push(end)
@@ -85,7 +87,7 @@ func recordFailure(src: int[], bg: CompilerState, cx: CompilerContext, failure: 
         failure.push(start + bg.tn[cx.error_token])
         return
     }
-    if cx.error_phase == 3 || cx.error_phase == 19 || cx.error_phase == 30 || cx.error_phase == 31 || cx.error_phase == 32 || cx.error_phase == 33 || cx.error_phase == 34 || cx.error_phase == 35 || cx.error_phase == 36 { failure.push(cx.error_end); return }
+    if cx.error_phase == 3 || cx.error_phase == 19 || cx.error_phase == 30 || cx.error_phase == 31 || cx.error_phase == 32 || cx.error_phase == 33 || cx.error_phase == 34 || cx.error_phase == 35 || cx.error_phase == 36 || cx.error_phase == 37 || cx.error_phase == 38 { failure.push(cx.error_end); return }
     failure.push(start + 1)
 }
 
@@ -100,7 +102,8 @@ func compileSource(src: int[], image: int[], userEnd: int, failure: int[], analy
     var importFiles: int[] = []
     var importStarts: int[] = []
     var importCounts: int[] = []
-    let scope = CompilerScope(bytes, moduleStarts, packageStarts, packageCounts, importFiles, importStarts, importCounts)
+    var files: CompilerFile[] = []
+    let scope = CompilerScope(files, bytes, moduleStarts, packageStarts, packageCounts, importFiles, importStarts, importCounts)
     return compileScopedSource(src, image, userEnd, failure, analysisMode, analysis, scope)
 }
 
@@ -122,9 +125,9 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
         pool_b: [], pool_s: [], pool_n: [],
         allc: [],
         fn_own: [], fn_async: [], fn_pulsar: [], fn_static: [],
-        fn_return_ty: [], st_kind: [], st_tp_count: [], ti_base: [], ti_arg_start: [], ti_arg_count: [], ti_arg: [], impl_owner: [], impl_ns: [], impl_nl: [], fd_init: [],
+        fn_return_ty: [], st_kind: [], st_tp_count: [], ti_base: [], ti_arg_start: [], ti_arg_count: [], ti_arg: [], impl_owner: [], impl_ns: [], impl_nl: [], fd_init: [], privateFields: [],
         va_ns: [], va_nl: [], va_en: [],
-        lp_id: [], lp_known: [], lp_pos: [],
+        lp_id: [], lp_known: [], lp_pos: [], loopLocals: [],
         brk_at: [], brk_lv: [], cont_at: [], cont_lv: [],
         warningCodes: [], warningLines: []
     }
@@ -137,7 +140,19 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
         analysisErrorPhases: [], analysisErrorTokens: [], analysisErrorStarts: [], analysisErrorEnds: [], analysisErrorLines: [], analysisErrorExpected: [],
         analysisInvalidNodes: [], analysisErrorCount: 0
     }
-    let lexerCursor = lexAll(src, bg, cx)
+    let invalid = invalidUtf8(src, 0, src.len())
+    if invalid >= 0 {
+        cx.phase = 1
+        var offset = 0
+        while offset < invalid {
+            if src[offset] == 10 { cx.line = cx.line + 1 }
+            offset = offset + 1
+        }
+        fail(cx)
+        cx.error_start = invalid
+        cx.error_end = invalid + 1
+    }
+    let lexerCursor = lexSources(src, bg, cx, scope)
     if cx.failed != 0 {
         if analysisMode != 0 { analysis.capture(src, bg, cx, lexerCursor, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }
@@ -153,6 +168,10 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
         if analysisMode != 0 { analysis.capture(src, bg, cx, lexerCursor, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }
         recordFailure(src, bg, cx, failure)
+        if cx.error_phase == 2 && failure.len() == 3 {
+            let position = scope.tokenFile(cx.error_token)
+            if position >= 0 { failure.push(position) }
+        }
         return 1
     }
     if checkAmbiguousCalls(src, bg, cx) != 0 {

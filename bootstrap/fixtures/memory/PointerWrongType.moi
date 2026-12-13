@@ -1,0 +1,9 @@
+package memory
+
+import builtin.memory.pointer.SoloPointer
+
+func main(): int {
+    var owner = SoloPointer.new(40)
+    *owner = "bad"
+    return *owner
+}

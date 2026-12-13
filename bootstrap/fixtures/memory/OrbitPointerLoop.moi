@@ -1,0 +1,17 @@
+package memory
+
+import builtin.memory.pointer.OrbitPointer
+
+func main(): int {
+    let owner = OrbitPointer.new(42)
+    var step = 0
+    while step < 5 {
+        let local = owner.share()
+        step = step + 1
+        if owner.ownerCount() != 2 { return 1 }
+        if step < 3 { continue }
+        break
+    }
+    if owner.ownerCount() != 1 { return 2 }
+    return *owner
+}

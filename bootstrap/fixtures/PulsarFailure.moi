@@ -1,0 +1,9 @@
+package probe
+func failTask() {
+    var values: int[] = []
+    values.pop()
+}
+func main(): int {
+    pulsar failTask()
+    return 0
+}

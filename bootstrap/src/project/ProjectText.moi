@@ -3,10 +3,7 @@ package mois.compiler.project
 import builtin.runtime
 import mois.compiler.runtime
 
-// Byte strings for the project resolver (SPEC-0003). Host strings in the
-// compiler subset have no byte access and identity-only equality, so names
-// and paths are int[] bytes, and conversions to host strings go through a
-// scratch file, like the SnBC executor (ADR-0004).
+// Keep paths and names as bytes so offsets remain stable across hosts.
 class ProjectText {
     // Empty for ordinary projects; self-build supplies the compiler manifest.
     public var manifestPath: string
@@ -16,24 +13,12 @@ class ProjectText {
         return Runtime.environment("MOIS_MODULE_MANIFEST")
     }
 
-    public method scratchPath(): string {
-        var directory = Runtime.environment("TEMP")
-        if directory == "" { directory = Runtime.environment("TMP") }
-        if directory == "" { directory = Runtime.environment("TMPDIR") }
-        if directory == "" { directory = "/tmp" }
-        return directory + "/mois-project.bin"
-    }
-
     public method text(bytes: int[]): string {
-        let path = scratchPath()
-        write_bytes(path, bytes)
-        return Runtime.readText(path)
+        return bytesText(bytes)
     }
 
     public method bytesOf(value: string): int[] {
-        let path = scratchPath()
-        Runtime.writeText(path, value)
-        return read_bytes(path)
+        return textBytes(value)
     }
 
     // `value == false` is unreliable in `moil` v0.3.0 for bools returned by

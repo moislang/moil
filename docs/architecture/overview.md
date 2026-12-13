@@ -27,10 +27,10 @@ uses Linux `svc` stubs in the same emitter. `x86_64-unknown-linux-gnu` is
 recognized and is not emitted (ADR-0006).
 
 Self-build reads `bootstrap/compiler-modules.list` through
-`ProjectCommand.selfBuild`. The project layer resolves imports and still joins
-that closure into one buffer; `compileScopedSource` compiles the buffer.
-File-local units exist ([project-source-units.md](project-source-units.md)) and
-are not yet parsed or emitted per file. The remaining language gaps are in
+`ProjectCommand.selfBuild`. The project layer resolves imports and passes
+[file-local units](project-source-units.md) to the lexer and parser. Each
+file has its own EOF token. Name lookup and emission still share a byte
+store and compiler state. The remaining language gaps are in
 `docs/roadmap/subset.md`.
 
 The own-root milestone is proposed in
@@ -85,7 +85,7 @@ files live in directories such as `frontend/`, `semantic/`, `codegen/`,
 deterministic. The full migration and evidence gates are listed in
 [ADR-0012](../decisions/ADR-0012-modular-compiler-architecture.md).
 
-As the frontend grows, replace the joined source unit and parallel state arrays
+As the frontend grows, replace shared byte offsets and parallel state arrays
 with typed phase contracts: source files and spans → tokens and syntax trees →
 resolved symbols and checked types → validated IR → target artifacts. Keep
 each phase's input/output explicit so it can be tested and reused without
@@ -120,7 +120,7 @@ these mechanisms. See the [maturity assessment](../roadmap/maturity.md) and
 | `bootstrap/src/pipeline` | `mois.compiler.pipeline` | `compileScopedSource` and SnBC image bytes |
 | `bootstrap/src/analysis/result` | `mois.compiler.analysis.result` | Analysis data objects for syntax, names, and types |
 | `bootstrap/src/analysis` | `mois.compiler.analysis` | `AnalysisApi` and the `moil analyze` JSON adapter |
-| `bootstrap/src/project` | `mois.compiler.project` | Load, import closure, [file-local units](project-source-units.md), join, and project diagnostics |
+| `bootstrap/src/project` | `mois.compiler.project` | Load, import closure, [file-local units](project-source-units.md) and project diagnostics |
 | `bootstrap/src/source` | `mois.compiler.source` | Reads `bootstrap/runtime-modules.list` when the native CLI appends the runtime |
 | `bootstrap/src/runtime` | `mois.compiler.runtime` | Image read and write. `HostShim.moi` is root-only and is omitted from the native scope |
 | `bootstrap/src/vm` | `mois.compiler.vm` | In-process SnBC executor |

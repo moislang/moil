@@ -12,7 +12,11 @@ package mois.runtime
 //   0 argc, 8 argv, 16 envp (stored by _main), 24 chunk cursor,
 //   32 chunk limit, 40 program call depth, 48 live blocks, 56 live bytes,
 //   64..95 digit buffer, 96 single scratch byte for output,
-//   104 peak live bytes, 128..223 free-list heads of the 12 size classes.
+//   104 peak live bytes, 112 display lock, 116 completion flag,
+//   120 worker result (-1 active,
+//   0 root or success, positive = detail * 256 + error code),
+//   128..223 free-list heads, 224 children, 232 sibling, 240 thread handle,
+//   248 chunks. Worker packets reuse entry slot 256 for the saved frame.
 class Primitive {
     // Address of the state block.
     @Native

@@ -18,6 +18,14 @@ func bump(cx: CompilerContext): unit {
 
 func expectTok(bg: CompilerState, cx: CompilerContext, k: int): unit {
     if cx.failed != 0 { return }
+    // Only type argument lists expect a closing angle. Leave the second
+    // byte of >> for the outer list. Expression shifts keep their token.
+    if k == 32 && atTok(bg, cx, 46) {
+        bg.tk[cx.pos] = 32
+        bg.ts[cx.pos] = bg.ts[cx.pos] + 1
+        bg.tn[cx.pos] = 1
+        return
+    }
     if atTok(bg, cx, k) {
         bump(cx)
         return
@@ -239,7 +247,7 @@ func parsePrimary(src: int[], bg: CompilerState, cx: CompilerContext): int {
         bump(cx)
         return node(bg, 2, 0, start, -1, -1)
     }
-    if k == 42 || k == 35 {
+    if k == 42 || k == 35 || k == 36 {
         let opToken = cx.pos
         let op = k
         bump(cx)
@@ -358,7 +366,12 @@ func parseExpr(src: int[], bg: CompilerState, cx: CompilerContext, min_bp: int):
         } else {
             let k = kindOf(bg, cx)
             let bp = infixBp(k)
-            if bp == 0 || bp < min_bp {
+            // A new line starting with *name = begins a store. Preserve
+            // multiplication across lines in all other expressions.
+            if k == 36 && cx.pos > 0 && bg.tl[cx.pos] > bg.tl[cx.pos - 1] &&
+               peekKind(bg, cx, 1) == 1 && peekKind(bg, cx, 2) == 27 {
+                go = 0
+            } else if bp == 0 || bp < min_bp {
                 go = 0
             } else {
                 let operatorToken = cx.pos

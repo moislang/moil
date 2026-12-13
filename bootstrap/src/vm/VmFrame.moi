@@ -1,5 +1,7 @@
 package mois.compiler.vm
 
+import mois.compiler.runtime
+
 // Runs the predecoded image iteratively. The current function's locals take
 // stack[base .. base + locals - 1] and the operand stack starts right above.
 // CALL saves the calling frame in vm.frames; RETURN restores it. Depth is
@@ -41,7 +43,6 @@ func vmRun(vm: VmState, entryFunction: int): unit {
                 if target < 0 { vmFail(vm, 12, operand); return }
             }
             if vm.functionArity[target] != argc { vmFail(vm, 2, opcode); return }
-            vm.taskSequence = vm.taskSequence + 1
             pulsar vmTask(vm, target, first, argc)
             vm.stackTop = first
         } else if opcode == 33 {
@@ -205,14 +206,6 @@ func vmOther(vm: VmState, opcode: int, operand: int, secondOperand: int, functio
 // SPAWN snapshots the guest arenas before scheduling. Handles stay valid
 // within that snapshot. Only the arguments enter the worker's first frame.
 func vmTask(vm: VmState, target: int, first: int, argc: int): unit {
-    var serial = vm.taskSequence
-    var suffix = vm.taskSuffix + "."
-    while serial > 0 {
-        suffix = suffix + vm.text[48 + serial % 10]
-        serial = serial / 10
-    }
-    vm.taskSuffix = suffix
-    vm.taskSequence = 0
     var index = 0
     while index < argc {
         cellCopy(vm.stack[index], vm.stack[first + index])
@@ -222,5 +215,10 @@ func vmTask(vm: VmState, target: int, first: int, argc: int): unit {
     vm.stackTop = argc
     vmEnterLocals(vm, target, argc)
     vmRun(vm, target)
-    if vm.failed != 0 { vmReportError(vm) }
+    // The native executor records the failure in this worker's packet.
+    // Only the legacy seed needs to print it here.
+    if vm.failed != 0 {
+        if taskError(vm.failureDetail * 256 + vm.failed) { return }
+        vmReportError(vm)
+    }
 }

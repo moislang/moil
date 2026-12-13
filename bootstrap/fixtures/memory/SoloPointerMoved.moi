@@ -1,0 +1,9 @@
+package memory
+
+import builtin.memory.pointer.SoloPointer
+
+func main(): int {
+    let first = SoloPointer.new(42)
+    let second = first
+    return first.read()
+}

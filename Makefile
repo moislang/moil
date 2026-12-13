@@ -9,10 +9,10 @@ endif
 VM_STAGE_IMAGE := $(BUILD_DIR)/vm-stage.mlbc
 VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership StaticMethods VmEnumMatch
 NATIVE_FIXTURES := NumericVm NumericFlow NativeCalls
-NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm Pulsar
+NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm Pulsar PulsarAlias VmUtf8 VmUtf8RoundTrip PulsarFailure PulsarNestedFailure PulsarMainFailure
 GENERIC_FIXTURES := Array Box TraitBound BoundDispatch ClassBound BoundForward MethodBound StaticMethodBound DistinctMethods TwoTraitsOneClass MultiBound
 # Programs that end normally must free every block before exit.
-NATIVE_OWNERSHIP_FIXTURES := Hello VmCalls VmComposite VmArraySet VmEquality TypedCfgArrayOwnership NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmEnumMatch VmVariantValue
+NATIVE_OWNERSHIP_FIXTURES := Hello VmCalls VmComposite VmArraySet VmEquality TypedCfgArrayOwnership NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmEnumMatch VmVariantValue VmUtf8RoundTrip
 SDK_PATH = $(shell xcrun --show-sdk-path)
 SDK_VERSION = $(shell xcrun --show-sdk-version)
 STAGE1_IMAGE := $(BUILD_DIR)/stage1.mlbc
@@ -147,13 +147,18 @@ else ifeq ($(BOOTSTRAP_HOST),Linux-aarch64)
 BOOTSTRAP_TRIPLE := aarch64-unknown-linux-gnu
 endif
 
+# The predecessor lacks the in-memory host conversions. Give its process
+# an exclusive directory and remove the bridge even when compilation fails.
+PRIVATE_SEED = seedDir=$$(mktemp -d "$(abspath $(BUILD_DIR))/seed.XXXXXX") || exit 1; \
+	trap 'rm -rf "$$seedDir"' EXIT; TEMP="$$seedDir"
+
 bootstrap-build: bootstrap-check
 	mkdir -p $(BUILD_DIR)
 ifdef BOOTSTRAP_TRIPLE
 	$(MOIL) build --project $(ROOT_PROJECT) -o $(BUILD_DIR)/bootstrap-seed
 	printf 'package mois.compiler\n\n' > $(BUILD_DIR)/bootstrap-host.moi
 	@for source in $(NATIVE_COMPILER_SOURCES); do sed '/^package /d; /^import /d' $$source >> $(BUILD_DIR)/bootstrap-host.moi; done
-	$(BUILD_DIR)/bootstrap-seed $(BUILD_DIR)/bootstrap-host.moi $(BUILD_DIR)/bootstrap-host.s --target $(BOOTSTRAP_TRIPLE)
+	$(PRIVATE_SEED) $(BUILD_DIR)/bootstrap-seed $(BUILD_DIR)/bootstrap-host.moi $(BUILD_DIR)/bootstrap-host.s --target $(BOOTSTRAP_TRIPLE)
 ifeq ($(BOOTSTRAP_HOST),Darwin-arm64)
 	@fixture=bootstrap-host; $(NATIVE_LINK)
 else
@@ -175,7 +180,7 @@ bootstrap-self-project-closure: bootstrap-build
 	sh scripts/test-self-project-closure.sh $(COMPILER_BUNDLE) $(BUILD_DIR) $(MOIL)
 
 bootstrap-fixed-point: bootstrap-self-host
-	MOIL_SELF_BUILD=1 SNL_OUTPUT=$(STAGE2_IMAGE) $(MOIL) run-mlbc $(STAGE1_IMAGE)
+	$(PRIVATE_SEED) MOIL_SELF_BUILD=1 SNL_OUTPUT=$(STAGE2_IMAGE) $(MOIL) run-mlbc $(STAGE1_IMAGE)
 	cmp $(STAGE1_IMAGE) $(STAGE2_IMAGE)
 
 # ADR-0009 slice 1: the committed seed image, run by `moil run-mlbc` only,
@@ -184,8 +189,8 @@ bootstrap-fixed-point: bootstrap-self-host
 bootstrap-seed-stage:
 	mkdir -p $(BUILD_DIR)
 	$(SHA256) -c $(SEED_HASH_FILE)
-	MOIL_SELF_BUILD=1 SNL_OUTPUT=$(SEED_STAGE1_IMAGE) $(MOIL) run-mlbc $(SEED_IMAGE)
-	MOIL_SELF_BUILD=1 SNL_OUTPUT=$(SEED_STAGE2_IMAGE) $(MOIL) run-mlbc $(SEED_STAGE1_IMAGE)
+	$(PRIVATE_SEED) MOIL_SELF_BUILD=1 SNL_OUTPUT=$(SEED_STAGE1_IMAGE) $(MOIL) run-mlbc $(SEED_IMAGE)
+	$(PRIVATE_SEED) MOIL_SELF_BUILD=1 SNL_OUTPUT=$(SEED_STAGE2_IMAGE) $(MOIL) run-mlbc $(SEED_STAGE1_IMAGE)
 
 # Fixed point of the seed chain, plus a differential against the transitional
 # `moil build` path: both roots must produce the same stage-1 image.
@@ -209,6 +214,10 @@ bootstrap-smoke: bootstrap-build
 
 # Project resolution (SPEC-0003). Keep the portable checks usable on seed-only hosts.
 bootstrap-project: bootstrap-build
+	@fixture=bootstrap/fixtures/projects/invalid/split; status=0; \
+		$(COMPILER_BUNDLE) run $$fixture/Main.moi > $(BUILD_DIR)/split-source.txt || status=$$?; \
+		test "$$status" -eq 1 && grep -Fq 'MOISL2001' $(BUILD_DIR)/split-source.txt && \
+		grep -Fqx "note: source span 38..38 in $$fixture/left/Item.moi" $(BUILD_DIR)/split-source.txt
 	sh scripts/test-projects.sh portable $(COMPILER_BUNDLE) $(BUILD_DIR)
 
 PROJECT_COMPILER ?= $(LINUX_AARCH64_DIR)/snl
@@ -403,7 +412,7 @@ bootstrap-vm: bootstrap-build
 # a imagem resultante deve ser igual à stage1. Leva alguns minutos porque a
 # VM Mois roda sobre a VM C embutida pelo `moil build`.
 bootstrap-vm-self: bootstrap-self-host
-	MOIL_SELF_BUILD=1 SNL_OUTPUT=$(VM_STAGE_IMAGE) $(COMPILER_BUNDLE) $(STAGE1_IMAGE) run
+	$(PRIVATE_SEED) MOIL_SELF_BUILD=1 SNL_OUTPUT=$(VM_STAGE_IMAGE) $(COMPILER_BUNDLE) $(STAGE1_IMAGE) run
 	cmp $(STAGE1_IMAGE) $(VM_STAGE_IMAGE)
 
 # Native backend (ADR-0005, ADR-0006): the Mois compiler emits aarch64
@@ -470,6 +479,15 @@ bootstrap-generics: bootstrap-build
 	tr '\r' '\n' < $(BUILD_DIR)/class-impl-method-error.txt | grep -Fqx "error[MOISL4020]: duplicate method declaration at line 10, span 174..178"
 
 bootstrap-native: bootstrap-build
+	@set -e; source="$(BUILD_DIR)/ação.moi"; \
+		cp bootstrap/fixtures/VmUtf8.moi "$$source"; \
+		$(COMPILER_BUNDLE) run "$$source" > $(BUILD_DIR)/unicode-path.txt; \
+		printf 'ação 🪐\n' | cmp - $(BUILD_DIR)/unicode-path.txt; \
+		for invalid in '\300\200' '\355\240\200' '\364\220\200\200' '\342\202' '\200'; do \
+			printf 'package probe\nfunc main(): int { let text = "%b"\n return 0 }\n' "$$invalid" > $(BUILD_DIR)/invalid-utf8.moi; \
+			status=0; $(COMPILER_BUNDLE) analyze $(BUILD_DIR)/invalid-utf8.moi --schema-version 4 > $(BUILD_DIR)/invalid-utf8.json || status=$$?; \
+			test "$$status" -eq 1; grep -Fq '"code":1001,"severity":1,"message":"lexical error","start":45,"end":46,"line":2' $(BUILD_DIR)/invalid-utf8.json; \
+		done
 	@fixture=PulsarProgress; \
 		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.s native && $(NATIVE_LINK) || exit 1; \
 		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
@@ -497,6 +515,13 @@ bootstrap-native: bootstrap-build
 		$(COMPILER_BUNDLE) $(BUILD_DIR)/$$fixture.mlbc run alpha beta > $(BUILD_DIR)/$$fixture.vm.txt; vmExit=$$?; \
 		test "$$nativeExit" -eq "$$vmExit" || { echo "$$fixture: native exit $$nativeExit != vm $$vmExit"; exit 1; }; \
 		cmp $(BUILD_DIR)/$$fixture.native.txt $(BUILD_DIR)/$$fixture.vm.txt || exit 1; \
+		case "$$fixture" in \
+			PulsarMainFailure) test "$$vmExit" -eq 70 && printf 'runtime error: division by zero\n' | cmp - $(BUILD_DIR)/$$fixture.vm.txt || exit 1 ;; \
+			PulsarAlias) test "$$vmExit" -eq 7 && printf '42\n' | cmp - $(BUILD_DIR)/$$fixture.vm.txt || exit 1 ;; \
+			PulsarFailure|PulsarNestedFailure) test "$$vmExit" -eq 70 && printf 'runtime error: pop from empty array\n' | cmp - $(BUILD_DIR)/$$fixture.vm.txt || exit 1 ;; \
+			VmUtf8RoundTrip) test "$$vmExit" -eq 0 && printf 'é € 🪐\n' | cmp - $(BUILD_DIR)/$$fixture.vm.txt || exit 1 ;; \
+			VmUtf8) test "$$vmExit" -eq 0 && printf 'ação 🪐\n' | cmp - $(BUILD_DIR)/$$fixture.vm.txt || exit 1 ;; \
+		esac; \
 		echo "native runtime differential ok: $$fixture (exit $$nativeExit)"; \
 	done
 	@fixture=VmHostText; printf stale > $(BUILD_DIR)/vmHostText.txt; \
@@ -707,11 +732,19 @@ bootstrap-prerelease:
 # fixture also runs natively and must free every block before exit.
 LIBRARY_FIXTURES := LibrarySearch LibrarySorting LibraryIntArray LibraryBinaryHeap LibraryBinaryTree LibraryIntMap
 
+# The predecessor reads builtin imports only in the module header. Local
+# library imports resolve to declarations in this single fixture unit.
+JOIN_LIBRARY_FIXTURE = { \
+	awk '{print} /^package / {print "import builtin.runtime"}' bootstrap/fixtures/$$fixture.moi && \
+	for source in $$(find $(LIBRARY_ROOT) -type f -name '*.moi' -print | sort); do \
+		printf '\n'; grep -Ev '^(package|import) ' "$$source" || exit 1; \
+	done; \
+} > "$$joined"
+
 bootstrap-library: bootstrap-build
 	@for fixture in $(LIBRARY_FIXTURES); do \
 		joined=$(BUILD_DIR)/$$fixture.joined.moi; \
-		cat bootstrap/fixtures/$$fixture.moi > $$joined; \
-		for source in $$(find $(LIBRARY_ROOT) -type f -name '*.moi' -print | sort); do printf '\n' >> $$joined; grep -v '^package ' "$$source" >> $$joined; done; \
+		$(JOIN_LIBRARY_FIXTURE) || exit 1; \
 		$(MOIL) check $$joined > /dev/null || exit 1; \
 		$(COMPILER_BUNDLE) $$joined $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
 		$(MOIL) run-mlbc $(BUILD_DIR)/$$fixture.mlbc > $(BUILD_DIR)/$$fixture.ref.txt; referenceExit=$$?; \
@@ -739,8 +772,7 @@ bootstrap-library: bootstrap-build
 bootstrap-library-root: bootstrap-build
 	@for fixture in $(LIBRARY_ROOT_FIXTURES); do \
 		joined=$(BUILD_DIR)/$$fixture.root.moi; \
-		cat bootstrap/fixtures/$$fixture.moi > $$joined; \
-		for source in $$(find $(LIBRARY_ROOT) -type f -name '*.moi' -print | sort); do printf '\n' >> $$joined; grep -v '^package ' "$$source" >> $$joined; done; \
+		$(JOIN_LIBRARY_FIXTURE) || exit 1; \
 		$(MOIL) check $$joined > /dev/null || exit 1; \
 		$(MOIL) build $$joined -o $(BUILD_DIR)/$$fixture.root > /dev/null || exit 1; \
 		$(BUILD_DIR)/$$fixture.root > $(BUILD_DIR)/$$fixture.root.txt; rootExit=$$?; \
@@ -754,3 +786,75 @@ bootstrap-library-root: bootstrap-build
 		cmp bootstrap/fixtures/expected/$$fixture.stdout $(BUILD_DIR)/$$fixture.root.txt || { echo "$$fixture: stdout differs from expected"; exit 1; }; \
 		echo "library root ok: $$fixture (exit $$rootExit, matches expected)"; \
 	done
+
+# Exercise the same compiler in four processes. Two independent project
+# roots export the same qualified names with different return values.
+.PHONY: bootstrap-concurrency
+bootstrap-concurrency: bootstrap-build
+	@set -eu; \
+	probe=$$(mktemp -d "$(BUILD_DIR)/parallel.XXXXXX"); \
+	mkdir "$$probe/shared"; \
+	export TEMP="$$PWD/$$probe/shared"; \
+	$(COMPILER_BUNDLE) --help > "$$probe/help"; \
+	printf 'mois bootstrap ok\n' > "$$probe/hello"; \
+	for project in first second; do \
+		cp -R bootstrap/fixtures/projects/homonyms "$$probe/$$project"; \
+		printf '%s\n' "$$probe/$$project/left/Item.moi" "$$probe/$$project/right/Item.moi" > "$$probe/$$project/modules.list"; \
+	done; \
+	sed 's/return 40/return 41/g' bootstrap/fixtures/projects/homonyms/left/Item.moi > "$$probe/second/left/Item.moi"; \
+	batch=0; while [ "$$batch" -lt 10 ]; do \
+		pids=""; for worker in 0 1 2 3; do ( \
+			out="$$probe/out$$worker"; index=0; \
+			while [ "$$index" -lt 25 ]; do \
+				case $$(((index + worker) % 4)) in \
+					0) $(COMPILER_BUNDLE) --help > "$$out" 2>&1; cmp "$$probe/help" "$$out" ;; \
+					1) $(COMPILER_BUNDLE) run bootstrap/fixtures/Hello.moi > "$$out" 2>&1; cmp "$$probe/hello" "$$out" ;; \
+					*) project=first; expected=42; \
+						if [ $$(((index + worker) % 4)) -eq 3 ]; then project=second; expected=43; fi; \
+						status=0; MOIS_MODULE_MANIFEST="$$probe/$$project/modules.list" $(COMPILER_BUNDLE) run "$$probe/$$project/Main.moi" > "$$out" 2>&1 || status=$$?; \
+						test "$$status" -eq "$$expected"; test ! -s "$$out" ;; \
+				esac; index=$$((index + 1)); \
+			done \
+		) & pids="$$pids $$!"; done; \
+		failed=0; for pid in $$pids; do wait "$$pid" || failed=1; done; \
+		test "$$failed" -eq 0; batch=$$((batch + 1)); \
+	done; \
+	test -z "$$(ls -A "$$probe/shared")"; \
+	echo "shared TEMP ok: 10 batches of 100 invocations"
+
+# Use real project imports for the VM. The native CLI still consumes one
+# source buffer, so stage the same declarations in dependency order.
+.PHONY: bootstrap-pointers
+bootstrap-pointers: bootstrap-build
+	@set -e; for source in bootstrap/builtin/memory/pointer/*.moi; do \
+		name=$${source##*/}; name=$${name%.moi}; \
+		printf '%s\n' "$$name" | grep -Eq '^[A-Z][A-Za-z0-9]*Pointer$$' && \
+		grep -Eq "^class $$name<" "$$source" && \
+		grep -Eq "^impl Pointer for $$name<" "$$source" || { echo "invalid Pointer declaration in $$source"; exit 1; }; \
+	done
+	@for source in bootstrap/fixtures/memory/*.moi; do \
+		name=$${source##*/}; name=$${name%.moi}; \
+		test "$$(grep -c "^$$name " bootstrap/fixtures/memory/manifest)" = 1 || { echo "expected one manifest entry for $$name"; exit 1; }; \
+	done
+	@set -e; while read -r fixture expected span; do \
+		case "$$fixture" in ''|'#'*) continue;; esac; \
+		input=bootstrap/fixtures/memory/$$fixture.moi; prefix=$(BUILD_DIR)/$$fixture; \
+		status=0; $(COMPILER_BUNDLE) run "$$input" > "$$prefix.project.log" 2>&1 || status=$$?; \
+		{ echo 'package memory'; awk '!/^(package|import) /' bootstrap/builtin/memory/contract/*.moi bootstrap/builtin/memory/Option.moi bootstrap/builtin/memory/pointer/*.moi bootstrap/builtin/memory/Region.moi "$$input"; } > "$$prefix.unit.moi"; \
+		case "$$expected" in MOISL*) \
+			test "$$status" = 1 && grep -Fq "error[$$expected]" "$$prefix.project.log" && grep -Fq "source span $$span in " "$$prefix.project.log" || { cat "$$prefix.project.log"; exit 1; }; \
+			status=0; $(COMPILER_BUNDLE) analyze "$$prefix.unit.moi" --schema-version 2 > "$$prefix.analysis.json" || status=$$?; \
+			test "$$status" = 1 && grep -Fq "\"code\":$${expected#MOISL}," "$$prefix.analysis.json" || { echo "analysis disagrees on $$fixture"; exit 1; }; \
+			status=0; $(COMPILER_BUNDLE) "$$prefix.unit.moi" "$$prefix.s" native > "$$prefix.native.log" 2>&1 || status=$$?; \
+			test "$$status" = 1 && grep -Fq "error[$$expected]" "$$prefix.native.log" || { cat "$$prefix.native.log"; exit 1; };; \
+		*) \
+			test "$$status" = "$$expected" || { cat "$$prefix.project.log"; exit 1; }; \
+			$(COMPILER_BUNDLE) "$$prefix.unit.moi" "$$prefix.s" native > "$$prefix.native.log"; \
+			$(NATIVE_LINK) || exit 1; \
+			status=0; MOIS_MEMORY_REPORT=1 "$$prefix.native" > "$$prefix.out" 2> "$$prefix.memory" || status=$$?; \
+			test "$$status" = "$$expected"; cmp "$$prefix.project.log" "$$prefix.out"; \
+			if test "$$expected" = 70; then \
+				printf 'runtime error: pop from empty array\n' | cmp - "$$prefix.out"; \
+			else grep -q 'live blocks 0, live bytes 0' "$$prefix.memory"; fi;; \
+		esac; echo "pointer ok: $$fixture ($$expected)"; \
+	done < bootstrap/fixtures/memory/manifest

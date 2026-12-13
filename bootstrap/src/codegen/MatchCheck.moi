@@ -115,7 +115,14 @@ func implementsContract(src: int[], bg: CompilerState, contractType: int, concre
     while implementation < bg.impl_owner.len() {
         if bg.impl_owner[implementation] == concrete {
             let implemented = findStruct(src, bg, bg.impl_ns[implementation], bg.impl_nl[implementation])
-            if implemented == contract { return true }
+            if implemented == contract {
+                var argument = 0
+                while argument < genericTypeArgCount(bg, contractType) {
+                    if genericTypeArg(bg, contractType, argument) != genericTypeArg(bg, concreteType, argument) { return false }
+                    argument = argument + 1
+                }
+                return true
+            }
         }
         implementation = implementation + 1
     }
@@ -671,6 +678,12 @@ func taskSnapshotSafe(src: int[], bg: CompilerState, ty: int): bool {
                 let owner = genericTypeBase(bg, current)
                 if owner < 0 || owner >= bg.st_kind.len() { return false }
                 let kind = bg.st_kind[owner]
+                var localRule = 0
+                while localRule < bg.impl_owner.len() {
+                    if bg.impl_owner[localRule] == owner &&
+                       isWord(src, bg.impl_ns[localRule], bg.impl_nl[localRule], 9, 76, 111, 99, 97, 108, 79, 110, 108, 121, 0, 0, 0) { return false }
+                    localRule = localRule + 1
+                }
                 if kind == 2 || kind == 4 {
                     var found = false
                     var implementation = 0

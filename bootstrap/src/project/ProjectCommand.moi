@@ -15,7 +15,7 @@ import mois.compiler.backend
 //   moil index <entry> [--root-package <package>]
 // The entry is a `.moi` file, a qualified type name resolved through
 // ./moislang.properties, or, for `index`, a project folder. The entry file
-// is the program entry; no `--main` exists. Resolution, closure and joining
+// is the program entry; no `--main` exists. Resolution, closure and source loading
 // are Mois code in the `mois.compiler.project` package.
 class ProjectCommand {
     public method selfBuild(): int {
@@ -28,9 +28,9 @@ class ProjectCommand {
 
     // Exit status of a project command, or -1 when argument 0 does not name
     // one.
-    public method dispatch(resolver: NativeTargetResolver, scratchPath: string, argc: int): int {
+    public method dispatch(resolver: NativeTargetResolver, argc: int): int {
         if argc < 1 { return -1 }
-        let command = resolver.optionKind(Runtime.argument(0), scratchPath)
+        let command = resolver.optionKind(textBytes(Runtime.argument(0)))
         if command < 5 || command > 7 { return -1 }
         if argc < 2 {
             printCommandUsage()
@@ -43,7 +43,7 @@ class ProjectCommand {
         var index = 2
         var reading = true
         while reading && index + 1 < argc {
-            let option = resolver.optionKind(Runtime.argument(index), scratchPath)
+            let option = resolver.optionKind(textBytes(Runtime.argument(index)))
             if option == 8 && rootFlag.len() == 0 {
                 rootFlag = text.bytesOf(Runtime.argument(index + 1))
                 index = index + 2
@@ -124,12 +124,12 @@ class ProjectCommand {
             describeProjectDiagnostic(report, text)
             return 1
         }
-        let unit = closure.join(model, text)
-        let scope = closure.compilerScope(model, text)
+        var storage: int[] = []
+        let scope = closure.compilerScope(model, text, storage)
         var image: int[] = []
         var failure: int[] = []
         let analysis = AnalysisResult()
-        if compileScopedSource(unit, image, unit.len(), failure, 0, analysis, scope) != 0 {
+        if compileScopedSource(storage, image, storage.len(), failure, 0, analysis, scope) != 0 {
             printLocation(model, failure, text)
             return 1
         }
@@ -149,11 +149,12 @@ class ProjectCommand {
         return 0
     }
 
-    // Maps the line of a compile error in the joined unit back to its file.
+    // Maps the line of a compile error in the spelling store back to its file.
     private method printLocation(model: Project, failure: int[], text: ProjectText): unit {
         if failure.len() == 0 || model.orderCount() == 0 { return }
         let line = failure[0]
-        let position = model.unitPosition(line)
+        var position = model.unitPosition(line)
+        if failure.len() > 3 { position = failure[3] }
         Console.print("note: unit line ")
         Console.print(line)
         Console.print(" is line ")
@@ -166,7 +167,8 @@ class ProjectCommand {
         if failure.len() > 2 && failure[1] >= 0 { offset = failure[1] - model.unitFirstByte(position) }
         showProjectLocation(path, line - model.unitFirstLine(position) + 1, offset, text)
         if failure.len() > 2 && failure[1] >= 0 {
-            let bytePosition = model.unitPositionAtByte(failure[1])
+            var bytePosition = model.unitPositionAtByte(failure[1])
+            if failure.len() > 3 { bytePosition = failure[3] }
             let localStart = failure[1] - model.unitFirstByte(bytePosition)
             let localEnd = failure[2] - model.unitFirstByte(bytePosition)
             let bytePath = model.filePath(model.orderFile(bytePosition))

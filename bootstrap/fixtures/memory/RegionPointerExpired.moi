@@ -1,0 +1,11 @@
+package memory
+
+import builtin.memory.Region
+
+func main(): int {
+    var region = Region<int>([])
+    let first = region.create(42)
+    region.reset()
+    let second = region.create(99)
+    return *first
+}

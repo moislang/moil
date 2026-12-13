@@ -1,0 +1,9 @@
+package memory
+
+import builtin.memory.pointer.OrbitPointer
+
+func main(): int {
+    let owner = OrbitPointer.new(42)
+    owner.release()
+    return *owner
+}

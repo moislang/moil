@@ -1,0 +1,14 @@
+package memory
+
+import builtin.memory.contract.Pointer
+import builtin.memory.contract.Readable
+
+class InvalidPointer<T> {
+    private var item: T
+    public method read(): int { return 42 }
+}
+
+impl Pointer for InvalidPointer<T> {}
+impl Readable for InvalidPointer<T> {}
+
+func main(): int { return 42 }

@@ -1,0 +1,13 @@
+package memory
+
+import builtin.memory.pointer.EchoPointer
+import builtin.memory.pointer.OrbitPointer
+
+func process(value: EchoPointer<int>): unit {}
+
+func main(): int {
+    let owner = OrbitPointer.new(42)
+    let observer = owner.observe()
+    pulsar process(observer)
+    return 0
+}

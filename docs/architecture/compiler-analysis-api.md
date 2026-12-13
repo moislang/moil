@@ -56,12 +56,14 @@ zero-based type index in the parser's type list. `arity` excludes an instance
 method's implicit receiver.
 
 JSON `code` is chosen by `AnalysisResult.addFailure`, not by parsing the build
-string. Phases 1, 2, 4–15, 19–21, and 30–35 map to the codes in that method.
+string. Phases 1, 2, 4–15, 19–21, and 30–36 map to the codes in that method.
 Phases 16, 17, and 18, and any other unmapped phase, are JSON `3001` even when
 the build formatter uses another `MOISL` code. Phase 16 is the duplicate
 top-level function and is one of those `3001` cases. Phase 34 is JSON `4022`
 with the fixed message `compiler analysis error`; the build formatter prints
-a specific `MOISL4022` sentence. Phase 35 is JSON `5003`. A warning would be
+a specific `MOISL4022` sentence. Phase 35 is JSON `5003`. Phase 36 maps to `5004`
+when a call resolves to a method in the appended native runtime. Single-buffer
+analysis does not append that runtime. A warning would be
 encoded as `8000` plus its warning code, severity `2`. No compiler path
 produces `MOISW0001` today. Severity `1` is an error. Each diagnostic has a
 `message`, byte `start` and `end`, and one-based `line`. The default CLI

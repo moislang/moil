@@ -1,5 +1,7 @@
 package mois.compiler.runtime
 
+import builtin.runtime
+
 // Root fallback for the `read_dir` builtin (SPEC-0003, ADR-0011). `moil`
 // v0.3.0 has no directory listing, so the compiler that it builds answers
 // status 2 (listing unsupported on this host). A declared `read_dir` takes
@@ -10,4 +12,32 @@ package mois.compiler.runtime
 // folders through the host.
 public func read_dir(path: string): int[] {
     return [2]
+}
+
+// Only the transitional executor lacks byte conversion. The bootstrap
+// launcher supplies a private scratch directory for this invocation.
+func seedTextPath(): string {
+    var directory = Runtime.environment("TEMP")
+    if directory == "" { directory = Runtime.environment("TMP") }
+    if directory == "" { directory = Runtime.environment("TMPDIR") }
+    if directory == "" { directory = "/tmp" }
+    return directory + "/moil-seed-text.bin"
+}
+
+public func textBytes(value: string): int[] {
+    let path = seedTextPath()
+    if Runtime.writeText(path, value) { return read_bytes(path) }
+    var empty: int[] = []
+    return empty
+}
+
+public func bytesText(bytes: int[]): string {
+    let path = seedTextPath()
+    write_bytes(path, bytes)
+    return Runtime.readText(path)
+}
+
+// No worker completion channel in the transitional executor.
+public func taskError(failure: int): bool {
+    return false
 }

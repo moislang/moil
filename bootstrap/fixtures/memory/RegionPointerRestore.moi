@@ -1,0 +1,21 @@
+package memory
+
+import builtin.memory.Region
+
+func main(): int {
+    var region = Region<int>([])
+    let first = region.create(40)
+    let mark = region.checkpoint()
+    let second = region.create(2)
+    *first = *first + *second
+    if region.restore(-1) { return 1 }
+    if region.restore(3) { return 2 }
+    if !(region.restore(mark)) { return 3 }
+    let third = region.create(7)
+    if second.isAlive() { return 4 }
+    if *third != 7 { return 5 }
+    let result = *first
+    region.reset()
+    if first.isAlive() || third.isAlive() { return 6 }
+    return result
+}

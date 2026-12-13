@@ -1,0 +1,20 @@
+package probe
+
+func failTask() {
+    var values: int[] = []
+    values.pop()
+}
+
+func nested() {
+    pulsar failTask()
+}
+
+func other(divisor: int) {
+    let result = 1 / divisor
+}
+
+func main(): int {
+    pulsar nested()
+    pulsar other(0)
+    return 42
+}

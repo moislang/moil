@@ -29,8 +29,6 @@ struct VmFrameRecord {
 }
 
 struct VmState {
-    public var taskSuffix: string
-    public var taskSequence: int
     public var data: int[]
     public var functionFirst: int[]
     public var functionLength: int[]
@@ -47,7 +45,6 @@ struct VmState {
     public var strings: string[]
     public var stringSpans: VmCell[]
     public var stringBytes: int[]
-    public var text: string[]
     public var stack: VmCell[]
     public var frames: VmFrameRecord[]
     public var resumeFunction: int

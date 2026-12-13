@@ -1,0 +1,10 @@
+package memory
+import builtin.memory.pointer.SoloPointer
+
+func mirror(input: SoloPointer<int>): SoloPointer<int> { return input }
+func main(): int {
+    let original = SoloPointer.new(1)
+    let alias = mirror(original)
+    *alias = 42
+    return *original
+}

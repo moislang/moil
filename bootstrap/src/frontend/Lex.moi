@@ -247,11 +247,42 @@ func lexOne(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor)
     lx.i = lx.i + 1
 }
 
-func lexAll(src: int[], bg: CompilerState, cx: CompilerContext): LexerCursor {
+// Each file gets an independent cursor and EOF token. Rebase token
+// spellings only after lexing, so lookahead can never read the next file.
+func lexProjectFile(file: CompilerFile, bg: CompilerState, cx: CompilerContext): LexerCursor {
+    file.firstToken = bg.tk.len()
+    var line = file.firstLine
+    var offset = 0
+    while offset < file.bodyStart {
+        if file.source[offset] == 10 { line = line + 1 }
+        offset = offset + 1
+    }
+    let cursor = lexBuffer(file.source, bg, cx, file.bodyStart, line)
+    file.tokenLimit = bg.tk.len()
+    var token = file.firstToken
+    while token < bg.tk.len() {
+        bg.ts[token] = bg.ts[token] + file.firstByte
+        token = token + 1
+    }
+    return cursor
+}
+
+func lexSources(src: int[], bg: CompilerState, cx: CompilerContext, scope: CompilerScope): LexerCursor {
+    if scope.files.len() == 0 || cx.failed != 0 { return lexBuffer(src, bg, cx, 0, 1) }
+    var index = 0
+    while index + 1 < scope.files.len() {
+        let cursor = lexProjectFile(scope.files[index], bg, cx)
+        if cx.failed != 0 { return cursor }
+        index = index + 1
+    }
+    return lexProjectFile(scope.files[index], bg, cx)
+}
+
+func lexBuffer(src: int[], bg: CompilerState, cx: CompilerContext, start: int, firstLine: int): LexerCursor {
     var docStarts: int[] = []
     var docLengths: int[] = []
     var docEndLines: int[] = []
-    var lx = LexerCursor { i: 0, line: 1, docStarts: docStarts, docLengths: docLengths, docEndLines: docEndLines }
+    var lx = LexerCursor { i: start, line: firstLine, docStarts: docStarts, docLengths: docLengths, docEndLines: docEndLines }
     cx.phase = 1
     var go = 1
     while go == 1 {

@@ -1,0 +1,4 @@
+package demo
+import demo.left.Item
+return 42 }
+func main(): int { return 7 }

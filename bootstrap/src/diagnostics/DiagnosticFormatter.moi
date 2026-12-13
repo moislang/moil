@@ -17,6 +17,18 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): unit {
             if src[start] == 10 { line = line + 1 }
             start = start + 1
         }
+        if cx.error_start >= 0 {
+            Console.print(cx.error_start)
+            Console.print("..")
+            Console.printline(cx.error_end)
+            Console.print("invalid UTF-8 at byte column ")
+            Console.print(cx.error_start - start + 1)
+            Console.print(": ")
+            printSourceSpan(src, start, cx.error_start - start)
+            Console.printline("<invalid byte>")
+            Console.printline("help: save the source as valid UTF-8")
+            return
+        }
         var end = start
         while end < src.len() && src[end] != 10 { end = end + 1 }
         Console.print(start)
@@ -202,6 +214,19 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         Console.print("..")
         Console.print(cx.error_end)
         Console.printline("")
+        return
+    }
+    if cx.error_phase == 37 || cx.error_phase == 38 {
+        if cx.error_phase == 37 {
+            Console.print("error[MOISL5005]: incompatible access or escaping pointer loan at line ")
+        } else {
+            Console.print("error[MOISL4023]: field is private to its declaring type at line ")
+        }
+        Console.print(cx.error_line)
+        Console.print(", span ")
+        Console.print(cx.error_start)
+        Console.print("..")
+        Console.printline(cx.error_end)
         return
     }
     if cx.error_phase == 36 {

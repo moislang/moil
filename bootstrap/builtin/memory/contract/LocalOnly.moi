@@ -1,0 +1,4 @@
+package builtin.memory.contract
+
+// Restricts capture, including through containers. It grants no capability.
+trait LocalOnly {}

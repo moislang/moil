@@ -1,0 +1,15 @@
+package memory
+
+import builtin.memory.pointer.LensPointer
+import builtin.memory.pointer.SoloPointer
+
+func escape(): LensPointer<int> {
+    var owner = SoloPointer.new(40)
+    let view = owner.borrow()
+    return view
+}
+
+func main(): int {
+    let view = escape()
+    return *view
+}

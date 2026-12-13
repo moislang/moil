@@ -1,0 +1,28 @@
+package builtin.memory
+
+import builtin.memory.contract.Releasable
+import builtin.memory.pointer.RegionPointer
+
+class Region<T> {
+    private var entries: RegionPointer<T>[]
+    public method create(value: T): RegionPointer<T> {
+        let slot: T[] = []
+        slot.push(value)
+        let pointer = RegionPointer<T>(slot)
+        entries.push(pointer)
+        return pointer
+    }
+    public method checkpoint(): int { return entries.len() }
+    public method restore(mark: int): bool {
+        if mark < 0 || mark > entries.len() { return false }
+        while entries.len() > mark {
+            let entry: RegionPointer<T> = entries.pop()
+            entry.release()
+        }
+        return true
+    }
+    public method reset(): unit { restore(0) }
+    public method release(): unit { reset() }
+}
+
+impl Releasable for Region<T> {}

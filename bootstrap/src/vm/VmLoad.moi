@@ -1,20 +1,15 @@
 package mois.compiler.vm
 
 import builtin.io.console
+import mois.compiler.runtime
 
 func vmPoolText(vm: VmState, start: int, size: int): string {
-    var text = ""
-    var index = 0
-    while index < size {
-        let byte = vm.data[start + index]
-        if vmTextByte(byte) == false {
-            vmFail(vm, 6, byte)
-            return text
-        }
-        text = text + vm.text[byte]
-        index = index + 1
+    let invalid = invalidUtf8(vm.data, start, size)
+    if invalid >= 0 {
+        vmFail(vm, 6, vm.data[invalid])
+        return ""
     }
-    return text
+    return spanText(vm.data, start, size)
 }
 
 func vmSamePoolBytes(data: int[], left: int, right: int, size: int): bool {
@@ -77,7 +72,7 @@ func vmErrorText(failureCode: int): string {
     if failureCode == 3 { return "Stack overflow" }
     if failureCode == 4 { return "unsupported opcode " }
     if failureCode == 5 { return "bodyless routine trapped" }
-    if failureCode == 6 { return "unsupported string constant byte " }
+    if failureCode == 6 { return "invalid UTF-8 string constant byte " }
     if failureCode == 7 { return "function ended without return" }
     if failureCode == 8 { return "field assignment rejected at index " }
     if failureCode == 11 { return "pop from empty array" }
@@ -100,8 +95,8 @@ func vmReportError(vm: VmState): unit {
 // Returns the program's exit status, or 70 on a runtime error.
 public func runImage(data: int[], argumentBase: int): int {
     var vm = VmState {
-        taskSuffix: "", taskSequence: 0, data: data, functionFirst: [], functionLength: [], instructionOpcode: [], instructionOperand: [], instructionSecondOperand: [], functionArity: [], functionLocals: [], functionName: [], functionOrder: [],
-        poolHandles: [], strings: [], stringSpans: [], stringBytes: [], text: [], stack: [], frames: [], arrays: [],
+        data: data, functionFirst: [], functionLength: [], instructionOpcode: [], instructionOperand: [], instructionSecondOperand: [], functionArity: [], functionLocals: [], functionName: [], functionOrder: [],
+        poolHandles: [], strings: [], stringSpans: [], stringBytes: [], stack: [], frames: [], arrays: [],
         resumeFunction: 0, resumeBase: 0, resumeFloor: 0, resumeInstruction: 0,
         objectStart: [], objectFieldCount: [], objectType: [], fields: [],
         stackTop: 0, floor: 0, depth: 1, returnTag: 0, returnValue: 0,
@@ -111,7 +106,6 @@ public func runImage(data: int[], argumentBase: int): int {
         vmReportError(vm)
         return 70
     }
-    vmTextTable(vm.text)
     let cursor = ImageCursor(8, 1)
     vm.mainIndex = cursor.readU32(data)
     vmLoadPool(vm, cursor)
@@ -127,6 +121,9 @@ public func runImage(data: int[], argumentBase: int): int {
     }
     vmRun(vm, vm.mainIndex)
     if vm.failed != 0 {
+        // Submit the main failure before join so a child cannot report a
+        // second diagnostic. The seed has no completion channel.
+        if taskError(vm.failureDetail * 256 + vm.failed) { return 70 }
         vmReportError(vm)
         return 70
     }

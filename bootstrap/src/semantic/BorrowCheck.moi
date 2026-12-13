@@ -11,9 +11,21 @@ import mois.compiler.codegen
 // MOISL5001 is use of a moved (or maybe-moved) local; MOISL5002 is a move of
 // a movable value out of a field or array element. Arrays and objects are
 // movable; ints, bools, strings and enums are copied. A call argument is
-// not a move.
+// not a move unless the argument implements Exclusive.
+
+// A lexical loan is live while its binding occupies this slot. Including
+// the declaration offset distinguishes reused slots in sibling blocks.
+class PointerLoan {
+    public var owner: int
+    public var slot: int
+    public var declaration: int
+    public var exclusive: bool
+}
 
 struct BorrowLocals {
+    public var loans: PointerLoan[]
+    public var initializer: int
+    public var binding: int
     public var ns: int[]
     public var nl: int[]
     public var ty: int[]
@@ -203,6 +215,118 @@ func arrayLiteralType(src: int[], bg: CompilerState, cx: CompilerContext, frame:
     return arrayOf(elem)
 }
 
+func loanFailure(src: int[], bg: CompilerState, cx: CompilerContext, name: int): unit {
+    borrowFail(src, cx, 37, bg.na[name])
+    cx.error_end = bg.na[name] + bg.nb[name]
+}
+
+func pointerReceiver(src: int[], bg: CompilerState, ty: int): bool {
+    let owner = genericTypeBase(bg, ty)
+    if owner < 0 || owner >= bg.st_kind.len() { return false }
+    var index = 0
+    while index < bg.impl_owner.len() {
+        if bg.impl_owner[index] == owner &&
+           isWord(src, bg.impl_ns[index], bg.impl_nl[index], 7, 80, 111, 105, 110, 116, 101, 114, 0, 0, 0, 0, 0) { return true }
+        index = index + 1
+    }
+    return false
+}
+
+// Access 0 is a potentially escaping use, 1 moves the local, 2 accesses
+// through a writable view and 3 reads through a view or shared owner.
+func conflictsWithLoan(frame: BorrowLocals, loan: PointerLoan, slot: int, access: int): bool {
+    if loan.slot >= frame.n || frame.ns[loan.slot] != loan.declaration { return false }
+    if loan.owner == slot && (loan.exclusive || access != 3) { return true }
+    return loan.slot == slot && access < 2
+}
+
+func checkLoanAccess(src: int[], bg: CompilerState, cx: CompilerContext, frame: BorrowLocals, nd: int, slot: int, access: int): unit {
+    var index = 0
+    while index < frame.loans.len() {
+        if conflictsWithLoan(frame, frame.loans[index], slot, access) {
+            loanFailure(src, bg, cx, nd)
+            return
+        }
+        index = index + 1
+    }
+}
+
+func borrowPointerCall(src: int[], bg: CompilerState, cx: CompilerContext, frame: BorrowLocals, nd: int, callee: int): int {
+    if callee < 0 || bg.nk[callee] != 10 { return -1 }
+    let receiver = bg.nb[callee]
+    if receiver < 0 || bg.nk[receiver] != 4 { return -1 }
+    let slot = borrowFind(src, frame, bg.na[receiver], bg.nb[receiver])
+    if slot < 0 || pointerReceiver(src, bg, frame.ty[slot]) == false { return -1 }
+    let s = bg.nc[callee]
+    let n = bg.nd[callee]
+    let shared = isWord(src, s, n, 6, 98, 111, 114, 114, 111, 119, 0, 0, 0, 0, 0, 0)
+    let exclusive = isWord(src, s, n, 9, 98, 111, 114, 114, 111, 119, 77, 117, 116, 0, 0, 0)
+    if shared || exclusive {
+        if frame.initializer != nd {
+            loanFailure(src, bg, cx, receiver)
+            return 0
+        }
+        var access = 0
+        if shared { access = 3 }
+        borrowExpr(src, bg, cx, frame, receiver, access)
+        if cx.failed != 0 { return 0 }
+        let owner = genericTypeBase(bg, frame.ty[slot])
+        let methodIndex = scopeFindMethod(src, bg, owner, s, n)
+        if methodIndex < 0 { return 0 }
+        frame.loans.push(PointerLoan(slot, frame.n, frame.binding, exclusive))
+        return callResultType(bg, methodIndex)
+    }
+    if isWord(src, s, n, 4, 114, 101, 97, 100, 0, 0, 0, 0, 0, 0, 0, 0) {
+        borrowExpr(src, bg, cx, frame, receiver, 3)
+        return 0
+    }
+    if isWord(src, s, n, 5, 119, 114, 105, 116, 101, 0, 0, 0, 0, 0, 0, 0) {
+        borrowExpr(src, bg, cx, frame, receiver, 2)
+        return 0
+    }
+    // Consuming operations invalidate the binding even when the result
+    // is discarded. A share operation returns a fresh, movable handle.
+    if isWord(src, s, n, 7, 114, 101, 108, 101, 97, 115, 101, 0, 0, 0, 0, 0) ||
+       isWord(src, s, n, 4, 116, 97, 107, 101, 0, 0, 0, 0, 0, 0, 0, 0) ||
+       isWord(src, s, n, 9, 105, 110, 116, 111, 86, 97, 108, 117, 101, 0, 0, 0) {
+        borrowExpr(src, bg, cx, frame, receiver, 1)
+        return 0
+    }
+    let target = scopeFindMethod(src, bg, genericTypeBase(bg, frame.ty[slot]), s, n)
+    let result = callResultType(bg, target)
+    if pointerReceiver(src, bg, result) {
+        borrowExpr(src, bg, cx, frame, receiver, 0)
+        return result
+    }
+    return -1
+}
+
+func exclusiveArgument(src: int[], bg: CompilerState, frame: BorrowLocals, nd: int): bool {
+    if nd < 0 || bg.nk[nd] != 4 || bg.impl_owner.len() == 0 { return false }
+    let slot = borrowFind(src, frame, bg.na[nd], bg.nb[nd])
+    if slot < 0 { return false }
+    let owner = genericTypeBase(bg, frame.ty[slot])
+    var index = 0
+    while index < bg.impl_owner.len() {
+        if bg.impl_owner[index] == owner &&
+           isWord(src, bg.impl_ns[index], bg.impl_nl[index], 9, 69, 120, 99, 108, 117, 115, 105, 118, 101, 0, 0, 0) { return true }
+        index = index + 1
+    }
+    return false
+}
+
+// Arguments are stored in reverse source order. Check them in evaluation
+// order so that a second occurrence observes the first transfer.
+func borrowArguments(src: int[], bg: CompilerState, cx: CompilerContext, frame: BorrowLocals, head: int, swapping: bool): unit {
+    if head < 0 || cx.failed != 0 { return }
+    borrowArguments(src, bg, cx, frame, bg.nc[head], swapping)
+    if cx.failed != 0 { return }
+    let argument = bg.nb[head]
+    var access = 0
+    if swapping == false && exclusiveArgument(src, bg, frame, argument) { access = 1 }
+    borrowExpr(src, bg, cx, frame, argument, access)
+}
+
 func borrowExpr(src: int[], bg: CompilerState, cx: CompilerContext, frame: BorrowLocals, nd: int, consume: int): int {
     if cx.failed != 0 { return 0 }
     if nd < 0 { return 0 }
@@ -221,12 +345,18 @@ func borrowExpr(src: int[], bg: CompilerState, cx: CompilerContext, frame: Borro
             borrowFail(src, cx, 20, bg.na[nd])
             return 0
         }
-        if consume != 0 && isMovableType(bg, frame.ty[idx]) {
+        checkLoanAccess(src, bg, cx, frame, nd, idx, consume)
+        if cx.failed != 0 { return 0 }
+        if consume == 1 && isMovableType(bg, frame.ty[idx]) {
             borrowSetState(frame, idx, 1)
         }
         return frame.ty[idx]
     }
     if k == 5 {
+        if bg.na[nd] == 36 {
+            borrowExpr(src, bg, cx, frame, bg.nb[nd], 3)
+            return 0
+        }
         let operand = borrowExpr(src, bg, cx, frame, bg.nb[nd], 0)
         if bg.na[nd] == 42 { return -2 }
         return operand
@@ -238,18 +368,38 @@ func borrowExpr(src: int[], bg: CompilerState, cx: CompilerContext, frame: Borro
         return binaryExprType(bg.na[nd], left, right)
     }
     if k == 7 {
-        borrowExpr(src, bg, cx, frame, bg.nb[nd], 0)
+        let pointerResult = borrowPointerCall(src, bg, cx, frame, nd, bg.nb[nd])
+        if pointerResult < 0 { borrowExpr(src, bg, cx, frame, bg.nb[nd], 0) }
         if cx.failed != 0 { return 0 }
-        var cur = bg.nc[nd]
-        while cur >= 0 {
-            borrowExpr(src, bg, cx, frame, bg.nb[cur], 0)
-            if cx.failed != 0 { return 0 }
-            cur = bg.nc[cur]
-        }
         let callee = bg.nb[nd]
+        var swapping = false
+        if callee >= 0 && bg.nk[callee] == 10 &&
+           isWord(src, bg.nc[callee], bg.nd[callee], 4, 115, 119, 97, 112, 0, 0, 0, 0, 0, 0, 0, 0) {
+            swapping = exclusiveArgument(src, bg, frame, bg.nb[callee])
+        }
+        borrowArguments(src, bg, cx, frame, bg.nc[nd], swapping)
+        if cx.failed != 0 { return 0 }
+        if pointerResult >= 0 { return pointerResult }
         if callee >= 0 && bg.nk[callee] == 4 {
             let fn = findFunc(src, bg, bg.na[callee], bg.nb[callee])
             return callResultType(bg, fn)
+        }
+        if callee >= 0 && bg.nk[callee] == 18 && genericTypeBase(bg, bg.nc[callee]) >= 0 {
+            return bg.nc[callee]
+        }
+        // A static factory returning a managed class creates a movable
+        // binding even when the local omits its type annotation.
+        if callee >= 0 && bg.nk[callee] == 10 {
+            let receiver = bg.nb[callee]
+            if receiver >= 0 && bg.nk[receiver] == 4 && borrowFind(src, frame, bg.na[receiver], bg.nb[receiver]) < 0 {
+                let owner = findStruct(src, bg, bg.na[receiver], bg.nb[receiver])
+                if owner >= 0 {
+                    let target = scopeFindMethod(src, bg, owner, bg.nc[callee], bg.nd[callee])
+                    if target >= 0 && bg.fn_static[target] != 0 && isObjectType(bg, callResultType(bg, target)) {
+                        return callResultType(bg, target)
+                    }
+                }
+            }
         }
         return 0
     }
@@ -321,6 +471,8 @@ func borrowAssign(src: int[], bg: CompilerState, cx: CompilerContext, frame: Bor
         if cx.failed != 0 { return }
         let idx = borrowFind(src, frame, bg.na[lhs], bg.nb[lhs])
         if idx < 0 { return }
+        checkLoanAccess(src, bg, cx, frame, lhs, idx, 0)
+        if cx.failed != 0 { return }
         // Reassigning a moved local is rejected, matching moil check v0.3.0.
         if isMovedState(frame.st[idx]) {
             borrowFail(src, cx, 20, bg.na[lhs])
@@ -333,6 +485,10 @@ func borrowAssign(src: int[], bg: CompilerState, cx: CompilerContext, frame: Bor
     // moving a value into another local changes that local's ownership state.
     borrowExpr(src, bg, cx, frame, rhs, 0)
     if cx.failed != 0 { return }
+    if bg.nk[lhs] == 5 && bg.na[lhs] == 36 {
+        borrowExpr(src, bg, cx, frame, bg.nb[lhs], 2)
+        return
+    }
     borrowExpr(src, bg, cx, frame, lhs, 0)
 }
 
@@ -382,7 +538,10 @@ func borrowStmt(src: int[], bg: CompilerState, cx: CompilerContext, frame: Borro
             return
         }
         if bg.nc[nd] >= 0 {
+            frame.initializer = bg.nc[nd]
+            frame.binding = bg.na[nd]
             let got = borrowExpr(src, bg, cx, frame, bg.nc[nd], 1)
+            frame.initializer = -1
             if cx.failed != 0 { return }
             if ty == 0 { ty = got }
         }
@@ -470,7 +629,7 @@ func borrowStmt(src: int[], bg: CompilerState, cx: CompilerContext, frame: Borro
 }
 
 func borrowCheckFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit {
-    var frame = BorrowLocals { ns: [], nl: [], ty: [], st: [], n: 0 }
+    var frame = BorrowLocals { loans: [], initializer: -1, binding: -1, ns: [], nl: [], ty: [], st: [], n: 0 }
     if bg.fn_own[fi] >= 0 && bg.fn_static[fi] == 0 {
         borrowPush(frame, 0, 0, bg.fn_own[fi] + 1)
     }

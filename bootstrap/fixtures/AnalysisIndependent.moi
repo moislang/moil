@@ -36,9 +36,9 @@ func main(): int {
         par_ty: [], pool_b: [], pool_s: [], pool_n: [], allc: [],
         fn_own: [], fn_async: [], fn_pulsar: [], fn_static: [], fn_return_ty: [],
         st_kind: [], st_tp_count: [], ti_base: [], ti_arg_start: [], ti_arg_count: [],
-        ti_arg: [], impl_owner: [], impl_ns: [], impl_nl: [], fd_init: [],
+        ti_arg: [], impl_owner: [], impl_ns: [], impl_nl: [], fd_init: [], privateFields: [],
         va_ns: [], va_nl: [], va_en: [], lp_id: [], lp_known: [],
-        lp_pos: [], brk_at: [], brk_lv: [], cont_at: [], cont_lv: [],
+        lp_pos: [], loopLocals: [], brk_at: [], brk_lv: [], cont_at: [], cont_lv: [],
         warningCodes: [1], warningLines: [1]
     }
     let context = CompilerContext {

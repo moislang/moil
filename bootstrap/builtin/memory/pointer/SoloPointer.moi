@@ -1,0 +1,49 @@
+package builtin.memory.pointer
+
+import builtin.memory.contract.Exclusive
+import builtin.memory.contract.Pointer
+import builtin.memory.contract.Readable
+import builtin.memory.contract.Writable
+import builtin.memory.pointer.CorePointer
+import builtin.memory.pointer.LensMutPointer
+import builtin.memory.pointer.LensPointer
+
+class SoloPointer<T> {
+    private var storage: CorePointer<T>
+
+    public static method new<U>(initial: U): SoloPointer<U> {
+        return SoloPointer<U>(CorePointer<U>(initial))
+    }
+
+    public method borrow(): LensPointer<T> { return LensPointer<T>(storage) }
+    public method borrowMut(): LensMutPointer<T> { return LensMutPointer<T>(storage) }
+
+    public method read(): T {
+        let cell = storage
+        return cell.read()
+    }
+
+    public method write(next: T): unit {
+        let cell = storage
+        cell.write(next)
+    }
+
+    public method take(): T { return read() }
+    public method intoValue(): T { return read() }
+
+    public method swap(other: SoloPointer<T>): unit {
+        let previous = read()
+        write(other.read())
+        other.write(previous)
+    }
+
+    public method replace(next: T): T {
+        let cell = storage
+        return cell.replace(next)
+    }
+}
+
+impl Pointer for SoloPointer<T> {}
+impl Exclusive for SoloPointer<T> {}
+impl Readable for SoloPointer<T> {}
+impl Writable for SoloPointer<T> {}

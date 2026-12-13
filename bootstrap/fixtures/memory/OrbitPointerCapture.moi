@@ -1,0 +1,11 @@
+package memory
+
+import builtin.memory.pointer.OrbitPointer
+
+func process(value: OrbitPointer<int>): unit {}
+
+func main(): int {
+    let owner = OrbitPointer.new(42)
+    pulsar process(owner)
+    return 0
+}
