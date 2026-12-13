@@ -54,6 +54,10 @@ class ProjectResolver {
             let item = order[position]
             let start = header.importStart(item)
             let name = text.slice(source, start, header.importLength(item))
+            if text.negate(text.isQualifiedName(name)) {
+                report.fail(6009, path, header.importLine(item), start, start + name.len())
+                return
+            }
             if text.negate(text.startsWith(name, text.builtinPrefix())) {
                 let files = resolveImport(model, name, path, header.importLine(item), start, text, report)
                 var index = 0

@@ -217,6 +217,16 @@ class NativeInstructionEmitter {    public var functionIndex: int
     }
 
     // CALL (33): arguments move into the callee, which owns its parameters.
+    private method spawn(output: NativeAssembly, stack: NativeOwnership, count: int): unit {
+        output.loadConstant("x16", count)
+        output.line("bl Lmois_spawn")
+        var remaining = count
+        while remaining > 0 {
+            stack.dropTop(output)
+            remaining = remaining - 1
+        }
+    }
+
     private method call(output: NativeAssembly, stack: NativeOwnership, callee: int, argumentCount: int): unit {
         stack.upgradeRange(output, 0, argumentCount)
         output.line("bl " + output.symbol(callee))
@@ -233,7 +243,7 @@ class NativeInstructionEmitter {    public var functionIndex: int
     // CALL_INTERFACE (59): each call site owns a jump table indexed by the
     // concrete type pool id stored in the object's native header. Dispatch is
     // O(1) at runtime; table construction resolves methods while compiling.
-    private method virtualCall(output: NativeAssembly, stack: NativeOwnership, image: NativeImage, methodIndex: int, argumentCount: int, label: string): unit {
+    private method virtualCall(output: NativeAssembly, stack: NativeOwnership, image: NativeImage, methodIndex: int, argumentCount: int, label: string, launch: bool): unit {
         stack.upgradeRange(output, 0, argumentCount)
         let receiverOffset = 16 * (argumentCount - 1)
         output.line("ldr x9, [sp, #" + output.decimal(receiverOffset) + "]")
@@ -252,15 +262,19 @@ class NativeInstructionEmitter {    public var functionIndex: int
             output.line("add x17, x17, :lo12:" + label + "_table")
         }
         output.line("ldr x17, [x17, x16, lsl #3]")
-        output.line("blr x17")
-        output.offset("sp", "sp", 16 * argumentCount, false)
-        var dropped = 0
-        while dropped < argumentCount {
-            stack.popSlot()
-            dropped = dropped + 1
+        if launch {
+            spawn(output, stack, argumentCount)
+        } else {
+            output.line("blr x17")
+            output.offset("sp", "sp", 16 * argumentCount, false)
+            var dropped = 0
+            while dropped < argumentCount {
+                stack.popSlot()
+                dropped = dropped + 1
+            }
+            output.pushPair()
+            stack.pushSlot(-1)
         }
-        output.pushPair()
-        stack.pushSlot(-1)
         let afterCall = label + "_after_call"
         output.line("b " + afterCall)
         output.label(label + "_invalid")
@@ -345,6 +359,16 @@ class NativeInstructionEmitter {    public var functionIndex: int
             values.unary(output, stack, opcode, label)
         } else if opcode == 30 || opcode == 31 || opcode == 32 {
             jump(output, stack, opcode, nextOffset + image.signed32(operandAt))
+        } else if opcode == 54 {
+            let callee = output.symbol(image.u32(operandAt))
+            if output.targetKind == 1 {
+                output.line("adrp x17, " + callee + "@PAGE")
+                output.line("add x17, x17, " + callee + "@PAGEOFF")
+            } else {
+                output.line("adrp x17, " + callee)
+                output.line("add x17, x17, :lo12:" + callee)
+            }
+            spawn(output, stack, image.u32(operandAt + 4))
         } else if opcode == 33 {
             call(output, stack, image.u32(operandAt), image.u32(operandAt + 4))
         } else if opcode == 35 {
@@ -375,8 +399,8 @@ class NativeInstructionEmitter {    public var functionIndex: int
             values.twoValueCall(output, stack, output.rolePushValue(), true)
         } else if opcode == 58 {
             values.arrayPop(output, stack, label)
-        } else if opcode == 59 {
-            virtualCall(output, stack, image, image.u32(operandAt), image.u32(operandAt + 4), label)
+        } else if opcode == 59 || opcode == 60 {
+            virtualCall(output, stack, image, image.u32(operandAt), image.u32(operandAt + 4), label, opcode == 60)
         } else if opcode == 52 {
             stopWith(output, stack, 5, functionIndex)
         } else if opcode == 57 {

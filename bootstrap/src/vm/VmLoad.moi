@@ -100,7 +100,7 @@ func vmReportError(vm: VmState): unit {
 // Returns the program's exit status, or 70 on a runtime error.
 public func runImage(data: int[], argumentBase: int): int {
     var vm = VmState {
-        data: data, functionFirst: [], functionLength: [], instructionOpcode: [], instructionOperand: [], instructionSecondOperand: [], functionArity: [], functionLocals: [], functionName: [], functionOrder: [],
+        taskSuffix: "", taskSequence: 0, data: data, functionFirst: [], functionLength: [], instructionOpcode: [], instructionOperand: [], instructionSecondOperand: [], functionArity: [], functionLocals: [], functionName: [], functionOrder: [],
         poolHandles: [], strings: [], stringSpans: [], stringBytes: [], text: [], stack: [], frames: [], arrays: [],
         resumeFunction: 0, resumeBase: 0, resumeFloor: 0, resumeInstruction: 0,
         objectStart: [], objectFieldCount: [], objectType: [], fields: [],

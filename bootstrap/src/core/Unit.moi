@@ -383,6 +383,7 @@ func isBoolType(ty: int): bool {
 
 func callResultType(bg: CompilerState, fn: int): int {
     if fn < 0 || fn >= bg.fn_return_ty.len() { return 0 }
+    if bg.fn_pulsar[fn] != 0 { return -4 }
     return bg.fn_return_ty[fn]
 }
 

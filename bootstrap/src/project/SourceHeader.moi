@@ -55,6 +55,10 @@ class SourceHeader {
             if keyword == 1 && first {
                 position = position + 7
                 let nameStart = skipTrivia(source, position)
+                while position < nameStart {
+                    if source[position] == 10 { line = line + 1 }
+                    position = position + 1
+                }
                 position = nameEnd(source, nameStart)
                 packageStart = nameStart
                 packageCount = position - nameStart
@@ -63,6 +67,10 @@ class SourceHeader {
             } else if keyword == 2 {
                 position = position + 6
                 let nameStart = skipTrivia(source, position)
+                while position < nameStart {
+                    if source[position] == 10 { line = line + 1 }
+                    position = position + 1
+                }
                 position = nameEnd(source, nameStart)
                 importStarts.push(nameStart)
                 importCounts.push(position - nameStart)
@@ -70,6 +78,17 @@ class SourceHeader {
                 headerEnd = position
             } else {
                 reading = false
+            }
+            if reading {
+                let delimiter = skipTrivia(source, position)
+                if delimiter < source.len() && source[delimiter] == 59 {
+                    while position < delimiter {
+                        if source[position] == 10 { line = line + 1 }
+                        position = position + 1
+                    }
+                    position = delimiter + 1
+                    headerEnd = position
+                }
             }
             first = false
         }

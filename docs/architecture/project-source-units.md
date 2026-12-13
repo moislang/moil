@@ -20,6 +20,16 @@ package import can have several targets in deterministic order. Builtin imports 
 targets. On resolution failure, `report` keeps the file-local import span and
 the remaining target counts are zero, so the arrays stay aligned.
 
+The scanner consumes optional semicolons after package and import names.
+CLI import failures identify the unresolved qualified name and point to the
+import declaration's file, line and UTF-8 byte span. `MOISL6009` suggests
+checking the import name and project package/source-directory settings;
+`MOISL6010` explains that package imports need directory listing and suggests
+checking the explicit file path or setting `MOIS_MODULE_MANIFEST`. Compiler errors
+found after joining retain a note mapping the unit line and byte span back to
+their source file. The CLI shows the source line and one-based byte column.
+When only a line is known, the marker points to its first nonblank byte.
+
 The current project build still calls `join` and compiles one buffer. The new
 unit boundary is a preparatory API; parsing, semantic resolution and emission
 per file are not implemented by this slice. The compiler predecessor currently

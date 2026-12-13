@@ -154,7 +154,7 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
         return
     }
     if fn >= 0 {
-        emitArgsChecked(src, bg, cx, code, fat, fb, args, fn, tokenStart(bg, paren))
+        emitArgsChecked(src, bg, cx, code, fat, fb, args, fn, tokenStart(bg, paren), 0)
         if cx.failed != 0 { return }
         code.push(33)
         pushU32(code, fn)
@@ -162,7 +162,13 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
         cx.expr_ty = callResultType(bg, fn)
     } else {
         emitForward(src, bg, cx, code, fat, fb, args, 0)
+        if cx.failed != 0 { return }
         fail(cx)
+        if ck == 4 && cx.analysisMode == 0 {
+            cx.error_start = ns
+            cx.error_end = ns + nl
+            cx.error_line = sourceLine(src, ns, cx.user_end)
+        }
     }
 }
 

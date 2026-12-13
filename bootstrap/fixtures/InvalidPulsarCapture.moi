@@ -1,0 +1,15 @@
+package bootstrap.fixture
+
+class Box<T> {
+    var value: T
+    public pulsar method publish(): unit {}
+}
+
+func forward<T>(box: Box<T>): unit {
+    box.publish()
+}
+
+func main(): int {
+    forward(Box<int>(42))
+    return 0
+}

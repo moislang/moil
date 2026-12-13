@@ -155,6 +155,15 @@ func vmIsVariant(vm: VmState, nameIndex: int): unit {
 }
 
 func vmPrintValue(vm: VmState, tag: int, value: int, newline: int): unit {
+    if newline != 0 {
+        if tag == 1 { Console.printline(value) }
+        else if tag == 2 { Console.printline(value != 0) }
+        else if tag == 3 || tag == 7 { Console.printline(vm.strings[value]) }
+        else if tag == 6 { Console.printline("null") }
+        else if tag == 0 { Console.printline("") }
+        else { vmFail(vm, 2, 45) }
+        return
+    }
     if tag == 1 {
         Console.print(value)
     } else if tag == 2 {
@@ -167,5 +176,4 @@ func vmPrintValue(vm: VmState, tag: int, value: int, newline: int): unit {
         vmFail(vm, 2, 45)
         return
     }
-    if newline != 0 { Console.printline("") }
 }

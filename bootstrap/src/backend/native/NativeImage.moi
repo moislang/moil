@@ -115,7 +115,7 @@ class NativeImage {
 
     public method operandWidth(opcode: int): int {
         if opcode == 1 || opcode == 2 || opcode == 33 || opcode == 34 || opcode == 36 || opcode == 42 ||
-            opcode == 53 || opcode == 54 || opcode == 55 || opcode == 57 || opcode == 59 { return 8 }
+            opcode == 53 || opcode == 54 || opcode == 55 || opcode == 57 || opcode == 59 || opcode == 60 { return 8 }
         if opcode == 3 || opcode == 8 || opcode == 9 || opcode == 10 || opcode == 11 ||
             opcode == 30 || opcode == 31 || opcode == 32 || opcode == 37 || opcode == 38 ||
             opcode == 39 || opcode == 43 || opcode == 44 { return 4 }

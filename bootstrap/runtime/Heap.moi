@@ -68,6 +68,10 @@ class Heap {
         if cursor == 0 || cursor + blockSize > Primitive.load(state + 32) {
             cursor = Heap.mapPages(Heap.chunkSize())
             Primitive.store(state + 32, cursor + Heap.chunkSize())
+            // Chain chunks for reclamation when a worker has joined.
+            Primitive.store(cursor, Primitive.load(state + 248))
+            Primitive.store(state + 248, cursor)
+            cursor = cursor + 16
         }
         Primitive.store(state + 24, cursor + blockSize)
         return cursor

@@ -162,6 +162,9 @@ class ProjectCommand {
         let projectPath = model.filePath(model.orderFile(position))
         let path = projectPath.bytes()
         Console.printline(text.text(path))
+        var offset = -1
+        if failure.len() > 2 && failure[1] >= 0 { offset = failure[1] - model.unitFirstByte(position) }
+        showProjectLocation(path, line - model.unitFirstLine(position) + 1, offset, text)
         if failure.len() > 2 && failure[1] >= 0 {
             let bytePosition = model.unitPositionAtByte(failure[1])
             let localStart = failure[1] - model.unitFirstByte(bytePosition)

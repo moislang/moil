@@ -41,7 +41,7 @@ public func vmScratchPath(): string {
 func vmStringStart(vm: VmState, handle: int): int {
     let known = cellTag(vm.stringSpans[handle])
     if known >= 0 { return known }
-    let path = vmScratchPath()
+    let path = vmScratchPath() + vm.taskSuffix
     Runtime.writeText(path, vm.strings[handle])
     let bytes = read_bytes(path)
     let start = vm.stringBytes.len()

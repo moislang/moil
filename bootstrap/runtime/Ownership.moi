@@ -12,6 +12,63 @@ package mois.runtime
 // or freed. Runtime types manage raw addresses themselves and are not
 // instrumented by the backend.
 class Ownership {
+    // Copy before publication. One memo spans the receiver and all arguments
+    // so two references to the same mutable object stay aliases in the task.
+    private static method snapshot(tag: int, value: int, memo: int): int {
+        if tag < 3 || tag > 5 { return value }
+        if tag == 3 {
+            if Primitive.load(value - 16) < 0 { return value }
+            let length = Text.byteCount(value)
+            let copy = Text.create(length)
+            Heap.copyBytes(copy + 8, value + 8, length)
+            return copy
+        }
+        var index = 0
+        while index < Container.arrayLength(memo) {
+            let entry = Container.slot(memo, index)
+            if Primitive.load(entry) == value {
+                let existing = Primitive.load(entry + 8)
+                Ownership.retain(tag, existing)
+                return existing
+            }
+            index = index + 1
+        }
+        let count = Primitive.load(value)
+        var target = 0
+        var sourceSlots = value + 16
+        var targetSlots = 0
+        if tag == 4 {
+            target = Container.newArray(count)
+            sourceSlots = Primitive.load(value + 16)
+            targetSlots = Primitive.load(target + 16)
+        } else {
+            target = Heap.allocate(16 + count * 16)
+            Primitive.store(target + 8, Primitive.load(value + 8))
+            targetSlots = target + 16
+        }
+        Primitive.store(target, count)
+        Container.append(memo, target, value)
+        Ownership.copySlots(sourceSlots, targetSlots, count, memo)
+        return target
+    }
+
+    private static method copySlots(source: int, target: int, count: int, memo: int): unit {
+        var index = 0
+        while index < count {
+            let offset = index * 16
+            let tag = Primitive.load(source + offset + 8)
+            Primitive.store(target + offset, Ownership.snapshot(tag, Primitive.load(source + offset), memo))
+            Primitive.store(target + offset + 8, tag)
+            index = index + 1
+        }
+    }
+
+    public static method taskCopy(source: int, target: int, count: int): unit {
+        let memo = Container.newArray(4)
+        Ownership.copySlots(source, target, count, memo)
+        Container.freeArray(memo)
+    }
+
     // Runtime Int is a signed 32-bit value. Keep the refcount below its
     // maximum so retain cannot wrap into the negative constant sentinel.
     private static method maxOwnerCount(): int { return 2147483647 }

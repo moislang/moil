@@ -11,7 +11,7 @@ func projectDiagnosticMessage(code: int): string {
     if code == 6006 { return "entry package is not under the root package" }
     if code == 6007 { return "entry folders do not match its package segments" }
     if code == 6008 { return "file package does not match its folder" }
-    if code == 6009 { return "unresolved import" }
+    if code == 6009 { return "cannot resolve import" }
     if code == 6010 { return "directory listing is not available on this host" }
     if code == 6011 { return "project folder has no moislang.properties with root.package" }
     if code == 6012 { return "library root package is already the root of another project" }
@@ -25,10 +25,31 @@ func projectDiagnosticMessage(code: int): string {
 }
 
 public func describeProjectDiagnostic(report: ProjectReport, text: ProjectText): unit {
+    let code = report.diagnosticCode()
+    var importName: int[] = []
+    let path = report.diagnosticPath()
+    if (code == 6009 || code == 6010) && report.diagnosticLine() > 0 && path.len() > 0 {
+        let source = text.readFile(path)
+        let start = report.diagnosticStart()
+        let end = report.diagnosticEnd()
+        if start >= 0 && end >= start && end <= source.len() && end > start {
+            importName = text.slice(source, start, end - start)
+        }
+    }
     Console.print("error[MOISL")
-    Console.print(report.diagnosticCode())
+    Console.print(code)
     Console.print("]: ")
-    Console.print(projectDiagnosticMessage(report.diagnosticCode()))
+    if code == 6009 && importName.len() > 0 {
+        Console.print("cannot resolve import `")
+        Console.print(text.text(importName))
+        Console.print("`")
+    } else if code == 6010 && importName.len() > 0 {
+        Console.print("cannot expand package import `")
+        Console.print(text.text(importName))
+        Console.print("`: directory listing is not available on this host")
+    } else {
+        Console.print(projectDiagnosticMessage(code))
+    }
     if report.diagnosticLine() > 0 {
         Console.print(" at line ")
         Console.print(report.diagnosticLine())
@@ -37,10 +58,57 @@ public func describeProjectDiagnostic(report: ProjectReport, text: ProjectText):
         Console.print("..")
         Console.print(report.diagnosticEnd())
     }
-    let path = report.diagnosticPath()
     if path.len() > 0 {
         Console.print(" in ")
         Console.print(text.text(path))
     }
     Console.printline("")
+    if report.diagnosticLine() > 0 && path.len() > 0 {
+        showProjectLocation(path, report.diagnosticLine(), report.diagnosticStart(), text)
+    }
+    if code == 6009 && text.negate(text.isQualifiedName(importName)) {
+        Console.printline("hint: use identifiers separated by single dots, for example import demo.model.User")
+    } else if code == 6009 {
+        Console.printline("hint: check the import spelling, root.package, source.dir and library.paths in moislang.properties")
+    } else if code == 6010 && importName.len() > 0 {
+        Console.printline("hint: check the .moi file path and case, or set MOIS_MODULE_MANIFEST for package imports")
+    } else if code == 6010 {
+        Console.printline("hint: run this command on a host that supports directory listing")
+    }
+}
+
+// Positions use one-based UTF-8 byte columns, matching the stored spans.
+func showProjectLocation(path: int[], line: int, offset: int, text: ProjectText): unit {
+    let source = text.readFile(path)
+    var start = 0
+    var current = 1
+    while start < source.len() && current < line {
+        if source[start] == 10 { current = current + 1 }
+        start = start + 1
+    }
+    if current != line { return }
+    var end = start
+    while end < source.len() && source[end] != 10 && source[end] != 13 { end = end + 1 }
+    var at = offset
+    if at < start || at > end {
+        at = start
+        while at < end && (source[at] == 32 || source[at] == 9) { at = at + 1 }
+    }
+    Console.print(" --> ")
+    Console.print(text.text(path))
+    Console.print(":")
+    Console.print(line)
+    Console.print(":")
+    Console.printline(at - start + 1)
+    if end == start { return }
+    Console.print("  | ")
+    Console.printline(text.text(text.slice(source, start, end - start)))
+    Console.print("  | ")
+    var index = start
+    while index < at {
+        if source[index] == 9 { Console.print("\t") }
+        else if source[index] < 128 || source[index] >= 192 { Console.print(" ") }
+        index = index + 1
+    }
+    Console.printline("^")
 }

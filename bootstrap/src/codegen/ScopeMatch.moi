@@ -51,7 +51,7 @@ func scopeEmitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: int
         }
     }
     if k == 7 {
-        if scopeEmitCall(src, bg, cx, code, fat, fb, nd) != 0 { return 1 }
+        if scopeEmitCall(src, bg, cx, code, fat, fb, nd, 0) != 0 { return 1 }
     }
     return 0
 }
@@ -242,24 +242,12 @@ func scopeEmitDefer(src: int[], bg: CompilerState, cx: CompilerContext, code: in
 }
 
 func scopeEmitPulsar(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], call: int): unit {
-    if call >= 0 && bg.nk[call] == 7 {
-        let callee = bg.nb[call]
-        if callee >= 0 && bg.nk[callee] == 4 {
-            let fn = findFunc(src, bg, bg.na[callee], bg.nb[callee])
-            if fn >= 0 {
-                if arityMismatch(src, bg, cx, fn, consCount(bg, bg.nc[call]), 0, bg.na[callee]) != 0 { return }
-                emitForward(src, bg, cx, code, fat, fb, bg.nc[call], 0)
-                code.push(54)
-                pushU32(code, fn)
-                pushU32(code, consCount(bg, bg.nc[call]))
-                return
-            }
-        }
+    if call < 0 || bg.nk[call] != 7 { fail(cx); return }
+    if scopeEmitCall(src, bg, cx, code, fat, fb, call, 1) == 0 {
+        fail(cx)
+        return
     }
-    if call >= 0 {
-        emitExpr(src, bg, cx, code, fat, fb, call)
-        code.push(6)
-    }
+    if cx.failed == 0 { code.push(6) }
 }
 
 func scopeEmitStmt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): int {

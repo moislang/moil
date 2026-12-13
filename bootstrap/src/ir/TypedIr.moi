@@ -64,7 +64,7 @@ func typedIrDirectCallTarget(src: int[], bg: CompilerState, nodeId: int): int {
     let callee = bg.nb[nodeId]
     if callee < 0 || bg.nk[callee] != 4 { return -1 }
     let fi = findFunc(src, bg, bg.na[callee], bg.nb[callee])
-    if fi < 0 || bg.fn_ar[fi] != 0 || fi >= bg.fn_return_ty.len() { return -1 }
+    if fi < 0 || bg.fn_ar[fi] != 0 || bg.fn_pulsar[fi] != 0 || fi >= bg.fn_return_ty.len() { return -1 }
     let ty = bg.fn_return_ty[fi]
     if ty != -7 && ty != -1 { return -1 }
     var parameter = 0
@@ -603,7 +603,7 @@ func cfgDirectCallTarget(src: int[], bg: CompilerState, node: int): int {
     if callee < 0 || bg.nk[callee] != 4 { return -1 }
     let arity = cfgArgumentCount(bg, bg.nc[node])
     let fi = findFunc(src, bg, bg.na[callee], bg.nb[callee])
-    if fi < 0 || bg.fn_ar[fi] != arity || bg.fn_async[fi] != 0 ||
+    if fi < 0 || bg.fn_ar[fi] != arity || bg.fn_async[fi] != 0 || bg.fn_pulsar[fi] != 0 ||
        fi >= bg.fn_return_ty.len() || cfgScalarType(bg.fn_return_ty[fi]) == false { return -1 }
     var parameter = 0
     while parameter < bg.tp_scope.len() {

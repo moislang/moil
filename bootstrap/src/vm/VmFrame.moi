@@ -30,6 +30,20 @@ func vmRun(vm: VmState, entryFunction: int): unit {
             } else {
                 vm.stackTop = vm.stackTop - 1
             }
+        } else if opcode == 54 || opcode == 60 {
+            let argc = vm.instructionSecondOperand[instruction - 1]
+            let first = vm.stackTop - argc
+            if first < floor { vmFail(vm, 1, 0); return }
+            var target = operand
+            if opcode == 60 {
+                if argc < 1 || cellTag(vm.stack[first]) != 5 { vmFail(vm, 2, opcode); return }
+                target = vmResolveMethod(vm, cellValue(vm.stack[first]), operand)
+                if target < 0 { vmFail(vm, 12, operand); return }
+            }
+            if vm.functionArity[target] != argc { vmFail(vm, 2, opcode); return }
+            vm.taskSequence = vm.taskSequence + 1
+            pulsar vmTask(vm, target, first, argc)
+            vm.stackTop = first
         } else if opcode == 33 {
             let calleeBase = vm.stackTop - vm.instructionSecondOperand[instruction - 1]
             if vm.depth >= vmFrameLimit() {
@@ -186,4 +200,27 @@ func vmOther(vm: VmState, opcode: int, operand: int, secondOperand: int, functio
     } else if opcode != 0 {
         vmFail(vm, 4, opcode)
     }
+}
+
+// SPAWN snapshots the guest arenas before scheduling. Handles stay valid
+// within that snapshot. Only the arguments enter the worker's first frame.
+func vmTask(vm: VmState, target: int, first: int, argc: int): unit {
+    var serial = vm.taskSequence
+    var suffix = vm.taskSuffix + "."
+    while serial > 0 {
+        suffix = suffix + vm.text[48 + serial % 10]
+        serial = serial / 10
+    }
+    vm.taskSuffix = suffix
+    vm.taskSequence = 0
+    var index = 0
+    while index < argc {
+        cellCopy(vm.stack[index], vm.stack[first + index])
+        index = index + 1
+    }
+    vm.depth = 1
+    vm.stackTop = argc
+    vmEnterLocals(vm, target, argc)
+    vmRun(vm, target)
+    if vm.failed != 0 { vmReportError(vm) }
 }

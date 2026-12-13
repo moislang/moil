@@ -1,0 +1,11 @@
+package bootstrap.fixture
+
+func write(address: int) {
+    Primitive.store(address, 1)
+}
+
+func main(): int {
+    let address = Primitive.state()
+    pulsar write(address)
+    return 0
+}

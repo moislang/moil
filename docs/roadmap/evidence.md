@@ -2,6 +2,27 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-12 — project diagnostics and pulsar investigation (#28, #40, #144)
+
+Local macOS ARM64 working tree based on `1a3061394b45cae6ec5abbcc1fcd0af4e3d2b8a3`.
+The import changes passed `make bootstrap-fixed-point bootstrap-generics`
+(both stages SHA-256 `04445e7b3cabfa8a166cbfc791792ecc4e9c0128b820cca321a85db96d70f81d`).
+After adding pulsar argument checks and VM diagnostics, `make bootstrap-project
+bootstrap-diagnostics bootstrap-self-imports bootstrap-analysis-identity` passed.
+The fixed point and generics results predate those last changes.
+
+An explicit type import with semicolons after both package and import now
+executes. A missing import at a constructor call reports the callee and
+file-local byte column. Package enumeration still requires a capable host
+or a module manifest. The compiler still joins the resolved sources.
+
+With a worker printing an integer, `pulsar work(7)` emitted SPAWN (54).
+The reference `run-mlbc` executor printed the main marker then 7 and exited
+successfully. This observation does not establish a scheduling order.
+The Mois VM exited 70 and native emission rejected 54. A plain call to a
+`pulsar func` ran synchronously. Passing a string to the integer parameter
+now fails with MOISL4007 before launch. Concurrent execution remains open.
+
 ## 2026-12-12 — independent semantic recovery (A1.3, #41)
 
 - Base revision: `5d936e3b2682afc6e6a94ffb7d7ec099d42c1496`; Windows x86_64. Changes continue [#41](https://github.com/moislang/moil/issues/41) and remove the semantic assertion blocker recorded for #39 below.

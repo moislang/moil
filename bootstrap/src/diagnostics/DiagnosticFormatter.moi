@@ -34,7 +34,22 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): unit {
             start = bg.ts[cx.error_token]
             end = start + bg.tn[cx.error_token]
         }
-        Console.print("error[MOISL2001]: parse error at line ")
+        Console.print("error[MOISL2001]: ")
+        if cx.error_expected == 1 { Console.print("expected identifier") }
+        else if cx.error_expected == 18 { Console.print("expected ')'") }
+        else if cx.error_expected == 20 { Console.print("expected '}'") }
+        else if cx.error_expected == 22 { Console.print("expected ']'") }
+        else if cx.error_expected == 19 { Console.print("expected '{'") }
+        else {
+            Console.print("parse error near `")
+            if cx.error_token >= 0 && cx.error_token < bg.tn.len() && bg.tn[cx.error_token] > 0 {
+                printSourceSpan(src, bg.ts[cx.error_token], bg.tn[cx.error_token])
+            } else {
+                Console.print("end of file")
+            }
+            Console.print("`")
+        }
+        Console.print(" at line ")
         Console.print(errorLine)
         Console.print(", span ")
         Console.print(start)
@@ -189,6 +204,26 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         Console.printline("")
         return
     }
+    if cx.error_phase == 36 {
+        Console.print("error[MOISL5004]: direct native runtime access bypasses memory isolation at line ")
+        Console.print(cx.error_line)
+        Console.print(", span ")
+        Console.print(cx.error_start)
+        Console.print("..")
+        Console.printline(cx.error_end)
+        Console.printline("hint: use managed values and the public builtin APIs")
+        return
+    }
+    if cx.error_phase == 35 {
+        Console.print("error[MOISL5003]: cannot prove pulsar capture is isolated at line ")
+        Console.print(cx.error_line)
+        Console.print(", span ")
+        Console.print(cx.error_start)
+        Console.print("..")
+        Console.printline(cx.error_end)
+        Console.printline("hint: pass a concrete value whose fields and array elements can be copied into the task")
+        return
+    }
     if cx.error_phase == 34 {
         Console.print("error[MOISL4022]: method is ambiguous across trait bounds at line ")
         Console.print(cx.error_line)
@@ -209,11 +244,20 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         Console.printline("")
         return
     }
+    if cx.error_phase == 3 && cx.error_start >= 0 && cx.error_end > cx.error_start {
+        Console.print("error[MOISL3001]: cannot resolve call to `")
+        printSourceSpan(src, cx.error_start, cx.error_end - cx.error_start)
+        Console.print("` at line ")
+        Console.printline(cx.error_line)
+        Console.printline("hint: check the spelling and import the function or type in this file")
+        return
+    }
     Console.print("error[MOISL3001]: unsupported construct or invalid lowering at line ")
     Console.print(cx.error_line)
     Console.print(", function #")
     Console.print(cx.error_token)
     Console.printline("")
+    Console.printline("hint: check whether this construct is in the supported language subset; if it should be supported, report the compiler issue with this location")
 }
 
 func reportWarnings(bg: CompilerState): unit {

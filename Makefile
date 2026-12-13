@@ -1,7 +1,7 @@
 MOIL ?= moil
 BUILD_DIR ?= build/bootstrap
 MOIS_RELEASE_VERSION ?= 0.1.0-preview.1
-# `moil build` gera SnBC e empacota a VM C do snl; não é código de máquina.
+# The seed bundle only emits the self-hosted compiler on native ARM64 hosts.
 COMPILER_BUNDLE := $(BUILD_DIR)/mois-bootstrap
 ifeq ($(OS),Windows_NT)
 COMPILER_BUNDLE := $(BUILD_DIR)/mois-bootstrap.exe
@@ -9,7 +9,7 @@ endif
 VM_STAGE_IMAGE := $(BUILD_DIR)/vm-stage.mlbc
 VM_DIFF_FIXTURES := NumericVm NumericFlow Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership StaticMethods VmEnumMatch
 NATIVE_FIXTURES := NumericVm NumericFlow NativeCalls
-NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm
+NATIVE_RUNTIME_FIXTURES := Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm Pulsar
 GENERIC_FIXTURES := Array Box TraitBound BoundDispatch ClassBound BoundForward MethodBound StaticMethodBound DistinctMethods TwoTraitsOneClass MultiBound
 # Programs that end normally must free every block before exit.
 NATIVE_OWNERSHIP_FIXTURES := Hello VmCalls VmComposite VmArraySet VmEquality TypedCfgArrayOwnership NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmEnumMatch VmVariantValue
@@ -134,9 +134,36 @@ bootstrap-typed-cfg-unary-negation: bootstrap-build
 bootstrap-project-source-bindings:
 	sh scripts/test-project-source-bindings.sh $(MOIL) $(BUILD_DIR)/project-source-bindings
 
+# Select the host independently from the requested cross-compilation target.
+# The seed scheduler cannot guarantee progress for mutually waiting tasks.
+ifeq ($(OS),Windows_NT)
+BOOTSTRAP_HOST :=
+else
+BOOTSTRAP_HOST := $(shell uname -s)-$(shell uname -m)
+endif
+ifeq ($(BOOTSTRAP_HOST),Darwin-arm64)
+BOOTSTRAP_TRIPLE := aarch64-apple-darwin
+else ifeq ($(BOOTSTRAP_HOST),Linux-aarch64)
+BOOTSTRAP_TRIPLE := aarch64-unknown-linux-gnu
+endif
+
 bootstrap-build: bootstrap-check
 	mkdir -p $(BUILD_DIR)
+ifdef BOOTSTRAP_TRIPLE
+	$(MOIL) build --project $(ROOT_PROJECT) -o $(BUILD_DIR)/bootstrap-seed
+	printf 'package mois.compiler\n\n' > $(BUILD_DIR)/bootstrap-host.moi
+	@for source in $(NATIVE_COMPILER_SOURCES); do sed '/^package /d; /^import /d' $$source >> $(BUILD_DIR)/bootstrap-host.moi; done
+	$(BUILD_DIR)/bootstrap-seed $(BUILD_DIR)/bootstrap-host.moi $(BUILD_DIR)/bootstrap-host.s --target $(BOOTSTRAP_TRIPLE)
+ifeq ($(BOOTSTRAP_HOST),Darwin-arm64)
+	@fixture=bootstrap-host; $(NATIVE_LINK)
+else
+	as $(BUILD_DIR)/bootstrap-host.s -o $(BUILD_DIR)/bootstrap-host.o
+	ld -static -e _start $(BUILD_DIR)/bootstrap-host.o -o $(BUILD_DIR)/bootstrap-host.native
+endif
+	mv $(BUILD_DIR)/bootstrap-host.native $(COMPILER_BUNDLE)
+else
 	$(MOIL) build --project $(ROOT_PROJECT) -o $(COMPILER_BUNDLE)
+endif
 
 bootstrap-self-host: bootstrap-build
 	SNL_OUTPUT=$(STAGE1_IMAGE) $(COMPILER_BUNDLE) --self-build
@@ -180,9 +207,7 @@ bootstrap-smoke: bootstrap-build
 	$(COMPILER_BUNDLE) $(SMOKE_SOURCE) $(BUILD_DIR)/hello.mlbc
 	test "$$( $(MOIL) run-mlbc $(BUILD_DIR)/hello.mlbc)" = "mois bootstrap ok"
 
-# Project resolution (SPEC-0003). The SnBC compiler bundle has no directory
-# listing (HostShim.moi), so this gate is the same on every host; the listing
-# half runs with the native Linux compiler in bootstrap-native-linux-aarch64-run.
+# Project resolution (SPEC-0003). Keep the portable checks usable on seed-only hosts.
 bootstrap-project: bootstrap-build
 	sh scripts/test-projects.sh portable $(COMPILER_BUNDLE) $(BUILD_DIR)
 
@@ -217,12 +242,16 @@ bootstrap-oop-native: bootstrap-build
 	done
 
 bootstrap-diagnostics: bootstrap-build
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidPulsarCapture.moi $(BUILD_DIR)/invalidCapture.mlbc > $(BUILD_DIR)/invalidCapture.txt; then exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/invalidCapture.txt | grep -Fqx "error[MOISL5003]: cannot prove pulsar capture is isolated at line 9, span 147..150"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidPulsarAddress.moi $(BUILD_DIR)/invalidAddress.s native > $(BUILD_DIR)/invalidAddress.txt; then exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/invalidAddress.txt | grep -Fqx "error[MOISL5004]: direct native runtime access bypasses memory isolation at line 4, span 68..73"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidUninitializedBinding.moi $(BUILD_DIR)/invalidUninitializedBinding.mlbc > $(BUILD_DIR)/uninitialized-binding-error.txt; then echo "expected missing binding type failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/uninitialized-binding-error.txt | grep -Fqx "error[MOISL4015]: binding requires a type or initializer at line 4, span 54..55"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidLex.moi $(BUILD_DIR)/invalidLex.mlbc > $(BUILD_DIR)/lexical-error.txt; then echo "expected lexical failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/lexical-error.txt | grep -Fqx "error[MOISL1001]: lexical error at line 4, span 46..58"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidParse.moi $(BUILD_DIR)/invalidParse.mlbc > $(BUILD_DIR)/parse-error.txt; then echo "expected parse failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/parse-error.txt | grep -Fqx "error[MOISL2001]: parse error at line 5, span 59..59"
+	tr '\r' '\n' < $(BUILD_DIR)/parse-error.txt | grep -Fqx "error[MOISL2001]: expected '}' at line 5, span 59..59"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidRuntimeArity.moi $(BUILD_DIR)/invalidRuntimeArity.mlbc > $(BUILD_DIR)/runtime-arity-error.txt; then echo "expected runtime arity failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/runtime-arity-error.txt | grep -Fqx "error[MOISL3001]: unsupported construct or invalid lowering at line 6, function #0"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidStaticCall.moi $(BUILD_DIR)/invalidStaticCall.mlbc > $(BUILD_DIR)/static-call-error.txt; then echo "expected static call failure"; exit 1; fi
@@ -430,9 +459,9 @@ bootstrap-generics: bootstrap-build
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericStaticMethodBound.moi $(BUILD_DIR)/invalidGenericStaticMethodBound.mlbc > $(BUILD_DIR)/generic-static-method-bound-error.txt; then echo "expected static generic method bound failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/generic-static-method-bound-error.txt | grep -Fqx "error[MOISL4016]: type argument does not satisfy trait bound at line 18, span 311..312"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericImplSpecialization.moi $(BUILD_DIR)/invalidGenericImplSpecialization.mlbc > $(BUILD_DIR)/generic-impl-specialization-error.txt; then echo "expected specialized generic impl rejection"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/generic-impl-specialization-error.txt | grep -Fqx "error[MOISL2001]: parse error at line 8, span 122..125"
+	tr '\r' '\n' < $(BUILD_DIR)/generic-impl-specialization-error.txt | grep -Fqx "error[MOISL2001]: parse error near \`int\` at line 8, span 122..125"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericImplParameter.moi $(BUILD_DIR)/invalidGenericImplParameter.mlbc > $(BUILD_DIR)/generic-impl-parameter-error.txt; then echo "expected generic impl parameter mismatch"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/generic-impl-parameter-error.txt | grep -Fqx "error[MOISL2001]: parse error at line 8, span 122..123"
+	tr '\r' '\n' < $(BUILD_DIR)/generic-impl-parameter-error.txt | grep -Fqx "error[MOISL2001]: parse error near \`U\` at line 8, span 122..123"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericImplDuplicate.moi $(BUILD_DIR)/invalidGenericImplDuplicate.mlbc > $(BUILD_DIR)/generic-impl-duplicate-error.txt; then echo "expected duplicate generic impl failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/generic-impl-duplicate-error.txt | grep -Fqx "error[MOISL4018]: duplicate implementation for type and trait at line 11, span 171..178"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidDuplicateGenericMethod.moi $(BUILD_DIR)/invalidDuplicateGenericMethod.mlbc > $(BUILD_DIR)/duplicate-generic-method-error.txt; then echo "expected duplicate generic method failure"; exit 1; fi
@@ -441,6 +470,15 @@ bootstrap-generics: bootstrap-build
 	tr '\r' '\n' < $(BUILD_DIR)/class-impl-method-error.txt | grep -Fqx "error[MOISL4020]: duplicate method declaration at line 10, span 174..178"
 
 bootstrap-native: bootstrap-build
+	@fixture=PulsarProgress; \
+		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.s native && $(NATIVE_LINK) || exit 1; \
+		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
+		for mode in vm native; do \
+			dir=$$(mktemp -d "$(BUILD_DIR)/progress.XXXXXX") || exit 1; \
+			if [ "$$mode" = vm ]; then (cd "$$dir" && "$(abspath $(COMPILER_BUNDLE))" ../$$fixture.mlbc run) > "$$dir/output" || exit 1; \
+			else (cd "$$dir" && ../$$fixture.native) > "$$dir/output" || exit 1; fi; \
+			LC_ALL=C sort "$$dir/output" > "$$dir/sorted"; printf '42\nleft\n' | cmp - "$$dir/sorted" || exit 1; \
+		done
 	@for fixture in $(NATIVE_FIXTURES); do \
 		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.s native || exit 1; \
 		$(NATIVE_LINK) || exit 1; \
@@ -480,8 +518,6 @@ bootstrap-native: bootstrap-build
 		$(BUILD_DIR)/$$fixture.native > $(BUILD_DIR)/$$fixture.native.txt; test "$$?" -eq 70 || exit 1; \
 		printf 'tree ok\nruntime error: strong reference cycle rejected for opcode 50\n' | cmp - $(BUILD_DIR)/$$fixture.native.txt || exit 1; \
 		echo "native cycle rejected: $$fixture"
-	@if $(COMPILER_BUNDLE) bootstrap/fixtures/NativeUnsupported.moi $(BUILD_DIR)/nativeUnsupported.s native > $(BUILD_DIR)/native-error.txt; then echo "expected native failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/native-error.txt | grep -Fqx "unsupported opcode for native backend: 54"
 	@fixture=VmArrayPopEmpty; \
 		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.s native && $(NATIVE_LINK) || exit 1; \
 		$(BUILD_DIR)/$$fixture.native > $(BUILD_DIR)/$$fixture.native.txt; test "$$?" -eq 70 || exit 1; \

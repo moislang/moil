@@ -193,7 +193,12 @@ class NativeAssembly {
         offset("x10", "x29", 16 * (slot + 1), true)
     }
 
+    // x28 is callee-saved across both the host ABI and Mois calls.
     public method stateAddress(register: string): unit {
+        line("mov " + register + ", x28")
+    }
+
+    public method rootState(register: string): unit {
         if targetKind == 1 {
             line("adrp " + register + ", " + symbolPrefix + "mois_state@PAGE")
             line("add " + register + ", " + register + ", " + symbolPrefix + "mois_state@PAGEOFF")

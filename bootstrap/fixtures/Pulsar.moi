@@ -1,0 +1,34 @@
+package bootstrap.fixture
+
+import builtin.io.console
+
+pulsar func publish<T>(value: T) {
+    Console.printline(value)
+}
+
+class Job {
+    var id: int
+
+    public pulsar method report(values: int[]) {
+        publish(id + values[0])
+    }
+
+    public method run(values: int[]) {
+        report(values)
+        values[0] = 0
+    }
+}
+
+pulsar func dispatch(job: Job, values: int[]) {
+    pulsar job.run(values)
+    job.id = 0
+}
+
+func main(): int {
+    var job = Job(40)
+    var values = [2]
+    dispatch(job, values)
+    job.id = 1
+    values[0] = 1
+    return 0
+}

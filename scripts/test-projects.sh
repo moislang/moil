@@ -41,6 +41,25 @@ expect() {
 }
 
 if [ "$mode" = portable ]; then
+    headerDir="$out/headers"
+    mkdir -p "$headerDir/model"
+    printf '%s\n' 'package demo.model;' 'public class User { private id: string }' > "$headerDir/model/User.moi"
+    printf '%s\n' 'package demo;' 'import demo.model.User;' 'func main(): int { let user = User(); return 42 }' > "$headerDir/Main.moi"
+    expect header-semicolons 42 - "$compiler" run "$headerDir/Main.moi"
+    printf '%s\n' 'package demo' 'import demo.model.' 'func main() {}' > "$headerDir/Bad.moi"
+    expect malformed-import 1 " --> $headerDir/Bad.moi:2:8" "$compiler" run "$headerDir/Bad.moi"
+    printf '%s\n' 'package demo' 'func main() {' '    let user = User()' '}' > "$headerDir/Missing.moi"
+    expect missing-call 1 " --> $headerDir/Missing.moi:3:16" "$compiler" run "$headerDir/Missing.moi"
+    if ! grep -Fq 'cannot resolve call to `User`' "$out/missing-call.txt"; then
+        echo "missing-call: expected the unresolved callee name"
+        failures=$((failures + 1))
+    fi
+    printf '%s\n' 'package demo' 'func work(x: int): unit {}' 'func main() {' '    pulsar work("abc")' '}' > "$headerDir/BadTask.moi"
+    expect task-argument 1 " --> $headerDir/BadTask.moi:4:17" "$compiler" run "$headerDir/BadTask.moi"
+    if ! grep -Fq 'error[MOISL4007]' "$out/task-argument.txt"; then
+        echo "task-argument: expected a type error before launch"
+        failures=$((failures + 1))
+    fi
     homonyms_manifest=$projects/homonyms/modules.list
     expect homonyms-index 0 "export demo.left.Item $projects/homonyms/left/Item.moi" \
         env MOIS_MODULE_MANIFEST=$homonyms_manifest "$compiler" index $projects/homonyms/Main.moi
@@ -73,8 +92,12 @@ if [ "$mode" = portable ]; then
     (cd $projects/app && "$absolute" run com.example.App) > "$out/app-qualified.txt" 2>&1
     status=$?
     if [ "$status" -ne 42 ]; then echo "app-qualified: exit $status, expected 42"; failures=$((failures + 1)); fi
-    expect tool-no-listing 1 "error[MOISL6010]: directory listing is not available on this host at line 4, span 57..77 in $projects/app/tools/Tool.moi" \
+    expect tool-no-listing 1 "error[MOISL6010]: cannot expand package import \`com.example.services\`: directory listing is not available on this host at line 4, span 57..77 in $projects/app/tools/Tool.moi" \
         "$compiler" run $projects/app/tools/Tool.moi
+    if ! grep -Fqx "hint: check the .moi file path and case, or set MOIS_MODULE_MANIFEST for package imports" "$out/tool-no-listing.txt"; then
+        echo "tool-no-listing: missing actionable hint"
+        failures=$((failures + 1))
+    fi
     expect tool-manifest 41 "hello from services" env MOIS_MODULE_MANIFEST=$projects/app/modules.list \
         "$compiler" run $projects/app/tools/Tool.moi first
     expect root-flag-mismatch 1 "error[MOISL6015]: --root-package does not match root.package in moislang.properties in $projects/app/moislang.properties" \
@@ -97,8 +120,12 @@ if [ "$mode" = portable ]; then
         "$compiler" build $invalid/folder-mismatch/sub/Main.moi -o "$out/x.mlbc"
     expect package-mismatch 1 "error[MOISL6008]: file package does not match its folder at line 1, span 8..18 in $invalid/package-mismatch/models/Thing.moi" \
         "$compiler" build $invalid/package-mismatch/Main.moi -o "$out/x.mlbc"
-    expect unresolved-import 1 "error[MOISL6009]: unresolved import at line 3, span 21..38 in $invalid/unresolved-import/Main.moi" \
+    expect unresolved-import 1 "error[MOISL6009]: cannot resolve import \`org.nowhere.Thing\` at line 3, span 21..38 in $invalid/unresolved-import/Main.moi" \
         "$compiler" build $invalid/unresolved-import/Main.moi -o "$out/x.mlbc"
+    if ! grep -Fqx "hint: check the import spelling, root.package, source.dir and library.paths in moislang.properties" "$out/unresolved-import.txt"; then
+        echo "unresolved-import: missing actionable hint"
+        failures=$((failures + 1))
+    fi
     expect missing-library 1 "error[MOISL6011]: project folder has no moislang.properties with root.package in $invalid/missing-library/missing-library" \
         "$compiler" build $invalid/missing-library/Main.moi -o "$out/x.mlbc"
     expect library-collision 1 "error[MOISL6012]: library root package is already the root of another project in $invalid/library-collision/self" \

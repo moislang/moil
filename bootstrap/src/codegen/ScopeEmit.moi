@@ -121,8 +121,15 @@ func scopeEmitVariant(src: int[], bg: CompilerState, code: int[], s: int, n: int
     pushU32(code, 0)
 }
 
-func scopeCallOp(code: int[], fn: int, argc: int, async_fn: int): unit {
-    if async_fn != 0 {
+func scopeCallOp(bg: CompilerState, code: int[], fn: int, argc: int, launch: int): unit {
+    if launch != 0 || bg.fn_pulsar[fn] != 0 {
+        code.push(54)
+        pushU32(code, fn)
+        pushU32(code, argc)
+        code.push(5)
+        return
+    }
+    if bg.fn_async[fn] != 0 {
         code.push(55)
     } else {
         code.push(33)
@@ -195,7 +202,7 @@ func scopeBuiltinName(src: int[], s: int, n: int): int {
     return 0
 }
 
-func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): int {
+func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int, launch: int): int {
     let callee = bg.nb[nd]
     let args = bg.nc[nd]
     let parenStart = tokenStart(bg, bg.nd[nd])
@@ -214,15 +221,22 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
                 if st >= 0 && bg.st_kind[st] != 3 {
                     let m = scopeFindMethod(src, bg, st, ns, nl)
                     if m >= 0 {
+                        // Runtime addresses are represented as integers. A direct
+                        // call into the appended runtime would bypass isolation.
+                        if cx.user_end > 0 && ns < cx.user_end && bg.fn_ns[m] >= cx.user_end {
+                            typeFail(src, cx, 36, ns)
+                            cx.error_end = ns + nl
+                            return 1
+                        }
                         // `Type.method(...)` needs a static method.
                         if bg.fn_static[m] == 0 {
                             fail(cx)
                             return 1
                         }
                         if arityMismatch(src, bg, cx, m, consCount(bg, args), 0, ns) != 0 { return 1 }
-                        let methodInstance = emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, m, parenStart, st + 1)
+                        let methodInstance = emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, m, parenStart, st + 1, launch)
                         if cx.failed != 0 { return 1 }
-                        scopeCallOp(code, m, consCount(bg, args), bg.fn_async[m])
+                        scopeCallOp(bg, code, m, consCount(bg, args), launch)
                         cx.expr_ty = substituteGenericType(bg, 0 - m - 1, callResultType(bg, m), methodInstance)
                         return 1
                     }
@@ -278,18 +292,23 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
                             return 1
                         }
                         if arityMismatch(src, bg, cx, m, consCount(bg, args) + 1, 1, ns) != 0 { return 1 }
+                        if launch != 0 || bg.fn_pulsar[m] != 0 {
+                            checkTaskCapture(src, bg, cx, ty, rs, rn)
+                            if cx.failed != 0 { return 1 }
+                        }
                         emitExpr(src, bg, cx, code, fat, fb, recv)
-                        let methodInstance = emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, m, parenStart, ty)
+                        let methodInstance = emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, m, parenStart, ty, launch)
                         if cx.failed != 0 { return 1 }
                         // Interface (2) and trait (4) receivers dispatch dynamically by method name.
                         if bg.st_kind[st] == 2 || bg.st_kind[st] == 4 {
-                            code.push(59)
+                            if launch != 0 || bg.fn_pulsar[m] != 0 { code.push(60) } else { code.push(59) }
                             pushU32(code, internSpan(src, ns, nl, bg))
                             pushU32(code, consCount(bg, args) + 1)
+                            if launch != 0 || bg.fn_pulsar[m] != 0 { code.push(5) }
                             cx.expr_ty = substituteGenericType(bg, st, callResultType(bg, m), ty)
                             return 1
                         }
-                        scopeCallOp(code, m, consCount(bg, args) + 1, bg.fn_async[m])
+                        scopeCallOp(bg, code, m, consCount(bg, args) + 1, launch)
                         let classResult = substituteGenericType(bg, st, callResultType(bg, m), ty)
                         if isGenericTypeCode(methodInstance) {
                             cx.expr_ty = substituteGenericType(bg, 0 - m - 1, classResult, methodInstance)
@@ -314,12 +333,13 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
                 typeFail(src, cx, 17, parenStart)
                 return 1
             }
-            emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, fn, parenStart, instance)
+            emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, fn, parenStart, instance, launch)
             if cx.failed != 0 { return 1 }
-            scopeCallOp(code, fn, consCount(bg, args), bg.fn_async[fn])
+            scopeCallOp(bg, code, fn, consCount(bg, args), launch)
             cx.expr_ty = substituteGenericType(bg, genericBase, callResultType(bg, fn), instance)
             return 1
         }
+        if launch != 0 { fail(cx); return 1 }
         let st = genericBase
         if st >= bg.st_kind.len() || bg.st_kind[st] == 3 { fail(cx); return 1 }
         scopeEmitCtor(src, bg, cx, code, fat, fb, st, instance, args, ns, parenStart)
@@ -331,15 +351,16 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
     if scopeBuiltinName(src, ns, nl) != 0 { return 0 }
     let fn = findFunc(src, bg, ns, nl)
     if fn >= 0 {
-        if bg.fn_async[fn] == 0 { return 0 }
+        if bg.fn_async[fn] == 0 && bg.fn_pulsar[fn] == 0 && launch == 0 { return 0 }
         if arityMismatch(src, bg, cx, fn, consCount(bg, args), 0, ns) != 0 { return 1 }
-        emitArgsChecked(src, bg, cx, code, fat, fb, args, fn, parenStart)
+        emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, fn, parenStart, 0, launch)
         if cx.failed != 0 { return 1 }
-        scopeCallOp(code, fn, consCount(bg, args), 1)
+        scopeCallOp(bg, code, fn, consCount(bg, args), launch)
         cx.expr_ty = callResultType(bg, fn)
         return 1
     }
     let st = findStruct(src, bg, ns, nl)
+    if launch != 0 && st >= 0 { fail(cx); return 1 }
     if st >= 0 && bg.st_kind[st] != 3 {
         var resultType = st + 1
         if isGenericTypeCode(bg.nc[callee]) { resultType = bg.nc[callee] }
@@ -356,9 +377,9 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
         let m = scopeFindMethod(src, bg, cx.owner, ns, nl)
         if m >= 0 && bg.fn_static[m] != 0 {
             if arityMismatch(src, bg, cx, m, consCount(bg, args), 0, ns) != 0 { return 1 }
-            let methodInstance = emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, m, parenStart, cx.owner + 1)
+            let methodInstance = emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, m, parenStart, cx.owner + 1, launch)
             if cx.failed != 0 { return 1 }
-            scopeCallOp(code, m, consCount(bg, args), bg.fn_async[m])
+            scopeCallOp(bg, code, m, consCount(bg, args), launch)
             cx.expr_ty = substituteGenericType(bg, 0 - m - 1, callResultType(bg, m), methodInstance)
             return 1
         }
@@ -366,9 +387,13 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
             if arityMismatch(src, bg, cx, m, consCount(bg, args) + 1, 1, ns) != 0 { return 1 }
             code.push(8)
             pushU32(code, 0)
-            emitArgsChecked(src, bg, cx, code, fat, fb, args, m, parenStart)
+            if launch != 0 || bg.fn_pulsar[m] != 0 {
+                checkTaskCapture(src, bg, cx, cx.owner + 1, ns, nl)
+                if cx.failed != 0 { return 1 }
+            }
+            emitArgsChecked(src, bg, cx, code, fat, fb, args, m, parenStart, launch)
             if cx.failed != 0 { return 1 }
-            scopeCallOp(code, m, consCount(bg, args) + 1, bg.fn_async[m])
+            scopeCallOp(bg, code, m, consCount(bg, args) + 1, launch)
             cx.expr_ty = callResultType(bg, m)
             return 1
         }

@@ -316,7 +316,20 @@ class NativeValueEmitter {
         output.pushInteger(payload)
         output.line("mov x2, #" + output.decimal(newline))
         output.pushInteger("x2")
+        // Serialize the value and its newline as one console operation.
+        let retry = output.newLabel()
+        output.rootState("x9")
+        output.line("add x9, x9, #112")
+        output.label(retry)
+        output.line("ldaxr w10, [x9]")
+        output.line("cbnz w10, " + retry)
+        output.line("mov w10, #1")
+        output.line("stxr w11, w10, [x9]")
+        output.line("cbnz w11, " + retry)
         output.callRole(output.roleDisplay(), 3)
+        output.rootState("x9")
+        output.line("add x9, x9, #112")
+        output.line("stlr wzr, [x9]")
         stack.releaseIfOwned(output, origin, payload, tag)
     }
 

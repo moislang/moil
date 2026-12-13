@@ -44,7 +44,7 @@ func scopeModPulsar(bg: CompilerState, cx: CompilerContext): bool {
     if kindOf(bg, cx) != 56 { return false }
     let n = peekKind(bg, cx, 1)
     if n == 9 { return true }
-    if n == 60 { return true }
+    if n == 60 || n == 64 || n == 10 || n == 61 { return true }
     if n == 54 { return true }
     return false
 }
@@ -104,6 +104,7 @@ func scopeParameterStart(bg: CompilerState, functionIndex: int): int {
 }
 
 func scopeSignatureMatches(bg: CompilerState, required: int, actual: int): bool {
+    if bg.fn_pulsar[required] != bg.fn_pulsar[actual] { return false }
     if bg.fn_static[required] != 0 || bg.fn_static[actual] != 0 { return false }
     if bg.fn_ar[required] != bg.fn_ar[actual] { return false }
     if bg.fn_return_ty[required] != bg.fn_return_ty[actual] { return false }
@@ -445,7 +446,7 @@ func scopeParseEnum(src: int[], bg: CompilerState, cx: CompilerContext): unit {
             if atTok(bg, cx, 20) || kindOf(bg, cx) == 0 {
                 go = 0
             } else {
-                if atTok(bg, cx, 60) || atTok(bg, cx, 9) || atTok(bg, cx, 10) || atTok(bg, cx, 61) {
+                if atTok(bg, cx, 60) || atTok(bg, cx, 9) || atTok(bg, cx, 10) || atTok(bg, cx, 61) || atTok(bg, cx, 56) {
                     scopeTakeMods(src, bg, cx)
                     cx.decl_owner = st
                     parseFunc(src, bg, cx)
