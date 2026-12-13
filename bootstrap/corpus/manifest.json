@@ -15,7 +15,7 @@
     {"name": "cfg-parameters", "category": "typed-parameters", "source": "bootstrap/fixtures/TypedCfgParameters.moi", "mode": "run", "exit": 42, "stdout": ""},
     {"name": "cfg-call-args", "category": "typed-calls", "source": "bootstrap/fixtures/TypedCfgCallArgs.moi", "mode": "run", "exit": 42, "stdout": ""},
     {"name": "cfg-array-ownership", "category": "ownership", "source": "bootstrap/fixtures/TypedCfgArrayOwnership.moi", "mode": "run", "exit": 42, "stdout": ""},
-    {"name": "equality-gap", "category": "equality", "source": "bootstrap/fixtures/VmEquality.moi", "mode": "known-divergence", "referenceExit": 0, "candidateExit": 0, "referenceStdout": "false\ntrue\nfalse\nfalse\ntrue\n", "candidateStdout": "true\ntrue\ntrue\ntrue\ntrue\n"},
+    {"name": "equality-gap", "category": "equality", "source": "bootstrap/fixtures/VmEquality.moi", "mode": "known-divergence", "referenceExit": 0, "candidateExit": 0, "referenceStdout": "false\ntrue\nfalse\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\n", "candidateStdout": "true\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\nfalse\n"},
     {"name": "missing-brace", "category": "syntax", "source": "bootstrap/fixtures/InvalidParse.moi", "mode": "reject", "referenceCode": "MOISL0008", "candidateCode": "MOISL2001"},
     {"name": "typed-binding", "category": "types", "source": "bootstrap/fixtures/InvalidTypedLet.moi", "mode": "reject", "referenceCode": "MOISL0138", "candidateCode": "MOISL4001"},
     {"name": "invalid-lex", "category": "lexical-errors", "source": "bootstrap/fixtures/InvalidLex.moi", "mode": "reject", "referenceCode": "MOISL0103", "candidateCode": "MOISL1001"},

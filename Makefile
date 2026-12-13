@@ -400,7 +400,7 @@ bootstrap-vm: bootstrap-build bootstrap-regex
 	done
 	tr -d '\r' < $(BUILD_DIR)/StringInterpolation.vm.txt | cmp - bootstrap/fixtures/expected/StringInterpolation.stdout
 	$(COMPILER_BUNDLE) bootstrap/fixtures/VmEquality.moi $(BUILD_DIR)/vmEquality.mlbc
-	test "$$( $(COMPILER_BUNDLE) $(BUILD_DIR)/vmEquality.mlbc run | tr -d '\r' | tr '\n' ' ')" = "true true true true true "
+	test "$$( $(COMPILER_BUNDLE) $(BUILD_DIR)/vmEquality.mlbc run | tr -d '\r' | tr '\n' ' ')" = "true true true true true true false true false "
 	$(COMPILER_BUNDLE) bootstrap/fixtures/VmHostText.moi $(BUILD_DIR)/vmHostText.mlbc
 	@MOIS_FIXTURE_TEXT=probe MOIS_FIXTURE_OUTPUT=$(BUILD_DIR)/vmHostText.txt $(COMPILER_BUNDLE) $(BUILD_DIR)/vmHostText.mlbc run extra > $(BUILD_DIR)/vmHostText.vm.txt 2> $(BUILD_DIR)/vmHostText.vm.err; status=$$?; \
 		if [ "$$(tr -d '\r' < $(BUILD_DIR)/vmHostText.vm.txt | tr '\n' ' ')" != "true true true " ]; then \

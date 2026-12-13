@@ -16,5 +16,11 @@ func main(): int {
     Console.printline(first == second)
     Console.printline([1, 2, 3] == [1, 2, 3])
     Console.printline(1 == 1)
+    // Regex uses -1 as the initial visit stamp and zero as the first offset.
+    let unseen = -1
+    Console.printline(unseen != 0)
+    Console.printline(unseen != -1)
+    Console.printline(true != false)
+    Console.printline(false != false)
     return 0
 }

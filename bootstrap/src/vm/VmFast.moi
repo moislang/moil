@@ -49,10 +49,12 @@ func cellArith(left: VmCell, right: VmCell, opcode: int): bool {
     let rightValue = right.value
     if opcode == 24 || opcode == 25 {
         if left.tag != right.tag || left.tag > 2 { return false }
-        var equal = leftValue == rightValue
-        if opcode == 25 { equal = equal == false }
+        // Compare payloads directly. The bundled Linux seed can miscompare
+        // a computed boolean with the literal false.
         left.tag = 2
-        if equal { left.value = 1 } else { left.value = 0 }
+        left.value = 0
+        if opcode == 24 && leftValue == rightValue { left.value = 1 }
+        if opcode == 25 && leftValue != rightValue { left.value = 1 }
         return true
     }
     if left.tag != 1 && left.tag != 2 || right.tag != 1 && right.tag != 2 { return false }

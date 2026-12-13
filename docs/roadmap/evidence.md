@@ -2,6 +2,30 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-13 — scalar inequality in the bundled VM ([#159](https://github.com/moislang/moil/issues/159))
+
+[Platform CLI run 49060924221](https://github.com/moislang/moil/actions/runs/49060924221)
+on `a55c410` reached fixed point on Linux and Windows x86_64, then
+returned 2 from `LibraryRegex`. A Linux x86_64 reproduction under
+emulation with v0.4.2 read the expected pattern and input bytes. At the
+first input position the VM evaluated `-1 != 0` as false, skipping the
+initial state. A separate `VmEquality` probe reproduced the wrong result.
+
+`cellArith` now compares the underlying scalar values directly for both
+operators. The Linux bundle passed `bootstrap-smoke` and
+`bootstrap-regex`, printing `regex ok` on the same fixture image
+(SHA-256 `ca239921986b0e5f2e591f1f991149b9f6018c83c495aec3d4348d5d2b05ff32`).
+All four additional integer and boolean checks returned the expected
+values. The differential corpus retains the original five results for
+each executor. Darwin ARM64 native execution matched the VM and reported
+zero live blocks for `VmEquality`.
+
+The bundled Darwin route with `BOOTSTRAP_HOST=Darwin-x86_64` passed
+`bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli`.
+Both stages matched SHA-256
+`0433432f4ef65b0ce51b2d1474ecab7617ed22a7361889c4d42303957e001771`.
+Windows execution requires a new CI run.
+
 ## 2026-12-13 — interpolation and regex ([#158](https://github.com/moislang/moil/issues/158), [#159](https://github.com/moislang/moil/issues/159))
 
 Working tree based on `cde86e0d08dd1ffb646796392d2f010927fe96cd`, Darwin
