@@ -21,16 +21,23 @@ importable `.moi` modules in the `bootstrap/src/` project, with small public
 APIs, and the native runtime is in `bootstrap/runtime/`. `moil build` uses
 these modules directly and produces an executable that bundles SnBC with the
 `moil` C VM (not machine code of the program; see ADR-0005). The native backend
-emits aarch64 machine code for the program plus the Mois runtime, linked only
-against `libSystem` (ADR-0006). To compile itself, the seed still assembles
-one source unit internally; resolving imports between arbitrary files is the
-next architecture gate. The remaining gaps are in `docs/roadmap/subset.md`.
+emits AArch64 assembly text for the program plus the Mois runtime.
+`aarch64-apple-darwin` links only against `libSystem`. `aarch64-unknown-linux-gnu`
+uses Linux `svc` stubs in the same emitter. `x86_64-unknown-linux-gnu` is
+recognized and is not emitted (ADR-0006).
+
+Self-build reads `bootstrap/compiler-modules.list` through
+`ProjectCommand.selfBuild`. The project layer resolves imports and still joins
+that closure into one buffer; `compileScopedSource` compiles the buffer.
+File-local units exist ([project-source-units.md](project-source-units.md)) and
+are not yet parsed or emitted per file. The remaining language gaps are in
+`docs/roadmap/subset.md`.
 
 The own-root milestone is proposed in
 [ADR-0009](../decisions/ADR-0009-committed-snbc-seed.md). Its first slice is a
 committed SnBC seed (`bootstrap/seed/`) that compiles the sources through
-`moil run-snbc` without `moil check` or `moil build`; it still uses the `moil` C VM
-and does not replace the `moil build` CLI.
+`moil run-mlbc` without `moil check` or `moil build`. That chain still uses the
+`moil` C VM and does not replace the `moil build` CLI.
 
 ## Strategy: bootstrap through cumulative subsets
 
@@ -100,27 +107,32 @@ these mechanisms. See the [maturity assessment](../roadmap/maturity.md) and
 
 ## Current source ownership
 
-The `bootstrap/src/` directory layout and logical ownership are:
+[`bootstrap/compiler-modules.list`](../../bootstrap/compiler-modules.list) is the ordered file inventory. `scripts/check-compiler-docs.py` requires the table below to name every `bootstrap/src` directory that contains `.moi` sources. The package column is `mois.compiler` plus that directory.
 
-| Area | Current modules | Responsibility |
+| Directory | Package | Responsibility |
 |---|---|---|
-| Application | `app/Compiler.moi` | CLI dispatch and compiler command coordination |
-| Project aggregate | `project/Project.moi`, `project/ProjectPath.moi`, `project/PackageName.moi` | Own project roots, discovered files, package identities, paths and dependency order |
-| Project services | `project/ProjectCommand.moi`, `ProjectLoader.moi`, `ProjectResolver.moi`, `ProjectSourceUnit.moi`, `ProjectIndexer.moi`, `ProjectProperties.moi`, `ProjectListing.moi`, `ProjectText.moi`, `ProjectReport.moi` | Load project inputs, resolve module closure, expose [file-local source units](project-source-units.md), join sources for the current build, index files and report project diagnostics |
-| Compilation pipeline | `pipeline/CompilationPipeline.moi`, `diagnostics/DiagnosticFormatter.moi` | Compile sequencing through the root-compatible byte-array contract, validation and SnBC image writing |
-| Frontend | `frontend/Lex.moi`, `Parse.moi`, `ParseDecl.moi`, `ScopeParse.moi` | Tokenization and parsing |
-| Semantics | `semantic/ScopeMatch.moi`, `ScopeEmit.moi`, `BorrowCheck.moi`, `MatchCheck.moi` | Resolve scoped behavior and perform current semantic checks |
-| Code generation and execution | `codegen/Emit*.moi`, `runtime/Runtime.moi`, `vm/*.moi` | Lower to SnBC, execute images and read image data |
-| Native backend | `backend/*.moi`, `backend/native/*.moi` | Resolve target contracts and emit native artifacts |
+| `bootstrap/src/core` | `mois.compiler.core` | `CompilerState`, `CompilerContext`, token arrays, and the statement/expression node arrays |
+| `bootstrap/src/ir` | `mois.compiler.ir` | Partial typed-IR and CFG tables built before emission |
+| `bootstrap/src/frontend` | `mois.compiler.frontend` | `lexAll`, `parseFile`, and the ambiguous-call check. This directory does not emit SnBC |
+| `bootstrap/src/semantic` | `mois.compiler.semantic` | `borrowCheck`, plus the uninitialized-binding, condition, and missing-return checks in that pass |
+| `bootstrap/src/codegen` | `mois.compiler.codegen` | `emitUnit` writes SnBC. Match exhaustiveness and many type checks run during emission. `ScopeMatch.moi`, `ScopeEmit.moi`, and `MatchCheck.moi` live here |
+| `bootstrap/src/diagnostics` | `mois.compiler.diagnostics` | Build diagnostic text |
+| `bootstrap/src/pipeline` | `mois.compiler.pipeline` | `compileScopedSource` and SnBC image bytes |
+| `bootstrap/src/analysis/result` | `mois.compiler.analysis.result` | Analysis data objects for syntax, names, and types |
+| `bootstrap/src/analysis` | `mois.compiler.analysis` | `AnalysisApi` and the `moil analyze` JSON adapter |
+| `bootstrap/src/project` | `mois.compiler.project` | Load, import closure, [file-local units](project-source-units.md), join, and project diagnostics |
+| `bootstrap/src/source` | `mois.compiler.source` | Reads `bootstrap/runtime-modules.list` when the native CLI appends the runtime |
+| `bootstrap/src/runtime` | `mois.compiler.runtime` | Image read and write. `HostShim.moi` is root-only and is omitted from the native scope |
+| `bootstrap/src/vm` | `mois.compiler.vm` | In-process SnBC executor |
+| `bootstrap/src/backend` | `mois.compiler.backend` | Target identity and calling-convention records |
+| `bootstrap/src/backend/native` | `mois.compiler.backend.native` | AArch64 assembly text, including the ABI stubs |
+| `bootstrap/src/app` | `mois.compiler.app` | CLI dispatch |
 
-This table describes responsibility, not full isolation: syntax and semantic
-data still live in shared mutable state; the frontend writes SnBC directly;
-and the driver still performs some artifact and runtime operations. The
-ordered, scoped source manifest is
-[`bootstrap/compiler-modules.list`](../../bootstrap/compiler-modules.list);
-`source/SourceJoin.moi` and the native Makefile target consume it. Makefile
-staging discovers compiler source files recursively instead of naming each
-file.
+`compileScopedSource` in `pipeline/CompilationPipeline.moi` runs `lexAll`, `parseFile`, `checkAmbiguousCalls`, `borrowCheck`, `buildTypedIr`, `emitUnit`, then `writeImage`. Analysis mode fills the analysis tables and returns before `writeImage`.
+
+Syntax and semantic facts still share mutable `CompilerState` arrays. `buildTypedIr` records integer literals, some integer arithmetic, some direct calls, a few return shapes, and a restricted CFG. `emitUnit` uses those tables for the shapes it recognizes and otherwise lowers the AST to SnBC. [ADR-0013](../decisions/ADR-0013-typed-ir.md) proposes a backend-independent IR; that gate is not closed. [ADR-0012](../decisions/ADR-0012-modular-compiler-architecture.md) records the same direct-lowering gap.
+
+`ProjectCommand.selfBuild` and the native Makefile target consume the manifest. Makefile staging discovers compiler sources recursively instead of naming each file. `source/SourceJoin.moi` reads the runtime manifest for the native CLI; it is not the self-build path.
 
 ## Definition of self-hosted
 

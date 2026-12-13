@@ -5,6 +5,13 @@ description: Plan semantics, name/type resolution and an intermediate representa
 
 # Semantics and intermediate representation
 
+## Current anchors
+
+- `borrowCheck` is `bootstrap/src/semantic/BorrowCheck.moi`. It rejects `MOISL5001` and `MOISL5002`. A call argument is not a move, and aliasing is not checked.
+- `buildTypedIr` in `bootstrap/src/ir/TypedIr.moi` runs after borrow checking and before `emitUnit`. It is a partial side table. ADR-0013 is proposed; its full IR boundary is not closed.
+- `ScopeMatch.moi`, `ScopeEmit.moi`, and `MatchCheck.moi` are in `bootstrap/src/codegen` and run during emission.
+- IR fixtures include `TypedIr*`, `TypedCfg*`, and `make bootstrap-typed-cfg-unary-negation`.
+
 ## Semantics
 
 Separate symbol discovery, resolution, type inference/checking, control validation and lowering. Define the order and recovery after errors. Types and diagnostics must be typed, stable and testable. Do not imitate a behavior of the reference compiler without a fixture that demonstrates it.

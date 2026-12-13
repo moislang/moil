@@ -9,15 +9,17 @@ description: Plan or implement a stage of the self-hosted compiler without creat
 
 Use when planning `moil` probes, choosing a subset, designing the seed, implementing a compiler feature, adding a bootstrap step or evaluating self-hosting evidence.
 
-Also use the specialized skills for each phase: `bootstrap-stage`, `compiler-frontend`, `semantic-ir`, `backend-runtime`, `conformance-determinism` and `self-hosting-research`.
+Also use the specialized skills for each phase: `bootstrap-stage`, `compiler-frontend`, `semantic-ir`, `backend-runtime`, `conformance-determinism`, `self-hosting-research`, and `editor-analysis` for `moil analyze` or an LSP.
 
 ## Constraints
 
-- Work only in the current checkout; `../moisc` is a read-only reference.
-- Prefer `.moi`/`.sns`. Use assembly only at justified boundaries, and never C as a parallel implementation without an explicit decision.
+- Work only in this checkout's Mois compiler. The C toolchain (`moislang/moisc` and the installed `moil`) is read-only; follow `.claude/rules/architecture.md`.
+- Prefer `.moi`/`.sns`. Use assembly only at justified boundaries. Do not add a C implementation.
 - Do not assume that the installed version, syntax or runtime matches historical documentation. Record the version before the probes.
 - Do not call a build DDC if the second root is not independent.
 - Compiler code must build with both the seed and the current root; follow the object-model rules of ADR-0007.
+- Add every new `bootstrap/src/**/*.moi` file to `bootstrap/compiler-modules.list` and, when it creates a directory, to the ownership table in `docs/architecture/overview.md`. `make bootstrap-architecture` and `python3 scripts/check-compiler-docs.py` enforce that.
+- Self-build goes through `ProjectCommand.selfBuild`. Do not reintroduce `ownSource` for the compiler.
 
 ## Procedure
 

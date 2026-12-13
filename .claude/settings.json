@@ -1,5 +1,17 @@
 {
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 scripts/hooks/check-compiler-edit.py",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Write|Edit",
@@ -7,6 +19,11 @@
           {
             "type": "command",
             "command": "sh scripts/hooks/validate-planning-docs.sh"
+          },
+          {
+            "type": "command",
+            "command": "python3 scripts/hooks/check-compiler-edit.py",
+            "timeout": 60
           }
         ]
       }

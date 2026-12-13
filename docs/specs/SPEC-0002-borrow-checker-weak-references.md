@@ -88,6 +88,14 @@ Recorded on 2026-11-21, decided by Inhegas (Engineering Lead):
    (`Emit.moi`, `EmitExpr.moi`, `EmitStmt.moi`) do not change, which is what
    guarantees the "identical SnBC images" criterion below.
 
+## Current code after that record
+
+The formatter prints `error[MOISL…]`, not the `SNV` names in the 2026-11-21
+record. Borrow errors in the tree are `MOISL5001` and `MOISL5002`.
+`EmitStmt.moi` now emits some functions from the partial typed IR, so the
+"emitters do not change" sentence is the recorded acceptance criterion, not
+the current emitter.
+
 ## Proposed surface
 
 Two new errors, each with the binding's byte span, in the format of

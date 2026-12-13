@@ -9,11 +9,13 @@ is `AnalysisApi.analyze(source, result)`. The CLI adapter is:
 moil analyze path/to/File.moi
 moil analyze path/to/File.moi --schema-version 2
 moil analyze path/to/File.moi --schema-version 3
+moil analyze path/to/File.moi --schema-version 4
 ```
 
-The command writes one JSON object to stdout and exits `0` when the source is
-accepted by the current compiler subset or `1` when it has a diagnostic. A
-malformed invocation exits `2`. It does not write an image. The CLI accepts a
+The command writes one JSON object to stdout and exits with `result.status`:
+`0` when the pipeline accepts the source and `1` when the pipeline fails. A
+diagnostic row by itself does not define the exit. A malformed invocation
+exits `2` and prints usage text, not JSON. It does not write an image. The CLI accepts a
 file path, so an editor can analyze an unsaved buffer by writing it to a
 temporary `.moi` file. The direct in-process contract accepts source bytes and
 does not require a temporary file.
@@ -53,11 +55,18 @@ Symbol kinds are `1` top-level function, `2` struct, `3` field, `4` method,
 zero-based type index in the parser's type list. `arity` excludes an instance
 method's implicit receiver.
 
-Diagnostic `code` is the numeric suffix of the compiler code (`1001` means
-`MOISL1001`; `8001` means `MOISW0001`). Severity is `1` error or `2` warning.
-Each diagnostic has a stable `message`, byte `start` and `end`, and one-based
-`line`. The default CLI output preserves the version 1 shape and reports only
-the first error; warnings are returned together when there is no error.
+JSON `code` is chosen by `AnalysisResult.addFailure`, not by parsing the build
+string. Phases 1, 2, 4–15, 19–21, and 30–35 map to the codes in that method.
+Phases 16, 17, and 18, and any other unmapped phase, are JSON `3001` even when
+the build formatter uses another `MOISL` code. Phase 16 is the duplicate
+top-level function and is one of those `3001` cases. Phase 34 is JSON `4022`
+with the fixed message `compiler analysis error`; the build formatter prints
+a specific `MOISL4022` sentence. Phase 35 is JSON `5003`. A warning would be
+encoded as `8000` plus its warning code, severity `2`. No compiler path
+produces `MOISW0001` today. Severity `1` is an error. Each diagnostic has a
+`message`, byte `start` and `end`, and one-based `line`. The default CLI
+output preserves the version 1 shape and reports only the first error;
+warnings would be returned together when there is no error.
 
 ## JSON schema version 2
 
@@ -120,8 +129,9 @@ For the four UTF-8 bytes `#\n@\n`, the current CLI produces:
 
 The compiler currently reports specific expected-token messages for some
 parse errors; other parser, lexical and semantic messages still use fixed text.
-Recovery is bounded by `maxDiagnostics` for returned entries, but does not
-yet expose the internal error nodes or multiple errors within one function. Source
+Recovery is bounded by `maxDiagnostics` for returned entries. Schema 3 exposes
+recovery nodes (kind `37`). One function can contribute more than one
+diagnostic; `AnalysisIndependentSource.moi` is the fixture. Source
 offsets and lines use the same UTF-8 byte and one-based conventions as
 version 1.
 
@@ -164,10 +174,11 @@ are exact examples for nested, match and incomplete source.
 The AST still has no declaration nodes. Symbols therefore carry full
 declaration ranges separately from expression and statement nodes. Malformed
 code has ranges for the recognized prefix or synchronized span, and an orphan
-node can remain when recovery replaces an expression. Capture currently
-performs repeated token scans; the planned indexes in phase 6 will reduce
-that cost. The symbol table retains its version 1 ordering, which can differ
-from source order when declaration categories are interleaved.
+node can remain when recovery replaces an expression. `captureIndexes` fills
+`lineStarts` and `offsetTokens`. `captureNodes` still rescans tokens for some
+leaves. The symbol table retains its version 1 ordering, which can differ
+from source order when declaration categories are interleaved. Node kinds are
+the parser's `nk` values, not a separately versioned enum.
 
 ## JSON schema version 4
 
@@ -203,7 +214,8 @@ This first name slice resolves direct identifiers within one source file.
 Members, type names, imports, `for`/`match` bindings, trait/interface links
 and overrides are not resolved here. A standalone `AnalysisNames` object can
 compute `visibleAt(offset, globalKinds, globalStarts, globalLengths)` with
-shadowing, but the predecessor cannot call that method through
+shadowing. It keeps symbol kinds `1`, `2`, `5`, `6`, `7`, and `8`, and drops
+fields, methods, and variants. The predecessor cannot call that method through
 `AnalysisResult.names`; the result does not yet expose a usable wrapper.
 Consumers can inspect the scope and local arrays. The
 current matching is lexical and does not establish type or package aware
@@ -218,10 +230,14 @@ names and declared or emission-inferred types. `typeTextBytes(typeId)` on a
 standalone `AnalysisTypes` object returns a UTF-8 spelling as `int[]`.
 Unknown or invalid IDs print `?`. IDs are local to one analysis result; named
 types currently print their source spelling without a package qualifier.
+`structureTypeAtName(start, length)` returns the unique structure id, or `0`.
 
 This preview does not change CLI schema 4. A standalone `AnalysisTypes`
 object now provides a conservative `typeAt(offset)` for selected expressions,
-including a uniquely bound receiver before an incomplete `value.`. It returns
+including a uniquely bound receiver before an incomplete `value.`. A local
+binding counts only when its spelling is unique among locals and parameters
+and it is declared earlier in the same scope. Parameters alone, and an
+outer-scope local used from an inner block, return `0`. It also returns
 `0` when the type is not proved, including forward or shadowed bindings,
 duplicate structure names and dots inside comments. It does not yet provide
 the planned `typeText(typeId): string`, a result-level `typeAt(offset)` or
@@ -251,7 +267,10 @@ pending. Project-level cache and one-file reanalysis are also pending.
 ## Current boundary
 
 The API reports the compiler's current accepted subset. Project import
-resolution and a full checked-type/symbol graph are not exposed yet. It returns
-lexical tokens, declaration names, syntax nodes and direct identifier uses, but no inferred types. The CLI
-adapter is one-shot; the direct Mois API is the intended in-process boundary
-for future compiler consumers. Schema changes require a new `schemaVersion`.
+resolution and a full checked-type/symbol graph are not exposed yet. The
+in-process result stores syntax, names, and an `AnalysisTypes` preview,
+including declared types and emission-inferred local types. CLI JSON does not
+include that type object. Schema 3 and later return syntax nodes; schema 4
+adds direct identifier uses. The CLI adapter is one-shot; the direct Mois API
+is the intended in-process boundary for future compiler consumers. Schema
+changes require a new `schemaVersion`.

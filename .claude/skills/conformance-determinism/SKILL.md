@@ -28,3 +28,5 @@ Record as separate dimensions:
 ## Reporting
 
 Say "compiles its own code" only after the reported stage does it. Say "reproducible" only after compared clean builds. Say "DDC proven" only with a second independent root and the method's conditions documented.
+
+`make bootstrap-fixed-point` compares two SnBC images produced through `moil run-mlbc`. That equality is not DDC. `make bootstrap-seed-fixed-point` is the committed-seed chain and is also not DDC.

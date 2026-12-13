@@ -4,7 +4,7 @@ This workflow organizes the work before each feature and defines how to keep the
 
 ## Before implementing
 
-1. Read `README.md`, the rules in `.claude/rules/` and the relevant skill.
+1. Read `README.md`, the rules in `.claude/rules/` and the relevant skill. Editor and LSP work also follows `.claude/skills/editor-analysis/SKILL.md`.
 2. Confirm the current repository root before editing files.
 3. Read the applicable ADR and phase; check `docs/roadmap/evidence.md`.
 4. For a dependency on the host compiler, run an isolated probe and record version, command and result.
@@ -17,8 +17,10 @@ This workflow organizes the work before each feature and defines how to keep the
 - Use `PascalCase` for class, struct, interface, enum and other type names. Use
   `camelCase` for functions, methods and variables. Use `PascalCase` for source
   file names, matching their primary declaration or responsibility.
-- Compiler/runtime code goes in `.moi`/`.sns`; assembly only at the approved boundary.
+- Compiler/runtime code goes in `.moi`/`.sns` in this checkout; assembly only at the approved boundary. The C toolchain stays unchanged.
 - Do not advance subset features without support in the predecessor compiler.
+- A new compiler source directory must be added to the ownership table in `docs/architecture/overview.md`.
+- Edits under `bootstrap/src`, `docs/architecture`, and the diagnostic catalog run `scripts/hooks/check-compiler-edit.py` from `.claude/settings.json`. `.grok/` is gitignored, so the shared hook stays in that settings file, which Grok also loads.
 - Write documentation and code comments in English.
 - Record observed limitations and update diagrams/ADRs only when the architecture changes.
 

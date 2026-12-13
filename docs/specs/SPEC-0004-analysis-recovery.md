@@ -32,10 +32,12 @@ emission-time semantic errors in separate functions can be collected without
 aborting the whole pass. Partial bytecode for a failed function is discarded
 in analysis mode.
 
-The current slice does not expose AST nodes. It does not yet collect all
+Schema 2 does not expose AST nodes. Schema 3 does, including recovery node
+kind `37`. This spec does not yet collect all
 semantic errors, and `relatedDiagnostics` is empty until checks provide
 secondary spans. More specific parser messages are available for expected
 identifiers and selected delimiters; other diagnostic text remains generic.
+A warning does not set error status.
 
 ## Acceptance
 

@@ -2,9 +2,14 @@
 
 The seed keeps its own diagnostic namespace: `MOISL1xxx` for lexical errors,
 `MOISL2xxx` for parse errors, `MOISL3xxx` for lowering, `MOISL4xxx` for semantic and
-type errors and `MOISL5xxx` for the future borrow checker
-(SPEC-0002, PR #5: `MOISL5001` corresponds to `MOISL0240`, `MOISL5002` to `MOISL0251`).
-`MOISW0xxx` codes are warnings. Seed messages report a 1-based line and a byte
+type errors, and `MOISL5xxx` for borrow and capture errors. The implemented
+borrow and capture codes are `MOISL5001` (use after move; SPEC-0002,
+corresponds to `MOISL0240`), `MOISL5002` (move out of a field or element;
+corresponds to `MOISL0251`), and `MOISL5003` (pulsar capture).
+`MOISW0xxx` codes are warnings. `MOISL4013` and `MOISL4014` are reserved below
+and are not produced: a duplicate top-level function sets phase 16, and the
+formatter prints `MOISL3001`. `MOISL6017` is produced by the project formatter.
+Seed messages report a 1-based line and a byte
 span in the single input buffer. `moil check` reports `MOISLnnnn` codes with
 line and column.
 
@@ -12,14 +17,15 @@ A differential against the reference compares two things: the
 correspondence in this table, and the position (same line, and the seed span
 starts at the reference column's byte). The literal codes are not compared.
 Established rows are backed by a fixture and a probe recorded in
-[evidence.md](evidence.md). The newly added `MOISL4013`, `MOISL4014` and `MOISL6017`
-diagnostics still need regression fixtures and recorded probes.
+[evidence.md](evidence.md). `MOISL4013` and `MOISL4014` are reserved names in
+this catalog, not current formatter output. `MOISL6017` is emitted and still
+needs a recorded regression probe.
 
 | Seed code | Meaning | Reference code (`moil check` v0.3.0) | Seed position | Fixture |
 |---|---|---|---|---|
 | `MOISL1001` | Lexical error | Lexer diagnostics (no single code) | Whole line | `invalidLex` |
-| `MOISL2001` | Parse error | Parser diagnostics, e.g. `MOISL0106` | Failing token | `invalidParse` |
-| `MOISL3001` | Unsupported construct or invalid lowering | No counterpart (seed subset limit) | Line and function index | `invalidRuntimeArity`, `invalidStaticCall` |
+| `MOISL2001` | Parse error; names an expected delimiter or identifier when known, otherwise shows the nearby token | Parser diagnostics, e.g. `MOISL0106` | Failing token | `invalidParse` |
+| `MOISL3001` | Unsupported construct or invalid lowering, with a hint to check the supported subset | No counterpart (seed subset limit) | Line and function index; project builds map the location back to a file | `invalidRuntimeArity`, `invalidStaticCall` |
 | `MOISL4001` | `let`/`var` annotation does not match initializer | `MOISL0138` | Binding name | `invalidTypedLet` |
 | `MOISL4002` | Assignment type does not match local binding | `MOISL0132` | Binding name | `invalidTypedAssignment` |
 | `MOISL4003` | Assignment type does not match field | `MOISL0132` | Field name | `invalidFieldAssignment` |
@@ -41,9 +47,10 @@ diagnostics still need regression fixtures and recorded probes.
 | `MOISL4022` | Method name appears in more than one trait bound of a type parameter | No reference differential for this compiler subset | Method name at the call | `InvalidGenericAmbiguousBoundMethod` |
 | `MOISL5001` | Use of a moved value | `MOISL0240` | Used binding | `InvalidUseAfterMove`, `InvalidConditionalMove` |
 | `MOISL5002` | Cannot move a value out of a field or array element | `MOISL0251` | `.` of a field, or `[` of an index | `InvalidFieldMove`, `InvalidElementMove` |
+| `MOISL5003` | Pulsar capture cannot be proved isolated | No reference differential | Span recorded by phase 35 | phase 35 in `DiagnosticFormatter.moi`; JSON uses the same code |
 | `MOISL4012` | Type does not satisfy its declared interface or trait contract (missing method, wrong arity or signature) | None: `moil check` v0.3.0 accepts the interface fixtures and rejects the trait fixtures earlier with `MOISL0102` | Contract name in the declaration | `InterfaceMissingMethod`, `InterfaceWrongSignature`, `TraitMissingMethod`, `TraitWrongArity` |
-| `MOISL4013` | Executable entry function is missing, duplicated, or has parameters | No seed diagnostic | `main` name, or line 1 for a missing entry | project entry validation |
-| `MOISL4014` | Duplicate top-level function declaration | `MOISL0120` | Duplicate name | duplicate declaration |
+| `MOISL4013` | Reserved for a missing, duplicated, or parameterized entry. Not emitted | No seed diagnostic | — | none |
+| `MOISL4014` | Reserved for a duplicate top-level function. Not emitted: phase 16 prints `MOISL3001` | `MOISL0120` | Duplicate name | none |
 | `MOISL6017` | Nested library dependencies exceed the 16-level limit | No reference diagnostic | Project properties path | nested library graph |
 | `MOISL6018` | Duplicate type export with the same package-qualified name | No reference differential for the project index | Type name in the later file | `homonyms/Duplicate.moi` |
 | `MOISW0001` | (unused) Was a warning for `==`/`!=` between known, different types; those cases are now `MOISL4008` | `MOISL0133` rejects them as errors | — | — |
@@ -66,7 +73,11 @@ Probe corpus: 41 single-function negative programs inside the seed subset,
 each with a single error, checked with `moil check` (and `moil build` when check
 passes) and with the seed. Recorded in [evidence.md](evidence.md) on
 2026-11-21. "Seed now" is the seed's behavior on that date, including
-`MOISL4004`/`MOISL4005` and statement lines for `MOISL3001`.
+`MOISL4004`/`MOISL4005` and statement lines for `MOISL3001`. Do not treat a
+gap row as the current compiler when the correspondence table records a later
+fact. Return checking is `MOISL4011`. Borrow checking is `MOISL5001` and
+`MOISL5002`. The duplicate-function row below names `MOISL4014`; the current
+formatter prints `MOISL3001` for phase 16.
 
 | Case | Reference | Seed now | Gap | Priority |
 |---|---|---|---|---|

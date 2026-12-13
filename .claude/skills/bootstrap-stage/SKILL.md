@@ -9,7 +9,7 @@ Read `.claude/skills/bootstrap-incremental/SKILL.md`, `docs/roadmap/stages.md` a
 
 ## Steps
 
-1. Identify the exact predecessor seed and compiler, revision, host and accepted subset.
+1. Identify the exact predecessor seed and compiler, revision, host and accepted subset. The ordered compiler inventory is `bootstrap/compiler-modules.list`. The committed seed runs with `moil run-mlbc`.
 2. Run small probes of the required features; record the output without relying on unverified documentation.
 3. Describe the previous subset and the new extension, with accepted/rejected examples.
 4. Define inputs/outputs, the artifact contract, diagnostics, build errors and reproducible commands.

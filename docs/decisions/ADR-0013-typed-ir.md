@@ -5,7 +5,9 @@
 
 ## Context
 
-The frontend currently emits SnBC while discovering expression types. The
+Code generation emits SnBC from the AST after `buildTypedIr`. The lexer and
+parser do not emit SnBC. The typed-IR pass is partial: some functions emit
+from it, and the rest still lower the AST during `emitUnit`. The
 native backend reads that image and translates its opcodes. Consequently a
 backend cannot distinguish a proven type from an unknown one, and some source
 errors are discovered only after emission starts. ADR-0012 sets a validated,

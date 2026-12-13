@@ -1,24 +1,27 @@
-# Negação inteira no CFG tipado
+# Signed integer negation in the typed CFG
 
-O CFG tipado representa `-valor` com a operação 15. O lowering aceita operandos
-inteiros assinados (`int` e o tipo inteiro assinado preservado no IR), conserva o
-tipo do operando e registra o offset do operador. O verificador exige um valor
-escalar do mesmo tipo no topo da pilha e sem propriedade de coleção. A emissão
-gera a instrução de negação inteira usada pelo formato SnBC.
+The typed CFG represents `-value` with operation 15. Lowering accepts signed
+integer operands (`int` and the signed integer type preserved in the IR),
+keeps the operand type, and records the operator offset. The verifier requires
+a scalar of that type on top of the stack and no collection ownership. Emission
+writes the SnBC integer-negation instruction.
 
-Esta extensão alcança funções elegíveis ao CFG que têm fluxo de controle.
-Demais funções ainda podem seguir os caminhos anteriores de emissão. A fixture
-`TypedCfgUnaryNegation.moi` exercita negação em inicialização e atribuição,
-os dois ramos de um `if` e retorna 42. `TypedCfgUnaryNegationInvalid.moi` exige
-o diagnóstico `MOISL4009` para operando booleano.
+This path applies to functions the CFG accepts, which require control flow.
+Other functions still use the earlier emission path. `TypedCfgUnaryNegation.moi`
+negates in the initializer and again in the `if` then-arm, and `main` returns
+42. There is no else arm. `TypedCfgUnaryNegationInvalid.moi` requires
+`MOISL4009` for a boolean operand. That program does not reach the CFG
+verifier: the failed lower omits the CFG, and direct emission reports the
+diagnostic.
 
-Após construir o compilador, execute o gate com o binário do predecessor obtido
-da revisão Git fixada para o bootstrap:
+After building the compiler, run the gate with the predecessor binary pinned
+for bootstrap:
 
 ```sh
 sh scripts/test-typed-cfg-unary-negation.sh \
   build/bootstrap/mois-bootstrap "$MOIL_PREDECESSOR" build/bootstrap/typed-ir-neg-gate
 ```
 
-O gate compara saída e código de saída na VM Mois, no executor de referência e
-no binário nativo aarch64, além de conferir o diagnóstico da fixture inválida.
+The gate compares stdout and exit status on the Mois VM, the reference
+executor, and the native aarch64 binary, and it checks the invalid fixture's
+diagnostic.

@@ -8,10 +8,19 @@ description: Design or implement a lexer, parser, AST and diagnostics compatible
 ## Principles
 
 - The executable specification of the reference compiler is observed through fixtures, without editing `../moisc`.
-- Lexer, parser and AST have separate contracts and phase tests; errors keep a code, a span and the source position.
+- Keep lexer and parser functions separate from emission. Errors keep a code, a span, and the source position. The diagnostics and analysis gates lock that behavior.
 - Keep determinism and UTF-8/byte behavior as measured in the specification.
 - The parser uses a simple technique that fits the stage's subset; do not introduce a framework/generator without justification.
 - Frontend source must stay inside the subset the predecessor can compile.
+
+## Current anchors
+
+- Code: `bootstrap/src/frontend/Lex.moi`, `Parse.moi`, `ParseDecl.moi`, `ScopeParse.moi`. Tokens and the statement/expression tree are parallel arrays on `CompilerState` in `bootstrap/src/core/Unit.moi`. Declarations are separate arrays, not nodes.
+- Order: `compileScopedSource` calls `lexAll`, then `parseFile`, then `checkAmbiguousCalls`.
+- Token kind numbers and analysis JSON live only in `docs/architecture/compiler-analysis-api.md`.
+- Build diagnostic text lives only in `docs/roadmap/diagnostics.md` and `DiagnosticFormatter.moi`.
+- SnBC emission is `emitUnit` in `bootstrap/src/codegen/EmitStmt.moi`.
+- Gates: `make bootstrap-diagnostics` and `make bootstrap-analysis-recovery`. There is no lexer-only target.
 
 ## Procedure
 

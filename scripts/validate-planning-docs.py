@@ -26,6 +26,11 @@ REQUIRED = (
     ".claude/skills/semantic-ir/SKILL.md",
     ".claude/skills/backend-runtime/SKILL.md",
     ".claude/skills/conformance-determinism/SKILL.md",
+    ".claude/skills/editor-analysis/SKILL.md",
+    ".claude/rules/compiler-edits.md",
+    ".claude/rules/editor-tooling.md",
+    "scripts/check-compiler-docs.py",
+    "scripts/hooks/check-compiler-edit.py",
     ".claude/agents/bootstrap-architect.md",
     ".claude/agents/frontend-engineer.md",
     ".claude/agents/semantic-ir-engineer.md",
@@ -44,7 +49,7 @@ def main() -> int:
             errors.append(f"missing required file: {item}")
 
     for markdown in ROOT.rglob("*.md"):
-        if ".git" in markdown.parts:
+        if ".git" in markdown.parts or "build" in markdown.relative_to(ROOT).parts:
             continue
         content = markdown.read_text(encoding="utf-8")
         for target in LINK.findall(content):
