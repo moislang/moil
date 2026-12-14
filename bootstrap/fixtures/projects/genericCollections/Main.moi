@@ -1,0 +1,47 @@
+package example
+import moilang.library.collections.array.Array
+import moilang.library.collections.map.Map
+import moilang.library.collections.heap.MinHeap
+import moilang.library.collections.queue.Queue
+import moilang.library.collections.set.Set
+import moilang.library.collections.stack.Stack
+import moilang.library.collections.tree.Tree
+
+func main(): int {
+    let a = Array<int>()
+    a.append(42)
+    a.insert(0, 21)
+    if a.remove(0, -1) != 21 || a.at(0, -1) != 42 { return 1 }
+    let s = Stack<string>()
+    s.push("x")
+    if s.pop("") != "x" || s.pop("empty") != "empty" { return 2 }
+    let q = Queue<int>()
+    q.enqueue(5)
+    q.enqueue(6)
+    if q.dequeue(-1) != 5 { return 3 }
+    q.enqueue(7)
+    if q.count() != 2 || q.dequeue(0) != 6 || q.dequeue(0) != 7 { return 4 }
+    let map = Map<string, int>()
+    map.put("x", 1)
+    map.put("y", 42)
+    if map.put("x", 0) || map.get("x", 1) != 0 { return 5 }
+    map.remove("x")
+    if map.get("y", 0) != 42 { return 6 }
+    let set = Set<string>()
+    set.add("x")
+    if set.add("x") || set.contains("y") { return 7 }
+    let heap = MinHeap<string>()
+    heap.insert(4, "later")
+    heap.insert(2, "first")
+    heap.insert(3, "next")
+    if heap.removeMinimum("") != "first" || heap.removeMinimum("") != "next" { return 8 }
+    let tree = Tree<string>()
+    tree.put(2, "two")
+    tree.put(1, "one")
+    tree.put(3, "three")
+    let keys = tree.orderedKeys()
+    if keys[0] != 1 || keys[2] != 3 || tree.get(2, "") != "two" { return 9 }
+    let nested = Array<Array<int>>()
+    nested.append(a)
+    return nested.at(0, a).at(0, 0)
+}

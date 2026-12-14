@@ -1,0 +1,6 @@
+package bootstrap.fixture
+trait A { method id(): int }
+class Plain {}
+class Checked<T: A> { value:T }
+func accept(v: Checked<Plain>): int { return 42 }
+func main(): int { return 42 }

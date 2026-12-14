@@ -1,4 +1,4 @@
-package mois.library.math
+package moilang.library.math
 
 // Signed 128-bit two's-complement value stored as eight base-2^16 limbs.
 // Arithmetic mutates this value and wraps modulo 2^128.

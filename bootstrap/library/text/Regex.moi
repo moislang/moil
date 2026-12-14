@@ -1,6 +1,6 @@
-package mois.library.text
+package moilang.library.text
 
-import mois.library.collections.array.IntCell
+import moilang.library.collections.array.IntCell
 
 // One instruction per pattern byte. The surrounding group also handles
 // top-level alternatives. Links are built once and never mutated by a run.

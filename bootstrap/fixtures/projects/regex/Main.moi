@@ -1,7 +1,7 @@
 package example
 
 import builtin.io.console
-import mois.library.text.Regex
+import moilang.library.text.Regex
 
 func main(): int {
     let regex = Regex()

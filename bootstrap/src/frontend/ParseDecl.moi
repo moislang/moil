@@ -267,7 +267,8 @@ func parseParams(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): i
                 let pl = bg.tn[cx.pos]
                 bump(cx)
                 expectTok(bg, cx, 23)
-                let ty = parseType(src, bg, cx)
+                var ty = parseType(src, bg, cx)
+                if cx.analysisMode != 0 && ty == 0 { ty = analysisErrorType() }
                 bg.par_fn.push(fi)
                 bg.par_ns.push(ps)
                 bg.par_nl.push(pl)
@@ -288,8 +289,12 @@ func parseParams(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): i
 }
 
 func parseFunc(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+    parseRoutine(src, bg, cx, false)
+}
+
+func parseRoutine(src: int[], bg: CompilerState, cx: CompilerContext, initializing: bool): unit {
     if cx.failed != 0 { return }
-    bump(cx)
+    if initializing == false { bump(cx) }
     if kindOf(bg, cx) != 1 {
         fail(cx)
         return
@@ -340,7 +345,10 @@ func parseFunc(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     let arity = parseParams(src, bg, cx, fi)
     expectTok(bg, cx, 18)
     var returnType = 0
-    if atTok(bg, cx, 23) {
+    if initializing {
+        returnType = -4
+        if atTok(bg, cx, 19) == false { fail(cx); return }
+    } else if atTok(bg, cx, 23) {
         bump(cx)
         returnType = parseType(src, bg, cx)
     }
@@ -453,6 +461,38 @@ func parseFileDeclarations(src: int[], bg: CompilerState, cx: CompilerContext): 
                 let origin = cx.pos
                 bump(cx)
                 parseDotted(src, bg, cx)
+                // Project headers are already bound by the resolver. The single-file
+                // compiler and analysis API see the original import tokens instead.
+                if cx.failed == 0 && bg.scopeModuleStarts.len() == 0 {
+                    let start = bg.scopeBytes.len()
+                    var token = origin + 1
+                    while token < cx.pos && bg.tk[token] != 24 {
+                        var offset = 0
+                        while offset < bg.tn[token] {
+                            bg.scopeBytes.push(src[bg.ts[token] + offset])
+                            offset = offset + 1
+                        }
+                        token = token + 1
+                    }
+                    // Match complete segments, including imports with trivia
+                    // between tokens. Project imports are checked by the resolver.
+                    let first = origin + 1
+                    let second = first + 2
+                    if second < token && isWord(src, bg.ts[first], bg.tn[first], 4, 109, 111, 105, 115, 0, 0, 0, 0, 0, 0, 0, 0) && isWord(src, bg.ts[second], bg.tn[second], 8, 99, 111, 109, 112, 105, 108, 101, 114, 0, 0, 0, 0) {
+                        fail(cx)
+                        cx.error_phase = 44
+                        cx.error_start = bg.ts[first]
+                        cx.error_end = bg.ts[token - 1] + bg.tn[token - 1]
+                        cx.error_line = bg.tl[first]
+                        if cx.analysisMode == 0 { return }
+                        recordAnalysisError(cx)
+                        clearAnalysisError(cx)
+                        continue
+                    }
+                    bg.scopeImportFiles.push(0)
+                    bg.scopeImportStarts.push(start)
+                    bg.scopeImportCounts.push(bg.scopeBytes.len() - start)
+                }
                 if cx.failed != 0 && cx.analysisMode != 0 { recoverAnalysis(src, bg, cx, 0, origin) }
             } else {
                 go = 0
@@ -470,7 +510,9 @@ func parseFileDeclarations(src: int[], bg: CompilerState, cx: CompilerContext): 
                 let origin = cx.pos
                 scopeTakeMods(src, bg, cx)
                 if atTok(bg, cx, 8) {
-                    parseStruct(src, bg, cx)
+                    if peekKind(bg, cx, 2) == 30 {
+                        scopeParseClass(src, bg, cx, 0)
+                    } else { parseStruct(src, bg, cx) }
                 } else {
                     if atTok(bg, cx, 9) || atTok(bg, cx, 60) {
                         parseFunc(src, bg, cx)

@@ -1,6 +1,6 @@
-package mois.library.net.http
+package moilang.library.net.http
 
-import mois.library.net.bytes.ByteBuffer
+import moilang.library.net.bytes.ByteBuffer
 
 // HTTP message body stored as bytes. Text decoding remains the caller's choice.
 class HttpBody {

@@ -1,6 +1,6 @@
-package mois.library.serialization.json
+package moilang.library.serialization.json
 
-import mois.library.serialization.json.JsonFrame
+import moilang.library.serialization.json.JsonFrame
 
 // Streaming JSON encoder backed by UTF-8 bytes. Call initialize once, then
 // emit one root value with writeKey/writeString/writeInteger/writeBoolean/

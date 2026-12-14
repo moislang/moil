@@ -1,6 +1,6 @@
-package mois.library.net.http
+package moilang.library.net.http
 
-import mois.library.net.uri.Uri
+import moilang.library.net.uri.Uri
 
 // Immutable-by-convention request data; transport is supplied by HttpClient.
 class HttpRequest {

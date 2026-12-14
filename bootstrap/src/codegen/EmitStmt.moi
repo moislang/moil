@@ -4,6 +4,13 @@ import mois.compiler.frontend
 import mois.compiler.ir
 
 func emitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
+    emitExpressionValue(src, bg, cx, code, fat, fb, nd)
+    if nd >= 0 && cx.failed == 0 && bg.activeInstance < 0 && nd < bg.irExpressionTypes.len() {
+        bg.irExpressionTypes[nd] = cx.expr_ty
+    }
+}
+
+func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
     if cx.failed != 0 { return }
     if nd < 0 {
         fail(cx)
@@ -199,6 +206,19 @@ func emitStmt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
     if cx.failed == 0 { cx.line = saved }
 }
 
+// Both a binding and a return annotation can constrain an otherwise
+// underdetermined constructor. Never replace explicit type arguments.
+func contextualConstructor(src: int[], bg: CompilerState, init: int, expected: int): unit {
+    if init < 0 || bg.nk[init] != 7 { return }
+    let callee = bg.nb[init]
+    if callee < 0 || bg.nk[callee] != 4 { return }
+    bg.nc[callee] = -1
+    bg.nd[callee] = expected
+    if isGenericTypeCode(expected) && findStruct(src, bg, bg.na[callee], bg.nb[callee]) == genericTypeBase(bg, expected) {
+        bg.nc[callee] = expected
+    }
+}
+
 func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
     if cx.failed != 0 { return }
     if nd < 0 {
@@ -216,8 +236,9 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         return
     }
     if k == 21 || k == 36 {
-        let declaredType = bg.nd[nd]
+        let declaredType = irActiveType(bg, bg.nd[nd])
         if bg.nc[nd] >= 0 {
+            contextualConstructor(src, bg, bg.nc[nd], declaredType)
             emitExpr(src, bg, cx, code, fat, fb, bg.nc[nd])
             if cx.failed != 0 { return }
         } else {
@@ -270,6 +291,7 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
     }
     if k == 23 {
         if bg.nb[nd] >= 0 {
+            contextualConstructor(src, bg, bg.nb[nd], cx.ret_ty)
             emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
             if checkReturnType(src, bg, cx, nd, cx.expr_ty) != 0 { return }
         } else {
@@ -473,17 +495,23 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
     cx.water = 0
     cx.loc_base = bg.loc_slot.len()
     cx.expr_ty = 0
-    cx.ret_ty = callResultType(bg, fi)
+    cx.ret_ty = irActiveType(bg, callResultType(bg, fi))
     cx.owner = bg.fn_own[fi]
     // A static method has no instance: no self local, no implicit fields.
     if bg.fn_static[fi] != 0 { cx.owner = -1 }
     if cx.owner >= 0 {
-        addLocal(bg, cx, 0, 0, bg.fn_own[fi] + 1)
+        var selfType = bg.fn_own[fi] + 1
+        if bg.activeInstance >= 0 { selfType = bg.irInstances[bg.activeInstance].receiver }
+        addLocalWith(bg, cx, 0, 0, selfType, 0)
     }
     var i = 0
     while i < bg.par_fn.len() {
         if bg.par_fn[i] == fi {
-            addLocalWith(bg, cx, bg.par_ns[i], bg.par_nl[i], bg.par_ty[i], 0)
+            var ty = bg.par_ty[i]
+            if bg.activeInstance >= 0 {
+                ty = bg.irInstances[bg.activeInstance].parameters[cx.locals]
+            }
+            addLocalWith(bg, cx, bg.par_ns[i], bg.par_nl[i], ty, 0)
         }
         i = i + 1
     }
@@ -576,6 +604,7 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
 }
 
 func emitUnit(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+    while bg.irExpressionTypes.len() < bg.nk.len() { bg.irExpressionTypes.push(0) }
     var fi = 0
     while fi < bg.fn_ns.len() {
         if cx.failed != 0 { return }
@@ -596,5 +625,12 @@ func emitUnit(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         }
         fi = fi + 1
     }
+    var index = 0
+    while index < bg.irInstances.len() && cx.failed == 0 {
+        bg.activeInstance = index
+        if bg.irInstances[index].result != irActiveType(bg, callResultType(bg, bg.irInstances[index].functionIndex)) { fail(cx); return }
+        emitFunc(src, bg, cx, bg.irInstances[index].functionIndex)
+        index = index + 1
+    }
+    bg.activeInstance = -1
 }
-

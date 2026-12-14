@@ -373,9 +373,21 @@ class NativeValueEmitter {
         finishCall(output, stack, origin, 0)
     }
 
-    // RUNTIME_CALL (57): 6 argumentCount, 4 writeText, the rest take one
+    // RUNTIME_CALL (57): 6 argumentCount, 13 readln, 4 writeText, the rest take one
     // value.
     public method runtimeCall(output: NativeAssembly, stack: NativeOwnership, callId: int): unit {
+        if callId == 13 {
+            // Host.call expects a tag and payload even for nullary calls.
+            output.beginArguments()
+            output.loadConstant("x2", callId)
+            output.pushInteger("x2")
+            output.pushInteger("xzr")
+            output.pushInteger("xzr")
+            output.callRole(output.roleHostCall(), 3)
+            output.pushPair()
+            stack.pushSlot(-1)
+            return
+        }
         if callId == 6 {
             output.callRole(output.roleArgumentCount(), 0)
             output.pushPair()

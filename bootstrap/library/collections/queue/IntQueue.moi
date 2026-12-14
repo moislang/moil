@@ -1,4 +1,4 @@
-package mois.library.collections.queue
+package moilang.library.collections.queue
 
 // FIFO integer queue. Dequeue is amortized O(1); a consumed prefix is copied
 // only after at least 16 items and once it occupies at least half the buffer.

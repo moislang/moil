@@ -1,4 +1,4 @@
-package mois.library.collections.array
+package moilang.library.collections.array
 
 // Mutable integer cell. The seed subset has no index assignment, so mutable
 // indexed storage is an array of cells whose field changes. Instance API

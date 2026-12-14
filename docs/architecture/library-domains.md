@@ -25,12 +25,12 @@ bootstrap/library/
 └── text/             Regex, RegexProgram
 ```
 
-`moislang.properties` declares the library root package `mois.library`, so
+`moislang.properties` declares the library root package `moilang.library`, so
 applications can add this folder to `library.paths` and import its packages.
 
 ## Regular expressions (preview)
 
-Use `import mois.library.text.Regex` with `bootstrap/library` on
+Use `import moilang.library.text.Regex` with `bootstrap/library` on
 `library.paths`. The [example project](../../bootstrap/fixtures/projects/regex/Main.moi)
 runs with the self-hosted compiler.
 
@@ -96,13 +96,13 @@ change the domain API.
 
 Package examples:
 
-- `mois.library.algorithms.search.BinarySearch`
-- `mois.library.collections.tree.BinaryTree`
-- `mois.library.collections.map.IntMap`
-- `mois.library.serialization.json.JsonWriter`
-- `mois.library.testing.assertions.Assertions`
-- `mois.library.io.FileSystem`
-- `mois.library.net.address.Ipv4Address`
+- `moilang.library.algorithms.search.BinarySearch`
+- `moilang.library.collections.tree.BinaryTree`
+- `moilang.library.collections.map.IntMap`
+- `moilang.library.serialization.json.JsonWriter`
+- `moilang.library.testing.assertions.Assertions`
+- `moilang.library.io.FileSystem`
+- `moilang.library.net.address.Ipv4Address`
 
 Collections are concrete integer collections until generic types and typed
 hash/equality contracts are available. The current runtime has no thread

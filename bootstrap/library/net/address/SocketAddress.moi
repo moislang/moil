@@ -1,4 +1,4 @@
-package mois.library.net.address
+package moilang.library.net.address
 
 // An IP endpoint. Address and port remain separate value objects.
 class SocketAddress {

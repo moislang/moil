@@ -41,7 +41,7 @@ class NativeBackend {
         output.useRoles(roles)
         let failed = translate(image, roles, output, stack, values, boundary, targetKind)
         if failed != 0 { return failed }
-        Runtime.writeText(outputPath, output.text())
+        if Runtime.writeText(outputPath, output.text()) == false { return -3 }
         return 0
     }
 

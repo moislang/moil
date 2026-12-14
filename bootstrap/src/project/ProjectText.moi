@@ -244,7 +244,7 @@ class ProjectText {
     }
 
     public method readFile(path: int[]): int[] {
-        return read_bytes(text(path))
+        return readBytes(text(path))
     }
 
     // Host listing (RUNTIME_CALL 9): [status, (kind, name bytes, 0)*].
@@ -253,7 +253,7 @@ class ProjectText {
         if result[0] == 2 {
             let configuredManifest = moduleManifest()
             if configuredManifest != "" {
-                let manifest = read_bytes(configuredManifest)
+                let manifest = readBytes(configuredManifest)
                 // Status 3 is an ordered manifest listing. The resolver
                 // preserves this order for seed-sensitive declarations.
                 var entries: int[] = [3]

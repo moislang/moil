@@ -20,8 +20,47 @@ func isImageBytes(data: int[]): bool {
 }
 
 func printUsage(): unit {
-    Console.printline("usage: moil --help | moil analyze <input.moi> [--schema-version 1|2|3|4] | moil run <entry> [--root-package <package>] [args...] | moil build <entry> [--root-package <package>] [-o <output.mlbc>] | moil index <entry> [--root-package <package>] | moil <input.moi> <output.mlbc> | moil <input.moi> <output.s> native [<target-triple>] | moil <input.moi> <output.s> [native] --target <target-triple> | moil <image.mlbc> [run [args...]]")
-    Console.printline("targets: aarch64-apple-darwin (Mach-O, default), aarch64-unknown-linux-gnu (ELF), x86_64-unknown-linux-gnu (ELF, backend pending)")
+    Console.printline("usage: moil --help | -h")
+    Console.printline("       moil <command> <entry> [options]")
+    Console.printline("")
+    Console.printline("Projects")
+    Console.printline("  run <entry> [--root-package <name>] [args...]")
+    Console.printline("      Compile and run in the VM. Remaining arguments go to the program.")
+    Console.printline("  build <entry> [--root-package <name>] [-o <path>]")
+    Console.printline("      Write bytecode (.mlbc) beside the entry unless -o is given.")
+    Console.printline("  build <entry> --native [--root-package <name>] [-o <path>]")
+    Console.printline("      Link a host executable with the installed ARM64 CLI driver.")
+    Console.printline("      Default output: the entry name without .moi in the current directory.")
+    Console.printline("      macOS requires clang. Linux requires GNU as and ld.")
+    Console.printline("  build <entry> --emit-asm <triple> -o <path> [--root-package <name>]")
+    Console.printline("      Write assembly for a target without assembling or linking.")
+    Console.printline("  index <entry> [--root-package <name>]")
+    Console.printline("      List exports. Also accepts a project directory.")
+    Console.printline("  analyze <file.moi> [--schema-version 1|2|3|4]")
+    Console.printline("      Write JSON diagnostics and analysis data (default schema 1).")
+    Console.printline("")
+    Console.printline("An entry is a .moi file or a qualified name from moislang.properties.")
+    Console.printline("--root-package sets the package root for project resolution.")
+    Console.printline("")
+    Console.printline("Files and images")
+    Console.printline("  moil <file.moi> <file.mlbc>                  Compile one source file")
+    Console.printline("  moil <file.mlbc>                             Validate bytecode")
+    Console.printline("  moil <file.mlbc> run [args...]               Execute bytecode")
+    Console.printline("  moil <file.moi> <file.s> native [<triple>]   Emit assembly (default Darwin)")
+    Console.printline("  moil <file.moi> <file.s> [native] --target <triple>")
+    Console.printline("  targets: aarch64-apple-darwin (Mach-O), aarch64-unknown-linux-gnu (ELF)")
+    Console.printline("  x86_64-unknown-linux-gnu is recognized but not implemented.")
+    Console.printline("")
+    Console.printline("Examples")
+    Console.printline("  moil run Main.moi --name Ana")
+    Console.printline("  moil build Main.moi -o app.mlbc")
+    Console.printline("  moil app.mlbc run")
+    Console.printline("  moil build Main.moi --native -o app")
+    Console.printline("  ./app")
+    Console.printline("  moil build Main.moi --emit-asm aarch64-unknown-linux-gnu -o app.s")
+    Console.printline("  moil analyze Main.moi --schema-version 4")
+    Console.printline("")
+    Console.printline("Exit status: 0 success, 1 build error, 2 usage error. Run returns the program status.")
 }
 
 // Native mode arguments after <input> <output>. Returns the argument index
@@ -40,39 +79,16 @@ func nativeTargetIndex(resolver: NativeTargetResolver, argc: int): int {
     return -2
 }
 
-func manifestPath(data: int[], start: int, count: int): string {
-    var bytes: int[] = []
-    var index = 0
-    while index < count {
-        bytes.push(data[start + index])
-        index = index + 1
-    }
-    return bytesText(bytes)
-}
-
-func runtimeFiles(): string[] {
-    let manifest = runtimeManifest()
-    var files: string[] = []
-    var start = 0
-    var index = 0
-    while index <= manifest.len() {
-        if index == manifest.len() || manifest[index] == 10 {
-            var end = index
-            if end > start && manifest[end - 1] == 13 { end = end - 1 }
-            if end > start { files.push(manifestPath(manifest, start, end - start)) }
-            start = index + 1
-        }
-        index = index + 1
-    }
-    return files
-}
-
 func compilerMain(): int {
     let argc = cliArgumentCount()
     let resolver = NativeTargetResolver()
     if argc == 0 && Runtime.environment("MOIL_SELF_BUILD") == "" {
         printUsage()
         return 2
+    }
+    if argc == 2 && resolver.optionKind(textBytes(Runtime.argument(1))) == 4 {
+        let mode = resolver.optionKind(textBytes(Runtime.argument(0)))
+        if (mode >= 5 && mode <= 7) || mode == 10 { printUsage(); return 0 }
     }
     if argc > 0 && resolver.optionKind(textBytes(Runtime.argument(0))) == 10 {
         if argc != 2 && argc != 4 {
@@ -89,7 +105,12 @@ func compilerMain(): int {
         return command.run(Runtime.argument(1), schemaVersion)
     }
     let project = ProjectCommand()
-    let projectStatus = project.dispatch(resolver, argc)
+    var nativeImage: int[] = []
+    let assembly = AssemblyRequest(0, "", nativeImage)
+    let projectStatus = project.dispatch(resolver, argc, assembly)
+    if projectStatus == 0 && assembly.targetKind != 0 {
+        return emitAssembly(assembly.image, assembly.destination, assembly.targetKind)
+    }
     if projectStatus >= 0 { return projectStatus }
     if argc == 1 {
         let command = resolver.optionKind(textBytes(Runtime.argument(0)))
@@ -116,7 +137,7 @@ func compilerMain(): int {
         return runImage(src, 2)
     }
     userEnd = src.len()
-    if argc >= 3 { appendNativeRuntime(src, runtimeFiles()) }
+    if argc >= 3 && appendNativeRuntime(src, runtimeFiles(), true) == false { return 1 }
     var image: int[] = []
     var failure: int[] = []
     let analysis = AnalysisResult()
@@ -145,19 +166,24 @@ func compilerMain(): int {
                 return 1
             }
         }
-        let backend = NativeBackend()
-        let unsupported = backend.emit(image, imagePath(), targetKind)
-        if unsupported < 0 {
-            Console.printline("native runtime missing from image")
-            return 1
-        }
-        if unsupported != 0 {
-            Console.print("unsupported opcode for native backend: ")
-            Console.printline(unsupported)
-            return 1
-        }
-        return 0
+        return emitAssembly(image, imagePath(), targetKind)
     }
     writeImageFile(imagePath(), image)
+    return 0
+}
+
+func emitAssembly(image: int[], destination: string, targetKind: int): int {
+    let backend = NativeBackend()
+    let unsupported = backend.emit(image, destination, targetKind)
+    if unsupported == -3 { Console.printline("cannot write assembly: " + destination); return 1 }
+    if unsupported < 0 {
+        Console.printline("native runtime missing from image")
+        return 1
+    }
+    if unsupported != 0 {
+        Console.print("unsupported opcode for native backend: ")
+        Console.printline(unsupported)
+        return 1
+    }
     return 0
 }

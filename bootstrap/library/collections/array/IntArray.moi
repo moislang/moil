@@ -1,6 +1,6 @@
-package mois.library.collections.array
+package moilang.library.collections.array
 
-import mois.library.collections.array.IntCell
+import moilang.library.collections.array.IntCell
 
 // Growable integer array with random-access writes and removal at the end.
 // The logical size is a field; cells past the size are kept and reused, so

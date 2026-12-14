@@ -1,4 +1,4 @@
-package mois.library.net.http
+package moilang.library.net.http
 
 // Parsed HTTP response components, independent of connection implementation.
 class HttpResponse {

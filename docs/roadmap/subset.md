@@ -17,6 +17,32 @@ a previous stage can compile it.
 | Full compatibility | Not demonstrated                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `moisc` corpus with differential results and explicit gaps                                                                                                                                                                               |
 | Analysis API | Schema 2 collects bounded lexical, parse, borrow and independent emission diagnostics. Schema 3 adds AST node relationships, declaration ranges and doc spans. Schema 4 adds source-local scopes, `let`/`var`/parameter symbols and direct identifier uses. The CLI defaults to schema 1. | Complete semantic diagnostics before emission, full name resolution, types, project analysis and incremental indexes. |
 
+## Console and byte input
+
+```moi
+package demo
+import builtin.io.console
+
+func main(): int {
+    Console.printline("Name?")
+    let name = Console.readln()
+    Console.println("Hello, " + name)
+    return 0
+}
+```
+
+In the native CLI and its VM, `Console.readln(): string` reads through
+the next LF on standard input. It removes LF or CRLF, preserves spaces
+and leaves the next line unread. A final unterminated line is returned
+once. EOF without data, a blank line and a read failure without data all
+produce the empty string. The transitional bootstrap shim has no interactive
+input. Images using runtime call 13 require an updated executor.
+
+Use `readBytes(path)` for whole-file byte arrays. The legacy spelling
+is limited to the predecessor adapter. Run
+`python3 scripts/test-console-input.py <moil> [native-fixture]` with
+the native executable built from `bootstrap/fixtures/ConsoleInput.moi`.
+
 ## String interpolation (preview)
 
 The self-hosted compiler accepts expressions between `${` and `}` inside
@@ -81,7 +107,7 @@ skipped. Abstract declarations without a body are exempt.
 
 Primitive `int128` and `uint128` are intentionally not supported until the
 self-hosted compiler can lower them to a runtime-compatible representation.
-The `mois.library.math.Int128` and `UInt128` library value types use eight
+The `moilang.library.math.Int128` and `UInt128` library value types use eight
 base-2^16 limbs and provide mutating addition, subtraction and comparison.
 They currently do not provide multiplication, division, bitwise operations or
 text conversion. Unsigned primitives are `uint8`, `uint16`, `uint32` (also
@@ -90,7 +116,7 @@ spelled `uint`) and `uint64`; the current VM still stores values in signed
 The signed primitive types are `int8`, `int16`, `int32` (also spelled `int`),
 and `int64`.
 
-`mois.library.math.Decimal` and `UnsignedDecimal` store arbitrary-length
+`moilang.library.math.Decimal` and `UnsignedDecimal` store arbitrary-length
 base-10 coefficients with an explicit scale. They provide addition,
 subtraction, multiplication, comparison, scale and precision. Mixed-scale
 alignment is covered by `bootstrap-decimal-scale`. `divideToScale` performs
@@ -138,3 +164,94 @@ The Makefile creates private temporary directories for the seed compiler
 and fixed-point commands. Direct invocations of the transitional executable
 still require an isolated temporary directory and lack the ARM64 worker
 completion protocol.
+
+## Class constructors and program arguments
+
+A class can declare one instance constructor with a block body. Its
+parameters define the arguments of the class call. Field initializers and
+defaults run before the constructor body. A class without an explicit
+constructor retains positional field initialization. A method named
+`new` is an ordinary method.
+
+```mois
+package demo
+import builtin.runtime
+import builtin.io.console
+
+class User {
+    id: int64
+    public constructor(id: int64) {
+        this.id = id
+    }
+    public method getId(): int64 { return this.id }
+}
+
+func main(): int {
+    let user = User(42)
+    Console.printline(user.getId())
+    Console.printline(Runtime.argument("type"))
+    return 0
+}
+```
+
+Inside a constructor or instance method, `this` refers to the current
+instance. A parameter or local with the same name takes precedence.
+Use `this.id` to distinguish a field from a parameter named `id`.
+Static methods have no implicit receiver. Constructor overloading and
+private constructors are unsupported.
+
+`Runtime.argument(0)` reads the first program argument. With a string
+key, `Runtime.argument("type")` returns the first exact match for
+`type=value`, `--type=value` or `--type value`, keeping any further equals
+signs. A separate value cannot begin with `--`. An empty or absent value
+yields an empty string. Known invalid key types report MOISL4029.
+
+## Generic classes, structs and functions
+
+```mois
+package demo
+
+struct Pair<K, V> {
+    var key: K
+    var value: V
+}
+
+class Box<T> {
+    value: T
+    public constructor(value: T) { this.value = value }
+    public method get(): T { return this.value }
+}
+
+func identity<T>(value: T): T { return value }
+
+func main(): int {
+    let pair = Pair("id", 42)
+    let box = Box(pair)
+    let copy = identity<Box<Pair<string, int>>>(box)
+    let result = copy.get()
+    return result.value
+}
+```
+
+`Pair("id", 42)` infers its two parameters from positional fields.
+`Box(pair)` infers its parameter from the constructor signature. Type
+arguments can also be supplied explicitly to functions and methods.
+A binding or return type can supply a constructor's missing arguments,
+as in `let e: Empty<int> = Empty()` for `class Empty<T> {}`.
+
+An explicit type argument must satisfy all declared bounds, including
+those on nested types. Repeated occurrences of the same inferred
+parameter must agree. Use explicit arguments if the inputs do not
+determine every parameter. MOISL4030 indicates a type argument count
+mismatch in a call. MOISL4031 indicates missing inference information.
+
+A result annotation can determine the missing argument of a generic
+function such as `make<T>(): Empty<T>` in `let a: Empty<string> = make()`.
+A parameter of type `Empty<int>` can supply the argument in `consume(Empty())`.
+Member calls accept projected receivers such as `root.child.answer()`.
+
+Declare an implementation in the package that defines the trait or the
+implementing type. An unrelated package receives MOISL4032.
+
+For collection imports and executable examples, see
+[`genericCollections`](../../bootstrap/fixtures/projects/genericCollections/Main.moi).

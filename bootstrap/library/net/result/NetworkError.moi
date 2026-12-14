@@ -1,4 +1,4 @@
-package mois.library.net.result
+package moilang.library.net.result
 
 // Stable network error categories shared by DNS, sockets and HTTP.
 class NetworkError {

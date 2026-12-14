@@ -1,0 +1,86 @@
+#!/bin/sh
+# The compiler resolves and checks projects and emits target assembly.
+# Keep host process execution here, outside the guest VM and its runtime.
+set -eu
+bindir=${0%/*}
+home=$(CDPATH= cd -P "$bindir/../libexec/moil" && pwd)
+core="$home/moil-core"
+if [ ! -x "$core" ]; then
+    echo "moil: missing compiler at $core" >&2
+    exit 1
+fi
+# Raw assembly builds may stage a custom runtime (e.g. streaming stdin).
+if [ "${1-}" = build ] || [ ! -f bootstrap/runtime-modules.list ]; then
+    export MOIL_RUNTIME_ROOT="${MOIL_RUNTIME_ROOT:-$home}"
+fi
+if [ "${1-}" != build ]; then exec "$core" "$@"; fi
+native=false
+for arg do
+    if [ "$arg" = --native ]; then native=true; fi
+done
+if [ "$native" = false ]; then exec "$core" "$@"; fi
+
+usage() {
+    echo "usage: moil build <entry> --native [--root-package <name>] [-o <path>]" >&2
+    exit 2
+}
+shift
+entry= output= root= native=false
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --native) [ "$native" = false ] || usage; native=true ;;
+        -o|--root-package)
+            [ "$#" -ge 2 ] && [ -n "$2" ] || usage
+            case "$2" in -*) usage ;; esac
+            if [ "$1" = -o ]; then
+                [ -z "$output" ] || usage
+                output=$2
+            else
+                [ -z "$root" ] || usage
+                root=$2
+            fi
+            shift ;;
+        -*|'') usage ;;
+        *) [ -z "$entry" ] || usage; entry=$1 ;;
+    esac
+    shift
+done
+[ -n "$entry" ] && [ "$native" = true ] || usage
+if [ -z "$output" ]; then
+    case "$entry" in
+        *.moi) output=${entry##*/}; output=${output%.moi} ;;
+        *) output=${entry##*.} ;;
+    esac
+fi
+[ -n "$output" ] || usage
+case "$output" in /*) ;; *) output="./$output" ;; esac
+case "$output" in *.moi) echo "moil: refusing to overwrite source: $output" >&2; exit 1 ;; esac
+if [ -d "$output" ] || [ -L "$output" ] || { [ -e "$output" ] && [ ! -f "$output" ]; }; then
+    echo "moil: expected a regular output file: $output" >&2
+    exit 1
+fi
+host=$(uname -s)-$(uname -m)
+case "$host" in
+    Darwin-arm64) target=aarch64-apple-darwin; tools=clang ;;
+    Linux-aarch64|Linux-arm64) target=aarch64-unknown-linux-gnu; tools='as ld' ;;
+    *) echo "moil: native linking unavailable on $host. Use --emit-asm for cross-compilation." >&2; exit 1 ;;
+esac
+for tool in $tools; do
+    command -v "$tool" >/dev/null || { echo "moil: missing native build tool: $tool" >&2; exit 1; }
+done
+
+# Link beside the destination so a failed build never replaces the last binary.
+stage=$(mktemp -d "$(dirname "$output")/.moil.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+trap 'exit 1' HUP INT TERM
+set -- build "$entry" --emit-asm "$target" -o "$stage/main.s"
+if [ -n "$root" ]; then set -- "$@" --root-package "$root"; fi
+"$core" "$@"
+case "$target" in
+    aarch64-apple-darwin) clang -arch arm64 "$stage/main.s" -o "$stage/program" ;;
+    aarch64-unknown-linux-gnu)
+        as "$stage/main.s" -o "$stage/main.o"
+        ld -e _start "$stage/main.o" -o "$stage/program" ;;
+esac
+mv -f "$stage/program" "$output"
+printf 'Built %s\n' "$output"

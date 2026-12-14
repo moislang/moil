@@ -26,7 +26,7 @@ func seedTextPath(): string {
 
 public func textBytes(value: string): int[] {
     let path = seedTextPath()
-    if Runtime.writeText(path, value) { return read_bytes(path) }
+    if Runtime.writeText(path, value) { return readBytes(path) }
     var empty: int[] = []
     return empty
 }
@@ -40,4 +40,15 @@ public func bytesText(bytes: int[]): string {
 // No worker completion channel in the transitional executor.
 public func taskError(failure: int): bool {
     return false
+}
+
+// The predecessor only exposes READ_BYTES under its legacy spelling.
+// This file is excluded from the native compiler and released CLI.
+public func readBytes(path: string): int[] {
+    return read_bytes(path)
+}
+
+// The transitional seed has no interactive input stream (immediate EOF).
+public func readln(): string {
+    return ""
 }

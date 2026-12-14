@@ -1,4 +1,4 @@
-package mois.library.net.http
+package moilang.library.net.http
 
 // HTTP status code and reason phrase.
 class HttpStatus {

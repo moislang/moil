@@ -267,7 +267,18 @@ func scopeParseTypeBody(src: int[], bg: CompilerState, cx: CompilerContext, st: 
                 let privateMember = atTok(bg, cx, 61)
                 scopeTakeMods(src, bg, cx)
                 cx.decl_owner = st
-                if atTok(bg, cx, 60) || atTok(bg, cx, 9) {
+                // Contextual declaration. A field named constructor still takes a colon.
+                if atTok(bg, cx, 1) && cx.pos + 1 < bg.tk.len() && bg.tk[cx.pos + 1] == 17 &&
+                    isWord(src, bg.ts[cx.pos], bg.tn[cx.pos], 11, 99, 111, 110, 115, 116, 114, 117, 99, 116, 111, 114, 0) {
+                    if bg.st_kind[st] != 1 || privateMember || cx.decl_static != 0 || cx.decl_async != 0 || cx.decl_pulsar != 0 || classConstructor(bg, st) >= 0 {
+                        fail(cx)
+                        return
+                    }
+                    let fn = bg.fn_ns.len()
+                    parseRoutine(src, bg, cx, true)
+                    if cx.failed != 0 { return }
+                    bg.constructors.push(fn)
+                } else if atTok(bg, cx, 60) || atTok(bg, cx, 9) {
                     parseFunc(src, bg, cx)
                 } else {
                     if bg.st_kind[st] == 2 || bg.st_kind[st] == 4 {
@@ -361,7 +372,10 @@ func scopeParseClass(src: int[], bg: CompilerState, cx: CompilerContext, kind: i
         bg.st_kind.push(kind)
         bg.st_tp_count.push(0)
     }
-    scopeParseTypeParameters(src, bg, cx, st)
+    if hasInt(bg.tp_scope, st) {
+        while kindOf(bg, cx) != 0 && kindOf(bg, cx) != 32 { bump(cx) }
+        expectTok(bg, cx, 32)
+    } else { scopeParseTypeParameters(src, bg, cx, st) }
     var parameterCount = 0
     var parameterIndex = 0
     while parameterIndex < bg.tp_scope.len() {
@@ -390,10 +404,28 @@ func scopeParseImpl(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         scopeFailContract(src, cx, traitStart, traitLength)
         return
     }
+    // Orphan rule: a third package cannot change the behavior of two imports.
+    let pkg = scopeModuleAt(bg, traitStart)
+    if scopeSamePackage(bg, pkg, scopeModuleAt(bg, bg.st_ns[owner])) == false &&
+        scopeSamePackage(bg, pkg, scopeModuleAt(bg, bg.st_ns[contract])) == false {
+        scopeFailContract(src, cx, traitStart, traitLength)
+        cx.error_phase = 48
+        return
+    }
     // A generic impl is blanket over the class's own type parameters. A
     // concrete specialization would need distinct runtime type identities.
     if bg.st_tp_count[owner] > 0 {
         if atTok(bg, cx, 30) == false { fail(cx); return }
+        if hasInt(bg.tp_scope, owner) == false {
+            let saved = cx.pos
+            var header = 0
+            while header < bg.ts.len() && bg.ts[header] != bg.st_ns[owner] { header = header + 1 }
+            if header + 1 >= bg.ts.len() { fail(cx); return }
+            cx.pos = header + 1
+            scopeParseTypeParameters(src, bg, cx, owner)
+            if cx.failed != 0 { return }
+            cx.pos = saved
+        }
         bump(cx)
         var parameter = 0
         var declaration = 0

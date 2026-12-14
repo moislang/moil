@@ -1,0 +1,46 @@
+package moilang.library.collections.heap
+
+class MinHeap<T> {
+    private var priorities: int[] = []
+    private var data: T[] = []
+
+    public constructor() {}
+
+    public method count(): int { return priorities.len() }
+    public method isEmpty(): bool { return priorities.len() == 0 }
+
+    public method insert(priority: int, value: T): unit {
+        var i = data.len()
+        priorities.push(priority)
+        data.push(value)
+        while i > 0 {
+            let parent = (i - 1) / 2
+            if priorities[parent] <= priority { break }
+            priorities[i] = priorities[parent]
+            data[i] = data[parent]
+            i = parent
+        }
+        priorities[i] = priority
+        data[i] = value
+    }
+
+    public method removeMinimum(missing: T): T {
+        if data.len() == 0 { return missing }
+        let result = data[0]
+        let last = data.pop()
+        let priority = priorities.pop()
+        if data.len() == 0 { return result }
+        var i = 0
+        while i * 2 + 1 < data.len() {
+            var child = i * 2 + 1
+            if child + 1 < data.len() && priorities[child + 1] < priorities[child] { child = child + 1 }
+            if priorities[child] >= priority { break }
+            priorities[i] = priorities[child]
+            data[i] = data[child]
+            i = child
+        }
+        data[i] = last
+        priorities[i] = priority
+        return result
+    }
+}

@@ -8,6 +8,8 @@ import mois.compiler.pipeline
 import mois.compiler.vm
 import mois.compiler.runtime
 import mois.compiler.backend
+import mois.compiler.source
+import mois.compiler.core
 
 // Project commands (SPEC-0003):
 //   moil run <entry> [--root-package <package>] [args...]
@@ -23,12 +25,13 @@ class ProjectCommand {
         let entry = text.bytesOf("bootstrap/src/app/Main.moi")
         let root = text.bytesOf("mois.compiler")
         let output = text.bytesOf(Runtime.environment("SNL_OUTPUT"))
-        return execute(6, entry, root, output, 0, text)
+        var image: int[] = []
+        return execute(6, entry, root, output, 0, text, AssemblyRequest(0, "", image))
     }
 
     // Exit status of a project command, or -1 when argument 0 does not name
     // one.
-    public method dispatch(resolver: NativeTargetResolver, argc: int): int {
+    public method dispatch(resolver: NativeTargetResolver, argc: int, assembly: AssemblyRequest): int {
         if argc < 1 { return -1 }
         let command = resolver.optionKind(textBytes(Runtime.argument(0)))
         if command < 5 || command > 7 { return -1 }
@@ -47,6 +50,11 @@ class ProjectCommand {
             if option == 8 && rootFlag.len() == 0 {
                 rootFlag = text.bytesOf(Runtime.argument(index + 1))
                 index = index + 2
+            } else if option == 12 && command == 6 && assembly.targetKind == 0 {
+                let target = resolver.status(textBytes(Runtime.argument(index + 1)))
+                if target == 0 || target == 2 { Console.printline(resolver.diagnostic(target)); return 1 }
+                assembly.targetKind = target
+                index = index + 2
             } else if option == 9 && command == 6 && output.len() == 0 {
                 output = text.bytesOf(Runtime.argument(index + 1))
                 index = index + 2
@@ -54,14 +62,14 @@ class ProjectCommand {
                 reading = false
             }
         }
-        if command != 5 && index < argc {
+        if (command != 5 && index < argc) || (assembly.targetKind != 0 && output.len() == 0) {
             printCommandUsage()
             return 2
         }
-        return execute(command, entry, rootFlag, output, index, text)
+        return execute(command, entry, rootFlag, output, index, text, assembly)
     }
 
-    private method execute(command: int, entry: int[], rootFlag: int[], output: int[], argumentBase: int, text: ProjectText): int {
+    private method execute(command: int, entry: int[], rootFlag: int[], output: int[], argumentBase: int, text: ProjectText, assembly: AssemblyRequest): int {
         var reportPath: int[] = []
         let report = ProjectReport(0, 0, 0, 0, reportPath)
         var pool: int[] = []
@@ -126,18 +134,33 @@ class ProjectCommand {
         }
         var storage: int[] = []
         let scope = closure.compilerScope(model, text, storage)
-        var image: int[] = []
+        let userEnd = storage.len()
+        if assembly.targetKind != 0 {
+            let files = runtimeFiles()
+            var runtime: int[] = []
+            if appendNativeRuntime(runtime, files, false) == false { return 1 }
+            // Preserve file-local imports and the user/runtime boundary.
+            // The runtime is a separate source unit with its own package.
+            scope.addModule(userEnd, textBytes("mois.runtime"))
+            scope.files.push(CompilerFile(-1, textBytes("<runtime>"), runtime, 0, userEnd, 1, 0, 0))
+            text.appendBytes(storage, runtime)
+        }
         var failure: int[] = []
         let analysis = AnalysisResult()
-        if compileScopedSource(storage, image, storage.len(), failure, 0, analysis, scope) != 0 {
+        if compileScopedSource(storage, assembly.image, userEnd, failure, 0, analysis, scope) != 0 {
             printLocation(model, failure, text)
             return 1
         }
-        if validateImage(image) == 0 {
+        if validateImage(assembly.image) == 0 {
             Console.printline("invalid generated SnBC image")
             return 1
         }
-        if command == 5 { return runImage(image, argumentBase) }
+        if assembly.targetKind != 0 {
+            if text.same(entry, output) { Console.printline("refusing to overwrite source"); return 1 }
+            assembly.destination = text.text(output)
+            return 0
+        }
+        if command == 5 { return runImage(assembly.image, argumentBase) }
         var target = text.slice(output, 0, output.len())
         if target.len() == 0 {
             let projectPath = model.filePath(entryFile)
@@ -145,7 +168,7 @@ class ProjectCommand {
             target = text.slice(source, 0, source.len() - 4)
             text.appendBytes(target, [46, 109, 108, 98, 99])
         }
-        writeImageFile(text.text(target), image)
+        writeImageFile(text.text(target), assembly.image)
         return 0
     }
 
@@ -182,6 +205,6 @@ class ProjectCommand {
     }
 
     private method printCommandUsage(): unit {
-        Console.printline("usage: moil run <entry> [--root-package <package>] [args...] | moil build <entry> [--root-package <package>] [-o <output.mlbc>] | moil index <entry> [--root-package <package>]")
+        Console.printline("usage: moil run <entry> [--root-package <package>] [args...] | moil build <entry> [--root-package <package>] [--native | --emit-asm <triple>] [-o <path>] | moil index <entry> [--root-package <package>]")
     }
 }

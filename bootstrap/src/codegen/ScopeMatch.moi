@@ -1,6 +1,7 @@
 package mois.compiler.codegen
 import mois.compiler.core
 import mois.compiler.frontend
+import mois.compiler.ir
 
 func scopeEmitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): int {
     let k = bg.nk[nd]
@@ -29,7 +30,7 @@ func scopeEmitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: int
                 pushU32(code, 0)
                 code.push(37)
                 pushU32(code, fi)
-                cx.expr_ty = scopeFieldTy(src, bg, cx.owner, bg.na[nd], bg.nb[nd])
+                cx.expr_ty = irActiveType(bg, scopeFieldTy(src, bg, cx.owner, bg.na[nd], bg.nb[nd]))
                 return 1
             }
         }
@@ -40,7 +41,10 @@ func scopeEmitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: int
             if findLocal(src, bg, cx, bg.na[lhs], bg.nb[lhs]) < 0 {
                 let fi = scopeFieldIndex(src, bg, cx.owner, bg.na[lhs], bg.nb[lhs])
                 if fi >= 0 {
+                    let wanted = irActiveType(bg, scopeFieldTy(src, bg, cx.owner, bg.na[lhs], bg.nb[lhs]))
+                    contextualConstructor(src, bg, bg.nc[nd], wanted)
                     emitExpr(src, bg, cx, code, fat, fb, bg.nc[nd])
+                    if checkArgType(src, bg, cx, wanted, cx.expr_ty, exprStart(bg, bg.nc[nd])) != 0 { return 1 }
                     code.push(8)
                     pushU32(code, 0)
                     code.push(38)

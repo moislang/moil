@@ -22,7 +22,7 @@ func useKindFor(result: AnalysisResult, start: int): int {
 }
 
 func main(): int {
-    let source = read_bytes("bootstrap/fixtures/AnalysisNamesSource.moi")
+    let source = readBytes("bootstrap/fixtures/AnalysisNamesSource.moi")
     let result = AnalysisResult()
     let api = AnalysisApi()
     if api.analyzeAtPath(source, "fixtures/AnalysisNamesSource.moi", result) != 0 { return 1 }

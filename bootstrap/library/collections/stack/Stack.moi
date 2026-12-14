@@ -1,0 +1,20 @@
+package moilang.library.collections.stack
+
+class Stack<T> {
+    private var data: T[] = []
+
+    public constructor() {}
+
+    public method count(): int { return data.len() }
+    public method isEmpty(): bool { return data.len() == 0 }
+
+    public method push(value: T): unit { data.push(value) }
+    public method peek(missing: T): T {
+        if data.len() == 0 { return missing }
+        return data[data.len() - 1]
+    }
+    public method pop(missing: T): T {
+        if data.len() == 0 { return missing }
+        return data.pop()
+    }
+}

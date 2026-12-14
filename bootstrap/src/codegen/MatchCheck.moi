@@ -275,9 +275,12 @@ func emitArgsChecked(src: int[], bg: CompilerState, cx: CompilerContext, code: i
     let argc = consCount(bg, args)
     var i = 0
     while i < argc {
-        emitExpr(src, bg, cx, code, fat, fb, scopeArgAt(bg, args, i))
+        let arg = scopeArgAt(bg, args, i)
+        let wanted = paramTypeAt(bg, fn, i)
+        contextualConstructor(src, bg, arg, wanted)
+        emitExpr(src, bg, cx, code, fat, fb, arg)
         if cx.failed != 0 { return }
-        if checkArgType(src, bg, cx, paramTypeAt(bg, fn, i), cx.expr_ty, exprStart(bg, scopeArgAt(bg, args, i))) != 0 { return }
+        if checkArgType(src, bg, cx, wanted, cx.expr_ty, exprStart(bg, arg)) != 0 { return }
         if launch != 0 || bg.fn_pulsar[fn] != 0 {
             checkTaskArgument(src, bg, cx, scopeArgAt(bg, args, i))
         }
@@ -286,7 +289,7 @@ func emitArgsChecked(src: int[], bg: CompilerState, cx: CompilerContext, code: i
     }
 }
 
-func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], args: int, fn: int, start: int, instance: int, launch: int): int {
+func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], args: int, fn: int, start: int, instance: int, launch: int, explicitTypes: int): int {
     let argc = consCount(bg, args)
     let methodScope = 0 - fn - 1
     var genericCount = 0
@@ -295,17 +298,30 @@ func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerConte
         if bg.tp_scope[parameter] == methodScope { genericCount = genericCount + 1 }
         parameter = parameter + 1
     }
-    if bg.fn_own[fn] < 0 && instance != 0 { genericCount = 0 }
+    // Class and method parameters have separate scopes, even on Box<T>.map<U>.
+    if explicitTypes != 0 {
+        if genericTypeArgCount(bg, explicitTypes) != genericCount {
+            typeFail(src, cx, 46, start)
+            return 0
+        }
+        if genericInstanceSatisfiesBounds(src, bg, methodScope, explicitTypes) == false {
+            typeFail(src, cx, 17, start)
+            return 0
+        }
+    }
     var keys: int[] = []
     var inferredValues: int[] = []
     var i = 0
     while i < argc {
-        emitExpr(src, bg, cx, code, fat, fb, scopeArgAt(bg, args, i))
-        if cx.failed != 0 { return 0 }
+        let arg = scopeArgAt(bg, args, i)
         var owner = bg.fn_own[fn]
         if owner < 0 { owner = 0 - fn - 1 }
-        let wanted = substituteGenericType(bg, owner, paramTypeAt(bg, fn, i), instance)
-        if genericCount > 0 {
+        let classType = substituteGenericType(bg, owner, paramTypeAt(bg, fn, i), instance)
+        let wanted = substituteGenericType(bg, methodScope, classType, explicitTypes)
+        contextualConstructor(src, bg, arg, wanted)
+        emitExpr(src, bg, cx, code, fat, fb, arg)
+        if cx.failed != 0 { return 0 }
+        if genericCount > 0 && explicitTypes == 0 {
             if inferGenericType(src, bg, methodScope, wanted, cx.expr_ty, keys, inferredValues) == 0 {
                 typeFail(src, cx, 10, start)
                 return 0
@@ -317,36 +333,9 @@ func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerConte
         if cx.failed != 0 { return 0 }
         i = i + 1
     }
+    if explicitTypes != 0 { return explicitTypes }
     if genericCount == 0 { return 0 }
-    var values: int[] = []
-    parameter = 0
-    while parameter < genericCount {
-        var found = -1
-        i = 0
-        while i < keys.len() {
-            if keys[i] == parameter { found = i }
-            i = i + 1
-        }
-        if found < 0 { typeFail(src, cx, 10, start); return 0 }
-        let inferred = inferredValues[found]
-        var declaration = 0
-        var current = 0
-        while declaration < bg.tp_scope.len() {
-            if bg.tp_scope[declaration] == methodScope {
-                if current == parameter {
-                    if genericArgumentSatisfiesBounds(src, bg, declaration, inferred) == false {
-                        typeFail(src, cx, 17, start)
-                        return 0
-                    }
-                }
-                current = current + 1
-            }
-            declaration = declaration + 1
-        }
-        values.push(inferred)
-        parameter = parameter + 1
-    }
-    return internGenericType(bg, methodScope, values)
+    return finishInference(src, bg, cx, methodScope, genericCount, keys, inferredValues, start)
 }
 
 func typeParameterIndex(bg: CompilerState, owner: int, ty: int): int {
@@ -406,6 +395,23 @@ func genericInstanceSatisfiesBounds(src: int[], bg: CompilerState, owner: int, i
     return true
 }
 
+// A signature, field or nested type can violate a bound even when its
+// constructor is never called. Direct calls keep their own diagnostics.
+func checkTypeApplications(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+    var i = 0
+    while i < bg.typeApplications.len() {
+        let instance = bg.typeApplications[i]
+        let owner = genericTypeBase(bg, instance)
+        if genericInstanceSatisfiesBounds(src, bg, owner, instance) == false {
+            let start = bg.typeApplications[i + 1]
+            typeFail(src, cx, 17, start)
+            cx.error_end = start + bg.st_nl[owner]
+            return
+        }
+        i = i + 2
+    }
+}
+
 func inferGenericType(src: int[], bg: CompilerState, owner: int, want: int, got: int, keys: int[], values: int[]): int {
     if want == 0 || got == 0 { return 0 }
     let parameter = typeParameterIndex(bg, owner, want)
@@ -439,7 +445,7 @@ func inferGenericType(src: int[], bg: CompilerState, owner: int, want: int, got:
     return 1
 }
 
-func emitArgsAndInferGeneric(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], args: int, fn: int, start: int): int {
+func emitArgsAndInferGeneric(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], args: int, fn: int, start: int, expected: int): int {
     let owner = 0 - fn - 1
     var parameterCount = 0
     var index = 0
@@ -461,16 +467,26 @@ func emitArgsAndInferGeneric(src: int[], bg: CompilerState, cx: CompilerContext,
         }
         index = index + 1
     }
+    if keys.len() < parameterCount && expected != 0 {
+        if inferGenericType(src, bg, owner, callResultType(bg, fn), expected, keys, inferredValues) == 0 {
+            typeFail(src, cx, 10, start)
+            return 0
+        }
+    }
+    return finishInference(src, bg, cx, owner, parameterCount, keys, inferredValues, start)
+}
+
+func finishInference(src: int[], bg: CompilerState, cx: CompilerContext, owner: int, parameterCount: int, keys: int[], inferredValues: int[], start: int): int {
     var values: int[] = []
     var parameter = 0
     while parameter < parameterCount {
         var found = -1
-        index = 0
+        var index = 0
         while index < keys.len() {
             if keys[index] == parameter { found = index }
             index = index + 1
         }
-        if found < 0 { typeFail(src, cx, 10, start); return 0 }
+        if found < 0 { typeFail(src, cx, 47, start); return 0 }
         let inferred = inferredValues[found]
         var declaration = 0
         var current = 0

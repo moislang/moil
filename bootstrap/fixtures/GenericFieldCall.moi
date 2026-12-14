@@ -1,0 +1,13 @@
+package demo
+class Leaf {
+    public method answer(): int { return 42 }
+}
+class Root<T> {
+    child: T
+    public constructor(value: T) { this.child = value }
+    public method current(): T { return this.child }
+}
+func main(): int {
+    let root = Root(Leaf())
+    return root.child.answer()
+}

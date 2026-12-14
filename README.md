@@ -2,6 +2,34 @@
 
 This repository develops a Moislang compiler written in Mois. The compiler is the only public piece of the project; the source of the compiler and of its runtime stays in `.moi` and evolves through bootstrap stages.
 
+## Build a native executable
+
+With the self-hosted ARM64 CLI installed, run these commands from your project.
+
+```sh
+moil build Main.moi --native -o app
+./app
+```
+
+Without `-o`, this creates `./Main`. The driver uses the project resolver,
+including `--root-package` and `moislang.properties`, then assembles and links
+in a temporary directory beside the output. A failed build preserves the
+previous executable. The resulting program runs without Moil or its source tree.
+
+- On Apple Silicon, install the Xcode command line tools for `clang`.
+- On Linux AArch64, install GNU binutils for `as` and `ld`.
+- For cross-target assembly, use
+  `moil build Main.moi --emit-asm aarch64-unknown-linux-gnu -o app.s`.
+- For portable bytecode, use `moil build Main.moi -o app.mlbc` and
+  `moil app.mlbc run`. See `moil --help` for entry forms and options.
+
+To install this driver from a native compiler build, run
+`make install-native-cli PREFIX="$HOME/.local"`. It installs the POSIX driver,
+compiler core and matching runtime under the same prefix. The default core is
+`build/bootstrap/compiler-native-stage2`. Override `MOIL_NATIVE_CORE` to use
+another self-hosted build of this revision. Run `make test-native-cli` to
+test a staged installation. The bootstrap VM archives have a separate build.
+
 ## Start here
 
 1. [Architecture overview](docs/architecture/overview.md)

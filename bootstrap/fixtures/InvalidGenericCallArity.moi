@@ -1,0 +1,7 @@
+package bootstrap.fixture
+
+func identity<T>(x: T): T { return x }
+
+func main(): int {
+    return identity<int, string>(42)
+}

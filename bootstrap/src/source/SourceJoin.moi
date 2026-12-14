@@ -3,8 +3,42 @@ package mois.compiler.source
 import builtin.io.console
 import builtin.runtime
 
+func runtimePath(path: string): string {
+    let root = Runtime.environment("MOIL_RUNTIME_ROOT")
+    let bytes = textBytes(root)
+    if bytes.len() == 0 { return path }
+    return root + "/" + path
+}
+
 public func runtimeManifest(): int[] {
-    return read_bytes("bootstrap/runtime-modules.list")
+    return readBytes(runtimePath("bootstrap/runtime-modules.list"))
+}
+
+func manifestPath(data: int[], start: int, count: int): string {
+    var bytes: int[] = []
+    var index = 0
+    while index < count {
+        bytes.push(data[start + index])
+        index = index + 1
+    }
+    return bytesText(bytes)
+}
+
+public func runtimeFiles(): string[] {
+    let manifest = runtimeManifest()
+    var files: string[] = []
+    var start = 0
+    var index = 0
+    while index <= manifest.len() {
+        if index == manifest.len() || manifest[index] == 10 {
+            var end = index
+            if end > start && manifest[end - 1] == 13 { end = end - 1 }
+            if end > start { files.push(runtimePath(manifestPath(manifest, start, end - start))) }
+            start = index + 1
+        }
+        index = index + 1
+    }
+    return files
 }
 
 func startBuildProgress(files: string[]): unit {
@@ -49,8 +83,9 @@ func isImportLine(data: int[], start: int, end: int): bool {
     return true
 }
 
-func appendFile(output: int[], path: string): unit {
-    let part = read_bytes(path)
+func appendFile(output: int[], path: string): bool {
+    let part = readBytes(path)
+    if part.len() == 0 { Console.printline("missing or empty runtime file: " + path); return false }
     var i = 0
     while i < part.len() {
         let start = i
@@ -71,16 +106,19 @@ func appendFile(output: int[], path: string): unit {
         }
         if i < part.len() { i = i + 1 }
     }
+    return true
 }
 
 // Runtime sources are still appended for native program compilation.
-public func appendNativeRuntime(source: int[], files: string[]): unit {
+public func appendNativeRuntime(source: int[], files: string[], progress: bool): bool {
+    if files.len() == 0 { Console.printline("missing native runtime manifest"); return false }
     source.push(10)
-    startBuildProgress(files)
+    if progress { startBuildProgress(files) }
     var index = 0
     while index < files.len() {
-        appendFile(source, files[index])
-        updateBuildProgress(index + 1, files.len(), files[index])
+        if appendFile(source, files[index]) == false { return false }
+        if progress { updateBuildProgress(index + 1, files.len(), files[index]) }
         index = index + 1
     }
+    return true
 }

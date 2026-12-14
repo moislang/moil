@@ -1,0 +1,59 @@
+package moilang.library.collections.tree
+
+class Tree<T> {
+    private var keys: int[] = []
+    private var data: T[] = []
+    private var left: int[] = []
+    private var right: int[] = []
+
+    public constructor() {}
+
+    public method count(): int { return keys.len() }
+    public method isEmpty(): bool { return keys.len() == 0 }
+
+    public method put(key: int, value: T): bool {
+        var i = 0
+        while i < keys.len() {
+            if key == keys[i] {
+                data[i] = value
+                return false
+            }
+            if key < keys[i] {
+                if left[i] < 0 { left[i] = keys.len(); break }
+                i = left[i]
+            } else {
+                if right[i] < 0 { right[i] = keys.len(); break }
+                i = right[i]
+            }
+        }
+        keys.push(key)
+        data.push(value)
+        left.push(-1)
+        right.push(-1)
+        return true
+    }
+
+    public method get(key: int, missing: T): T {
+        var i = 0
+        while i >= 0 && i < keys.len() {
+            if keys[i] == key { return data[i] }
+            if key < keys[i] { i = left[i] }
+            else { i = right[i] }
+        }
+        return missing
+    }
+
+    public method orderedKeys(): int[] {
+        var result: int[] = []
+        if keys.len() == 0 { return result }
+        var stack: int[] = []
+        var i = 0
+        while i >= 0 || stack.len() > 0 {
+            while i >= 0 { stack.push(i); i = left[i] }
+            i = stack.pop()
+            result.push(keys[i])
+            i = right[i]
+        }
+        return result
+    }
+}

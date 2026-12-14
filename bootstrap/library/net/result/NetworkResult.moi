@@ -1,4 +1,4 @@
-package mois.library.net.result
+package moilang.library.net.result
 
 // Explicit success or failure value. A result contains either a value or an
 // error; callers must inspect isSuccess before reading either payload.

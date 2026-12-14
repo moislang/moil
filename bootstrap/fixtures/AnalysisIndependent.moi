@@ -6,7 +6,7 @@ import mois.compiler.core
 func main(): int {
     let api = AnalysisApi()
     let independent = AnalysisResult()
-    let source = read_bytes("bootstrap/fixtures/AnalysisIndependentSource.moi")
+    let source = readBytes("bootstrap/fixtures/AnalysisIndependentSource.moi")
     if api.analyzeAtPath(source, "independent.moi", independent) != 1 { return 1 }
     if independent.diagnosticCodes.len() != 3 { return 2 }
     if independent.diagnosticCodes[0] != 4001 || independent.diagnosticCodes[1] != 4001 || independent.diagnosticCodes[2] != 4005 { return 3 }
@@ -14,7 +14,7 @@ func main(): int {
     if independent.diagnosticCodes.len() != 1 || independent.diagnosticCodes[0] != 4001 { return 5 }
     if api.analyzeAtPathWithLimit(source, "independent.moi", 2, independent) != 1 { return 6 }
     if independent.diagnosticCodes.len() != 2 || independent.diagnosticCodes[1] != 4001 { return 7 }
-    let borrowed = read_bytes("bootstrap/fixtures/AnalysisBorrowIndependentSource.moi")
+    let borrowed = readBytes("bootstrap/fixtures/AnalysisBorrowIndependentSource.moi")
     if api.analyzeAtPathWithLimit(borrowed, "borrowed.moi", 1, independent) != 1 { return 8 }
     if independent.diagnosticCodes.len() != 1 || independent.diagnosticCodes[0] != 4001 { return 9 }
     // Warning 8001 has no source producer today. Verify transport without
@@ -24,7 +24,7 @@ func main(): int {
         scopeImportStarts: [], scopeImportCounts: [], tk: [0], ts: [0], tn: [0],
         tv: [0], tl: [1], nk: [], na: [], nb: [],
         nc: [], nd: [], ir_integers: [], ir_integer_index: [], ir_integer_binaries: [],
-        ir_integer_binary_index: [], ir_direct_calls: [], ir_direct_call_index: [], ir_return_blocks: [], ir_return_block_index: [],
+        ir_integer_binary_index: [], irExpressionTypes: [], irInstances: [], activeInstance: -1, ir_direct_calls: [], ir_direct_call_index: [], ir_return_blocks: [], ir_return_block_index: [],
         ir_local_return_blocks: [], ir_local_return_block_index: [], ir_if_return_blocks: [], ir_if_return_block_index: [], ir_while_return_blocks: [],
         ir_while_return_block_index: [], cfg_ops: [], cfg_blocks: [], cfg_functions: [], cfg_function_index: [],
         loc_slot: [], loc_ns: [], loc_nl: [], loc_ty: [], loc_mut: [],
@@ -34,8 +34,8 @@ func main(): int {
         fn_nl: [], fn_ar: [], fn_ty: [], fn_body: [], fn_off: [],
         fn_len: [], fn_loc: [], par_fn: [], par_ns: [], par_nl: [],
         par_ty: [], pool_b: [], pool_s: [], pool_n: [], allc: [],
-        fn_own: [], fn_async: [], fn_pulsar: [], fn_static: [], fn_return_ty: [],
-        st_kind: [], st_tp_count: [], ti_base: [], ti_arg_start: [], ti_arg_count: [],
+        fn_own: [], fn_async: [], fn_pulsar: [], fn_static: [], constructors: [], fn_return_ty: [],
+        st_kind: [], st_tp_count: [], typeApplications: [], ti_base: [], ti_arg_start: [], ti_arg_count: [],
         ti_arg: [], impl_owner: [], impl_ns: [], impl_nl: [], fd_init: [], privateFields: [],
         va_ns: [], va_nl: [], va_en: [], lp_id: [], lp_known: [],
         lp_pos: [], loopLocals: [], brk_at: [], brk_lv: [], cont_at: [], cont_lv: [],

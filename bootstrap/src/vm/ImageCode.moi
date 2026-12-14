@@ -17,7 +17,7 @@ func opcodeWidth(op: int): int {
 }
 
 func validRuntimeCall(callId: int, argc: int): int {
-    if callId == 1 || callId == 6 {
+    if callId == 1 || callId == 6 || callId == 13 {
         if argc == 0 { return 1 }
         return 0
     }

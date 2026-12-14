@@ -1,4 +1,4 @@
-package mois.library.net.bytes
+package moilang.library.net.bytes
 
 // Signed byte sequence. The int8 array representation follows the network
 // octets' two's-complement bit pattern; callers can convert to unsigned 0..255.

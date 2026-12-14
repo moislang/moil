@@ -1,4 +1,4 @@
-package mois.library.math
+package moilang.library.math
 
 // Non-negative arbitrary-precision base-10 decimal. The coefficient is an
 // unbounded little-endian digit array and value = coefficient * 10^-scale.

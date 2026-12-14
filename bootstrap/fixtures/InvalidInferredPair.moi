@@ -1,0 +1,11 @@
+package bootstrap.fixture
+
+struct Pair<T> {
+    var first: T
+    var second: T
+}
+
+func main(): int {
+    let pair = Pair(42, "wrong")
+    return 0
+}

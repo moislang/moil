@@ -1,6 +1,6 @@
-package mois.library.collections.set
+package moilang.library.collections.set
 
-import mois.library.collections.map.IntMap
+import moilang.library.collections.map.IntMap
 
 // Integer set backed by a hash map with a fixed bucket count.
 class IntSet {

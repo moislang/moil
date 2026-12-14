@@ -1,0 +1,8 @@
+package bootstrap.fixture
+
+class Empty<T> {}
+
+func main(): int {
+    let missing = Empty()
+    return 0
+}

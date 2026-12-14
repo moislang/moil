@@ -1,0 +1,5 @@
+package demo
+import demo.model.User
+import demo.contract.HasCode
+impl HasCode for User { method code(): int { return 42 } }
+func main(): int { return 42 }

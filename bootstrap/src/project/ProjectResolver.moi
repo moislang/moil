@@ -91,6 +91,13 @@ class ProjectResolver {
     private method resolveImport(model: Project, name: int[], importer: int[], line: int, start: int, text: ProjectText, report: ProjectReport): int[] {
         var files: int[] = []
         let spanEnd = start + name.len()
+        // Only the compiler driver sets manifestPath for selfBuild. A project
+        // root, library.paths or MOIS_MODULE_MANIFEST cannot grant access.
+        if text.manifestPath == "" && text.underPackage(name, text.bytesOf("mois.compiler")) {
+            report.fail(4028, importer, line, start, spanEnd)
+            var denied: int[] = []
+            return denied
+        }
         let root = model.longestRoot(name, text)
         if root < 0 {
             report.fail(6009, importer, line, start, spanEnd)
@@ -167,7 +174,7 @@ class ProjectResolver {
         var order: int[] = []
         let manifestPath = text.moduleManifest()
         if manifestPath != "" {
-            let manifest = read_bytes(manifestPath)
+            let manifest = readBytes(manifestPath)
             var start = 0
             var index = 0
             while index <= manifest.len() {
@@ -293,9 +300,8 @@ class ProjectResolver {
             var imported = 0
             while imported < header.importCount() {
                 let name = text.slice(source, header.importStart(imported), header.importLength(imported))
-                if sourceImport(name, text) {
-                    scope.addImport(position, name)
-                }
+                // Builtins have no source target, but their visibility is file-local too.
+                scope.addImport(position, name)
                 imported = imported + 1
             }
             // The downstream name and codegen APIs still index one byte

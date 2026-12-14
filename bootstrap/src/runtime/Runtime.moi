@@ -16,7 +16,7 @@ public func cliArgumentCount(): int {
 }
 
 public func readSource(path: string): int[] {
-    return read_bytes(path)
+    return readBytes(path)
 }
 
 public func writeImageFile(path: string, image: int[]): unit {

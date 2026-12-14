@@ -1,0 +1,12 @@
+package bootstrap.fixture
+
+class Box<T> {
+    var value: T
+    method echo<U>(x: U): U { return x }
+}
+
+func main(): int {
+    let box = Box(42)
+    let value = box.echo<string>(42)
+    return 0
+}

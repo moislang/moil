@@ -13,7 +13,7 @@ struct Pair {
 func main(): int {
     let bytesPath = "build/bootstrap/nativeHostIo.bin"
     write_bytes(bytesPath, [104, 105, 0, 255, 10])
-    let bytes = read_bytes(bytesPath)
+    let bytes = readBytes(bytesPath)
     Console.printline(bytes.len())
     Console.printline(bytes[3] + bytes[0])
     Console.printline(Runtime.fileExists(bytesPath))

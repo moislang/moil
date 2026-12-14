@@ -1,6 +1,6 @@
-package mois.library.net.address
+package moilang.library.net.address
 
-import mois.library.net.bytes.ByteBuffer
+import moilang.library.net.bytes.ByteBuffer
 
 // IPv6 address represented by its sixteen network-order octets.
 class Ipv6Address {

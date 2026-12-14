@@ -121,6 +121,29 @@ class Host {
         return Text.fromC(Primitive.load(vector + 8 * (index + 1)), 0)
     }
 
+    // Match vmNamedArgument: first key=value, --key=value or --key value, exact key.
+    public static method namedArgument(name: int): int {
+        let length = Text.byteCount(name)
+        if length == 0 { return Text.empty() }
+        let vector = Primitive.load(Primitive.state() + 8)
+        var i = 1
+        while i <= Host.argumentCount() {
+            var arg = Primitive.load(vector + 8 * i)
+            let flag = Primitive.loadByte(arg) == 45 && Primitive.loadByte(arg + 1) == 45
+            if flag { arg = arg + 2 }
+            var j = 0
+            while j < length && Primitive.loadByte(arg + j) != 0 && Primitive.loadByte(arg + j) != 61 &&
+                Primitive.loadByte(arg + j) == Primitive.loadByte(name + 8 + j) { j = j + 1 }
+            if flag && j == length && Primitive.loadByte(arg + j) == 0 && i < Host.argumentCount() {
+                let next = Primitive.load(vector + 8 * (i + 1))
+                if Primitive.loadByte(next) != 45 || Primitive.loadByte(next + 1) != 45 { return Text.fromC(next, 0) }
+            }
+            if j == length && Primitive.loadByte(arg + j) == 61 { return Text.fromC(arg, j + 1) }
+            i = i + 1
+        }
+        return Text.empty()
+    }
+
     // Looks up "NAME=" in envp; empty string when the variable is missing.
     public static method environment(name: int): int {
         let nameLength = Text.byteCount(name)
@@ -203,10 +226,36 @@ class Host {
         Container.append(array, 1, 0)
     }
 
-    // One-argument RUNTIME_CALL (57): 2 fileExists, 3 readText,
+    // Read exactly one line from borrowed stdin. Never consume a byte
+    // from the next line, even when a pipe delivers multiple lines at once.
+    private static method readLine(): int {
+        var capacity = 128
+        var buffer = Text.create(capacity)
+        var length = 0
+        while true {
+            if length == capacity {
+                capacity = capacity * 2
+                let grown = Text.create(capacity)
+                Heap.copyBytes(grown + 8, buffer + 8, length)
+                Heap.free(buffer)
+                buffer = grown
+            }
+            if System.read(0, buffer + 8 + length, 1) != 1 { break }
+            if Primitive.loadByte(buffer + 8 + length) == 10 {
+                if length > 0 && Primitive.loadByte(buffer + 7 + length) == 13 { length = length - 1 }
+                break
+            }
+            length = length + 1
+        }
+        Primitive.store(buffer, length)
+        return buffer
+    }
+
+    // RUNTIME_CALL (57): 13 readln (no operand), 2 fileExists, 3 readText,
     // 5 environment, 7 argument, 9 read_dir. Wrong types fail as in the SnBC
     // executor.
     public static method call(callId: int, tag: int, payload: int): int {
+        if callId == 13 { return Primitive.tagged(3, Host.readLine()) }
         if callId == 12 && tag == 1 && payload > 0 && payload % 256 > 0 {
             // VM codes 12 and 13 overlap native ownership diagnostics.
             var code = payload % 256
@@ -221,6 +270,7 @@ class Host {
         if callId == 11 && tag == 4 { return Primitive.tagged(3, Host.copyText(payload)) }
         if callId == 9 && tag == 3 { return Primitive.tagged(4, Host.readDirectory(payload)) }
         if callId == 5 && tag == 3 { return Primitive.tagged(3, Host.environment(payload)) }
+        if callId == 7 && tag == 3 { return Primitive.tagged(3, Host.namedArgument(payload)) }
         if callId == 7 && tag == 1 { return Primitive.tagged(3, Host.argument(payload)) }
         if callId == 2 && tag == 3 {
             if Host.fileExists(payload) { return Primitive.tagged(2, 1) }

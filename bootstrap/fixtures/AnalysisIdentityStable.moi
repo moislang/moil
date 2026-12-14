@@ -20,8 +20,8 @@ func main(): int {
     let api = AnalysisApi()
     let left = AnalysisResult()
     let right = AnalysisResult()
-    if api.analyzeAtPath(read_bytes("bootstrap/fixtures/AnalysisIdentityA.moi"), "fixture.moi", left) != 0 { return 1 }
-    if api.analyzeAtPath(read_bytes("bootstrap/fixtures/AnalysisIdentityB.moi"), "fixture.moi", right) != 0 { return 2 }
+    if api.analyzeAtPath(readBytes("bootstrap/fixtures/AnalysisIdentityA.moi"), "fixture.moi", left) != 0 { return 1 }
+    if api.analyzeAtPath(readBytes("bootstrap/fixtures/AnalysisIdentityB.moi"), "fixture.moi", right) != 0 { return 2 }
     if left.symbolKinds.len() != 5 || right.symbolKinds.len() != 5 { return 3 }
     if left.symbolStarts[0] == right.symbolStarts[1] { return 4 }
     if sameIdentity(left, 0, right, 1) == false { return 5 }

@@ -1,0 +1,37 @@
+package bootstrap.fixture
+
+struct Pair<K, V> {
+    var key: K
+    var value: V
+}
+
+class Box<T> {
+    value: T
+    public constructor(value: T) { this.value = value }
+    public method get(): T { return this.value }
+    public method choose<U>(first: T, second: U): U { return second }
+    public static method wrap<U>(v: U): U { return v }
+}
+
+class Empty<T> {}
+
+func makeEmpty(): Empty<int> { return Empty() }
+func numbers(): int[] { return [42] }
+
+func main(): int {
+    let fromResult = makeEmpty()
+    if identity(Box(Box(42))).get().get() != 42 { return 1 }
+    if numbers().get(0) != 42 { return 1 }
+    let empty: Empty<int> = Empty()
+    if Box(42).get() != 42 { return 1 }
+    let pair = Pair("id", 42)
+    let box = Box(pair)
+    let copy: Box<Pair<string, int>> = identity<Box<Pair<string, int>>>(box)
+    let result = copy.get()
+    let text = Box<string>("id")
+    if text.get() != result.key { return 1 }
+    let value = text.choose<int>("x", result.value)
+    return Box.wrap<int>(identity(value))
+}
+
+func identity<T>(v: T): T { return v }

@@ -1,4 +1,4 @@
-package mois.library.math
+package moilang.library.math
 
 // Arbitrary-precision base-10 decimal. Digits are little-endian (least
 // significant digit first); value = sign * coefficient * 10^-scale.

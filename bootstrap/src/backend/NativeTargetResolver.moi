@@ -1,5 +1,12 @@
 package mois.compiler.backend
 
+// Project resolution supplies a validated image to the application driver.
+class AssemblyRequest {
+    public var targetKind: int
+    public var destination: string
+    public var image: int[]
+}
+
 // The driver converts each argument once, before matching command words.
 class NativeTargetResolver {
     private method equalsAscii(actual: int[], expected: int[]): bool {
@@ -14,11 +21,14 @@ class NativeTargetResolver {
 
     // Command-line words: 1 for `native`, 2 for `--target`, 3 for the
     // internal self-build command, 4 for help, 5 `run`, 6 `build`, 7 `index`,
-    // 8 `--root-package`, 9 `-o` (SPEC-0003), 10 `analyze`, 0 otherwise.
+    // 8 `--root-package`, 9 `-o` (SPEC-0003), 10 `analyze`, 11 `--schema-version`,
+    // 12 `--emit-asm`, 0 otherwise.
     public method optionKind(value: int[]): int {
+        if equalsAscii(value, [45, 45, 101, 109, 105, 116, 45, 97, 115, 109]) { return 12 }
         if equalsAscii(value, [110, 97, 116, 105, 118, 101]) { return 1 }
         if equalsAscii(value, [45, 45, 116, 97, 114, 103, 101, 116]) { return 2 }
         if equalsAscii(value, [45, 45, 115, 101, 108, 102, 45, 98, 117, 105, 108, 100]) { return 3 }
+        if equalsAscii(value, [45, 104]) { return 4 }
         if equalsAscii(value, [45, 45, 104, 101, 108, 112]) { return 4 }
         if equalsAscii(value, [114, 117, 110]) { return 5 }
         if equalsAscii(value, [98, 117, 105, 108, 100]) { return 6 }

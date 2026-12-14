@@ -1,7 +1,7 @@
-package mois.library.collections.map
+package moilang.library.collections.map
 
-import mois.library.collections.array.IntCell
-import mois.library.collections.map.MapEntry
+import moilang.library.collections.array.IntCell
+import moilang.library.collections.map.MapEntry
 
 // Hash map from int keys to int payloads with separate chaining over an
 // entry arena. Each bucket head is an IntCell holding an arena index (-1 for

@@ -37,6 +37,17 @@ class TypedIrIntegerBinary {
     public var start: int
 }
 
+// Concrete function and method instantiations keep source identity and the
+// canonical substitution vector. The body is lowered using this signature.
+class TypedIrInstance {
+    public var functionIndex: int
+    public var receiver: int
+    public var arguments: int
+    public var parameters: int[]
+    public var result: int
+    public var start: int
+}
+
 class TypedIrDirectCall {
     public var node: int
     public var target: int
@@ -198,6 +209,9 @@ struct CompilerState {
     public var ir_integer_index: int[]
     public var ir_integer_binaries: TypedIrIntegerBinary[]
     public var ir_integer_binary_index: int[]
+    public var irExpressionTypes: int[]
+    public var irInstances: TypedIrInstance[]
+    public var activeInstance: int
     public var ir_direct_calls: TypedIrDirectCall[]
     public var ir_direct_call_index: int[]
     public var ir_return_blocks: TypedIrReturnBlock[]
@@ -262,12 +276,15 @@ struct CompilerState {
     public var fn_pulsar: int[]
     // 1 for `static` methods: no implicit self parameter
     public var fn_static: int[]
+    public var constructors: int[]
     public var fn_return_ty: int[]
     public var st_kind: int[]
     // 5 marks a filename-derived class placeholder populated by a `class`
     // declaration with the same name when one exists.
     public var st_tp_count: int[]
     // Interned generic type applications use codes starting at 2,000,000.
+    // Pairs of type instance and source offset. Validate once all impls are known.
+    public var typeApplications: int[]
     public var ti_base: int[]
     public var ti_arg_start: int[]
     public var ti_arg_count: int[]
@@ -470,6 +487,16 @@ func spanEq(src: int[], a: int, an: int, b: int, bn: int): bool {
         i = i + 1
     }
     return true
+}
+
+func classConstructor(bg: CompilerState, owner: int): int {
+    var i = 0
+    while i < bg.constructors.len() {
+        let fn = bg.constructors[i]
+        if bg.fn_own[fn] == owner { return fn }
+        i = i + 1
+    }
+    return -1
 }
 
 func hasInt(xs: int[], v: int): bool {

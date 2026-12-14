@@ -10,7 +10,7 @@ VM_STAGE_IMAGE := $(BUILD_DIR)/vm-stage.mlbc
 VM_DIFF_FIXTURES := StringInterpolation NumericVm NumericFlow Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership StaticMethods VmEnumMatch
 NATIVE_FIXTURES := NumericVm NumericFlow NativeCalls
 NATIVE_RUNTIME_FIXTURES := StringInterpolation Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm Pulsar PulsarAlias VmUtf8 VmUtf8RoundTrip PulsarFailure PulsarNestedFailure PulsarMainFailure
-GENERIC_FIXTURES := Array Box TraitBound BoundDispatch ClassBound BoundForward MethodBound StaticMethodBound DistinctMethods TwoTraitsOneClass MultiBound
+GENERIC_FIXTURES := Array Box GenericCalls GenericContext GenericFieldCall TraitBound BoundDispatch ClassBound BoundForward MethodBound StaticMethodBound DistinctMethods TwoTraitsOneClass MultiBound
 # Programs that end normally must free every block before exit.
 NATIVE_OWNERSHIP_FIXTURES := Hello VmCalls VmComposite VmArraySet VmEquality TypedCfgArrayOwnership NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmEnumMatch VmVariantValue VmUtf8RoundTrip
 SDK_PATH = $(shell xcrun --show-sdk-path)
@@ -156,7 +156,7 @@ bootstrap-build: bootstrap-check
 	mkdir -p $(BUILD_DIR)
 ifdef BOOTSTRAP_TRIPLE
 	$(MOIL) build --project $(ROOT_PROJECT) -o $(BUILD_DIR)/bootstrap-seed
-	printf 'package mois.compiler\n\n' > $(BUILD_DIR)/bootstrap-host.moi
+	printf 'package mois.compiler\nimport builtin.io.console\nimport builtin.runtime\n\n' > $(BUILD_DIR)/bootstrap-host.moi
 	@for source in $(NATIVE_COMPILER_SOURCES); do sed '/^package /d; /^import /d' $$source >> $(BUILD_DIR)/bootstrap-host.moi; done
 	$(PRIVATE_SEED) $(BUILD_DIR)/bootstrap-seed $(BUILD_DIR)/bootstrap-host.moi $(BUILD_DIR)/bootstrap-host.s --target $(BOOTSTRAP_TRIPLE)
 ifeq ($(BOOTSTRAP_HOST),Darwin-arm64)
@@ -435,6 +435,9 @@ NATIVE_LINK = as -arch arm64 $(BUILD_DIR)/$$fixture.s -o $(BUILD_DIR)/$$fixture.
 	ld -arch arm64 -platform_version macos $(SDK_VERSION) $(SDK_VERSION) -syslibroot $(SDK_PATH) -lSystem -e _main $(BUILD_DIR)/$$fixture.o -o $(BUILD_DIR)/$$fixture.native
 
 bootstrap-generics: bootstrap-build
+	@$(COMPILER_BUNDLE) run bootstrap/fixtures/projects/genericCollections/Main.moi; test "$$?" -eq 42 || exit 1
+	@if $(COMPILER_BUNDLE) run bootstrap/fixtures/projects/orphanImpl/Main.moi > $(BUILD_DIR)/orphanImpl.txt 2>&1; then echo "expected orphan impl rejection"; exit 1; fi
+	grep -F "error[MOISL4032]" $(BUILD_DIR)/orphanImpl.txt
 	@for fixture in $(GENERIC_FIXTURES); do \
 		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
 		$(COMPILER_BUNDLE) $(BUILD_DIR)/$$fixture.mlbc run >/dev/null; test "$$?" -eq 42 || exit 1; \
@@ -443,6 +446,8 @@ bootstrap-generics: bootstrap-build
 		$(BUILD_DIR)/$$fixture.native >/dev/null; test "$$?" -eq 42 || exit 1; \
 		echo "generic vm/native ok: $$fixture"; \
 	done
+	@test "$$(LC_ALL=C grep -aoF 'identity' $(BUILD_DIR)/GenericContext.mlbc | wc -l)" -eq 3
+	@test "$$(LC_ALL=C grep -aoF 'make' $(BUILD_DIR)/GenericContext.mlbc | wc -l)" -eq 2
 	@fixture=ImplBoundTwo; \
 		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
 		$(COMPILER_BUNDLE) $(BUILD_DIR)/$$fixture.mlbc run >/dev/null; test "$$?" -eq 84 || exit 1; \
@@ -450,6 +455,20 @@ bootstrap-generics: bootstrap-build
 		$(NATIVE_LINK) || exit 1; \
 		$(BUILD_DIR)/$$fixture.native >/dev/null; test "$$?" -eq 84 || exit 1; \
 		echo "generic blanket impl vm/native ok: $$fixture"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericMethodArgument.moi $(BUILD_DIR)/InvalidGenericMethodArgument.mlbc > $(BUILD_DIR)/InvalidGenericMethodArgument.txt; then echo "expected InvalidGenericMethodArgument rejection"; exit 1; fi
+	grep -F "error[MOISL4007]" $(BUILD_DIR)/InvalidGenericMethodArgument.txt
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericCallArity.moi $(BUILD_DIR)/InvalidGenericCallArity.mlbc > $(BUILD_DIR)/InvalidGenericCallArity.txt; then echo "expected InvalidGenericCallArity rejection"; exit 1; fi
+	grep -F "error[MOISL4030]" $(BUILD_DIR)/InvalidGenericCallArity.txt
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidInferredPair.moi $(BUILD_DIR)/InvalidInferredPair.mlbc > $(BUILD_DIR)/InvalidInferredPair.txt; then echo "expected InvalidInferredPair rejection"; exit 1; fi
+	grep -F "error[MOISL4007]" $(BUILD_DIR)/InvalidInferredPair.txt
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidExplicitMethodBound.moi $(BUILD_DIR)/InvalidExplicitMethodBound.mlbc > $(BUILD_DIR)/InvalidExplicitMethodBound.txt; then echo "expected InvalidExplicitMethodBound rejection"; exit 1; fi
+	grep -F "error[MOISL4016]" $(BUILD_DIR)/InvalidExplicitMethodBound.txt
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericAnnotationBound.moi $(BUILD_DIR)/InvalidGenericAnnotationBound.mlbc > $(BUILD_DIR)/InvalidGenericAnnotationBound.txt; then echo "expected InvalidGenericAnnotationBound rejection"; exit 1; fi
+	grep -F "error[MOISL4016]" $(BUILD_DIR)/InvalidGenericAnnotationBound.txt
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericNestedBound.moi $(BUILD_DIR)/InvalidGenericNestedBound.mlbc > $(BUILD_DIR)/InvalidGenericNestedBound.txt; then echo "expected InvalidGenericNestedBound rejection"; exit 1; fi
+	grep -F "error[MOISL4016]" $(BUILD_DIR)/InvalidGenericNestedBound.txt
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericMissingType.moi $(BUILD_DIR)/InvalidGenericMissingType.mlbc > $(BUILD_DIR)/InvalidGenericMissingType.txt; then echo "expected missing type rejection"; exit 1; fi
+	grep -F "error[MOISL4031]" $(BUILD_DIR)/InvalidGenericMissingType.txt
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericInference.moi $(BUILD_DIR)/invalidGenericInference.mlbc > $(BUILD_DIR)/generic-inference-error.txt; then echo "expected generic inference failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/generic-inference-error.txt | grep -Fqx "error[MOISL4007]: argument type does not match parameter at line 8, span 117..118"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericBoxField.moi $(BUILD_DIR)/invalidGenericBoxField.mlbc > $(BUILD_DIR)/generic-box-error.txt; then echo "expected generic field type failure"; exit 1; fi
@@ -570,7 +589,7 @@ NATIVE_COMPILER_BINARY := $(BUILD_DIR)/compiler-native
 
 bootstrap-native-self: bootstrap-build
 	mkdir -p $(BUILD_DIR)
-	printf 'package mois.compiler\n\n' > $(NATIVE_COMPILER_SOURCE)
+	printf 'package mois.compiler\nimport builtin.io.console\nimport builtin.runtime\n\n' > $(NATIVE_COMPILER_SOURCE)
 	@for source in $(NATIVE_COMPILER_SOURCES); do sed '/^package /d; /^import /d' $$source >> $(NATIVE_COMPILER_SOURCE); done
 	$(COMPILER_BUNDLE) $(NATIVE_COMPILER_SOURCE) $(NATIVE_COMPILER_ASSEMBLY) native
 	as -arch arm64 $(NATIVE_COMPILER_ASSEMBLY) -o $(BUILD_DIR)/compiler-native.o
@@ -700,7 +719,7 @@ bootstrap-native-self-target: bootstrap-native-self-emit
 
 bootstrap-native-self-emit: bootstrap-build
 	mkdir -p $(NATIVE_TARGET_DIR)
-	printf 'package mois.compiler\n\n' > $(NATIVE_TARGET_DIR)/compiler-joined.moi
+	printf 'package mois.compiler\nimport builtin.io.console\nimport builtin.runtime\n\n' > $(NATIVE_TARGET_DIR)/compiler-joined.moi
 	@for source in $(NATIVE_COMPILER_SOURCES); do sed '/^package /d; /^import /d' $$source >> $(NATIVE_TARGET_DIR)/compiler-joined.moi; done
 	$(COMPILER_BUNDLE) $(NATIVE_TARGET_DIR)/compiler-joined.moi $(NATIVE_TARGET_DIR)/stage1.s --target $(NATIVE_TARGET)
 
@@ -884,3 +903,20 @@ bootstrap-pointers: bootstrap-build
 			else grep -q 'live blocks 0, live bytes 0' "$$prefix.memory"; fi;; \
 		esac; echo "pointer ok: $$fixture ($$expected)"; \
 	done < bootstrap/fixtures/memory/manifest
+
+# Self-hosted ARM64 CLI with the matching runtime sources and host linker driver.
+PREFIX ?= $(HOME)/.local
+MOIL_NATIVE_CORE ?= $(BUILD_DIR)/compiler-native-stage2
+.PHONY: install-native-cli
+install-native-cli:
+	test -x "$(MOIL_NATIVE_CORE)"
+	install -d "$(DESTDIR)$(PREFIX)/bin" "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/runtime"
+	install -m 755 "$(MOIL_NATIVE_CORE)" "$(DESTDIR)$(PREFIX)/libexec/moil/moil-core"
+	install -m 644 bootstrap/runtime-modules.list "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/"
+	install -m 644 bootstrap/runtime/*.moi "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/runtime/"
+	install -m 755 scripts/moil "$(DESTDIR)$(PREFIX)/bin/moil"
+
+.PHONY: test-native-cli
+test-native-cli:
+	$(MAKE) install-native-cli PREFIX="$(CURDIR)/$(BUILD_DIR)/native-cli-test" DESTDIR=
+	sh scripts/test-native-cli.sh "$(BUILD_DIR)/native-cli-test/bin/moil"

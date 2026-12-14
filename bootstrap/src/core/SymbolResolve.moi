@@ -25,6 +25,20 @@ func scopeSamePackage(bg: CompilerState, left: int, right: int): bool {
     return scopeSameBytes(bg, bg.scopePackageStarts[left], bg.scopePackageCounts[left], bg.scopePackageStarts[right], bg.scopePackageCounts[right])
 }
 
+func scopeHasImport(bg: CompilerState, offset: int, path: int[]): bool {
+    let file = scopeModuleAt(bg, offset)
+    var i = 0
+    while i < bg.scopeImportFiles.len() {
+        if bg.scopeImportFiles[i] == file && bg.scopeImportCounts[i] == path.len() {
+            var j = 0
+            while j < path.len() && bg.scopeBytes[bg.scopeImportStarts[i] + j] == path[j] { j = j + 1 }
+            if j == path.len() { return true }
+        }
+        i = i + 1
+    }
+    return false
+}
+
 func scopeImported(bg: CompilerState, useFile: int, declFile: int, source: int[], nameStart: int, nameCount: int): bool {
     if bg.scopeModuleStarts.len() == 0 { return true }
     let packageStart = bg.scopePackageStarts[declFile]

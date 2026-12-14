@@ -4,7 +4,7 @@ import mois.compiler.analysis
 import mois.compiler.analysis.result
 
 func main(): int {
-    let source = read_bytes("bootstrap/fixtures/AnalysisTypesSource.moi")
+    let source = readBytes("bootstrap/fixtures/AnalysisTypesSource.moi")
     let result = AnalysisResult()
     let api = AnalysisApi()
     if api.analyzeAtPath(source, "fixtures/AnalysisTypesSource.moi", result) != 0 { return 1 }

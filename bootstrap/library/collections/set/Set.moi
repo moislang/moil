@@ -1,0 +1,55 @@
+package moilang.library.collections.set
+
+class Set<T> {
+    private var keys: T[] = []
+
+    public constructor() {}
+
+    public method count(): int { return keys.len() }
+    public method isEmpty(): bool { return keys.len() == 0 }
+
+    public method contains(key: T): bool {
+        var i = 0
+        while i < keys.len() {
+            if keys[i] == key { return true }
+            i = i + 1
+        }
+        return false
+    }
+
+    public method add(key: T): bool {
+        var i = 0
+        while i < keys.len() {
+            if keys[i] == key { return false }
+            i = i + 1
+        }
+        keys.push(key)
+        return true
+    }
+
+    public method remove(key: T): bool {
+        var i = 0
+        while i < keys.len() {
+            if keys[i] == key {
+                while i + 1 < keys.len() {
+                    keys[i] = keys[i + 1]
+                    i = i + 1
+                }
+                keys.pop()
+                return true
+            }
+            i = i + 1
+        }
+        return false
+    }
+
+    public method snapshot(): T[] {
+        var result: T[] = []
+        var i = 0
+        while i < keys.len() {
+            result.push(keys[i])
+            i = i + 1
+        }
+        return result
+    }
+}

@@ -1,0 +1,20 @@
+package moilang.library.collections.queue
+
+class Queue<T> {
+    private var incoming: T[] = []
+    private var outgoing: T[] = []
+
+    public constructor() {}
+
+    public method count(): int { return incoming.len() + outgoing.len() }
+    public method isEmpty(): bool { return incoming.len() + outgoing.len() == 0 }
+
+    public method enqueue(value: T): unit { incoming.push(value) }
+    public method dequeue(missing: T): T {
+        if outgoing.len() == 0 {
+            while incoming.len() > 0 { outgoing.push(incoming.pop()) }
+        }
+        if outgoing.len() == 0 { return missing }
+        return outgoing.pop()
+    }
+}

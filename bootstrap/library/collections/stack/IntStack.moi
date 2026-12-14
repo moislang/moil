@@ -1,6 +1,6 @@
-package mois.library.collections.stack
+package moilang.library.collections.stack
 
-import mois.library.collections.array.IntArray
+import moilang.library.collections.array.IntArray
 
 // LIFO integer stack. Inject an IntArray so ownership stays with the caller.
 class IntStack {

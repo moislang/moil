@@ -1,6 +1,6 @@
 package mois.compiler.app
 
-import mois.library.math
+import moilang.library.math
 
 func main(): int {
     let twelvePointThree = Decimal([3, 2, 1], 1, 1, true)

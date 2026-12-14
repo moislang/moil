@@ -3,6 +3,7 @@ package mois.compiler.project
 import builtin.io.console
 
 func projectDiagnosticMessage(code: int): string {
+    if code == 4028 { return "mois.compiler is internal; use a public moilang.library or builtin package" }
     if code == 6001 { return "malformed property line" }
     if code == 6002 { return "unknown property key" }
     if code == 6003 { return "duplicate property key" }

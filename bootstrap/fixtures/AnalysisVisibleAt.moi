@@ -10,7 +10,7 @@ func matches(values: int[], first: int, second: int, third: int, fourth: int): b
 
 func main(): int {
     let graph = AnalysisNames()
-    graph.sourceBytes = read_bytes("bootstrap/fixtures/AnalysisNamesSource.moi")
+    graph.sourceBytes = readBytes("bootstrap/fixtures/AnalysisNamesSource.moi")
     graph.scopeStarts = [0, 56, 95, 159]
     graph.scopeEnds = [248, 76, 247, 223]
     graph.scopeParents = [-1, 0, 0, 2]

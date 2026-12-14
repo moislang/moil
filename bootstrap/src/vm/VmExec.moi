@@ -1,6 +1,7 @@
 package mois.compiler.vm
 
 import builtin.runtime
+import builtin.io.console
 import mois.compiler.runtime
 
 // Frame limit equal to SN_VM_FRAMES_MAX of the reference runtime.
@@ -36,7 +37,42 @@ func vmSaveFrame(vm: VmState, functionIndex: int, base: int, floor: int, resume:
     vm.depth = vm.depth + 1
 }
 
+// Search only the program arguments, excluding the compiler and project flags.
+func vmNamedArgument(vm: VmState, key: string): string {
+    let name = textBytes(key)
+    if name.len() == 0 { return "" }
+    var i = vm.argumentBase
+    while i < Runtime.argumentCount() {
+        let arg = textBytes(Runtime.argument(i))
+        var start = 0
+        if arg.len() >= 2 && arg[0] == 45 && arg[1] == 45 { start = 2 }
+        var j = 0
+        while j < name.len() && start + j < arg.len() && name[j] != 61 && arg[start + j] == name[j] { j = j + 1 }
+        // Only a complete --key can consume the following argument.
+        if start == 2 && j == name.len() && start + j == arg.len() && i + 1 < Runtime.argumentCount() {
+            let next = Runtime.argument(i + 1)
+            let bytes = textBytes(next)
+            if bytes.len() < 2 || bytes[0] != 45 || bytes[1] != 45 { return next }
+        }
+        if j == name.len() && start + j < arg.len() && arg[start + j] == 61 {
+            var value: int[] = []
+            var cursor = start + j + 1
+            while cursor < arg.len() {
+                value.push(arg[cursor])
+                cursor = cursor + 1
+            }
+            return bytesText(value)
+        }
+        i = i + 1
+    }
+    return ""
+}
+
 func vmRuntimeCall(vm: VmState, callId: int): unit {
+    if callId == 13 {
+        vmPush(vm, 3, vmNewString(vm, readln()))
+        return
+    }
     if callId == 6 {
         vmPush(vm, 1, Runtime.argumentCount() - vm.argumentBase)
         return
@@ -61,6 +97,11 @@ func vmRuntimeCall(vm: VmState, callId: int): unit {
         vmPush(vm, 3, vmNewString(vm, Runtime.environment(vm.strings[argumentValue])))
         return
     }
+    if callId == 7 && argumentTag == 3 {
+        let value = vmNamedArgument(vm, vm.strings[argumentValue])
+        vmPush(vm, 3, vmNewString(vm, value))
+        return
+    }
     if callId == 7 && argumentTag == 1 {
         vmPush(vm, 3, vmNewString(vm, Runtime.argument(argumentValue + vm.argumentBase)))
         return
@@ -71,7 +112,7 @@ func vmRuntimeCall(vm: VmState, callId: int): unit {
     }
     if callId == 3 && argumentTag == 3 {
         let path = vm.strings[argumentValue]
-        let bytes = read_bytes(path)
+        let bytes = readBytes(path)
         vmPush(vm, 3, vmNewStringFrom(vm, Runtime.readText(path), bytes, 0, bytes.len()))
         return
     }
@@ -202,7 +243,7 @@ func vmArrayOp(vm: VmState, opcode: int): unit {
             vmFail(vm, 2, opcode)
             return
         }
-        vmPush(vm, 4, vmBytesArray(vm, read_bytes(vm.strings[pathHandle])))
+        vmPush(vm, 4, vmBytesArray(vm, readBytes(vm.strings[pathHandle])))
         return
     }
     let bytesTag = vmTopTag(vm)

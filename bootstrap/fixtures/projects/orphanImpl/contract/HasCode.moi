@@ -1,0 +1,2 @@
+package demo.contract
+trait HasCode { method code(): int }

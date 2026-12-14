@@ -1,4 +1,4 @@
-package mois.library.testing.assertions
+package moilang.library.testing.assertions
 
 // Non-terminating assertions for test programs. The caller decides how to
 // report a completed suite and select its process exit code.

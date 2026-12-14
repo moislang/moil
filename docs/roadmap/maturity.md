@@ -18,7 +18,7 @@ release readiness, or an independent chain of trust. See
 | Object model | Class interfaces and `trait`/`impl Trait for Type` are parsed; `MOISL4012` checks required method names, arity, parameter types and return types. SnBC interface/trait values dispatch through an O(log F) index; native values store concrete type ids and dispatch through O(1) tables. `make bootstrap-oop` and `make bootstrap-oop-native` cover dispatch and invalid contracts. | Add inheritance and inherited member resolution, generic traits, full type variance/coercion and compile-time generic dispatch. |
 | Intermediate representation | A validated typed IR emits SnBC for a restricted set of expressions and calls. A typed CFG with checked block edges, stack/local types and terminators emits SnBC for selected assignments, scalar parameters, comparisons, boolean negation, direct calls with scalar arguments, `if` joins and `while` loops. It also covers owned `int[]` allocation, local borrowing and indexed reads/writes in a fixture that ends with zero live native blocks. Other constructs still emit SnBC directly, and the native backend still decodes SnBC. | Extend verified CFG lowering to all accepted constructs with layouts and ownership effects, then make both backends consume the IR. |
 | Backend architecture | Target metadata contracts now describe AArch64/Darwin and x86-64/Linux. The backend uses a target-kind selector for AArch64 symbols/sections, the driver emits `aarch64-apple-darwin` by default and `aarch64-unknown-linux-gnu` when asked; `x86_64-unknown-linux-gnu` is recognized and is not emitted; the seed compares strings by identity and cannot lower virtual interface calls to SnBC. | Add content-based target parsing and a typed target context after seed support exists; then implement x86-64 instructions, SysV ABI, ELF/Linux entry/runtime, GNU toolchain selection and per-target qualification. |
-| Generics and traits | Partial generic support includes `identity<T>`, a `T[]` function parameter, a `Box<T>` field and `<T: Trait>` bounds on functions and classes checked against an explicit `impl`. Multiple bounds such as `<T: A + B>` are checked for concrete arguments and bound forwarding; calls to methods supplied by either bound run in SnBC and AArch64 native, while a method name shared by both bounds is rejected as ambiguous. Generic instance and static method calls infer type arguments and check bounds in covered cases. A blanket `impl Trait for Box<T>` is accepted for the class's own type parameter; concrete specialization is rejected. Duplicate `impl` for the same type/trait pair is rejected. General coherence, a general typed collection model and a reliable specialization strategy remain open. | Specify complete inference, bounds, coherence, specialization or dictionary dispatch, diagnostics and ABI rules; add accepted/rejected cases at seed, SnBC and native levels. |
+| Generics and traits | Partial generic support includes `identity<T>`, a `T[]` function parameter, a `Box<T>` field and `<T: Trait>` bounds on functions and classes checked against an explicit `impl`. Multiple bounds such as `<T: A + B>` are checked for concrete arguments and bound forwarding; calls to methods supplied by either bound run in SnBC and AArch64 native, while a method name shared by both bounds is rejected as ambiguous. Class and struct constructors infer parameters from fields, constructor arguments, a binding or a declared return type. Functions and methods accept explicit type arguments, including calls to later functions. Bounds are checked on nested annotations and unused signatures. See the generic validation notes below. A blanket `impl Trait for Box<T>` is accepted for the class's own type parameter; concrete specialization is rejected. Duplicate `impl` for the same type/trait pair is rejected. General coherence, a general typed collection model and a reliable specialization strategy remain open. | Specify complete inference, bounds, coherence, specialization or dictionary dispatch, diagnostics and ABI rules; add accepted/rejected cases at seed, SnBC and native levels. |
 | Runtime and safety | The native runtime has explicit ownership and detects strong cycles, The frontend borrow pass rejects use-after-move (`MOISL5001`) and a move out of a field or element (`MOISL5002`). It does not check aliasing. Weak references are absent. | Add a language-level ownership/borrowing model, aliasing checks, weak references or a documented cycle policy, and runtime conformance across targets. |
 | Compatibility and diagnostics | Existing evidence covers a limited subset; full `moisc` corpus differentials and precise lowering spans are absent. | Version the language subset, build a categorized differential corpus, stabilize diagnostic codes/spans, and publish unsupported behavior explicitly. |
 | Delivery | The current build depends on installed `moil`, Apple assembler/linker and SDK. Multi-target qualification, clean-environment reproducibility and independent DDC are not shown. | Add pinned toolchain/bootstrap automation, CI gates per target, release packaging, artifact provenance and maintenance/versioning policy. |
@@ -90,3 +90,24 @@ primary declaration.
 These gates extend [`stages.md`](stages.md), [`subset.md`](subset.md) and
 [`ADR-0008`](../decisions/ADR-0008-multi-target-backend.md); they do not claim
 that the proposed language features or targets already work.
+
+## Generic validation and remaining work (C4)
+
+1. **Inference and diagnostics.** Expected types now reach nested
+   constructors in positional calls and assignments. A known result
+   can supply missing type arguments for a generic function. General
+   reverse inference across control flow and ambiguous constraints
+   still needs coverage.
+2. **Traits and collections.** A package must own the trait or the
+   implementing type. Duplicate implementations and methods remain
+   errors. General overlap resolution and related diagnostic spans
+   remain open. The seven generic collection APIs have a project test.
+   Map and Set use linear equality search. Tree is unbalanced and uses
+   integer keys. MinHeap orders values by integer priority.
+3. **Representation and execution.** The typed instance table records
+   concrete receivers, arguments, parameter types and results. Closed
+   synchronous direct calls can use specialized bodies with the existing
+   tagged ABI. Open and asynchronous calls retain shared bodies. The
+   compiler limits specialization to 512 instances and a type depth of
+   32. The native backend still consumes bytecode. Whole-program typed
+   lowering, layout specialization and cross-platform validation remain open.

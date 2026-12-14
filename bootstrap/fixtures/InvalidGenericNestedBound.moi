@@ -1,0 +1,8 @@
+package bootstrap.fixture
+trait A { method id(): int }
+class Plain {}
+class Checked<T: A> { value:T }
+class Box<T> { value: T
+ public method get(): T { return this.value } }
+func main(): int { let x = Box<Checked<Plain>>()
+return 42 }
