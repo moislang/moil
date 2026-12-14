@@ -206,10 +206,10 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
         let nl = bg.nd[callee]
         if scopeBuiltinName(src, ns, nl) != 0 { return 0 }
         let recv = bg.nb[callee]
-        if recv >= 0 && bg.nk[recv] == 4 {
-            let rs = bg.na[recv]
-            let rn = bg.nb[recv]
-            if findLocal(src, bg, cx, rs, rn) < 0 {
+        if recv >= 0 {
+            if bg.nk[recv] == 4 && findLocal(src, bg, cx, bg.na[recv], bg.nb[recv]) < 0 {
+                let rs = bg.na[recv]
+                let rn = bg.nb[recv]
                 let st = findStruct(src, bg, rs, rn)
                 if st >= 0 && bg.st_kind[st] != 3 {
                     let m = scopeFindMethod(src, bg, st, ns, nl)
@@ -228,8 +228,9 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
                     }
                 }
             } else {
-                let slot = findLocal(src, bg, cx, rs, rn)
-                let ty = localTypeOf(bg, cx, slot)
+                emitExpr(src, bg, cx, code, fat, fb, recv)
+                if cx.failed != 0 { return 1 }
+                let ty = cx.expr_ty
                 if ty > 0 {
                     var st = genericTypeBase(bg, ty)
                     if ty >= 1000000 && ty < 2000000 {
@@ -278,7 +279,6 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
                             return 1
                         }
                         if arityMismatch(src, bg, cx, m, consCount(bg, args) + 1, 1, ns) != 0 { return 1 }
-                        emitExpr(src, bg, cx, code, fat, fb, recv)
                         let methodInstance = emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, m, parenStart, ty)
                         if cx.failed != 0 { return 1 }
                         // Interface (2) and trait (4) receivers dispatch dynamically by method name.
@@ -297,6 +297,8 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
                         return 1
                     }
                 }
+                fail(cx)
+                return 1
             }
         }
         return 0
