@@ -1,0 +1,7 @@
+package mois.compiler.runtime
+
+// The predecessor only exposes READ_BYTES under its legacy spelling.
+// This file is excluded from the native compiler and released CLI.
+public func readBytes(path: string): int[] {
+    return read_bytes(path)
+}

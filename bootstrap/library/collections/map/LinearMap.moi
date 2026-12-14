@@ -1,0 +1,73 @@
+package moilang.library.collections.map
+import moilang.library.collections.map.MutableMap
+import moilang.library.collections.map.Map
+
+/// Associates keys with values in insertion order using linear equality search.
+/// @example let cars = LinearMap<string, Car>()
+class LinearMap<K, V> : MutableMap, Map {
+    private var keys: K[] = []
+    private var values: V[] = []
+
+    public constructor() {}
+
+    public method count(): int { return keys.len() }
+    public method isEmpty(): bool { return keys.len() == 0 }
+
+    private method find(key: K): int {
+        var i = 0
+        while i < keys.len() {
+            if keys[i] == key { return i }
+            i = i + 1
+        }
+        return -1
+    }
+
+    public method contains(key: K): bool { return this.find(key) >= 0 }
+
+    public method get(key: K, missing: V): V {
+        let i = this.find(key)
+        if i < 0 { return missing }
+        return values[i]
+    }
+
+    /// True for insertion, false for replacement.
+    public method put(key: K, value: V): bool {
+        let i = this.find(key)
+        if i >= 0 { values[i] = value; return false }
+        keys.push(key)
+        values.push(value)
+        return true
+    }
+
+    public method remove(key: K): bool {
+        var i = this.find(key)
+        if i < 0 { return false }
+        while i + 1 < keys.len() {
+            keys[i] = keys[i + 1]
+            values[i] = values[i + 1]
+            i = i + 1
+        }
+        keys.pop()
+        values.pop()
+        return true
+    }
+
+    /// Copies keys in insertion order.
+    public method snapshot(): K[] {
+        var result: K[] = []
+        var i = 0
+        while i < keys.len() {
+            result.push(keys[i])
+            i = i + 1
+        }
+        return result
+    }
+
+    /// Copies values in the same order as the keys returned by snapshot.
+    public method valueSnapshot(): V[] {
+        var result: V[] = []
+        var i = 0
+        while i < values.len() { result.push(values[i]); i = i + 1 }
+        return result
+    }
+}

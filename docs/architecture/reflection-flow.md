@@ -213,7 +213,7 @@ func main(): int {
 | fromSet | Set&lt;T&gt; | Insertion |
 | fromQueue / fromStack | Queue&lt;T&gt; / Stack&lt;T&gt; | Dequeue / pop |
 | fromHeap | MinHeap&lt;T&gt; | Removal by priority |
-| fromKeys / fromValues | Map&lt;K, V&gt; | Key insertion |
+| fromKeys / fromValues | Map&lt;K, V&gt; | Implementation snapshot order |
 | fromTreeKeys | Tree&lt;V&gt; | Ascending key |
 
 `distinct()` retains the first occurrence using a traversal-local `Set<T>`.
@@ -225,15 +225,14 @@ O(n log n) time. Other source snapshots take linear time.
 `toList()`, `toQueue()` and `toStack()` append, enqueue and push respectively.
 `toSet()` retains insertion order. `toMap(keyMapper, valueMapper)` preserves
 the first position of each key and stores its last value. Collectors write
-directly to a fresh collection. The current generic Set and Map use linear
+directly to a fresh collection. The current generic Set and LinearMap use linear
 lookups, so collecting many unique keys can take quadratic time. This cost also applies to generic `distinct()`. See the executable FlowCollections fixture.
 
 ## Function values and collection pipelines
 
 Import `moilang.library.flow.Flow` alongside the collection. Calling
 `.flow()` on `Array<T>`, `Set<T>`, `Stack<T>`, `Queue<T>` or `MinHeap<T>` creates
-a `Flow<T>`. A `Map<K, V>` produces a `Flow<V>`. Use `Flow.fromKeys(map)` for
-a `Flow<K>`. An `IntArray` or the keys of a `Tree<V>` produce a `Flow<int>`.
+a `Flow<T>`. A `LinearMap<K, V>` produces a `Flow<V>`. Pass a read-only `Map<K, V>` parameter to `Flow.fromKeys` or `Flow.fromValues` to project either snapshot from any map implementation. An `IntArray` or the keys of a `Tree<V>` produce a `Flow<int>`.
 The mapper result determines the next element type. The initial value
 determines the accumulator type of `reduce<A>`.
 
@@ -284,3 +283,47 @@ Declare contracts with `class Car : Automobile { ... }`. Separate multiple
 contracts with commas. Each required method needs a visible implementation
 with the matching signature. Explicit `impl Trait for Type` blocks remain
 available. The query `Reflection.implements<T, U>()` retains its method name.
+
+## Partition policy
+
+Both integer and generic pipelines use `FlowPartitions` to cap parallel
+execution at 16 tasks and split contiguous ranges. Integer windows that
+still require encounter order run on a single task. A generic pipeline
+finishes ordered processing before dispatching its snapshot. The compiler
+checks task captures at the launch sites in Flow.
+
+## Polymorphic collections
+
+Import each type from its own file under `moilang.library.collections`.
+Use `list.List<T>` for reads and `list.MutableList<T>` for writes with `list.ArrayList<T>` and
+`list.LinkedList<T>`. Both use zero-based indices. Reads and removals
+return the caller's fallback outside the list. ArrayList offers constant-time
+indexing. LinkedList walks from the nearer end and unlinks nodes without
+shifting later elements.
+
+Both `map.Map<K, V>` (read) and `map.MutableMap<K, V>` (write) accept `map.LinearMap<K, V>`,
+`map.LinkedMap<K, V>` and `map.HashMap<K, V>`. LinearMap and LinkedMap use
+linear key search and preserve insertion order. Replacing a key keeps its
+position. Removing and reinserting it moves it to the end. HashMap grows at
+75% load and resolves collisions with separate chaining. Its iteration order
+can change on removal. Keys compare with `==`. Supply a stable hash that is
+equal for equal keys, and keep the relevant key state immutable while stored.
+
+```moislang
+import moilang.library.collections.list.MutableList
+import moilang.library.collections.list.LinkedList
+import moilang.library.collections.map.MutableMap
+import moilang.library.collections.map.HashMap
+
+func namesById(): MutableMap<int, string> {
+    return HashMap<int, string>((id: int) -> id)
+}
+
+func fill(items: MutableList<string>): unit {
+    items.add("Ana")
+}
+```
+
+Snapshots copy the sequence, retaining element references. Use
+`Flow.from(items.snapshot())` for lists and `Flow.from(table.valueSnapshot())`
+for values. See the executable example in `bootstrap/fixtures/PolymorphicCollections.moi`.

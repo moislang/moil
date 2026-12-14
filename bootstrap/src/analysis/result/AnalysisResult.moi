@@ -475,7 +475,7 @@ class AnalysisResult {
         var message = errorMessage(code)
         if code == 4012 && cx.error_expected > 0 && cx.error_expected <= bg.fn_ns.len() {
             let required = cx.error_expected - 1
-            let name = reflectionText(source, bg.fn_ns[required], bg.fn_nl[required])
+            let name = sourceSpanText(source, bg.fn_ns[required], bg.fn_nl[required])
             message = "Missing or incompatible method '" + name + "'. Implement the public method with the declared signature."
         }
         if code == 2001 {

@@ -1,0 +1,32 @@
+package moilang.library.io.stream
+import moilang.library.io.stream.ByteWriter
+import moilang.library.io.stream.Flushable
+import moilang.library.binary.Octet
+import moilang.library.collections.queue.RingBuffer
+
+/// Explicit flush. A short write leaves the unaccepted suffix queued.
+class BufferedWriter : ByteWriter, Flushable {
+    private var target: ByteWriter
+    private var pending: RingBuffer<int>
+    private var octet: Octet
+
+    public constructor(destination: ByteWriter, capacity: int) {
+        target = destination
+        pending = RingBuffer<int>(capacity, 0)
+        octet = Octet()
+    }
+
+    public method writeByte(value: int): bool {
+        if this.octet.valid(value) == false { return false }
+        if this.pending.isFull() && this.flush() == false { return false }
+        return this.pending.offer(value)
+    }
+
+    public method flush(): bool {
+        while this.pending.isEmpty() == false {
+            if this.target.writeByte(this.pending.peek(-1)) == false { return false }
+            this.pending.dequeue(-1)
+        }
+        return true
+    }
+}

@@ -78,6 +78,7 @@ with TemporaryDirectory() as directory:
         (reflection, "User name title Reflect true false true 42 Ana -1 4 name=Ana;age=42; id=7;"),
         (flow, "1 4 8 8 12"),
         (fixtures / "FlowCollections.moi", ""),
+        (fixtures / "PolymorphicCollections.moi", ""),
         (fixtures / "CallableFlow.moi", ""),
         (fixtures / "GenericFlow.moi", ""),
         (fixtures / "MemberReferences.moi", ""),

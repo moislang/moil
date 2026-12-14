@@ -1,0 +1,97 @@
+package moilang.library.serialization.json.reader
+import moilang.library.serialization.json.reader.JsonScanner
+import moilang.library.serialization.json.reader.JsonToken
+import moilang.library.serialization.json.reader.JsonError
+import moilang.library.text.Utf8
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+
+/// Validates one JSON root and emits ordered spans. Duplicate keys and
+/// numeric lexemes are retained. The caller owns the original bytes.
+class JsonReader {
+    private var byteLimit: int
+    private var depthLimit: int
+
+    public constructor(maxBytes: int, maxDepth: int) {
+        byteLimit = maxBytes
+        depthLimit = maxDepth
+    }
+
+    private method failure(input: int[], offset: int, reason: string): Result<JsonToken[], JsonError> {
+        var line = 1
+        var i = 0
+        while i < offset {
+            if input[i] == 13 || (input[i] == 10 && (i == 0 || input[i - 1] != 13)) { line = line + 1 }
+            i = i + 1
+        }
+        return Failure<JsonToken[], JsonError>(JsonError(offset, line, reason))
+    }
+
+    public method parse(input: int[]): Result<JsonToken[], JsonError> {
+        if byteLimit < 0 || depthLimit < 0 { return failure(input, 0, "invalid limit") }
+        if input.len() > byteLimit { return failure(input, byteLimit, "byte limit") }
+        let utf8 = Utf8()
+        let invalid = utf8.errorOffset(input)
+        if invalid >= 0 { return failure(input, invalid, "invalid UTF-8") }
+        let scanner = JsonScanner(input)
+        var tokens: JsonToken[] = []
+        var closers: int[] = []
+        var expectValue = true
+        var allowEmpty = false
+        while true {
+            scanner.whitespace()
+            let start = scanner.position()
+            var closing = -1
+            if closers.len() > 0 { closing = closers[closers.len() - 1] }
+            if expectValue == false || allowEmpty {
+                if closing == -1 {
+                    if scanner.peek() != -1 { return failure(input, start, "trailing input") }
+                    return Success<JsonToken[], JsonError>(tokens)
+                }
+                if scanner.take(closing) {
+                    closers.pop()
+                    var endKind = "endArray"
+                    if closing == 125 { endKind = "endObject" }
+                    tokens.push(JsonToken(endKind, start, scanner.position()))
+                    expectValue = false
+                    allowEmpty = false
+                    continue
+                }
+                if expectValue == false {
+                    if scanner.take(44) == false { return failure(input, start, "expected comma or closing delimiter") }
+                    expectValue = true
+                    continue
+                }
+            }
+            allowEmpty = false
+            if closing == 125 {
+                if scanner.quoted() == false { return failure(input, scanner.position(), "expected object key") }
+                tokens.push(JsonToken("key", start, scanner.position()))
+                scanner.whitespace()
+                if scanner.take(58) == false { return failure(input, scanner.position(), "expected colon") }
+                scanner.whitespace()
+            }
+            let first = scanner.position()
+            let c = scanner.peek()
+            var kind = "number"
+            var ok = false
+            if c == 123 || c == 91 {
+                if closers.len() >= depthLimit { return failure(input, first, "depth limit") }
+                scanner.take(c)
+                if c == 123 { closers.push(125); kind = "object" }
+                else { closers.push(93); kind = "array" }
+                allowEmpty = true
+                ok = true
+            } else if c == 34 { kind = "string"; ok = scanner.quoted() }
+            else if c == 116 { kind = "true"; ok = scanner.literal([116,114,117,101]) }
+            else if c == 102 { kind = "false"; ok = scanner.literal([102,97,108,115,101]) }
+            else if c == 110 { kind = "null"; ok = scanner.literal([110,117,108,108]) }
+            else { ok = scanner.number() }
+            if ok == false { return failure(input, scanner.position(), "invalid value") }
+            tokens.push(JsonToken(kind, first, scanner.position()))
+            expectValue = allowEmpty
+        }
+        return failure(input, input.len(), "incomplete document")
+    }
+}

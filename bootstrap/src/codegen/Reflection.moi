@@ -25,13 +25,6 @@ func reflectedBinding(src: int[], bg: CompilerState, recv: int): bool {
     return token >= 0 && recv >= 0 && bg.nk[recv] == 4 && spanEq(src, bg.ts[token], bg.tn[token], bg.na[recv], bg.nb[recv])
 }
 
-func reflectionText(src: int[], start: int, length: int): string {
-    var data: int[] = []
-    var i = 0
-    while i < length { data.push(src[start + i]); i = i + 1 }
-    return bytesText(data)
-}
-
 func reflectionType(src: int[], bg: CompilerState, ty: int, depth: int): string {
     if depth > 32 { return "?" }
     if isArrayType(ty) { return reflectionType(src, bg, elementType(ty), depth + 1) + "[]" }
@@ -41,7 +34,7 @@ func reflectionType(src: int[], bg: CompilerState, ty: int, depth: int): string 
     }
     let owner = genericTypeBase(bg, ty)
     if owner < 0 || owner >= bg.st_ns.len() { return "?" }
-    var result = reflectionText(src, bg.st_ns[owner], bg.st_nl[owner])
+    var result = sourceSpanText(src, bg.st_ns[owner], bg.st_nl[owner])
     var i = 0
     while i < genericTypeArgCount(bg, ty) {
         if i == 0 { result = result + "<" } else { result = result + ", " }
@@ -133,7 +126,7 @@ func foldReflectionList(src: int[], bg: CompilerState, cx: CompilerContext, code
     if member < 0 || bg.nk[member] != 10 { return false }
     let recv = bg.nb[member]
     if recv < 0 || bg.nk[recv] != 4 { return false }
-    let operation = reflectionText(src, bg.nc[member], bg.nd[member])
+    let operation = sourceSpanText(src, bg.nc[member], bg.nd[member])
     if operation != "fieldsOf" && operation != "methodsOf" && operation != "annotationsOf" { return false }
     var ty = 0
     if reflectionReceiver(src, bg, cx, recv) {
@@ -278,7 +271,7 @@ func emitNamedRead(src: int[], bg: CompilerState, cx: CompilerContext, code: int
 
 func emitReflection(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], callee: int, args: int): unit {
     let at = bg.nc[callee]
-    let operation = reflectionText(src, at, bg.nd[callee])
+    let operation = sourceSpanText(src, at, bg.nd[callee])
     let types = bg.na[callee]
     if scopeHasImport(bg, bg.na[bg.nb[callee]], textBytes("moilang.library.reflection.Reflection")) == false {
         typeFail(src, cx, 50, at)
@@ -339,7 +332,7 @@ func emitInstanceReflection(src: int[], bg: CompilerState, cx: CompilerContext, 
     if length == 10 && first != 105 { return false }
     if length == 13 && first != 97 { return false }
     if length == 3 && first != 103 { return false }
-    let op = reflectionText(src, at, length)
+    let op = sourceSpanText(src, at, length)
     if op != "typeOf" && op != "sizeOf" && op != "fieldsOf" && op != "methodsOf" && op != "annotationsOf" &&
        op != "hasField" && op != "implements" && op != "get" { return false }
     let recv = bg.nb[callee]
@@ -461,7 +454,7 @@ func emitMemberReference(src: int[], bg: CompilerState, cx: CompilerContext, cod
     let bound = ty == 0
     let metadata = reflectionWord(src, at, length, "class")
     if bound {
-        if metadata == false { emitTextConstant(bg, code, textBytes(reflectionText(src, at, length))) }
+        if metadata == false { emitTextConstant(bg, code, textBytes(sourceSpanText(src, at, length))) }
         emitExpr(src, bg, cx, code, fat, fb, recv)
         if cx.failed != 0 { return }
         ty = cx.expr_ty
@@ -516,7 +509,7 @@ func emitMemberReference(src: int[], bg: CompilerState, cx: CompilerContext, cod
             body.push(37)
             pushU32(body, 0)
         } else {
-            emitTextConstant(bg, code, textBytes(reflectionText(src, at, length)))
+            emitTextConstant(bg, code, textBytes(sourceSpanText(src, at, length)))
             types.push(ty)
             params.push(ty)
             pushU32(body, 1)

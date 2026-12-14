@@ -1,0 +1,40 @@
+package moilang.library.encoding
+import moilang.library.binary.ByteBuffer
+import moilang.library.binary.HexDigit
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+
+/// Decode ASCII hex. Failures identify the first invalid or missing digit.
+class Hex {
+    public method encode(input: ByteBuffer): Result<string, int> {
+        if input.isValid() == false { return Failure<string, int>(0) }
+        let hex = HexDigit()
+        var out: int[] = []
+        var i = 0
+        while i < input.count() {
+            let byte = input.at(i)
+            out.push(hex.encode(byte / 16))
+            out.push(hex.encode(byte % 16))
+            i = i + 1
+        }
+        return Success<string, int>(bytesText(out))
+    }
+
+    public method decode(text: string): Result<ByteBuffer, int> {
+        let hex = HexDigit()
+        let bytes = textBytes(text)
+        var result: int[] = []
+        var i = 0
+        while i < bytes.len() {
+            let high = hex.decode(bytes[i])
+            if high < 0 { return Failure<ByteBuffer, int>(i) }
+            if i + 1 == bytes.len() { return Failure<ByteBuffer, int>(i + 1) }
+            let low = hex.decode(bytes[i + 1])
+            if low < 0 { return Failure<ByteBuffer, int>(i + 1) }
+            result.push(high * 16 + low)
+            i = i + 2
+        }
+        return Success<ByteBuffer, int>(ByteBuffer(result))
+    }
+}

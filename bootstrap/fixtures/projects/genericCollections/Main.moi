@@ -1,13 +1,30 @@
 package example
+import moilang.library.collections.set.HashSet
+import moilang.library.algorithms.ordering.Ordering
 import moilang.library.collections.array.Array
-import moilang.library.collections.map.Map
+import moilang.library.collections.map.LinearMap
 import moilang.library.collections.heap.MinHeap
 import moilang.library.collections.queue.Queue
 import moilang.library.collections.set.Set
 import moilang.library.collections.stack.Stack
 import moilang.library.collections.tree.Tree
 
+class Row {
+    public var key: int
+    public var label: string
+}
+
 func main(): int {
+    let ordering = Ordering<Row>((left: Row, right: Row) -> left.key < right.key)
+    let rows = [Row(3, "C"), Row(1, "A"), Row(1, "B")]
+    let sorted = ordering.sorted(rows)
+    if sorted[0].label != "A" || sorted[1].label != "B" || rows[0].label != "C" { return 30 }
+    if ordering.lowerBound(sorted, rows[1]) != 0 || ordering.upperBound(sorted, rows[1]) != 2 { return 31 }
+    let descending = Ordering<int>((left: int, right: int) -> left > right)
+    let numbers = descending.sorted([1, 4, 3, 2, 0])
+    if numbers[0] != 4 || numbers[4] != 0 || descending.lowerBound(numbers, -1) != 5 { return 32 }
+    let empty = descending.sorted([])
+    if empty.len() != 0 || descending.upperBound(empty, 2) != 0 { return 33 }
     let a = Array<int>()
     a.append(42)
     a.insert(0, 21)
@@ -21,7 +38,7 @@ func main(): int {
     if q.dequeue(-1) != 5 { return 3 }
     q.enqueue(7)
     if q.count() != 2 || q.dequeue(0) != 6 || q.dequeue(0) != 7 { return 4 }
-    let map = Map<string, int>()
+    let map = LinearMap<string, int>()
     map.put("x", 1)
     map.put("y", 42)
     if map.put("x", 0) || map.get("x", 1) != 0 { return 5 }
@@ -30,6 +47,9 @@ func main(): int {
     let set = Set<string>()
     set.add("x")
     if set.add("x") || set.contains("y") { return 7 }
+    let hashes = HashSet<int>((key: int) -> key % 2)
+    if hashes.add(-3) == false || hashes.add(-1) == false || hashes.add(-3) { return 34 }
+    if hashes.remove(-3) == false || hashes.contains(-1) == false || hashes.count() != 1 { return 35 }
     let heap = MinHeap<string>()
     heap.insert(4, "later")
     heap.insert(2, "first")

@@ -1,0 +1,40 @@
+package example
+import moilang.library.serialization.json.reader.JsonReader
+import moilang.library.serialization.json.reader.JsonError
+import moilang.library.serialization.json.JsonWriter
+
+func rejected(reader: JsonReader, input: int[], offset: int, line: int): bool {
+    let result = reader.parse(input)
+    let error = result.errorOr(JsonError(-1, -1, ""))
+    return result.isSuccess() == false && error.offset == offset && error.line == line
+}
+
+func main(): int {
+    let reader = JsonReader(256, 3)
+    let result = reader.parse(textBytes("{\"a\":[true,false,null,-1.2e+3,{}],\"a\":[]}"))
+    if result.isSuccess() == false { return 1 }
+    let tokens = result.valueOr([])
+    if tokens.len() != 14 { return 2 }
+    let key = tokens[1]
+    let number = tokens[6]
+    let nextKey = tokens[10]
+    if key.kind() != "key" || number.kind() != "number" { return 2 }
+    if key.start() != 1 || key.end() != 4 || nextKey.kind() != "key" { return 3 }
+    let writer = JsonWriter()
+    writer.initialize()
+    writer.writeString([34, 92, 0, 10, 195, 169])
+    let encoded = reader.parse(writer.bytes())
+    if encoded.isSuccess() == false { return 4 }
+    if rejected(reader, textBytes("[1,]"), 3, 1) == false { return 5 }
+    if rejected(reader, textBytes("01"), 1, 1) == false { return 6 }
+    if rejected(reader, textBytes("1e+"), 3, 1) == false { return 7 }
+    if rejected(reader, [91,13,10,255,93], 3, 2) == false { return 8 }
+    if rejected(reader, textBytes("[[[[]]]]"), 3, 1) == false { return 9 }
+    if rejected(reader, [34,92,117,68,56,48,48,34], 7, 1) == false { return 10 }
+    if rejected(reader, [34,92,117,68,67,48,48,34], 3, 1) == false { return 11 }
+    let pair = reader.parse([34,92,117,68,56,48,48,92,117,68,67,48,48,34])
+    if pair.isSuccess() == false { return 12 }
+    if rejected(JsonReader(2, 1), [91,48,93], 2, 1) == false { return 13 }
+    if rejected(reader, [], 0, 1) == false || rejected(reader, [123,125,123], 2, 1) == false { return 14 }
+    return 42
+}

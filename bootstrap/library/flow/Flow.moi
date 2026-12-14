@@ -1,4 +1,5 @@
 package moilang.library.flow
+import moilang.library.flow.FlowPartitions
 import moilang.library.flow.IntMapper
 import moilang.library.flow.IntPredicate
 import moilang.library.flow.IntReducer
@@ -9,6 +10,7 @@ import moilang.library.collections.array.Array
 import moilang.library.collections.set.Set
 import moilang.library.collections.queue.Queue
 import moilang.library.collections.stack.Stack
+import moilang.library.collections.map.LinearMap
 import moilang.library.collections.map.Map
 import moilang.library.collections.tree.Tree
 import moilang.library.collections.heap.MinHeap
@@ -46,6 +48,8 @@ class Flow<T> {
     public static method fromHeap<E>(source: MinHeap<E>): Flow<E> { return Flow.owned(source.snapshot()) }
     public static method fromKeys<K, V>(source: Map<K, V>): Flow<K> { return Flow.owned(source.snapshot()) }
     public static method fromValues<K, V>(source: Map<K, V>): Flow<V> { return Flow.owned(source.valueSnapshot()) }
+    // The compiler resolves .flow() by exact receiver type.
+    public static method fromLinearMap<K, V>(source: LinearMap<K, V>): Flow<V> { return Flow.owned(source.valueSnapshot()) }
     public static method fromTreeKeys<V>(source: Tree<V>): Flow<int> { return Flow.owned(source.orderedKeys()) }
 
     /// Transforms each requested element. The mapper determines the output type.
@@ -148,8 +152,8 @@ class Flow<T> {
         return output
     }
 
-    public method toMap<K, V>(key: func(T) -> K, value: func(T) -> V): Map<K, V> {
-        let output = Map<K, V>()
+    public method toMap<K, V>(key: func(T) -> K, value: func(T) -> V): LinearMap<K, V> {
+        let output = LinearMap<K, V>()
         let source = visit
         source((item) -> { output.put(key(item), value(item)); return true })
         return output
@@ -211,13 +215,11 @@ class Flow<T> {
     public method parallelForEach(workers: int, consumer: func(T) -> unit): int {
         if workers <= 0 { return 0 }
         let values = toArray()
-        var tasks = workers
-        if tasks > 16 { tasks = 16 }
-        if tasks > values.len() { tasks = values.len() }
+        let tasks = FlowPartitions.count(values.len(), workers, false)
         var start = 0
         var i = 0
         while i < tasks {
-            let end = start + (values.len() - start) / (tasks - i)
+            let end = FlowPartitions.end(values.len(), start, tasks - i)
             var chunk: T[] = []
             while start < end { chunk.push(values[start]); start = start + 1 }
             let batch = FlowBatch<T>(chunk, consumer)
@@ -399,8 +401,8 @@ class IntFlow {
     }
 
     /// Collects by key in first insertion order. The last value wins on collisions.
-    public method toMap(key: IntMapper, value: IntMapper): Map<int, int> {
-        let result = Map<int, int>()
+    public method toMap(key: IntMapper, value: IntMapper): LinearMap<int, int> {
+        let result = LinearMap<int, int>()
         let it = cursor()
         while it.advance() {
             let item = it.value()
@@ -481,17 +483,16 @@ class IntFlow {
     /// Launches up to 16 isolated chunks. Windows require a single ordered task.
     /// Returns the number of tasks submitted. Zero means empty or invalid input.
     public method parallelForEach(workers: int, consumer: IntConsumer): int {
-        if workers <= 0 || data.len() == 0 || empty { return 0 }
-        var tasks = workers
-        if tasks > 16 { tasks = 16 }
-        if tasks > data.len() { tasks = data.len() }
-        if ordered || tasks == 1 { forEachAsync(consumer); return 1 }
+        if empty { return 0 }
+        let tasks = FlowPartitions.count(data.len(), workers, ordered)
+        if tasks == 0 { return 0 }
+        if tasks == 1 { forEachAsync(consumer); return 1 }
         var i = 0
         var start = 0
         while i < tasks {
             let part = branch()
             var chunk: int[] = []
-            let end = start + (data.len() - start) / (tasks - i)
+            let end = FlowPartitions.end(data.len(), start, tasks - i)
             while start < end { chunk.push(data[start]); start = start + 1 }
             part.data = chunk
             pulsar part.forEach(consumer)

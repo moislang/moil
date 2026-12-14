@@ -1,0 +1,77 @@
+package example
+import moilang.library.collections.list.MutableList
+import moilang.library.collections.list.List
+import moilang.library.collections.list.ArrayList
+import moilang.library.collections.list.LinkedList
+import moilang.library.collections.map.MutableMap
+import moilang.library.collections.map.LinearMap
+import moilang.library.collections.map.HashMap
+import moilang.library.collections.map.LinkedMap
+
+class Car { public var id: int }
+
+func readOnly(items: List<int>): bool {
+    let snapshot = items.snapshot()
+    return items.count() == 1 && items.get(0, 0) == 7 && snapshot[0] == 7
+}
+
+func sequence(items: MutableList<int>): bool {
+    if items.isEmpty() == false || items.remove(0, -1) != -1 { return false }
+    items.add(10)
+    items.insert(0, 30)
+    items.insert(1, 20)
+    if items.remove(0, -1) != 30 || items.at(1, 0) != 10 { return false }
+    if items.put(1, 42) == false || items.insert(3, 0) { return false }
+    let copy = items.snapshot()
+    if items.remove(1, 0) != 42 || items.remove(0, 0) != 20 { return false }
+    items.append(7)
+    return items.get(0, 0) == 7 && copy[0] == 20 && copy[1] == 42
+}
+
+func roundTrip(table: MutableMap<int, string>): bool {
+    if table.contains(1) || table.remove(1) { return false }
+    if table.put(1, "hello") == false || table.put(1, "world") { return false }
+    if table.get(1, "") != "world" || table.count() != 1 { return false }
+    return table.remove(1) && table.isEmpty() && table.get(1, "missing") == "missing"
+}
+
+func main(): int {
+    let array = ArrayList<int>()
+    let linked = LinkedList<int>()
+    if sequence(array) == false || readOnly(array) == false { return 1 }
+    if sequence(linked) == false || readOnly(linked) == false { return 2 }
+    if roundTrip(LinearMap<int, string>()) == false { return 3 }
+    if roundTrip(LinkedMap<int, string>()) == false { return 4 }
+    let table = HashMap<int, string>((key: int) -> key % 3)
+    if roundTrip(table) == false { return 5 }
+    var i = -50
+    while i < 50 {
+        if table.put(i, "yes") == false { return 6 }
+        i = i + 1
+    }
+    i = -50
+    while i < 50 {
+        if table.remove(i) == false || table.contains(i) { return 7 }
+        i = i + 2
+    }
+    i = -49
+    while i < 50 {
+        if table.get(i, "") != "yes" { return 8 }
+        i = i + 2
+    }
+    let cars: MutableList<Car> = ArrayList<Car>()
+    cars.add(Car(42))
+    let ordered = LinkedMap<string, MutableList<Car>>()
+    ordered.put("a", cars)
+    ordered.put("b", cars)
+    ordered.put("a", cars)
+    let before = ordered.snapshot()
+    ordered.remove("a")
+    ordered.put("a", cars)
+    let after = ordered.snapshot()
+    if before[0] != "a" || after[0] != "b" || after[1] != "a" { return 9 }
+    let first = ordered.get("a", cars)
+    let car = first.get(0, Car(0))
+    if car.id != 42 { return 10 }
+    return 0
+}

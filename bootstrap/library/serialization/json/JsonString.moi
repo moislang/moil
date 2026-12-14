@@ -1,0 +1,29 @@
+package moilang.library.serialization.json
+import moilang.library.binary.HexDigit
+
+/// Escapes a prevalidated UTF-8 sequence into an existing output buffer.
+class JsonString {
+    public method appendQuoted(output: int[], value: int[]): unit {
+        let hex = HexDigit()
+        output.push(34)
+        var index = 0
+        while index < value.len() {
+            let byte = value[index]
+            if byte == 34 || byte == 92 {
+                output.push(92)
+                output.push(byte)
+            } else if byte < 32 {
+                output.push(92)
+                output.push(117)
+                output.push(48)
+                output.push(48)
+                output.push(hex.encode(byte / 16))
+                output.push(hex.encode(byte % 16))
+            } else {
+                output.push(byte)
+            }
+            index = index + 1
+        }
+        output.push(34)
+    }
+}

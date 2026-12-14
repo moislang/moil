@@ -1,0 +1,12 @@
+package moilang.library.collections.stack
+import moilang.library.collections.queue.RingBuffer
+
+/// Bounded LIFO. A failed push leaves the stack unchanged.
+class FixedStack<T> {
+    private var items: RingBuffer<T>
+    public constructor(limit: int, vacant: T) { items = RingBuffer<T>(limit, vacant) }
+    public method count(): int { return this.items.count() }
+    public method isEmpty(): bool { return this.items.isEmpty() }
+    public method push(value: T): bool { return this.items.offer(value) }
+    public method pop(missing: T): T { return this.items.removeLast(missing) }
+}

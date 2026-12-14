@@ -1,0 +1,6 @@
+package moilang.library.logging
+
+/// Applications choose the destination and encoding of each event.
+interface LogSink {
+    method writeEvent(level: int, message: string): unit;
+}

@@ -1021,3 +1021,50 @@ construction. The bytecode contains one specialized make body and two
 identity bodies for distinct types. `GenericFieldCall` exercises a method
 on a field of a generic class. These tests do not measure performance
 or validate other platforms.
+
+## 2026-12-14 — Standard library contracts and host telemetry
+
+Working tree based on `moislang/moil@351727f`, Darwin arm64, [#163](https://github.com/moislang/moil/issues/163).
+Using an existing native compiler as the starting executable,
+`make -o bootstrap-build bootstrap-native-self COMPILER_BUNDLE="$COMPILER"`
+produced three byte-identical assembly files with SHA-256
+`358ffc6aa61f6ff333215dd3707261c6cfecf0e1c0a6d683025669496360660a`.
+A modular `--self-build` produced MLBC with SHA-256
+`a8e400ddeec72a9714ad318f271abf5842fafb08cf80bc45a342214ee3c6dfa9`.
+The callable data now belongs to core and the parser owns lambda syntax.
+Only the staged predecessor project needs the legacy byte-read adapter.
+
+`make library-architecture` checked 119 source files across 22 domains.
+`make library-contracts LIBRARY_CLI="$CLI" LIBRARY_ROOT="$LIBRARY"`
+used the installed library in temporary consumer projects. The generic
+collections, decimal, portable binary/JSON, JSON reader, applications and telemetry
+programs each returned 42 on the VM and native host. Native memory reports
+showed zero live blocks and bytes at exit. Both attempted writes through
+read-only contracts were rejected on line 3 with MOISL3001. The diagnostic
+is generic. Host simulation does not establish allocation-free execution
+or firmware support.
+
+The pinned v0.4.2 predecessor failed `bootstrap-check` with MOISL0050
+for the Runtime import. It also rejected the generated MLBC image.
+The native compiler supplied via
+`COMPILER_BUNDLE` allowed the remaining tests to run with
+`make -o bootstrap-build`. The generics suite and all 29 pointer fixtures
+passed. The pointer expectations were relocated to the same bytes after
+the namespace change from `builtin.memory` to `moilang.library.memory`.
+The reference copies of the six joined library fixtures use the original
+intrinsic imports only for the predecessor. The self-hosted compiler sees
+the public Mois imports.
+Both `bootstrap-library` and `bootstrap-library-root` passed with the
+rebuilt compiler and the v0.4.2 reference toolchain. A separate temporary
+probe compared acceptance of 45 JSON inputs to Python's JSON parser. The
+VM and Darwin arm64 native run agreed with that corpus. The probe covers
+valid and invalid literals, delimiters, escapes, numbers and nesting. It
+does not establish complete JSON conformance.
+
+The separate VM self-build completed after more than ten minutes. Running
+the modular MLBC image with the Mois executor and `MOIL_SELF_BUILD=1`
+produced the same bytes as the native compiler's `--self-build`. This
+establishes a local bytecode fixed point for the self-hosted executor.
+The pinned predecessor path remains blocked. The installed distribution
+passed `make library-all`, including reflection, generic task capture and
+partition policy, with 119 library source files.

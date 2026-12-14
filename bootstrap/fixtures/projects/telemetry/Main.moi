@@ -1,0 +1,53 @@
+package example
+import moilang.library.time.Interval
+import moilang.library.embedded.simulation.ManualClock
+import moilang.library.collections.stack.FixedStack
+import moilang.library.collections.queue.RingBuffer
+import moilang.library.embedded.hal.SerialWriter
+import moilang.library.embedded.simulation.SimulatedSensor
+import moilang.library.embedded.simulation.SimulatedSerial
+import moilang.library.embedded.telemetry.Telemetry
+
+class Checksum : SerialWriter {
+    public var total: int = 0
+    public constructor() {}
+    public method writeByte(value: int): bool {
+        total = (total + value) % 256
+        return true
+    }
+}
+
+func main(): int {
+    let empty = RingBuffer<int>(0, 0)
+    if empty.offer(1) || empty.dequeue(-1) != -1 { return 1 }
+    let words = RingBuffer<string>(1, "")
+    if words.offer("a") == false || words.offer("b") { return 2 }
+    if words.dequeue("") != "a" || words.isEmpty() == false { return 3 }
+    let sensor = SimulatedSensor([0, 255, 42, 256, 43])
+    let port = SimulatedSerial()
+    let device = Telemetry(2)
+    if device.capture(sensor) == false || device.capture(sensor) == false { return 4 }
+    if device.capture(sensor) { return 5 }
+    port.setReady(false)
+    if device.transmit(port) || port.count() != 0 { return 6 }
+    port.setReady(true)
+    if device.transmit(port) == false || device.capture(sensor) == false { return 7 }
+    if device.transmit(port) == false || device.transmit(port) == false { return 8 }
+    if port.count() != 3 || port.at(0) != 0 || port.at(1) != 255 || port.at(2) != 42 { return 9 }
+    if device.transmit(port) || device.capture(sensor) { return 10 }
+    let checksum = Checksum()
+    if device.capture(sensor) == false || device.transmit(checksum) == false { return 11 }
+    if checksum.total != 43 || device.capture(sensor) { return 12 }
+    let clock = ManualClock()
+    let timer = Interval(clock, 10)
+    clock.advanceTo(9)
+    if timer.poll() || clock.advanceTo(2) { return 13 }
+    clock.advanceTo(35)
+    if timer.poll() == false || timer.poll() { return 14 }
+    clock.advanceTo(40)
+    if timer.poll() == false { return 15 }
+    let stack = FixedStack<int>(2, 0)
+    if stack.push(10) == false || stack.push(20) == false || stack.push(30) { return 16 }
+    if stack.pop(-1) != 20 || stack.pop(-1) != 10 || stack.pop(-1) != -1 { return 17 }
+    return 42
+}

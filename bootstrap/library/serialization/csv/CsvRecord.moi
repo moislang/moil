@@ -1,0 +1,65 @@
+package moilang.library.serialization.csv
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.text.Utf8
+
+/// One UTF-8 record without its terminating line break. Quoted fields may
+/// contain CR/LF. Errors are byte offsets, including EOF for missing quotes.
+class CsvRecord {
+    public method decode(input: int[]): Result<string[], int> {
+        let utf8 = Utf8()
+        let error = utf8.errorOffset(input)
+        if error >= 0 { return Failure<string[], int>(error) }
+        var fields: string[] = []
+        var i = 0
+        while i <= input.len() {
+            var field: int[] = []
+            if i < input.len() && input[i] == 34 {
+                i = i + 1
+                var closed = false
+                while i < input.len() && closed == false {
+                    let byte = input[i]
+                    i = i + 1
+                    if byte != 34 { field.push(byte) }
+                    else if i < input.len() && input[i] == 34 {
+                        field.push(34)
+                        i = i + 1
+                    } else { closed = true }
+                }
+                if closed == false { return Failure<string[], int>(i) }
+            } else {
+                while i < input.len() && input[i] != 44 {
+                    let byte = input[i]
+                    if byte == 34 || byte == 10 || byte == 13 { return Failure<string[], int>(i) }
+                    field.push(byte)
+                    i = i + 1
+                }
+            }
+            if i < input.len() && input[i] != 44 { return Failure<string[], int>(i) }
+            fields.push(bytesText(field))
+            i = i + 1
+        }
+        return Success<string[], int>(fields)
+    }
+
+    /// Quote every field for deterministic output, including empty fields.
+    public method encode(fields: string[]): int[] {
+        var output: int[] = []
+        var i = 0
+        while i < fields.len() {
+            if i > 0 { output.push(44) }
+            output.push(34)
+            let bytes = textBytes(fields[i])
+            var j = 0
+            while j < bytes.len() {
+                if bytes[j] == 34 { output.push(34) }
+                output.push(bytes[j])
+                j = j + 1
+            }
+            output.push(34)
+            i = i + 1
+        }
+        return output
+    }
+}

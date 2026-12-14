@@ -2,6 +2,7 @@ package example
 import moilang.library.collections.array.Array
 import moilang.library.collections.array.IntArray
 import moilang.library.collections.array.IntCell
+import moilang.library.collections.map.LinearMap
 import moilang.library.collections.map.Map
 import moilang.library.collections.tree.Tree
 import moilang.library.collections.heap.MinHeap
@@ -21,6 +22,10 @@ class Positive {}
 impl IntPredicate for Positive {
     method test(value: int): bool { return value > 0 }
 }
+func snapshotValues(source: Map<string, int>): Flow<int> {
+    return Flow.fromValues(source)
+}
+
 func main(): int {
     let list = Array<int>()
     if Flow.fromList(list).count() != 0 { return 1 }
@@ -48,11 +53,12 @@ func main(): int {
     let lifo = Flow.fromStack(stack)
     if stack.pop(0) != 3 || lifo.firstOr(0) != 3 || lifo.skip(1).firstOr(0) != 1 { return 7 }
     let map = plan.toMap(Parity(), TimesTen())
-    if map.count() != 2 || map.get(1, 0) != 30 || Flow.fromKeys(map).sum() != 1 { return 8 }
-    let named = Map<string, int>()
+    let mapView: Map<int, int> = map
+    if mapView.count() != 2 || mapView.get(1, 0) != 30 || Flow.fromKeys(mapView).sum() != 1 { return 8 }
+    let named = LinearMap<string, int>()
     named.put("second", 2)
     named.put("first", 1)
-    let values = Flow.fromValues(named)
+    let values = snapshotValues(named)
     named.put("second", 9)
     if values.sum() != 3 || values.firstOr(0) != 2 { return 9 }
     let tree = Tree<string>()

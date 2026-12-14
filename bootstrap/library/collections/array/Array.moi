@@ -1,5 +1,7 @@
 package moilang.library.collections.array
 
+/// Resizable, zero-based array. Insertion and removal shift later elements.
+/// @example let cars = Array<Car>()
 class Array<T> {
     private var data: T[] = []
 
@@ -8,19 +10,23 @@ class Array<T> {
     public method count(): int { return data.len() }
     public method isEmpty(): bool { return data.len() == 0 }
 
+    /// Adds one element at the end.
     public method append(value: T): unit { data.push(value) }
 
+    /// Returns the element at index or missing when out of bounds.
     public method at(index: int, missing: T): T {
         if index < 0 || index >= data.len() { return missing }
         return data[index]
     }
 
+    /// Replaces an existing element and returns whether index was valid.
     public method put(index: int, value: T): bool {
         if index < 0 || index >= data.len() { return false }
         data[index] = value
         return true
     }
 
+    /// Inserts before index. The end position is valid.
     public method insert(index: int, value: T): bool {
         if index < 0 || index > data.len() { return false }
         data.push(value)
@@ -33,6 +39,7 @@ class Array<T> {
         return true
     }
 
+    /// Removes and returns the element or returns missing for an invalid index.
     public method remove(index: int, missing: T): T {
         if index < 0 || index >= data.len() { return missing }
         let old = data[index]
@@ -45,6 +52,7 @@ class Array<T> {
         return old
     }
 
+    /// Copies elements from first up to but excluding end.
     public method slice(first: int, end: int): T[] {
         var result: T[] = []
         var i = first

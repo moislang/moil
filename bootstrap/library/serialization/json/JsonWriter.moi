@@ -1,6 +1,8 @@
 package moilang.library.serialization.json
 
 import moilang.library.serialization.json.JsonFrame
+import moilang.library.serialization.json.JsonString
+import moilang.library.text.Utf8
 
 // Streaming JSON encoder backed by UTF-8 bytes. Call initialize once, then
 // emit one root value with writeKey/writeString/writeInteger/writeBoolean/
@@ -23,7 +25,7 @@ class JsonWriter {
     }
 
     public method writeKey(key: int[]): bool {
-        if currentFrame < 0 || valid == 0 {
+        if currentFrame < 0 || valid == 0 || validText(key) == false {
             valid = 0
             return false
         }
@@ -40,7 +42,7 @@ class JsonWriter {
     }
 
     public method writeString(value: int[]): bool {
-        if beforeValue() {
+        if validText(value) && beforeValue() {
             appendQuoted(value)
             return true
         }
@@ -152,31 +154,16 @@ class JsonWriter {
         return true
     }
 
-    private method appendQuoted(value: int[]): unit {
-        output.push(34)
-        var index = 0
-        while index < value.len() {
-            let byte = value[index]
-            if byte == 34 || byte == 92 {
-                output.push(92)
-                output.push(byte)
-            } else if byte == 8 || byte == 9 || byte == 10 || byte == 12 || byte == 13 || byte < 32 {
-                output.push(92)
-                output.push(117)
-                output.push(48)
-                output.push(48)
-                appendHex(byte / 16)
-                appendHex(byte % 16)
-            } else {
-                output.push(byte)
-            }
-            index = index + 1
-        }
-        output.push(34)
+    private method validText(value: int[]): bool {
+        let utf8 = Utf8()
+        if utf8.errorOffset(value) < 0 { return true }
+        valid = 0
+        return false
     }
 
-    private method appendHex(value: int): unit {
-        if value < 10 { output.push(48 + value) } else { output.push(87 + value) }
+    private method appendQuoted(value: int[]): unit {
+        let encoder = JsonString()
+        encoder.appendQuoted(output, value)
     }
 
     private method appendInteger(value: int): unit {

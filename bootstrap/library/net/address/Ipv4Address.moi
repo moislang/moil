@@ -1,6 +1,6 @@
 package moilang.library.net.address
 
-import moilang.library.net.bytes.ByteBuffer
+import moilang.library.binary.ByteBuffer
 
 // IPv4 address value represented as four unsigned octets. Socket operations
 // are intentionally outside this type and await a supported network runtime.

@@ -220,18 +220,6 @@ func loanFailure(src: int[], bg: CompilerState, cx: CompilerContext, name: int):
     cx.error_end = bg.na[name] + bg.nb[name]
 }
 
-func pointerReceiver(src: int[], bg: CompilerState, ty: int): bool {
-    let owner = genericTypeBase(bg, ty)
-    if owner < 0 || owner >= bg.st_kind.len() { return false }
-    var index = 0
-    while index < bg.impl_owner.len() {
-        if bg.impl_owner[index] == owner &&
-           isWord(src, bg.impl_ns[index], bg.impl_nl[index], 7, 80, 111, 105, 110, 116, 101, 114, 0, 0, 0, 0, 0) { return true }
-        index = index + 1
-    }
-    return false
-}
-
 // Access 0 is a potentially escaping use, 1 moves the local, 2 accesses
 // through a writable view and 3 reads through a view or shared owner.
 func conflictsWithLoan(frame: BorrowLocals, loan: PointerLoan, slot: int, access: int): bool {

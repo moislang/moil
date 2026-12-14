@@ -1,0 +1,117 @@
+package moilang.library.collections.list
+import moilang.library.collections.list.List
+import moilang.library.collections.list.MutableList
+
+/// Doubly linked list with constant-time insertion and removal at either end.
+/// @example let cars = LinkedList<Car>()
+class LinkedList<T> : List, MutableList {
+    private var data: T[] = []
+    private var prev: int[] = []
+    private var next: int[] = []
+    private var head: int = -1
+    private var tail: int = -1
+
+    public constructor() {}
+    public method count(): int { return data.len() }
+    public method isEmpty(): bool { return head < 0 }
+
+    private method node(index: int): int {
+        if index < 0 || index >= data.len() { return -1 }
+        var i = 0
+        var p = head
+        if index < data.len() / 2 {
+            while i < index { p = next[p]; i = i + 1 }
+        } else {
+            p = tail
+            i = data.len() - 1
+            while i > index { p = prev[p]; i = i - 1 }
+        }
+        return p
+    }
+
+    public method indexOf(value: T): int {
+        var p = head
+        var i = 0
+        while p >= 0 {
+            if data[p] == value { return i }
+            p = next[p]
+            i = i + 1
+        }
+        return -1
+    }
+
+    /// Reads a zero-based index, returning missing for an invalid index.
+    public method get(index: int, missing: T): T {
+        let p = this.node(index)
+        if p < 0 { return missing }
+        return data[p]
+    }
+    public method at(index: int, missing: T): T { return this.get(index, missing) }
+    public method put(index: int, value: T): bool {
+        let p = this.node(index)
+        if p < 0 { return false }
+        data[p] = value
+        return true
+    }
+
+    private method link(left: int, right: int): unit {
+        if left < 0 { head = right } else { next[left] = right }
+        if right < 0 { tail = left } else { prev[right] = left }
+    }
+
+    /// Inserts before index or appends when index equals count.
+    public method insert(index: int, value: T): bool {
+        if index < 0 || index > data.len() { return false }
+        let right = this.node(index)
+        var left = tail
+        if right >= 0 { left = prev[right] }
+        let p = data.len()
+        data.push(value)
+        prev.push(left)
+        next.push(right)
+        this.link(left, p)
+        this.link(p, right)
+        return true
+    }
+
+    /// Appends one element without traversing the list.
+    public method add(value: T): unit { this.insert(data.len(), value) }
+    public method append(value: T): unit { this.add(value) }
+
+    // Move the last physical node into the gap without changing logical order.
+    private method unlink(p: int): unit {
+        this.link(prev[p], next[p])
+        let last = data.len() - 1
+        if p != last {
+            data[p] = data[last]
+            this.link(prev[last], p)
+            this.link(p, next[last])
+        }
+        data.pop()
+        prev.pop()
+        next.pop()
+    }
+
+    public method discard(index: int): bool {
+        let p = this.node(index)
+        if p < 0 { return false }
+        this.unlink(p)
+        return true
+    }
+
+    public method remove(index: int, missing: T): T {
+        let p = this.node(index)
+        if p < 0 { return missing }
+        let value = data[p]
+        this.unlink(p)
+        return value
+    }
+
+    /// Copies elements in list order.
+    public method snapshot(): T[] {
+        var result: T[] = []
+        var p = head
+        while p >= 0 { result.push(data[p]); p = next[p] }
+        return result
+    }
+}

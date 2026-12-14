@@ -1,0 +1,6 @@
+package moilang.library.embedded.hal
+
+/// False means no octet was accepted. The caller can retry it.
+interface SerialWriter {
+    method writeByte(value: int): bool;
+}

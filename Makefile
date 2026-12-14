@@ -30,8 +30,14 @@ SHA256 = $(shell command -v sha256sum > /dev/null 2>&1 && echo sha256sum || echo
 # adding a module never requires another per-file Makefile entry.
 COMPILER_ROOT := bootstrap/src
 LIBRARY_ROOT := bootstrap/library
-# The seed lacks self-hosted byte conversions and pointer traits.
-SEED_LIBRARY_FILES = find $(LIBRARY_ROOT) -type f -name '*.moi' ! -path '$(LIBRARY_ROOT)/meta/*' ! -path '$(LIBRARY_ROOT)/memory/*' ! -path '$(LIBRARY_ROOT)/flow/*' ! -path '$(LIBRARY_ROOT)/reflection/*' -print
+# Keep the predecessor source subset separate from self-hosted contracts.
+# The latter use interface clauses, closures and constructors unsupported by the seed.
+SEED_LIBRARY_FILES = find $(LIBRARY_ROOT) -type f -name '*.moi' \
+    \( -path '$(LIBRARY_ROOT)/algorithms/search/*' -o -path '$(LIBRARY_ROOT)/algorithms/sorting/*' \
+    -o -path '$(LIBRARY_ROOT)/math/*' -o -path '$(LIBRARY_ROOT)/testing/*' \
+    -o -path '$(LIBRARY_ROOT)/serialization/json/Json*.moi' -o -path '$(LIBRARY_ROOT)/io/FileSystem.moi' \
+    -o -path '$(LIBRARY_ROOT)/text/*' -o -path '$(LIBRARY_ROOT)/collections/*/Int*.moi' \
+    -o -name HexDigit.moi -o -name BinaryHeap.moi -o -name BinaryTree.moi -o -name TreeNode.moi -o -name MapEntry.moi \) -print
 LIBRARY_ROOT_FIXTURES := LibrarySearch LibrarySorting LibraryIntArray LibraryBinaryHeap LibraryBinaryTree LibraryIntMap
 ROOT_PROJECT := $(BUILD_DIR)/root-project
 
@@ -61,6 +67,7 @@ bootstrap-root-project:
 	mkdir -p $(ROOT_PROJECT)/library
 	@find $(COMPILER_ROOT) -type f -name '*.moi' ! -path '$(COMPILER_ROOT)/app/Main.moi' -print | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/$${source#$(COMPILER_ROOT)/}; mkdir -p "$${target%/*}"; cp "$$source" "$$target" || exit 1; done
 	@cp $(COMPILER_ROOT)/app/Main.moi $(ROOT_PROJECT)/Main.moi
+	@cp bootstrap/seed/compat/ReadBytes.moi $(ROOT_PROJECT)/runtime/ReadBytes.moi
 	@$(SEED_LIBRARY_FILES) | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/library/$${source#$(LIBRARY_ROOT)/}; mkdir -p "$${target%/*}"; cp "$$source" "$$target" || exit 1; done
 
 .PHONY: bootstrap-toolchain-capabilities
@@ -773,6 +780,11 @@ JOIN_LIBRARY_FIXTURE = { \
 	done; \
 } > "$$joined"
 
+# Only the predecessor sees the historical intrinsic import spellings.
+# Keep the same declarations and body for the self-hosted image.
+PREPARE_LIBRARY_REFERENCE = sed -e 's/^import moilang.library.runtime.Runtime$$/import builtin.runtime/' \
+    -e 's/^import moilang.library.io.Console$$/import builtin.io.console/' "$$joined" > "$$joined.reference.moi"
+
 # textBytes belongs to the self-hosted compiler. Keep this fixture out of
 # the predecessor source checker and compare the two supporting backends.
 .PHONY: bootstrap-regex
@@ -799,7 +811,8 @@ bootstrap-library: bootstrap-build bootstrap-regex
 	@for fixture in $(LIBRARY_FIXTURES); do \
 		joined=$(BUILD_DIR)/$$fixture.joined.moi; \
 		$(JOIN_LIBRARY_FIXTURE) || exit 1; \
-		$(MOIL) check $$joined > /dev/null || exit 1; \
+		$(PREPARE_LIBRARY_REFERENCE) || exit 1; \
+		$(MOIL) check "$$joined.reference.moi" > /dev/null || exit 1; \
 		$(COMPILER_BUNDLE) $$joined $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
 		$(MOIL) run-mlbc $(BUILD_DIR)/$$fixture.mlbc > $(BUILD_DIR)/$$fixture.ref.txt; referenceExit=$$?; \
 		$(COMPILER_BUNDLE) $(BUILD_DIR)/$$fixture.mlbc run > $(BUILD_DIR)/$$fixture.vm.txt; vmExit=$$?; \
@@ -827,8 +840,9 @@ bootstrap-library-root: bootstrap-build
 	@for fixture in $(LIBRARY_ROOT_FIXTURES); do \
 		joined=$(BUILD_DIR)/$$fixture.root.moi; \
 		$(JOIN_LIBRARY_FIXTURE) || exit 1; \
-		$(MOIL) check $$joined > /dev/null || exit 1; \
-		$(MOIL) build $$joined -o $(BUILD_DIR)/$$fixture.root > /dev/null || exit 1; \
+		$(PREPARE_LIBRARY_REFERENCE) || exit 1; \
+		$(MOIL) check "$$joined.reference.moi" > /dev/null || exit 1; \
+		$(MOIL) build "$$joined.reference.moi" -o $(BUILD_DIR)/$$fixture.root > /dev/null || exit 1; \
 		$(BUILD_DIR)/$$fixture.root > $(BUILD_DIR)/$$fixture.root.txt; rootExit=$$?; \
 		$(COMPILER_BUNDLE) $$joined $(BUILD_DIR)/$$fixture.root.mlbc || exit 1; \
 		$(MOIL) run-mlbc $(BUILD_DIR)/$$fixture.root.mlbc > $(BUILD_DIR)/$$fixture.root.ref.txt; referenceExit=$$?; \
@@ -923,9 +937,9 @@ install-native-cli:
 	install -m 755 "$(MOIL_NATIVE_CORE)" "$(DESTDIR)$(PREFIX)/libexec/moil/moil-core"
 	install -m 644 bootstrap/runtime-modules.list "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/"
 	install -m 644 bootstrap/runtime/*.moi "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/runtime/"
-	@for dir in memory memory/contract memory/pointer flow reflection collections/array collections/map collections/set collections/queue collections/stack collections/tree collections/heap; do \
-		install -d "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/library/$$dir" && \
-		install -m 644 bootstrap/library/$$dir/*.moi "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/library/$$dir/" || exit 1; \
+	@cd bootstrap/library && find . -type f \( -name '*.moi' -o -name moislang.properties \) -print | while IFS= read -r file; do \
+		target="$(abspath $(DESTDIR)$(PREFIX))/libexec/moil/bootstrap/library/$$file"; \
+		install -d "$${target%/*}" && install -m 644 "$$file" "$$target" || exit 1; \
 	done
 	# Retire the four legacy descriptor modules on upgrades as well.
 	@for old in KClass KProperty0 KProperty1 KProperty2; do \
@@ -941,3 +955,21 @@ test-native-cli:
 .PHONY: test-reflection-flow
 test-reflection-flow:
 	python3 scripts/test-reflection-flow.py "$(MOIL)" $(if $(filter Darwin-arm64,$(shell uname -s)-$(shell uname -m)),--native)
+
+# Use the self-hosted CLI for consumer projects. MOIL can point to the predecessor.
+LIBRARY_CLI ?= moil
+LIBRARY_NATIVE ?= $(if $(filter Darwin-arm64,$(BOOTSTRAP_HOST)),--native)
+.PHONY: library-architecture library-contracts library-embedded-sim library-all
+library-architecture:
+	python3 scripts/check-library-architecture.py --root "$(LIBRARY_ROOT)"
+
+library-contracts:
+	python3 scripts/test-library-contracts.py "$(LIBRARY_CLI)" --library "$(LIBRARY_ROOT)" $(LIBRARY_NATIVE)
+
+library-embedded-sim:
+	python3 scripts/test-library-contracts.py "$(LIBRARY_CLI)" --library "$(LIBRARY_ROOT)" --case telemetry $(LIBRARY_NATIVE)
+
+library-all: library-architecture library-contracts
+	MOIL_COLLECTIONS_ROOT="$(abspath $(LIBRARY_ROOT))/collections" MOIL_FLOW_ROOT="$(abspath $(LIBRARY_ROOT))/flow" \
+	MOIL_REFLECTION_ROOT="$(abspath $(LIBRARY_ROOT))/reflection" MOIL_MEMORY_ROOT="$(abspath $(LIBRARY_ROOT))/memory" \
+	python3 scripts/test-reflection-flow.py "$(LIBRARY_CLI)" $(LIBRARY_NATIVE)

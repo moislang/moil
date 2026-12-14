@@ -547,3 +547,23 @@ func node(bg: CompilerState, k: int, a: int, b: int, c: int, d: int): int {
     bg.nline.push(bg.parse_line)
     return id
 }
+
+// Structural signatures are interned per compilation. Each expression creates
+// a receiver that retains captured values, including shared object references.
+class CallableSignature {
+    public var parameters: int[]
+    public var result: int
+}
+
+class CallableBody {
+    public var signature: int
+    public var body: int
+    public var named: int
+    public var names: int[]
+    public var first: int
+    public var end: int
+    public var captures: int[]
+    public var types: int[]
+    public var compiled: int[]
+    public var locals: int
+}

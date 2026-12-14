@@ -1,11 +1,20 @@
 package example
 import moilang.library.collections.array.Array
 import moilang.library.collections.set.Set
-import moilang.library.collections.map.Map
+import moilang.library.collections.map.LinearMap
 import moilang.library.flow.Flow
+import moilang.library.collections.map.Map
+import moilang.library.collections.map.HashMap
+import moilang.library.collections.map.LinkedMap
 
 class Person { public var name: string }
 func apply<T, U>(value: T, f: func(T) -> U): U { return f(value) }
+
+func readMap(source: Map<int, string>): bool {
+    let keys = Flow.fromKeys(source)
+    let values = Flow.fromValues(source)
+    return keys.firstOr(-1) == 7 && values.firstOr("") == "seven"
+}
 
 func main(): int {
     let prefix = "!"
@@ -26,7 +35,7 @@ func main(): int {
     unique.add("a")
     unique.add("b")
     if unique.flow().map((s) -> s == "b").count((b) -> b) != 1 { return 6 }
-    let named = Map<int, string>()
+    let named = LinearMap<int, string>()
     named.put(1, "name")
     if named.flow().anyMatch((s) -> s == "name") == false { return 7 }
     let visits = [0]
@@ -40,9 +49,15 @@ func main(): int {
     let items = Flow.from(["a","a","b"])
     let output = items.distinct().toMap((s) -> s, (s) -> combined(s))
     if output.get("b","") != "b!" || output.count() != 2 { return 11 }
-    let keys = Flow.fromKeys(output)
+    let view: Map<string, string> = output
+    let keys = Flow.fromKeys(view)
     if keys.skip(1).firstOr("") != "b" { return 12 }
     let numbers = items.map((s) -> { if s == "b" { return 2 } return 1 })
     if numbers.sum() != 4 { return 13 }
+    let hashed = HashMap<int, string>((key: int) -> key)
+    hashed.put(7, "seven")
+    let linked = LinkedMap<int, string>()
+    linked.put(7, "seven")
+    if readMap(hashed) == false || readMap(linked) == false { return 14 }
     return 0
 }

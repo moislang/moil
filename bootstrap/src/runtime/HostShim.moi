@@ -42,12 +42,6 @@ public func taskError(failure: int): bool {
     return false
 }
 
-// The predecessor only exposes READ_BYTES under its legacy spelling.
-// This file is excluded from the native compiler and released CLI.
-public func readBytes(path: string): int[] {
-    return read_bytes(path)
-}
-
 // The transitional seed has no interactive input stream (immediate EOF).
 public func readln(): string {
     return ""

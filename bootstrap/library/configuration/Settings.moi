@@ -1,0 +1,6 @@
+package moilang.library.configuration
+
+/// Read-only access to configuration supplied by the application.
+interface Settings {
+    method lookup(name: string, fallback: string): string;
+}

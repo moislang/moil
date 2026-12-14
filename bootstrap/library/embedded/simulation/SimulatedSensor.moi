@@ -1,0 +1,14 @@
+package moilang.library.embedded.simulation
+import moilang.library.embedded.hal.AnalogInput
+
+class SimulatedSensor : AnalogInput {
+    private var readings: int[]
+    private var index: int = 0
+
+    public constructor(samples: int[]) { readings = samples }
+    public method sample(): int {
+        if index == readings.len() { return -1 }
+        index = index + 1
+        return readings[index - 1]
+    }
+}

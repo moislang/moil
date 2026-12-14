@@ -1,0 +1,16 @@
+package moilang.library.collections.set
+import moilang.library.collections.map.HashMap
+
+/// Shares the hash and equality contract of HashMap. Order is unspecified.
+class HashSet<T> {
+    private var entries: HashMap<T, bool>
+
+    public constructor(hasher: func(T) -> int) { entries = HashMap<T, bool>(hasher) }
+
+    public method count(): int { return this.entries.count() }
+    public method isEmpty(): bool { return this.entries.isEmpty() }
+    public method contains(key: T): bool { return this.entries.contains(key) }
+    public method add(key: T): bool { return this.entries.put(key, true) }
+    public method remove(key: T): bool { return this.entries.remove(key) }
+    public method snapshot(): T[] { return this.entries.snapshot() }
+}

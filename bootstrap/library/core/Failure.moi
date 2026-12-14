@@ -1,0 +1,10 @@
+package moilang.library.core
+import moilang.library.core.Result
+
+class Failure<T, E> : Result {
+    private var error: E
+    public constructor(reason: E) { error = reason }
+    public method isSuccess(): bool { return false }
+    public method valueOr(fallback: T): T { return fallback }
+    public method errorOr(fallback: E): E { return error }
+}

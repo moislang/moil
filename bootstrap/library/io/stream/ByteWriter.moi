@@ -1,0 +1,6 @@
+package moilang.library.io.stream
+
+/// False means the byte was not accepted. Retrying will not duplicate it.
+interface ByteWriter {
+    method writeByte(value: int): bool;
+}

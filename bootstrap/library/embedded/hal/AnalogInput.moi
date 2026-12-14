@@ -1,0 +1,6 @@
+package moilang.library.embedded.hal
+
+/// Eight-bit sample or -1 when no sample is available.
+interface AnalogInput {
+    method sample(): int;
+}

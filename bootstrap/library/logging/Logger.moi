@@ -1,0 +1,17 @@
+package moilang.library.logging
+import moilang.library.logging.LogSink
+
+/// Higher numbers denote more severe events.
+class Logger {
+    private var threshold: int
+    private var target: LogSink
+
+    public constructor(minimum: int, destination: LogSink) {
+        threshold = minimum
+        target = destination
+    }
+
+    public method log(level: int, message: string): unit {
+        if level >= threshold { this.target.writeEvent(level, message) }
+    }
+}

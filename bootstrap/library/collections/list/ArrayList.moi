@@ -1,0 +1,26 @@
+package moilang.library.collections.list
+import moilang.library.collections.list.List
+import moilang.library.collections.list.MutableList
+import moilang.library.collections.array.Array
+
+/// Resizable list with constant-time indexed reads and amortized constant-time append.
+/// @example let cars = ArrayList<Car>()
+class ArrayList<T> : List, MutableList {
+    private var data: Array<T>
+
+    public constructor() { data = Array<T>() }
+    public method count(): int { return this.data.count() }
+    public method isEmpty(): bool { return this.data.isEmpty() }
+    /// Appends one element to the list.
+    public method add(value: T): unit { this.data.append(value) }
+    public method append(value: T): unit { this.data.append(value) }
+    /// Reads a zero-based index, returning missing for an invalid index.
+    public method get(index: int, missing: T): T { return this.data.at(index, missing) }
+    public method at(index: int, missing: T): T { return this.data.at(index, missing) }
+    public method put(index: int, value: T): bool { return this.data.put(index, value) }
+    /// Inserts before index or appends when index equals count.
+    public method insert(index: int, value: T): bool { return this.data.insert(index, value) }
+    public method remove(index: int, missing: T): T { return this.data.remove(index, missing) }
+    /// Copies elements in list order.
+    public method snapshot(): T[] { return this.data.slice(0, this.data.count()) }
+}

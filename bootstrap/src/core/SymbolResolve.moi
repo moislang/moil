@@ -127,3 +127,9 @@ func findFunc(src: int[], bg: CompilerState, s: int, n: int): int {
     return found
 }
 
+func sourceSpanText(src: int[], start: int, length: int): string {
+    var data: int[] = []
+    var i = 0
+    while i < length { data.push(src[start + i]); i = i + 1 }
+    return bytesText(data)
+}

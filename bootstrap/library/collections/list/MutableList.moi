@@ -1,0 +1,20 @@
+package moilang.library.collections.list
+
+/// Ordered, mutable sequence implemented by ArrayList and LinkedList.
+/// @example let cars: MutableList<Car> = ArrayList<Car>()
+interface MutableList<T> {
+    method count(): int;
+    method isEmpty(): bool;
+    /// Appends one element to the list.
+    method add(value: T): unit;
+    method append(value: T): unit;
+    /// Returns missing for an invalid zero-based index.
+    method get(index: int, missing: T): T;
+    method at(index: int, missing: T): T;
+    method put(index: int, value: T): bool;
+    /// Inserts before index. The end position is valid.
+    method insert(index: int, value: T): bool;
+    method remove(index: int, missing: T): T;
+    /// Copies elements in list order.
+    method snapshot(): T[];
+}

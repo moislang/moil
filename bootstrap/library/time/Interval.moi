@@ -1,0 +1,26 @@
+package moilang.library.time
+import moilang.library.time.MonotonicClock
+
+/// One notification per elapsed interval. Late polls skip missed ticks
+/// without accumulating drift. Nonpositive periods disable the timer.
+class Interval {
+    private var clock: MonotonicClock
+    private var period: int
+    private var previous: int
+
+    public constructor(source: MonotonicClock, durationMs: int) {
+        previous = source.milliseconds()
+        clock = source
+        period = durationMs
+    }
+
+    public method poll(): bool {
+        if period <= 0 { return false }
+        let now = this.clock.milliseconds()
+        if now < previous { return false }
+        let elapsed = now - previous
+        if elapsed < period { return false }
+        previous = now - (elapsed % period)
+        return true
+    }
+}

@@ -1,0 +1,18 @@
+package moilang.library.collections.map
+
+/// Mutable key-value collection implemented by LinearMap, HashMap and LinkedMap.
+/// @example let cars: MutableMap<string, Car> = LinkedMap<string, Car>()
+interface MutableMap<K, V> {
+    method count(): int;
+    method isEmpty(): bool;
+    method contains(key: K): bool;
+    /// Returns the value for key or missing if absent.
+    method get(key: K, missing: V): V;
+    /// Returns true on insertion and false on replacement.
+    method put(key: K, value: V): bool;
+    method remove(key: K): bool;
+    /// Copies the keys. Order depends on the implementation.
+    method snapshot(): K[];
+    /// Copies values in matching key order until the next mutation.
+    method valueSnapshot(): V[];
+}

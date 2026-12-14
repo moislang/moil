@@ -1,0 +1,89 @@
+package example
+import moilang.library.io.stream.ByteReader
+import moilang.library.io.stream.ByteWriter
+import moilang.library.io.stream.BufferedWriter
+import moilang.library.io.stream.MemoryStream
+import moilang.library.serialization.csv.CsvRecord
+import moilang.library.data.MemoryTable
+import moilang.library.encoding.Hex
+import moilang.library.binary.ByteBuffer
+
+import moilang.library.cli.Arguments
+import moilang.library.configuration.Settings
+import moilang.library.logging.Logger
+import moilang.library.logging.LogSink
+import moilang.library.automation.Workflow
+import moilang.library.automation.Step
+
+class Events : LogSink {
+    public var last: string = ""
+    public constructor() {}
+    public method writeEvent(level: int, message: string): unit { last = message }
+}
+
+func checkHex(context: string): int {
+    let hex = Hex()
+    let decoded = hex.decode(context)
+    if decoded.isSuccess() { return 0 }
+    return 7
+}
+
+func input(settings: Settings): string { return settings.lookup("input", "00") }
+
+func read(source: ByteReader): int { return source.readByte() }
+func send(sink: ByteWriter, byte: int): bool { return sink.writeByte(byte) }
+
+func main(): int {
+    let hex = Hex()
+    let decoded = hex.decode("00ffA0")
+    if decoded.isSuccess() == false { return 1 }
+    let data = decoded.valueOr(ByteBuffer([]))
+    if data.count() != 3 || data.at(1) != 255 || data.at(2) != 160 { return 2 }
+    let encoded = hex.encode(data)
+    if encoded.valueOr("") != "00ffa0" { return 20 }
+    let invalid = hex.decode("0g")
+    if invalid.isSuccess() || invalid.errorOr(-1) != 1 { return 3 }
+    let truncated = hex.decode("00b")
+    if truncated.errorOr(-1) != 3 { return 4 }
+    let args = Arguments(["--input", "01", "--input", "00ff"])
+    if input(args) != "00ff" { return 5 }
+    let bad = Arguments(["--input", "ab", "--bad"])
+    if bad.errorIndex() != 2 || input(bad) != "00" { return 6 }
+    let log = Events()
+    let logger = Logger(2, log)
+    logger.log(2, "ready")
+    logger.log(1, "ignored")
+    if log.last != "ready" { return 7 }
+    let workflow = Workflow<string>()
+    let runs = [0]
+    workflow.add(Step<string>(checkHex))
+    workflow.add(Step<string>((text) -> { runs[0] = runs[0] + 1; return 0 }))
+    if workflow.run("0x") != 7 || runs[0] != 0 { return 8 }
+    if workflow.run(input(args)) != 0 || runs[0] != 1 { return 9 }
+    let csv = CsvRecord()
+    let fields = ["id", "ação", "a,b", "a\"b", "a\nb", ""]
+    let parsed = csv.decode(csv.encode(fields))
+    let row = parsed.valueOr([])
+    if row.len() != fields.len() { return 10 }
+    var i = 0
+    while i < fields.len() {
+        if row[i] != fields[i] { return 11 }
+        i = i + 1
+    }
+    let malformed = csv.decode([34, 97, 34, 98])
+    let unfinished = csv.decode([34, 97])
+    if malformed.errorOr(-1) != 3 || unfinished.errorOr(-1) != 2 { return 12 }
+    let table = MemoryTable<string, string[]>((record: string[]) -> record[0])
+    if table.save(row) == false || table.save(["id", "updated"]) { return 13 }
+    table.save(["other", "second"])
+    let matches = table.select((record: string[]) -> record[0] == "id")
+    if matches.len() != 1 || matches[0][1] != "updated" { return 14 }
+    if table.remove("other") == false || table.count() != 1 { return 15 }
+    let stream = MemoryStream(1)
+    let writer = BufferedWriter(stream, 2)
+    if send(writer, 255) == false || send(writer, 0) == false || send(writer, -1) { return 16 }
+    if writer.flush() || read(stream) != 255 { return 17 }
+    if writer.flush() == false || read(stream) != 0 || read(stream) != -1 { return 18 }
+    if send(stream, 256) || send(stream, 42) == false || read(stream) != 42 { return 19 }
+    return 42
+}

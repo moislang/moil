@@ -1,0 +1,22 @@
+package moilang.library.automation
+import moilang.library.automation.Step
+
+/// Sequential plan. Each run starts at the first step and stops on failure.
+class Workflow<T> {
+    private var steps: Step<T>[] = []
+
+    public constructor() {}
+    public method add(step: Step<T>): unit { steps.push(step) }
+
+    public method run(context: T): int {
+        var i = 0
+        let size = steps.len()
+        while i < size {
+            let step = steps[i]
+            let status = step.execute(context)
+            if status != 0 { return status }
+            i = i + 1
+        }
+        return 0
+    }
+}

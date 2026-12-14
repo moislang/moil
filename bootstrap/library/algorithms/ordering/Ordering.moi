@@ -1,0 +1,66 @@
+package moilang.library.algorithms.ordering
+
+/// Strict weak ordering shared by stable sorting and range searches.
+/// The comparison must remain consistent throughout an operation.
+class Ordering<T> {
+    private var precedes: func(T, T) -> bool
+
+    public constructor(less: func(T, T) -> bool) { precedes = less }
+
+    private method bound(values: T[], target: T, upper: bool): int {
+        let less = precedes
+        var low = 0
+        var high = values.len()
+        while low < high {
+            let middle = low + (high - low) / 2
+            var moveRight = false
+            if upper { moveRight = less(target, values[middle]) == false }
+            else { moveRight = less(values[middle], target) }
+            if moveRight { low = middle + 1 }
+            else { high = middle }
+        }
+        return low
+    }
+
+    public method lowerBound(values: T[], target: T): int {
+        return this.bound(values, target, false)
+    }
+
+    public method upperBound(values: T[], target: T): int {
+        return this.bound(values, target, true)
+    }
+
+    /// Stable bottom-up merge sort. The input remains untouched.
+    public method sorted(values: T[]): T[] {
+        let less = precedes
+        var source: T[] = []
+        var i = 0
+        while i < values.len() { source.push(values[i]); i = i + 1 }
+        var width = 1
+        while width < values.len() {
+            var output: T[] = []
+            var start = 0
+            while start < values.len() {
+                var middle = start + width
+                if middle > values.len() { middle = values.len() }
+                var end = middle + width
+                if end > values.len() { end = values.len() }
+                var left = start
+                var right = middle
+                while left < middle || right < end {
+                    if right < end && (left == middle || less(source[right], source[left])) {
+                        output.push(source[right])
+                        right = right + 1
+                    } else {
+                        output.push(source[left])
+                        left = left + 1
+                    }
+                }
+                start = end
+            }
+            source = output
+            width = width * 2
+        }
+        return source
+    }
+}

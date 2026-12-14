@@ -1,5 +1,6 @@
 package example
 import moilang.library.flow.Flow
+import moilang.library.flow.FlowPartitions
 import moilang.library.io.Console
 import moilang.library.collections.array.Array
 
@@ -7,6 +8,18 @@ class Entry { public var label: string }
 func show(s: string): unit { Console.println(s) }
 
 func main(): int {
+    if FlowPartitions.count(32, 100, false) != 16 { return 5 }
+    if FlowPartitions.count(32, 100, true) != 1 { return 6 }
+    if FlowPartitions.count(0, 100, true) != 0 { return 7 }
+    var start = 0
+    var remaining = 3
+    while remaining > 0 {
+        let end = FlowPartitions.end(10, start, remaining)
+        if end <= start || end - start > 4 { return 8 }
+        start = end
+        remaining = remaining - 1
+    }
+    if start != 10 { return 9 }
     let rows = Array<Entry>()
     rows.append(Entry("a"))
     rows.append(Entry("b"))

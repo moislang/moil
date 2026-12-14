@@ -1,0 +1,5 @@
+package moilang.library.io.stream
+
+interface Flushable {
+    method flush(): bool;
+}

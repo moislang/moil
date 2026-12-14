@@ -1,0 +1,30 @@
+package moilang.library.embedded.telemetry
+import moilang.library.embedded.hal.AnalogInput
+import moilang.library.embedded.hal.SerialWriter
+import moilang.library.collections.queue.RingBuffer
+import moilang.library.binary.Octet
+
+/// One unsigned sample per byte. Backpressure never consumes a pending byte.
+class Telemetry {
+    private var pending: RingBuffer<int>
+    private var octet: Octet
+
+    public constructor(capacity: int) {
+        pending = RingBuffer<int>(capacity, 0)
+        octet = Octet()
+    }
+
+    public method capture(sensor: AnalogInput): bool {
+        if this.pending.isFull() { return false }
+        let value = sensor.sample()
+        if this.octet.valid(value) == false { return false }
+        return this.pending.offer(value)
+    }
+
+    public method transmit(port: SerialWriter): bool {
+        if this.pending.isEmpty() { return false }
+        if port.writeByte(this.pending.peek(-1)) == false { return false }
+        this.pending.dequeue(-1)
+        return true
+    }
+}

@@ -1,0 +1,21 @@
+package moilang.library.io.stream
+import moilang.library.io.stream.ByteReader
+import moilang.library.io.stream.ByteWriter
+import moilang.library.binary.Octet
+import moilang.library.collections.queue.RingBuffer
+
+/// Bounded in-memory byte stream. A read frees one slot for the next write.
+class MemoryStream : ByteReader, ByteWriter {
+    private var bytes: RingBuffer<int>
+    private var octet: Octet
+
+    public constructor(limit: int) {
+        bytes = RingBuffer<int>(limit, 0)
+        octet = Octet()
+    }
+    public method readByte(): int { return this.bytes.dequeue(-1) }
+    public method writeByte(value: int): bool {
+        if this.octet.valid(value) == false { return false }
+        return this.bytes.offer(value)
+    }
+}

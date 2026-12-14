@@ -1,0 +1,18 @@
+package moilang.library.binary
+
+/// Conversion errors use -1 for octets and -129 for signed bytes.
+class Octet {
+    public method valid(value: int): bool { return value >= 0 && value <= 255 }
+
+    public method fromSigned(value: int): int {
+        if value < -128 || value > 127 { return -1 }
+        if value < 0 { return value + 256 }
+        return value
+    }
+
+    public method toSigned(value: int): int {
+        if valid(value) == false { return -129 }
+        if value > 127 { return value - 256 }
+        return value
+    }
+}

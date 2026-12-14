@@ -1,80 +1,12 @@
 package moilang.library.collections.map
 
-class Map<K, V> {
-    private var keys: K[] = []
-    private var values: V[] = []
-
-    public constructor() {}
-
-    public method count(): int { return keys.len() }
-    public method isEmpty(): bool { return keys.len() == 0 }
-
-    public method contains(key: K): bool {
-        var i = 0
-        while i < keys.len() {
-            if keys[i] == key { return true }
-            i = i + 1
-        }
-        return false
-    }
-
-    public method get(key: K, missing: V): V {
-        var i = 0
-        while i < keys.len() {
-            if keys[i] == key { return values[i] }
-            i = i + 1
-        }
-        return missing
-    }
-
-    // True for insertion, false for replacement.
-    public method put(key: K, value: V): bool {
-        var i = 0
-        while i < keys.len() {
-            if keys[i] == key {
-                values[i] = value
-                return false
-            }
-            i = i + 1
-        }
-        keys.push(key)
-        values.push(value)
-        return true
-    }
-
-    public method remove(key: K): bool {
-        var i = 0
-        while i < keys.len() {
-            if keys[i] == key {
-                while i + 1 < keys.len() {
-                    keys[i] = keys[i + 1]
-                    values[i] = values[i + 1]
-                    i = i + 1
-                }
-                keys.pop()
-                values.pop()
-                return true
-            }
-            i = i + 1
-        }
-        return false
-    }
-
-    public method snapshot(): K[] {
-        var result: K[] = []
-        var i = 0
-        while i < keys.len() {
-            result.push(keys[i])
-            i = i + 1
-        }
-        return result
-    }
-
-    /// Copies values in the same order as the keys returned by snapshot.
-    public method valueSnapshot(): V[] {
-        var result: V[] = []
-        var i = 0
-        while i < values.len() { result.push(values[i]); i = i + 1 }
-        return result
-    }
+/// Read-only access. Key and value snapshots correspond until mutation.
+/// Encounter order is specific to each implementation.
+interface Map<K, V> {
+    method count(): int;
+    method isEmpty(): bool;
+    method contains(key: K): bool;
+    method get(key: K, missing: V): V;
+    method snapshot(): K[];
+    method valueSnapshot(): V[];
 }

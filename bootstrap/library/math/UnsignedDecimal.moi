@@ -1,4 +1,5 @@
 package moilang.library.math
+import moilang.library.math.DecimalMagnitude
 
 // Non-negative arbitrary-precision base-10 decimal. The coefficient is an
 // unbounded little-endian digit array and value = coefficient * 10^-scale.
@@ -42,163 +43,48 @@ class UnsignedDecimal {
     }
 
     public method add(other: UnsignedDecimal): UnsignedDecimal {
+        let magnitude = DecimalMagnitude()
         if initialized == false || other.isValid() == false { return invalidValue() }
-        let resultScale = maximum(scaleValue, other.scale())
-        let left = scaledDigits(digits, resultScale - scaleValue)
-        let right = scaledDigits(other.digits, resultScale - other.scale())
-        return UnsignedDecimal(addMagnitude(left, right), resultScale, true)
+        let resultScale = magnitude.maximum(scaleValue, other.scale())
+        let left = magnitude.scaledDigits(digits, resultScale - scaleValue)
+        let right = magnitude.scaledDigits(other.digits, resultScale - other.scale())
+        return UnsignedDecimal(magnitude.addMagnitude(left, right), resultScale, true)
     }
 
     // Returns an invalid value on underflow; callers can inspect isValid().
     public method subtract(other: UnsignedDecimal): UnsignedDecimal {
+        let magnitude = DecimalMagnitude()
         if initialized == false || other.isValid() == false { return invalidValue() }
-        let resultScale = maximum(scaleValue, other.scale())
-        let left = scaledDigits(digits, resultScale - scaleValue)
-        let right = scaledDigits(other.digits, resultScale - other.scale())
-        if compareMagnitude(left, right) < 0 { return invalidValue() }
-        return UnsignedDecimal(subtractMagnitude(left, right), resultScale, true)
+        let resultScale = magnitude.maximum(scaleValue, other.scale())
+        let left = magnitude.scaledDigits(digits, resultScale - scaleValue)
+        let right = magnitude.scaledDigits(other.digits, resultScale - other.scale())
+        if magnitude.compareMagnitude(left, right) < 0 { return invalidValue() }
+        return UnsignedDecimal(magnitude.subtractMagnitude(left, right), resultScale, true)
     }
 
     public method multiply(other: UnsignedDecimal): UnsignedDecimal {
+        let magnitude = DecimalMagnitude()
         if initialized == false || other.isValid() == false { return invalidValue() }
-        return UnsignedDecimal(multiplyMagnitude(digits, other.digits), scaleValue + other.scale(), true)
+        return UnsignedDecimal(magnitude.multiplyMagnitude(digits, other.digits), scaleValue + other.scale(), true)
     }
 
     // Divides at the requested scale and discards fractional digits.
     // A zero divisor or invalid input yields an invalid value.
     public method divideToScale(other: UnsignedDecimal, resultScale: int): UnsignedDecimal {
+        let magnitude = DecimalMagnitude()
         if initialized == false || other.isValid() == false || other.signum() == 0 { return invalidValue() }
-        let shift = other.scale() + resultScale - scaleValue
-        var dividend: int[] = []
-        var divisor: int[] = []
-        if shift >= 0 {
-            dividend = scaledDigits(digits, shift)
-            divisor = trimMagnitude(other.digits)
-        } else {
-            dividend = trimMagnitude(digits)
-            divisor = scaledDigits(other.digits, 0 - shift)
-        }
-        return UnsignedDecimal(divideMagnitude(dividend, divisor), resultScale, true)
+        return UnsignedDecimal(magnitude.quotientAtScale(digits, other.scale() + resultScale - scaleValue, other.digits), resultScale, true)
     }
 
     public method compare(other: UnsignedDecimal): int {
+        let magnitude = DecimalMagnitude()
         if initialized == false || other.isValid() == false { return -2 }
-        let commonScale = maximum(scaleValue, other.scale())
-        return compareMagnitude(scaledDigits(digits, commonScale - scaleValue), scaledDigits(other.digits, commonScale - other.scale()))
+        let commonScale = magnitude.maximum(scaleValue, other.scale())
+        return magnitude.compareMagnitude(magnitude.scaledDigits(digits, commonScale - scaleValue), magnitude.scaledDigits(other.digits, commonScale - other.scale()))
     }
 
     private method invalidValue(): UnsignedDecimal {
         var empty: int[] = []
         return UnsignedDecimal(empty, 0, false)
-    }
-    private method maximum(left: int, right: int): int {
-        if left > right { return left }
-        return right
-    }
-    private method scaledDigits(value: int[], zeros: int): int[] {
-        var result: int[] = []
-        var count = 0
-        while count < zeros { result.push(0); count = count + 1 }
-        var index = 0
-        while index < value.len() { result.push(value[index]); index = index + 1 }
-        return result
-    }
-    private method addMagnitude(left: int[], right: int[]): int[] {
-        var result: int[] = []
-        var carry = 0
-        var index = 0
-        var count = left.len()
-        if right.len() > count { count = right.len() }
-        while index < count {
-            var sum = carry
-            if index < left.len() { sum = sum + left[index] }
-            if index < right.len() { sum = sum + right[index] }
-            result.push(sum % 10)
-            carry = sum / 10
-            index = index + 1
-        }
-        if carry > 0 { result.push(carry) }
-        return result
-    }
-    private method subtractMagnitude(left: int[], right: int[]): int[] {
-        var result: int[] = []
-        var borrow = 0
-        var index = 0
-        while index < left.len() {
-            var digit = left[index] - borrow
-            if index < right.len() { digit = digit - right[index] }
-            borrow = 0
-            if digit < 0 { digit = digit + 10; borrow = 1 }
-            result.push(digit)
-            index = index + 1
-        }
-        return trimMagnitude(result)
-    }
-    private method multiplyMagnitude(left: int[], right: int[]): int[] {
-        var result: int[] = []
-        var index = 0
-        while index < left.len() + right.len() { result.push(0); index = index + 1 }
-        var i = 0
-        while i < left.len() {
-            var carry = 0
-            var j = 0
-            while j < right.len() {
-                let at = i + j
-                let product = result[at] + left[i] * right[j] + carry
-                result[at] = product % 10
-                carry = product / 10
-                j = j + 1
-            }
-            var at = i + right.len()
-            while carry > 0 {
-                let sum = result[at] + carry
-                result[at] = sum % 10
-                carry = sum / 10
-                at = at + 1
-            }
-            i = i + 1
-        }
-        return trimMagnitude(result)
-    }
-    private method divideMagnitude(dividend: int[], divisor: int[]): int[] {
-        var quotient: int[] = []
-        var index = 0
-        while index < dividend.len() { quotient.push(0); index = index + 1 }
-        var remainder: int[] = [0]
-        index = dividend.len() - 1
-        while index >= 0 {
-            remainder = scaledDigits(remainder, 1)
-            remainder[0] = dividend[index]
-            var digit = 0
-            while compareMagnitude(remainder, divisor) >= 0 {
-                remainder = subtractMagnitude(remainder, divisor)
-                digit = digit + 1
-            }
-            quotient[index] = digit
-            index = index - 1
-        }
-        return trimMagnitude(quotient)
-    }
-    private method compareMagnitude(left: int[], right: int[]): int {
-        let a = trimMagnitude(left)
-        let b = trimMagnitude(right)
-        if a.len() < b.len() { return -1 }
-        if a.len() > b.len() { return 1 }
-        var index = a.len() - 1
-        while index >= 0 {
-            if a[index] < b[index] { return -1 }
-            if a[index] > b[index] { return 1 }
-            index = index - 1
-        }
-        return 0
-    }
-    private method trimMagnitude(value: int[]): int[] {
-        var length = value.len()
-        while length > 1 && value[length - 1] == 0 { length = length - 1 }
-        var result: int[] = []
-        var index = 0
-        while index < length { result.push(value[index]); index = index + 1 }
-        if result.len() == 0 { result.push(0) }
-        return result
     }
 }

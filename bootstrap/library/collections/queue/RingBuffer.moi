@@ -1,0 +1,50 @@
+package moilang.library.collections.queue
+
+/// Bounded FIFO. Reserves private slots at construction. Removed slots
+/// are reset to vacant to release references. Nonpositive capacities disable writes.
+class RingBuffer<T> {
+    private var slots: T[] = []
+    private var vacant: T
+    private var head: int = 0
+    private var size: int = 0
+
+    public constructor(limit: int, emptyValue: T) {
+        while slots.len() < limit { slots.push(emptyValue) }
+        vacant = emptyValue
+    }
+
+    public method capacity(): int { return slots.len() }
+    public method count(): int { return size }
+    public method isEmpty(): bool { return size == 0 }
+    public method isFull(): bool { return size == slots.len() }
+
+    public method offer(value: T): bool {
+        if size == slots.len() { return false }
+        slots[(head + size) % slots.len()] = value
+        size = size + 1
+        return true
+    }
+
+    public method peek(missing: T): T {
+        if size == 0 { return missing }
+        return slots[head]
+    }
+
+    public method removeLast(missing: T): T {
+        if size == 0 { return missing }
+        size = size - 1
+        let index = (head + size) % slots.len()
+        let value = slots[index]
+        slots[index] = vacant
+        return value
+    }
+
+    public method dequeue(missing: T): T {
+        if size == 0 { return missing }
+        let value = slots[head]
+        slots[head] = vacant
+        head = (head + 1) % slots.len()
+        size = size - 1
+        return value
+    }
+}

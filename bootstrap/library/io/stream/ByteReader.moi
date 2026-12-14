@@ -1,0 +1,6 @@
+package moilang.library.io.stream
+
+/// Unsigned byte, -1 at EOF, or -2 on a read failure.
+interface ByteReader {
+    method readByte(): int;
+}

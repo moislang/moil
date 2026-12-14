@@ -1,0 +1,23 @@
+package moilang.library.embedded.simulation
+import moilang.library.embedded.hal.SerialWriter
+import moilang.library.binary.Octet
+
+class SimulatedSerial : SerialWriter {
+    private var output: int[] = []
+    private var ready: bool = true
+
+    public constructor() {}
+    public method setReady(enabled: bool): unit { ready = enabled }
+    public method writeByte(value: int): bool {
+        let octet = Octet()
+        if ready == false || octet.valid(value) == false { return false }
+        output.push(value)
+        return true
+    }
+
+    public method count(): int { return output.len() }
+    public method at(index: int): int {
+        if index < 0 || index >= output.len() { return -1 }
+        return output[index]
+    }
+}

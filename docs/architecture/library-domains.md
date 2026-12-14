@@ -5,27 +5,58 @@ small cohesive package instead of acting as a flat dumping ground. Package
 names follow the directory tree, so source layout and import paths stay
 aligned.
 
-```text
-bootstrap/library/
-├── algorithms/
-│   ├── search/       BinarySearch, LinearSearch
-│   └── sorting/      Sorting
-├── collections/
-│   ├── array/        IntArray, IntCell
-│   ├── heap/         BinaryHeap
-│   ├── map/          IntMap, MapEntry
-│   ├── queue/        IntQueue
-│   ├── set/          IntSet
-│   ├── stack/        IntStack
-│   └── tree/         BinaryTree, TreeNode
-├── io/               FileSystem
-├── meta/             MetaNames, MetaRecord, MoiSource
-├── memory/           Option, Region, contracts and smart pointers
-├── net/address/      Ipv4Address
-├── serialization/json/ JsonFrame, JsonWriter
-├── testing/assertions/ Assertions
-└── text/             Regex, RegexProgram
-```
+## Preview packages and migration
+
+The table lists the self-hosted preview contracts. The predecessor compiles
+a smaller subset for the original bootstrap fixtures. Stable inclusion is
+tracked separately in [#81](https://github.com/moislang/moil/issues/81).
+
+| Domain | Contract and migration | Executable project |
+| --- | --- | --- |
+| Core | Replace `NetworkResult<T>` with `Result<T, NetworkError>`. Construct `Success<T, E>(value)` or `Failure<T, E>(reason)`. Check `isSuccess()` or use `valueOr` and `errorOr`. | [applications](../../bootstrap/fixtures/projects/applications/Main.moi) |
+| Collections | Construct `LinearMap<K,V>()` instead of `Map<K,V>()`. Use `Map` and `List` for read-only parameters and `MutableMap` and `MutableList` for mutation. The concrete implementations implement both contracts. Read-only views do not freeze elements. | [PolymorphicCollections](../../bootstrap/fixtures/PolymorphicCollections.moi) |
+| Ordering and sets | `Ordering<T>(less)` uses the same strict ordering for a stable sorted copy and both binary bounds. Only search an array ordered by that comparator. `Set` uses insertion order. `HashSet` requires stable hashes consistent with equality. | [genericCollections](../../bootstrap/fixtures/projects/genericCollections/Main.moi) |
+| Math | Construct `Int128()` or `UInt128()` then call `initialize` with eight 16-bit limbs, least significant first. Both wrap modulo 2^128. Signed comparison uses bit 127. Decimal division truncates toward zero. | [decimalContracts](../../bootstrap/fixtures/projects/decimalContracts/Main.moi) |
+| Binary and network | Replace `net.bytes.ByteBuffer` with `binary.ByteBuffer(values)`. An invalid octet makes the whole copy invalid. `at` returns -1 outside bounds. Use `Octet.fromSigned` to convert legacy signed bytes first. | [portableLibrary](../../bootstrap/fixtures/projects/portableLibrary/Main.moi) |
+| Text and JSON | `Utf8.errorOffset` gives -1 on success or a zero-based byte offset. Truncation reports the missing byte. Invalid keys and strings invalidate the writer until reinitialization. | [portableLibrary](../../bootstrap/fixtures/projects/portableLibrary/Main.moi) |
+| JSON reader | `JsonReader(maxBytes, maxDepth).parse(bytes)` returns `Result<JsonToken[], JsonError>`. It preserves duplicate keys and exact number spellings as spans into the original bytes. | [jsonReader](../../bootstrap/fixtures/projects/jsonReader/Main.moi) |
+| Data and serialization | `CsvRecord` handles one UTF-8 record without a terminator. Empty input represents one empty field. `Hex.decode` and `CsvRecord.decode` return typed results with byte offsets. `MemoryTable` replaces a row by key and selects over an insertion-ordered snapshot. | [applications](../../bootstrap/fixtures/projects/applications/Main.moi) |
+| CLI and automation | `Arguments` accepts option/value pairs. `Settings` decouples consumers from CLI parsing. `Logger` filters by minimum level before calling a sink. `Workflow<T>` executes sequential steps until a nonzero status. | [applications](../../bootstrap/fixtures/projects/applications/Main.moi) |
+| Streams | `MemoryStream` reads FIFO bytes. `BufferedWriter.flush()` retains the suffix after a short write. Callers must flush explicitly and retry when the destination is ready. | [applications](../../bootstrap/fixtures/projects/applications/Main.moi) |
+| Time and embedded | `Interval` consumes a monotonic clock. `Telemetry` takes an eight-bit sensor and serial writer per operation. A full queue prevents sampling. A refused write leaves the oldest byte pending. | [telemetry](../../bootstrap/fixtures/projects/telemetry/Main.moi) |
+
+`RingBuffer<T>` and `FixedStack<T>` allocate their slots at construction.
+Nonpositive capacity disables writes. A rejected write leaves contents intact.
+Removing an element replaces its slot with the supplied vacant value. The
+simulation uses managed arrays and an expanding serial capture. It establishes
+bounded queue behavior on the host. Allocation-free execution, hardware
+interrupts and bare-metal boot remain unqualified.
+
+### JSON token contract
+
+The preview reader validates the complete UTF-8 array, then parses one root
+with an explicit stack. The input size is checked before UTF-8 scanning.
+Depth counts open containers, so a depth limit of zero allows scalars only.
+The scanner validates escapes, paired UTF-16 surrogates and number grammar.
+Tokens identify `object`, `endObject`, `array`, `endArray`, `key`, `string`,
+`number`, `true`, `false` and `null`. A span includes any surrounding quotes
+and excludes the byte at its end. Keep the source bytes unchanged while
+using spans. An error carries an offset, a one-based line and a reason.
+Typed decoding and a stable v1 API remain open under
+[#141](https://github.com/moislang/moil/issues/141).
+
+## Running the contracts
+
+Run `make library-all LIBRARY_CLI=moil` with the self-hosted CLI. The checks
+include real project imports, read-only rejection cases, reflection and Flow.
+On Darwin ARM64 they also link native consumers and check for live allocations
+at exit. Set `LIBRARY_NATIVE=--native` on other supported native hosts.
+`make library-embedded-sim` runs only the telemetry consumer.
+
+`make library-architecture` checks package paths, primary declarations, direct
+imports, domain cycles and transitive host imports from portable domains.
+Its negative tests construct invalid graphs in temporary directories.
+This source check cannot prove the absence of runtime calls or allocations.
 
 `moislang.properties` declares the library root package `moilang.library`, so
 applications can add this folder to `library.paths` and import its packages.
@@ -44,9 +75,9 @@ func main() {
 }
 ```
 
-Console and Runtime are provided by the compiler. The installed native CLI
-also supplies `moilang.library.memory` sources when no project root covers
-them. The retired `builtin` namespace produces MOISL4033 even for unused
+Console and Runtime are provided by the compiler. The installed CLI discovers memory, reflection, flow and collections
+automatically. For the other packages set `library.paths` to the installed
+`libexec/moil/bootstrap/library` directory or a source library root. The retired `builtin` namespace produces MOISL4033 even for unused
 imports. Replace `builtin.io.console` and `builtin.runtime` with the imports
 above. For memory types replace the prefix `builtin.memory` with
 `moilang.library.memory` and keep the rest of the path.
@@ -124,7 +155,7 @@ Braces are literal. The matcher uses active states and a visit stamp per
 input position. For pattern length m and input length n it uses O(m + 1)
 working space and O((m + 1)(n + 1)) time, including nullable loops.
 
-## Domain model
+## Original bootstrap aggregates
 
 - `BinarySearch`, `LinearSearch`, and `Sorting` are stateless domain services
   with instance APIs.

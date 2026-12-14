@@ -7,24 +7,13 @@
 
 ## Package layout
 
-```text
-bootstrap/library/
-├── moislang.properties
-├── algorithms/{search,sorting}/
-├── async/                 # gated on executable async/await support
-├── collections/{array,heap,map,queue,set,stack,tree}/
-├── concurrency/           # gated on threads and atomic runtime primitives
-├── io/                    # byte/text file APIs
-├── net/{address,http}/    # address utilities now; sockets/HTTP gated
-├── serialization/json/    # byte-oriented JSON encoder now
-└── testing/assertions/    # reusable assertion counters
-```
+See the [domain index and migration guide](../architecture/library-domains.md)
+for the self-hosted packages and runnable consumers. The source path determines
+the package path. Each new public type has its own PascalCase file. Use generic
+contracts for reusable operations and preserve concrete element types across
+dispatch and diagnostics.
 
-The source path determines the package path. Each public type stays in its
-own PascalCase `.moi` file. APIs use concrete types; generic collections are
-not claimed while the compiler has no generics.
-
-## Implemented slice
+## Original bootstrap slice
 
 - `collections.queue.IntQueue`, `collections.stack.IntStack`, and
   `collections.set.IntSet` store integers and report explicit empty/missing
@@ -41,24 +30,21 @@ not claimed while the compiler has no generics.
 
 ## Capability gates
 
-The current runtime has no thread creation, synchronization or atomic
-primitive, so `concurrency` APIs must wait rather than present unsynchronized
-state as thread-safe. The compiler parses some async syntax but does not lower
-it to an executable task model, so `async` APIs wait for task scheduling,
-cancellation and error propagation contracts. `net` has no socket syscalls;
-HTTP/client/server APIs wait for a qualified socket runtime. These are future
-package areas, not implemented promises.
+The self-hosted compiler supports generic collections, callable pipelines and
+isolated Pulsar submissions. The integer aggregates remain in use for bootstrap
+compatibility and integer cursors. General threads, atomics, async cancellation
+and sockets need separate execution and ownership evidence. HTTP data models
+do not provide a transport. JSON encoding checks UTF-8. A preview reader emits validated token spans.
+Typed JSON decoding is tracked separately in [#141](https://github.com/moislang/moil/issues/141).
 
-Collections are concrete integer collections until generics, typed hash/equal
-contracts and a compatible bootstrap are available. `JsonWriter` is a JSON
-encoder; parser/decoder APIs remain a follow-up slice after the token/result
-contract and Unicode handling are specified.
+The embedded simulation runs on the host. Keep platform providers and host
+imports out of the portable core. Qualify firmware independently under ADR-0008.
 
 ## Acceptance gates
 
-1. Compile each library source with the pinned bootstrap and preserve source
-   package/path agreement.
-2. Keep domain dependencies one-way and public imports stable.
+1. Check the predecessor subset with the pinned bootstrap and self-hosted
+   packages through external project imports. Verify package and path agreement.
+2. Keep dependencies one-way. Migrate consumers alongside preview API changes.
 3. Exercise collection boundary behavior, JSON escaping/structure, assertion
    accounting, file operations, and IPv4 boundaries in a later fixture slice.
 4. Add `concurrency`, `async`, and socket/HTTP modules only after the compiler

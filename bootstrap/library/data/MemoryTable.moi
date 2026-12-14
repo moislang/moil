@@ -1,0 +1,34 @@
+package moilang.library.data
+import moilang.library.collections.map.LinearMap
+
+/// Insertion-ordered records. The key is computed when a row is stored.
+/// Reinsert a record if its key changes.
+class MemoryTable<K, T> {
+    private var rows: LinearMap<K, T>
+    private var keyOf: func(T) -> K
+
+    public constructor(selector: func(T) -> K) {
+        rows = LinearMap<K, T>()
+        keyOf = selector
+    }
+
+    public method save(row: T): bool {
+        let key = keyOf
+        return this.rows.put(key(row), row)
+    }
+
+    public method find(key: K, missing: T): T { return this.rows.get(key, missing) }
+    public method remove(key: K): bool { return this.rows.remove(key) }
+    public method count(): int { return this.rows.count() }
+
+    public method select(predicate: func(T) -> bool): T[] {
+        let snapshot = this.rows.valueSnapshot()
+        var result: T[] = []
+        var i = 0
+        while i < snapshot.len() {
+            if predicate(snapshot[i]) { result.push(snapshot[i]) }
+            i = i + 1
+        }
+        return result
+    }
+}

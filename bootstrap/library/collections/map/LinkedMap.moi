@@ -1,0 +1,46 @@
+package moilang.library.collections.map
+import moilang.library.collections.map.MutableMap
+import moilang.library.collections.map.Map
+import moilang.library.collections.list.LinkedList
+
+/// Map with linked insertion order and linear key search. Replacing a value keeps its position.
+/// @example let cars = LinkedMap<string, Car>()
+class LinkedMap<K, V> : MutableMap, Map {
+    private var keys: LinkedList<K>
+    private var values: LinkedList<V>
+
+    public constructor() {
+        keys = LinkedList<K>()
+        values = LinkedList<V>()
+    }
+
+    public method count(): int { return this.keys.count() }
+    public method isEmpty(): bool { return this.keys.isEmpty() }
+    public method contains(key: K): bool { return this.keys.indexOf(key) >= 0 }
+    /// Returns the value for key or missing when absent.
+    public method get(key: K, missing: V): V {
+        return this.values.get(this.keys.indexOf(key), missing)
+    }
+
+    /// Returns true on insertion and false on replacement.
+    public method put(key: K, value: V): bool {
+        let i = this.keys.indexOf(key)
+        if i >= 0 { this.values.put(i, value); return false }
+        this.keys.add(key)
+        this.values.add(value)
+        return true
+    }
+
+    public method remove(key: K): bool {
+        let i = this.keys.indexOf(key)
+        if i < 0 { return false }
+        this.keys.discard(i)
+        this.values.discard(i)
+        return true
+    }
+
+    /// Copies keys in insertion order.
+    public method snapshot(): K[] { return this.keys.snapshot() }
+    /// Copies values in the corresponding key order.
+    public method valueSnapshot(): V[] { return this.values.snapshot() }
+}

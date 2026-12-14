@@ -1,0 +1,124 @@
+package moilang.library.collections.map
+import moilang.library.collections.map.MutableMap
+import moilang.library.collections.map.Map
+
+/// Hash table with separate chaining and no iteration order guarantee.
+/// Equal keys must have the same stable hash. Negative hashes are accepted.
+/// @example let names = HashMap<int, string>((id: int) -> id)
+class HashMap<K, V> : MutableMap, Map {
+    private var indexFor: func(K, int[]) -> int
+    private var heads: int[] = []
+    private var next: int[] = []
+    private var keys: K[] = []
+    private var values: V[] = []
+
+    /// @param hasher A stable hash function consistent with key equality.
+    public constructor(hasher: func(K) -> int) {
+        // Bind the concrete key callback once. All dispatch paths use the
+        // same bucket selector, including calls through MutableMap.
+        indexFor = (key, buckets) -> {
+            let slot = hasher(key) % buckets.len()
+            if slot < 0 { return slot + buckets.len() }
+            return slot
+        }
+        this.rebuild(8)
+    }
+
+    public method count(): int { return keys.len() }
+    public method isEmpty(): bool { return keys.len() == 0 }
+
+    private method bucket(key: K): int {
+        let select = this.indexFor
+        return select(key, heads)
+    }
+
+    private method rebuild(size: int): unit {
+        while heads.len() < size { heads.push(-1) }
+        var i = 0
+        while i < heads.len() { heads[i] = -1; i = i + 1 }
+        i = 0
+        while i < keys.len() {
+            let slot = this.bucket(keys[i])
+            next[i] = heads[slot]
+            heads[slot] = i
+            i = i + 1
+        }
+    }
+
+    private method find(key: K): int {
+        var i = heads[this.bucket(key)]
+        while i >= 0 {
+            if keys[i] == key { return i }
+            i = next[i]
+        }
+        return -1
+    }
+
+    public method contains(key: K): bool {
+        return this.find(key) >= 0
+    }
+
+    /// Returns the associated value or missing if the key is absent.
+    public method get(key: K, missing: V): V {
+        let i = this.find(key)
+        if i < 0 { return missing }
+        return values[i]
+    }
+
+    /// Returns true on insertion and false on replacement.
+    public method put(key: K, value: V): bool {
+        let i = this.find(key)
+        if i >= 0 { values[i] = value; return false }
+        if (keys.len() + 1) * 4 > heads.len() * 3 { this.rebuild(heads.len() * 2) }
+        let slot = this.bucket(key)
+        next.push(heads[slot])
+        heads[slot] = keys.len()
+        keys.push(key)
+        values.push(value)
+        return true
+    }
+
+    // Repair the incoming link to a removed or relocated dense entry.
+    private method redirect(i: int, target: int): unit {
+        let slot = this.bucket(keys[i])
+        if heads[slot] == i { heads[slot] = target; return }
+        var p = heads[slot]
+        while p >= 0 {
+            if next[p] == i { next[p] = target; return }
+            p = next[p]
+        }
+    }
+
+    /// Removes one key and releases its entry. Returns false for an absent key.
+    public method remove(key: K): bool {
+        let i = this.find(key)
+        if i < 0 { return false }
+        this.redirect(i, next[i])
+        let last = keys.len() - 1
+        if last != i {
+            this.redirect(last, i)
+            keys[i] = keys[last]
+            values[i] = values[last]
+            next[i] = next[last]
+        }
+        keys.pop()
+        values.pop()
+        next.pop()
+        return true
+    }
+
+    /// Copies keys in the same order as valueSnapshot until the next mutation.
+    public method snapshot(): K[] {
+        var result: K[] = []
+        var i = 0
+        while i < keys.len() { result.push(keys[i]); i = i + 1 }
+        return result
+    }
+
+    public method valueSnapshot(): V[] {
+        var result: V[] = []
+        var i = 0
+        while i < values.len() { result.push(values[i]); i = i + 1 }
+        return result
+    }
+}
