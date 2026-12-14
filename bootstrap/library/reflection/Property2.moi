@@ -1,0 +1,20 @@
+package moilang.library.reflection
+import moilang.library.reflection.Property1
+
+/// A computed property with a dispatch receiver and an extension receiver.
+class Property2<D, E, R> {
+    public var name: string
+    private var reader: func(D, E) -> R
+
+    public constructor(label: string, read: func(D, E) -> R) {
+        name = label
+        reader = read
+    }
+
+    public method get(first: D, second: E): R { let read = reader; return read(first, second) }
+    public method getter(): func(D, E) -> R { return reader }
+    public method bind(first: D): Property1<E, R> {
+        let read = reader
+        return Property1<E, R>(name, (second) -> read(first, second))
+    }
+}

@@ -1,0 +1,48 @@
+package example
+import moilang.library.collections.array.Array
+import moilang.library.collections.set.Set
+import moilang.library.collections.map.Map
+import moilang.library.flow.Flow
+
+class Person { public var name: string }
+func apply<T, U>(value: T, f: func(T) -> U): U { return f(value) }
+
+func main(): int {
+    let prefix = "!"
+    let user = Person("Ana")
+    let names = ["Bob"]
+    let label = (s: string) -> prefix + s + user.name + names[0]
+    if label("A") != "!AAnaBob" { return 1 }
+    if apply(user, (v) -> v.name) != "Ana" { return 2 }
+    let list = Array<Person>()
+    list.append(user)
+    list.append(Person("Bob"))
+    let plan: Flow<string> = list.flow().map((p) -> p.name)
+    list.append(Person("Other"))
+    if plan.reduce("", (text, name) -> text + name) != "AnaBob" { return 3 }
+    if plan.limit((s) -> s != "Bob").count() != 1 { return 4 }
+    if plan.filter((s) -> s == "Bob").firstOr("") != "Bob" { return 5 }
+    let unique = Set<string>()
+    unique.add("a")
+    unique.add("b")
+    if unique.flow().map((s) -> s == "b").count((b) -> b) != 1 { return 6 }
+    let named = Map<int, string>()
+    named.put(1, "name")
+    if named.flow().anyMatch((s) -> s == "name") == false { return 7 }
+    let visits = [0]
+    let lazy = plan.map((s) -> { visits[0] = visits[0] + 1; return s + prefix }).limit(1)
+    if lazy.firstOr("") != "Ana!" || lazy.count() != 1 || visits[0] != 2 { return 8 }
+    if plan.reduce(0, (total, s) -> total + 1) != 2 { return 9 }
+    if plan.toList().at(1, "") != "Bob" { return 10 }
+    let bang = (s) -> s + "!"
+    let identity: func(string) -> string = (s) -> s
+    let combined = (s: string) -> identity(bang(s))
+    let items = Flow.from(["a","a","b"])
+    let output = items.distinct().toMap((s) -> s, (s) -> combined(s))
+    if output.get("b","") != "b!" || output.count() != 2 { return 11 }
+    let keys = Flow.fromKeys(output)
+    if keys.skip(1).firstOr("") != "b" { return 12 }
+    let numbers = items.map((s) -> { if s == "b" { return 2 } return 1 })
+    if numbers.sum() != 4 { return 13 }
+    return 0
+}

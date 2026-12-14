@@ -1,0 +1,25 @@
+package moilang.library.reflection
+
+/// A statically resolved type descriptor created by Type::class.
+class Class<T> {
+    public var name: string
+    public var size: int
+    private var fieldNames: string[]
+    private var methodNames: string[]
+
+    /// Returns a fresh list of public fields in declaration order.
+    public method fields(): string[] {
+        var result: string[] = []
+        var i = 0
+        while i < fieldNames.len() { result.push(fieldNames[i]); i = i + 1 }
+        return result
+    }
+
+    /// Returns a fresh list of public methods.
+    public method methods(): string[] {
+        var result: string[] = []
+        var i = 0
+        while i < methodNames.len() { result.push(methodNames[i]); i = i + 1 }
+        return result
+    }
+}

@@ -10,6 +10,7 @@ bootstrap/src/frontend/Lex.moi|root|native
 bootstrap/src/frontend/Parse.moi|root|native
 bootstrap/src/frontend/ParseDecl.moi|root|native
 bootstrap/src/codegen/Emit.moi|root|native
+bootstrap/src/codegen/Callable.moi|root|native
 bootstrap/src/codegen/Reflection.moi|root|native
 bootstrap/src/codegen/EmitExpr.moi|root|native
 bootstrap/src/codegen/EmitStmt.moi|root|native

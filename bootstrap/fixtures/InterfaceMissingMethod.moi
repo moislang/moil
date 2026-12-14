@@ -4,7 +4,7 @@ interface ProcessorArchitecture {
     method code(): int
 }
 
-class UnknownArchitecture implements ProcessorArchitecture {
+class UnknownArchitecture : ProcessorArchitecture {
 }
 
 func main(): int { return 0 }

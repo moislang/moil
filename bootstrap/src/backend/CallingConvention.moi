@@ -6,13 +6,13 @@ interface CallingConvention {
     method canEmitNative(): bool
 }
 
-class Aapcs64CallingConvention implements CallingConvention {
+class Aapcs64CallingConvention : CallingConvention {
     method name(): string { return "AAPCS64" }
     method stackAlignment(): int { return 16 }
     method canEmitNative(): bool { return true }
 }
 
-class SysvAmd64CallingConvention implements CallingConvention {
+class SysvAmd64CallingConvention : CallingConvention {
     method name(): string { return "SysV AMD64" }
     method stackAlignment(): int { return 16 }
     method canEmitNative(): bool { return false }

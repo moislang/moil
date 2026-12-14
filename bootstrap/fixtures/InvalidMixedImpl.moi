@@ -2,7 +2,7 @@ package bootstrap.fixture
 trait HasCode {
     method code(): int
 }
-class Encoded implements HasCode {
+class Encoded : HasCode {
     method code(): int { return 42 }
 }
 impl HasCode for Encoded {

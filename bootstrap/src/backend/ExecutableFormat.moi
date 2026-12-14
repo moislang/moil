@@ -9,7 +9,7 @@ interface ExecutableFormat {
     method canEmitNative(): bool
 }
 
-class MachOExecutableFormat implements ExecutableFormat {
+class MachOExecutableFormat : ExecutableFormat {
     method name(): string { return "Mach-O" }
     method textSection(): string { return ".section __TEXT,__text,regular,pure_instructions" }
     method constSection(): string { return ".section __TEXT,__const" }
@@ -18,7 +18,7 @@ class MachOExecutableFormat implements ExecutableFormat {
     method canEmitNative(): bool { return true }
 }
 
-class ElfExecutableFormat implements ExecutableFormat {
+class ElfExecutableFormat : ExecutableFormat {
     method name(): string { return "ELF" }
     method textSection(): string { return ".section .text" }
     method constSection(): string { return ".section .rodata" }

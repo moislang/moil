@@ -4,11 +4,11 @@ interface Architecture {
     method code(): int
 }
 
-class Aarch64Architecture implements Architecture {
+class Aarch64Architecture : Architecture {
     method code(): int { return 64 }
 }
 
-class X64Architecture implements Architecture {
+class X64Architecture : Architecture {
     method code(): int { return 86 }
 }
 

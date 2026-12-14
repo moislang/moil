@@ -433,6 +433,9 @@ class AnalysisResult {
         if cx.error_phase == 48 { code = 4032 }
         if cx.error_phase == 49 { code = 4033 }
         if cx.error_phase == 50 { code = 4034 }
+        if cx.error_phase == 54 { code = 4038 }
+        if cx.error_phase == 53 { code = 4037 }
+        if cx.error_phase == 52 { code = 4036 }
         if cx.error_phase == 51 { code = 4035 }
         var start = cx.error_start
         var end = cx.error_end
@@ -470,6 +473,11 @@ class AnalysisResult {
         if end < start { end = start }
         diagnosticCodes.push(code)
         var message = errorMessage(code)
+        if code == 4012 && cx.error_expected > 0 && cx.error_expected <= bg.fn_ns.len() {
+            let required = cx.error_expected - 1
+            let name = reflectionText(source, bg.fn_ns[required], bg.fn_nl[required])
+            message = "Missing or incompatible method '" + name + "'. Implement the public method with the declared signature."
+        }
         if code == 2001 {
             if cx.error_expected == 1 { message = "expected identifier" }
             if cx.error_expected == 18 { message = "expected ')'" }
@@ -510,7 +518,10 @@ class AnalysisResult {
         if code == 4009 { return "invalid unary or index operand type" }
         if code == 4010 { return "condition must have type bool" }
         if code == 4011 { return "return type does not match declaration" }
-        if code == 4012 { return "type does not satisfy declared contract" }
+        if code == 4038 { return "Invalid member reference. Check the public member, receiver and reflection imports" }
+        if code == 4037 { return "Cannot capture this value safely in a lambda" }
+        if code == 4036 { return "Expected ':' before the contract name, e.g. class Car : Automobile" }
+        if code == 4012 { return "Class does not satisfy the contract. Implement all required public methods with matching signatures." }
         if code == 4018 { return "duplicate implementation for type and trait" }
         if code == 4015 { return "binding requires a type or initializer" }
         if code == 4016 { return "type argument does not satisfy trait bound" }

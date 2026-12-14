@@ -210,6 +210,13 @@ struct CompilerState {
     public var ir_integer_binaries: TypedIrIntegerBinary[]
     public var ir_integer_binary_index: int[]
     public var irExpressionTypes: int[]
+    public var signatures: CallableSignature[]
+    public var lambdas: CallableBody[]
+    public var closures: CallableBody[]
+    // Closed task types and their source spans, checked after closure emission.
+    public var taskProofs: int[]
+    public var hasFlowTasks: bool
+    public var emittingClosure: bool
     public var irInstances: TypedIrInstance[]
     public var activeInstance: int
     public var ir_direct_calls: TypedIrDirectCall[]
@@ -290,6 +297,7 @@ struct CompilerState {
     public var ti_arg_count: int[]
     public var ti_arg: int[]
     public var impl_owner: int[]
+    public var inlineContract: bool[]
     public var impl_ns: int[]
     public var impl_nl: int[]
     public var fd_init: int[]

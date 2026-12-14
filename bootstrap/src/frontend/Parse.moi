@@ -246,6 +246,7 @@ func parseInterpolation(src: int[], bg: CompilerState, cx: CompilerContext): int
 }
 
 func parsePrimary(src: int[], bg: CompilerState, cx: CompilerContext): int {
+    if atTok(bg, cx, 17) && lambdaAhead(bg, cx.pos) { return parseLambda(src, bg, cx) }
     if cx.failed != 0 { return -1 }
     let k = kindOf(bg, cx)
     if k == 2 {
@@ -319,7 +320,7 @@ func typeArgumentsAhead(src: int[], bg: CompilerState, cx: CompilerContext, call
         else if k == 46 { depth = depth - 2 }
         else if k != 1 && k != 25 && k != 21 && k != 22 && k != 39 { return false }
         cursor = cursor + 1
-        if depth <= 0 { return depth == 0 && cursor < bg.tk.len() && bg.tk[cursor] == 17 }
+        if depth <= 0 { return depth == 0 && cursor < bg.tk.len() && (bg.tk[cursor] == 17 || (cursor + 1 < bg.tk.len() && bg.tk[cursor] == 23 && bg.tk[cursor + 1] == 23)) }
     }
     return false
 }
@@ -344,7 +345,13 @@ func parsePostfix(src: int[], bg: CompilerState, cx: CompilerContext, lhs: int):
         if cx.failed != 0 {
             go = 0
         } else {
-            if atTok(bg, cx, 26) {
+            if atTok(bg, cx, 23) && peekKind(bg, cx, 1) == 23 {
+                bump(cx)
+                bump(cx)
+                if atTok(bg, cx, 1) == false && atTok(bg, cx, 50) == false { fail(cx); return -1 }
+                cur = node(bg, 62, bg.ts[cx.pos], cur, bg.tn[cx.pos], cx.pos)
+                bump(cx)
+            } else if atTok(bg, cx, 26) {
                 bump(cx)
                 if kindOf(bg, cx) != 1 {
                     cx.error_expected = 1
@@ -552,6 +559,16 @@ func genericTypeArg(bg: CompilerState, ty: int, index: int): int {
 
 func substituteGenericType(bg: CompilerState, owner: int, ty: int, instance: int): int {
     if isGenericTypeCode(instance) == false { return ty }
+    if ty >= 7000000 && ty - 7000000 < bg.signatures.len() {
+        let signature = ty - 7000000
+        var parameters: int[] = []
+        var p = 0
+        while p < bg.signatures[signature].parameters.len() {
+            parameters.push(substituteGenericType(bg, owner, bg.signatures[signature].parameters[p], instance))
+            p = p + 1
+        }
+        return callableType(bg, parameters, substituteGenericType(bg, owner, bg.signatures[signature].result, instance))
+    }
     var parameter = 0
     var index = 0
     while index < bg.tp_scope.len() {
@@ -603,6 +620,7 @@ func internGenericType(bg: CompilerState, base: int, arguments: int[]): int {
 }
 
 func parseType(src: int[], bg: CompilerState, cx: CompilerContext): int {
+    if atTok(bg, cx, 9) { return parseCallableType(src, bg, cx) }
     if cx.failed != 0 { return 0 }
     if atTok(bg, cx, 39) { bump(cx) }
     if kindOf(bg, cx) != 1 {

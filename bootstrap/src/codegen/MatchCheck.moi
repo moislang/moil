@@ -130,6 +130,11 @@ func implementsContract(src: int[], bg: CompilerState, contractType: int, concre
 }
 
 func incompatibleTypes(src: int[], bg: CompilerState, want: int, got: int): bool {
+    if got >= 7000000 || want >= 7000000 {
+        if want == got || want == 0 { return false }
+        if got < 7000000 || want <= 0 || want > bg.st_kind.len() { return true }
+        return callbackMatches(src, bg, want - 1, bg.signatures[got - 7000000]) == false
+    }
     let wantedWidth = integerWidth(want)
     let actualWidth = integerWidth(got)
     if wantedWidth > 0 && actualWidth > 0 { return wantedWidth < actualWidth }
@@ -317,7 +322,8 @@ func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerConte
         var owner = bg.fn_own[fn]
         if owner < 0 { owner = 0 - fn - 1 }
         let classType = substituteGenericType(bg, owner, paramTypeAt(bg, fn, i), instance)
-        let wanted = substituteGenericType(bg, methodScope, classType, explicitTypes)
+        var wanted = substituteGenericType(bg, methodScope, classType, explicitTypes)
+        if explicitTypes == 0 && wanted >= 7000000 { wanted = partialSignature(bg, methodScope, wanted, keys, inferredValues) }
         contextualConstructor(src, bg, arg, wanted)
         emitExpr(src, bg, cx, code, fat, fb, arg)
         if cx.failed != 0 { return 0 }
@@ -428,6 +434,17 @@ func inferGenericType(src: int[], bg: CompilerState, owner: int, want: int, got:
         values.push(got)
         return 1
     }
+    if want >= 7000000 && got >= 7000000 {
+        let left = want - 7000000
+        let right = got - 7000000
+        if bg.signatures[left].parameters.len() != bg.signatures[right].parameters.len() { return 0 }
+        var p = 0
+        while p < bg.signatures[left].parameters.len() {
+            if inferGenericType(src, bg, owner, bg.signatures[left].parameters[p], bg.signatures[right].parameters[p], keys, values) == 0 { return 0 }
+            p = p + 1
+        }
+        return inferGenericType(src, bg, owner, bg.signatures[left].result, bg.signatures[right].result, keys, values)
+    }
     if isArrayType(want) {
         if isArrayType(got) == false { return 0 }
         return inferGenericType(src, bg, owner, elementType(want), elementType(got), keys, values)
@@ -459,7 +476,10 @@ func emitArgsAndInferGeneric(src: int[], bg: CompilerState, cx: CompilerContext,
     let argc = consCount(bg, args)
     index = 0
     while index < argc {
-        emitExpr(src, bg, cx, code, fat, fb, scopeArgAt(bg, args, index))
+        let arg = scopeArgAt(bg, args, index)
+        let expectedArg = paramTypeAt(bg, fn, index)
+        if expectedArg >= 7000000 { contextualConstructor(src, bg, arg, partialSignature(bg, owner, expectedArg, keys, inferredValues)) }
+        emitExpr(src, bg, cx, code, fat, fb, arg)
         if cx.failed != 0 { return 0 }
         if inferGenericType(src, bg, owner, paramTypeAt(bg, fn, index), cx.expr_ty, keys, inferredValues) == 0 {
             typeFail(src, cx, 10, start)
@@ -628,7 +648,7 @@ func exprStart(bg: CompilerState, nd: int): int {
     if nd < 0 { return 0 }
     let k = bg.nk[nd]
     if k == 1 || k == 2 { return bg.nb[nd] }
-    if k == 3 || k == 4 { return bg.na[nd] }
+    if k == 3 || k == 4 || k == 61 || k == 62 { return bg.na[nd] }
     if k == 5 { return tokenStart(bg, bg.nd[nd]) }
     if k == 6 { return exprStart(bg, bg.nb[nd]) }
     if k == 7 { return exprStart(bg, bg.nb[nd]) }
@@ -690,6 +710,23 @@ func taskSnapshotSafe(src: int[], bg: CompilerState, ty: int): bool {
         if previous == index {
             if isArrayType(current) {
                 types.push(elementType(current))
+            } else if current >= 7000000 {
+                // Closures sharing a structural signature can reach the same
+                // call through variables. Prove every possible environment.
+                var closure = 0
+                var matched = false
+                while closure < bg.closures.len() {
+                    if bg.closures[closure].signature == current {
+                        matched = true
+                        var capture = 0
+                        while capture < bg.closures[closure].types.len() {
+                            types.push(bg.closures[closure].types[capture])
+                            capture = capture + 1
+                        }
+                    }
+                    closure = closure + 1
+                }
+                if matched == false { return false }
             } else if current > 0 {
                 let owner = genericTypeBase(bg, current)
                 if owner < 0 || owner >= bg.st_kind.len() { return false }
@@ -697,7 +734,7 @@ func taskSnapshotSafe(src: int[], bg: CompilerState, ty: int): bool {
                 var localRule = 0
                 while localRule < bg.impl_owner.len() {
                     if bg.impl_owner[localRule] == owner &&
-                       isWord(src, bg.impl_ns[localRule], bg.impl_nl[localRule], 9, 76, 111, 99, 97, 108, 79, 110, 108, 121, 0, 0, 0) { return false }
+                       (reflectionWord(src, bg.impl_ns[localRule], bg.impl_nl[localRule], "LocalOnly") || reflectionWord(src, bg.impl_ns[localRule], bg.impl_nl[localRule], "Exclusive") || reflectionWord(src, bg.impl_ns[localRule], bg.impl_nl[localRule], "Releasable")) { return false }
                     localRule = localRule + 1
                 }
                 if kind == 2 || kind == 4 {
@@ -731,7 +768,21 @@ func taskSnapshotSafe(src: int[], bg: CompilerState, ty: int): bool {
 }
 
 func checkTaskCapture(src: int[], bg: CompilerState, cx: CompilerContext, ty: int, start: int, length: int): unit {
-    if cx.failed != 0 || taskSnapshotSafe(src, bg, ty) { return }
-    typeFail(src, cx, 35, start)
-    cx.error_end = start + length
+    if cx.failed != 0 { return }
+    bg.taskProofs.push(ty)
+    bg.taskProofs.push(start)
+    bg.taskProofs.push(length)
+}
+
+func validateTaskProofs(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+    var i = 0
+    while i < bg.taskProofs.len() && cx.failed == 0 {
+        if taskSnapshotSafe(src, bg, bg.taskProofs[i]) == false {
+            let start = bg.taskProofs[i + 1]
+            typeFail(src, cx, 35, start)
+            cx.error_end = start + bg.taskProofs[i + 2]
+            return
+        }
+        i = i + 3
+    }
 }

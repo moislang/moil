@@ -1,0 +1,32 @@
+package example
+import moilang.library.flow.Flow
+import moilang.library.io.Console
+import moilang.library.collections.array.Array
+
+class Entry { public var label: string }
+func show(s: string): unit { Console.println(s) }
+
+func main(): int {
+    let rows = Array<Entry>()
+    rows.append(Entry("a"))
+    rows.append(Entry("b"))
+    rows.append(Entry("c"))
+    let prefix = ["ok"]
+    let consume: func(Entry) -> unit = (row) -> {
+        Console.println(prefix[0] + row.label)
+        row.label = "worker"
+    }
+    let plan = rows.flow().limit(2)
+    if plan.parallelForEach(8, consume) != 2 { return 1 }
+    if plan.parallelForEach(0, consume) != 0 { return 2 }
+    plan.map((row) -> row.label).forEachAsync(show)
+    prefix[0] = "changed"
+    if rows.at(0, Entry("")).label != "a" { return 3 }
+    let empty: string[] = []
+    if Flow.from(empty).parallelForEach(2, show) != 0 { return 4 }
+    Flow.from([true, false]).forEachAsync((value) -> {
+        if value { Console.println("yes") }
+    })
+    Flow.from([7]).parallelForEach(1, (n) -> { Console.println(n) })
+    return 0
+}

@@ -1,0 +1,43 @@
+package example
+import moilang.library.collections.array.Array
+import moilang.library.collections.set.Set
+import moilang.library.collections.map.Map
+import moilang.library.flow.Flow
+
+func twice(x: int): int { return x * 2 }
+func transform(f: func(int) -> int, n: int): int { return f(n) }
+class Runner {
+    public method run(f: func() -> int): int { return f() }
+}
+
+func main(): int {
+    let runner = Runner()
+    let noop = () -> {}
+    noop()
+    let identity: func(bool) -> bool = (b) -> { return b }
+    if identity(true) == false { return 9 }
+    let offset = 2
+    let plus = (n: int) -> { return n + offset }
+    let doubleIt = twice
+    if runner.run(() -> { return 10 }) != 10 { return 1 }
+    if transform(doubleIt, plus(19)) != 42 { return 2 }
+    let list = Array<int>()
+    list.append(1)
+    list.append(2)
+    list.append(3)
+    let plan: Flow<int> = list.flow().map((n) -> { return n * 2 })
+    if plan.count((n) -> n > 2) != 2 { return 3 }
+    if plan.limit((n) -> n < 5).sum() != 6 { return 4 }
+    if plan.reduce(0, (a, b) -> { return a + b }) != 12 { return 5 }
+    if plan.anyMatch((n) -> n == 6) == false { return 6 }
+    let positive = (n) -> n > 0
+    if plan.limit(positive).count(positive) != 3 { return 10 }
+    if plan.limit(1).sum() != 2 { return 11 }
+    let unique = Set<int>()
+    unique.add(2)
+    if unique.flow().map(twice).sum() != 4 { return 7 }
+    let named = Map<string, int>()
+    named.put("a", 2)
+    if named.flow().filter((n) -> n > 1).count() != 1 { return 8 }
+    return 0
+}

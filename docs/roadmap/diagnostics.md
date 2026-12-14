@@ -43,7 +43,7 @@ needs a recorded regression probe.
 | `MOISL4030` | Wrong number of explicit type arguments in a call | Self-hosted | Call site | `InvalidGenericCallArity` |
 | `MOISL4031` | Type arguments cannot be determined from inputs | Self-hosted | Opening `(` of the call | `InvalidGenericMissingType` |
 | `MOISL4017` | Method call through a generic type parameter without a trait bound | No reference differential: the pinned `moil` rejects the generic declaration | Method name | `InvalidGenericUnboundMethod` |
-| `MOISL4018` | Duplicate implementation of the same trait for one class, including a mixed `implements`/`impl` declaration | No reference differential: the pinned `moil` does not check this compiler subset | Trait name in the later declaration | `InvalidDuplicateImpl`, `InvalidMixedImpl` |
+| `MOISL4018` | Duplicate implementation of the same trait for one class, including a mixed `:`/`impl` declaration | No reference differential: the pinned `moil` does not check this compiler subset | Trait name in the later declaration | `InvalidDuplicateImpl`, `InvalidMixedImpl` |
 | `MOISL4019` | A function with an explicit non-`unit` return type can finish without a value; loops may run zero times and both `if` arms must return | `MOISL0142` | Function name | `InvalidMissingReturn` |
 | `MOISL4020` | Duplicate method name in one type, including a class method repeated in an `impl` | No reference differential for this compiler subset | Later method name | `InvalidDuplicateGenericMethod`, `InvalidClassImplMethod` |
 | `MOISL4021` | A top-level call names multiple imported functions with no local-package winner | No reference differential for package-scoped function lookup | Called name, mapped to its file | `homonyms/AmbiguousMain.moi` |
@@ -55,6 +55,9 @@ needs a recorded regression probe.
 | `MOISL5004` | Direct native runtime access bypasses memory isolation | Native compilation with runtime declarations appended | Called method name, phase 36 | `InvalidPulsarAddress`, line 4, bytes 68..73 |
 | `MOISL5005` | Incompatible access or escaping pointer loan | Self-hosted subset | Owner or view name | `PointerOverlap`, `PointerEscape`, `PointerOwnerWrite` |
 | `MOISL4012` | Type does not satisfy its declared interface or trait contract (missing method, wrong arity or signature) | None: `moil check` v0.3.0 accepts the interface fixtures and rejects the trait fixtures earlier with `MOISL0102` | Contract name in the declaration | `InterfaceMissingMethod`, `InterfaceWrongSignature`, `TraitMissingMethod`, `TraitWrongArity` |
+| `MOISL4036` | Expected `:` before a class contract | New | Obsolete declaration keyword | `test-reflection-flow.py` |
+| `MOISL4038` | Invalid class or property reference, inaccessible member or missing descriptor import | New | Referenced member | `test-reflection-flow.py` |
+| `MOISL4037` | Unsafe capture of an exclusive, pointer or releasable value in a lambda | New | Captured identifier | `test-reflection-flow.py` |
 | `MOISL4013` | Reserved for a missing, duplicated, or parameterized entry. Not emitted | No seed diagnostic | — | none |
 | `MOISL4014` | Reserved for a duplicate top-level function. Not emitted: phase 16 prints `MOISL3001` | `MOISL0120` | Duplicate name | none |
 | `MOISL6017` | Nested library dependencies exceed the 16-level limit | No reference diagnostic | Project properties path | nested library graph |

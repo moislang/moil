@@ -78,6 +78,11 @@ with TemporaryDirectory() as directory:
         (reflection, "User name title Reflect true false true 42 Ana -1 4 name=Ana;age=42; id=7;"),
         (flow, "1 4 8 8 12"),
         (fixtures / "FlowCollections.moi", ""),
+        (fixtures / "CallableFlow.moi", ""),
+        (fixtures / "GenericFlow.moi", ""),
+        (fixtures / "MemberReferences.moi", ""),
+        (fixtures / "GenericTasks.moi", "7 a b oka okb yes"),
+        (fixtures / "InstanceReflection.moi", ""),
     ]:
         outputs = [run(cli, "run", source).stdout]
         if args.native:
@@ -86,7 +91,77 @@ with TemporaryDirectory() as directory:
             values = output.split()
             if source == flow:
                 values.sort(key=int)
+            if source.name == "GenericTasks.moi":
+                values.sort()
             assert values == expected.split(), (source, output)
+    # The standalone analyzer does not load library imports. Compile these
+    # through the project resolver and check the user-facing diagnostic.
+    invalid = work / "BadReference.moi"
+    references = (fixtures / "MemberReferences.moi").read_text()
+    unsafe = """package example
+import moilang.library.flow.Flow
+trait LocalOnly {}
+class Secret { public var name: string = "invalid" }
+impl LocalOnly for Secret {}
+func main(): int {
+    let secret = Secret()
+    Flow.from(["a"]).forEachAsync((s) -> { secret.name = s })
+    return 0
+}
+"""
+    for program, code in [
+        (references.replace("User::name", "User::secret"), 4038),
+        (references.replace("User::label", "User::hidden"), 4038),
+        (references.replace("user::name", "user::missing"), 4038),
+        (references.replace("key.get(user)", 'key.get("wrong")'), 4007),
+        (unsafe, 5003),
+        (unsafe.replace('Flow.from(["a"]).forEachAsync((s) -> { secret.name = s })',
+                        'Flow.from([secret]).parallelForEach(2, (s) -> { s.name = "x" })'), 5003),
+    ]:
+        invalid.write_text(program)
+        error = run(cli, "run", invalid, success=False)
+        assert f"MOISL{code}" in error.stdout + error.stderr, error
+        assert "BadReference.moi:" in error.stdout + error.stderr, error
+
+    car = "package example\nclass Car : Automobile {}\ninterface Automobile { method beep(); }\nfunc main(): int { return 0 }\n"
+    reject(car, 4012)
+    reject(car.replace("{}", "{ private method beep() {} }"), 4012)
+    for keyword in ("extends", "implements"):
+        reject(car.replace(": Automobile", keyword + " Automobile"), 4036)
+    callback = "package example\nfunc main(): int { let f = (x) -> x + 1 return f(true) }\n"
+    reject(callback, 4007)
+    reject(callback.replace("f(true)", "f()"), 4006)
+    reject(callback.replace("x + 1", "x"), 4031)
+    reject("""package example
+trait Exclusive {}
+class Box { public var value: int = 42 }
+impl Exclusive for Box {}
+func main(): int {
+    let box = Box()
+    let f = () -> box.value
+    return f()
+}
+""", 4037)
+    # Prove literal queries have the exact cost of the constants they replace.
+    probe = work / "Projection.moi"
+    query = """package example
+class Meta { public var unusedName: int = 7 public var fieldName: int = 2 }
+func main(): int {
+    let obj = Meta()
+    if obj.fieldsOf()[1] != "fieldName" { return 1 }
+    if obj.hasField("unusedName") == false { return 2 }
+    return obj.fieldsOf().len() + obj.sizeOf()
+}
+"""
+    probe.write_text(query)
+    run(cli, "build", probe, "-o", work / "projection.mlbc")
+    probe.write_text(query.replace("obj.fieldsOf()[1]", '"fieldName"')
+                     .replace('obj.hasField("unusedName")', "true")
+                     .replace("obj.fieldsOf().len()", "2").replace("obj.sizeOf()", "8"))
+    run(cli, "build", probe, "-o", work / "constants.mlbc")
+    assert (work / "projection.mlbc").read_bytes() == (work / "constants.mlbc").read_bytes()
+    reject(query.replace("obj.sizeOf()", "obj.sizeOf(1)"), 4034)
+    reject(query.replace("obj.sizeOf()", 'obj.get<int>(obj.typeOf(), 0)'), 4035)
     source = reflection.read_text()
     reject(source.replace("@Reflect", ""), 4035)
     reject(source.replace("import moilang.library.reflection.Reflection", ""), 4034)
@@ -102,13 +177,14 @@ with TemporaryDirectory() as directory:
            "class Other { public static method read(x: Owner): int { return x.id } }\n"
            "func main(): int { return 0 }\n", 4023)
     if args.native:
-        binary = compile_native(fixtures / "FlowProgress.moi")
-        for _ in range(10):
-            run(binary)
-            for number in (1, 2):
-                assert (work / f"{number}.ok").read_text() == "42"
-                for suffix in ("ready", "ok"):
-                    (work / f"{number}.{suffix}").unlink()
+        for case in ("FlowProgress.moi", "GenericTaskProgress.moi"):
+            binary = compile_native(fixtures / case)
+            for _ in range(10):
+                run(binary)
+                for number in (1, 2):
+                    assert (work / f"{number}.ok").read_text() == "42"
+                    for suffix in ("ready", "ok"):
+                        (work / f"{number}.{suffix}").unlink()
     if args.benchmark:
         benchmark()
     print("Reflection and Flow checks passed")

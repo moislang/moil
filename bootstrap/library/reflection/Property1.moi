@@ -1,0 +1,16 @@
+package moilang.library.reflection
+import moilang.library.reflection.Property0
+
+/// A property such as User::name with one explicit receiver.
+class Property1<T, R> {
+    public var name: string
+    private var reader: func(T) -> R
+
+    public method get(receiver: T): R { let read = reader; return read(receiver) }
+    /// Use the generated getter as a mapper in a Flow.
+    public method getter(): func(T) -> R { return reader }
+    public method bind(receiver: T): Property0<R> {
+        let read = reader
+        return Property0<R>(name, () -> read(receiver))
+    }
+}

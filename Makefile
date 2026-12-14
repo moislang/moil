@@ -31,7 +31,7 @@ SHA256 = $(shell command -v sha256sum > /dev/null 2>&1 && echo sha256sum || echo
 COMPILER_ROOT := bootstrap/src
 LIBRARY_ROOT := bootstrap/library
 # The seed lacks self-hosted byte conversions and pointer traits.
-SEED_LIBRARY_FILES = find $(LIBRARY_ROOT) -type f -name '*.moi' ! -path '$(LIBRARY_ROOT)/meta/*' ! -path '$(LIBRARY_ROOT)/memory/*' ! -path '$(LIBRARY_ROOT)/flow/*' -print
+SEED_LIBRARY_FILES = find $(LIBRARY_ROOT) -type f -name '*.moi' ! -path '$(LIBRARY_ROOT)/meta/*' ! -path '$(LIBRARY_ROOT)/memory/*' ! -path '$(LIBRARY_ROOT)/flow/*' ! -path '$(LIBRARY_ROOT)/reflection/*' -print
 LIBRARY_ROOT_FIXTURES := LibrarySearch LibrarySorting LibraryIntArray LibraryBinaryHeap LibraryBinaryTree LibraryIntMap
 ROOT_PROJECT := $(BUILD_DIR)/root-project
 
@@ -234,9 +234,9 @@ bootstrap-oop: bootstrap-build
 	$(COMPILER_BUNDLE) bootstrap/fixtures/TraitDispatch.moi $(BUILD_DIR)/TraitDispatch.mlbc
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/TraitDispatch.mlbc run; test "$$?" -eq 86
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InterfaceMissingMethod.moi $(BUILD_DIR)/InterfaceMissingMethod.mlbc > $(BUILD_DIR)/interface-missing.txt; then echo "expected missing interface method"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/interface-missing.txt | grep -Fqx "error[MOISL4012]: type does not satisfy declared contract at line 4, span 72..76"
+	tr '\r' '\n' < $(BUILD_DIR)/interface-missing.txt | grep -Fqx "error[MOISL4012]: type does not satisfy declared contract at line 7, span 115..136"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InterfaceWrongSignature.moi $(BUILD_DIR)/InterfaceWrongSignature.mlbc > $(BUILD_DIR)/interface-signature.txt; then echo "expected interface signature mismatch"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/interface-signature.txt | grep -Fqx "error[MOISL4012]: type does not satisfy declared contract at line 4, span 72..76"
+	tr '\r' '\n' < $(BUILD_DIR)/interface-signature.txt | grep -Fqx "error[MOISL4012]: type does not satisfy declared contract at line 7, span 124..145"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/TraitMissingMethod.moi $(BUILD_DIR)/TraitMissingMethod.mlbc > $(BUILD_DIR)/trait-missing.txt; then echo "expected missing trait method"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/trait-missing.txt | grep -Fqx "error[MOISL4012]: type does not satisfy declared contract at line 4, span 68..72"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/TraitWrongArity.moi $(BUILD_DIR)/TraitWrongArity.mlbc > $(BUILD_DIR)/trait-arity.txt; then echo "expected trait arity mismatch"; exit 1; fi
@@ -492,7 +492,7 @@ bootstrap-generics: bootstrap-build
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidDuplicateImpl.moi $(BUILD_DIR)/invalidDuplicateImpl.mlbc > $(BUILD_DIR)/duplicate-impl-error.txt; then echo "expected duplicate impl failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/duplicate-impl-error.txt | grep -Fqx "error[MOISL4018]: duplicate implementation for type and trait at line 10, span 156..163"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMixedImpl.moi $(BUILD_DIR)/invalidMixedImpl.mlbc > $(BUILD_DIR)/mixed-impl-error.txt; then echo "expected mixed impl failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/mixed-impl-error.txt | grep -Fqx "error[MOISL4018]: duplicate implementation for type and trait at line 8, span 146..153"
+	tr '\r' '\n' < $(BUILD_DIR)/mixed-impl-error.txt | grep -Fqx "error[MOISL4018]: duplicate implementation for type and trait at line 8, span 137..144"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericBoundForward.moi $(BUILD_DIR)/invalidGenericBoundForward.mlbc > $(BUILD_DIR)/generic-bound-forward-error.txt; then echo "expected generic bound forwarding failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/generic-bound-forward-error.txt | grep -Fqx "error[MOISL4016]: type argument does not satisfy trait bound at line 14, span 260..261"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericMethodBound.moi $(BUILD_DIR)/invalidGenericMethodBound.mlbc > $(BUILD_DIR)/generic-method-bound-error.txt; then echo "expected generic method bound failure"; exit 1; fi
@@ -923,9 +923,13 @@ install-native-cli:
 	install -m 755 "$(MOIL_NATIVE_CORE)" "$(DESTDIR)$(PREFIX)/libexec/moil/moil-core"
 	install -m 644 bootstrap/runtime-modules.list "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/"
 	install -m 644 bootstrap/runtime/*.moi "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/runtime/"
-	@for dir in memory memory/contract memory/pointer flow collections/array collections/map collections/set collections/queue collections/stack collections/tree collections/heap; do \
+	@for dir in memory memory/contract memory/pointer flow reflection collections/array collections/map collections/set collections/queue collections/stack collections/tree collections/heap; do \
 		install -d "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/library/$$dir" && \
 		install -m 644 bootstrap/library/$$dir/*.moi "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/library/$$dir/" || exit 1; \
+	done
+	# Retire the four legacy descriptor modules on upgrades as well.
+	@for old in KClass KProperty0 KProperty1 KProperty2; do \
+		$(RM) "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/library/reflection/$$old.moi" || exit 1; \
 	done
 	install -m 755 scripts/moil "$(DESTDIR)$(PREFIX)/bin/moil"
 

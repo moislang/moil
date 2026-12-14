@@ -17,3 +17,4 @@ If GitHub cannot be read or written, do read-only investigation and prepare the 
 - Use camelCase for properties, variables, arguments, and method parameters. Follow the compiler architecture rule for functions and methods.
 - Never add co-authorship or AI attribution to commits or pull requests. The configured Git user is the sole author.
 - Refer to compiler predecessor and toolchain sources through Git repository identities, not relative paths to sibling checkouts. Do not disclose private toolchain details in public issues.
+- Use generics whenever possible for every general-purpose method, function, class and interface. Preserve type arguments in analysis, diagnostics and editor features. Keep concrete specializations only where semantics or measured performance require them.

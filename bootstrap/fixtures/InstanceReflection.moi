@@ -1,0 +1,50 @@
+package example
+
+interface Named { method title(): string }
+@Custom
+class User : Named {
+    public var age: int = 42
+    private var secret: int = 9
+    public method title(): string { return "Ana" }
+    public method check(): bool { return this.hasField("age") }
+}
+@Reflect
+class Dynamic {
+    public var age: int = 42
+    private var secret: int = 9
+}
+class CustomName {
+    public method typeOf(): string { return "custom" }
+}
+class Counter {
+    public var calls: int = 0
+    public method next(): User { calls = calls + 1 return User() }
+}
+class Box<T> { public var value: T }
+func inspect<T>(value: T): string {
+    var result = value.typeOf()
+    comptime for field in value.fieldsOf() {
+        result = result + "." + field.name + "=" + "${field.get(value)}"
+    }
+    return result
+}
+func main(): int {
+    let user = User()
+    if user.typeOf() != "User" || user.sizeOf() != 8 { return 1 }
+    if user.fieldsOf().len() != 1 || user.fieldsOf()[0] != "age" { return 2 }
+    if user.methodsOf().len() != 2 || user.methodsOf()[0] != "title" { return 3 }
+    if user.annotationsOf()[0] != "Custom" { return 4 }
+    if user.implements<Named>() == false || user.check() == false { return 5 }
+    if user.hasField("secret") || user.get<int>("secret", -1) != -1 { return 6 }
+    if user.get<int>("age", -1) != 42 || user.get<string>("age", "missing") != "missing" { return 7 }
+    let key = "age"
+    let dynamic = Dynamic()
+    if dynamic.hasField(key) == false || dynamic.get<int>(key, -1) != 42 { return 8 }
+    if CustomName().typeOf() != "custom" { return 9 }
+    let counter = Counter()
+    if counter.next().typeOf() != "User" || counter.calls != 1 { return 10 }
+    if inspect(user) != "User.age=42" { return 11 }
+    let box = Box<int>(7)
+    if box.get<int>("value", 0) != 7 || inspect(box) != "Box<int32>.value=7" { return 12 }
+    return 0
+}

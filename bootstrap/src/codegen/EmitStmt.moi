@@ -49,6 +49,14 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
         cx.expr_ty = -3
         return
     }
+    if k == 62 {
+        emitMemberReference(src, bg, cx, code, fat, fb, nd)
+        return
+    }
+    if k == 61 {
+        emitCallable(src, bg, cx, code, bg.lambdas[bg.nb[nd]])
+        return
+    }
     if k == 4 {
         let slot = findLocal(src, bg, cx, bg.na[nd], bg.nb[nd])
         if slot >= 0 {
@@ -59,9 +67,8 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
         }
         let fn = findFunc(src, bg, bg.na[nd], bg.nb[nd])
         if fn >= 0 {
-            code.push(1)
-            pushI64(code, fn)
-            cx.expr_ty = 0
+            if bg.fn_async[fn] != 0 || bg.fn_pulsar[fn] != 0 { fail(cx); return }
+            emitCallable(src, bg, cx, code, namedCallable(bg, fn))
             return
         }
         fail(cx)
@@ -151,6 +158,9 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
         return
     }
     if k == 9 {
+        let index = bg.nc[nd]
+        if index >= 0 && bg.nk[index] == 1 && bg.na[index] >= 0 &&
+           foldReflectionList(src, bg, cx, code, bg.nb[nd], bg.na[index]) { return }
         emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
         let recvType = cx.expr_ty
         emitExpr(src, bg, cx, code, fat, fb, bg.nc[nd])
@@ -209,6 +219,31 @@ func emitStmt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
 // Both a binding and a return annotation can constrain an otherwise
 // underdetermined constructor. Never replace explicit type arguments.
 func contextualConstructor(src: int[], bg: CompilerState, init: int, expected: int): unit {
+    if init >= 0 && bg.nk[init] == 61 && expected > 0 && expected <= bg.st_kind.len() && (bg.st_kind[expected - 1] == 2 || bg.st_kind[expected - 1] == 4) {
+        var fn = 0
+        while fn < bg.fn_own.len() {
+            if bg.fn_own[fn] == expected - 1 {
+                var params: int[] = []
+                while params.len() + 1 < bg.fn_ar[fn] { params.push(paramTypeAt(bg, fn, params.len())) }
+                contextualConstructor(src, bg, init, callableType(bg, params, callResultType(bg, fn)))
+                return
+            }
+            fn = fn + 1
+        }
+    }
+    if init >= 0 && bg.nk[init] == 61 && expected >= 7000000 {
+        let id = bg.nb[init]
+        let parameters = bg.lambdas[id].names.len()
+        if parameters != bg.signatures[expected - 7000000].parameters.len() { return }
+        var i = 0
+        while i < parameters {
+            if bg.tk[bg.lambdas[id].names[i] + 1] == 23 && bg.signatures[bg.lambdas[id].signature - 7000000].parameters[i] != bg.signatures[expected - 7000000].parameters[i] { return }
+            i = i + 1
+        }
+        // The body is checked against this result type during emission.
+        bg.lambdas[id].signature = expected
+        return
+    }
     if init < 0 || bg.nk[init] != 7 { return }
     let callee = bg.nb[init]
     if callee < 0 || bg.nk[callee] != 4 { return }
@@ -297,9 +332,11 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         if bg.nb[nd] >= 0 {
             contextualConstructor(src, bg, bg.nb[nd], cx.ret_ty)
             emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
+            if bg.emittingClosure && cx.ret_ty == 0 { cx.ret_ty = cx.expr_ty }
             if checkReturnType(src, bg, cx, nd, cx.expr_ty) != 0 { return }
         } else {
             code.push(5)
+            if bg.emittingClosure && cx.ret_ty == 0 { cx.ret_ty = -4 }
             if checkReturnType(src, bg, cx, nd, -4) != 0 { return }
         }
         releaseBindings(src, bg, cx, code, fat, fb, cx.firstBinding, releaseSource(src, bg, cx, bg.nb[nd]))
@@ -639,4 +676,19 @@ func emitUnit(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         index = index + 1
     }
     bg.activeInstance = -1
+    validateTaskProofs(src, bg, cx)
+    bg.emittingClosure = true
+    var closure = 0
+    while closure < bg.closures.len() && cx.failed == 0 {
+        bg.fn_off.push(bg.allc.len())
+        bg.fn_len.push(bg.closures[closure].compiled.len())
+        bg.fn_loc.push(bg.closures[closure].locals)
+        var j = 0
+        while j < bg.closures[closure].compiled.len() {
+            bg.allc.push(bg.closures[closure].compiled[j])
+            j = j + 1
+        }
+        closure = closure + 1
+    }
+    bg.emittingClosure = false
 }

@@ -1,13 +1,28 @@
-# Static reflection and integer Flow
+# Static reflection and generic Flow
 
 ## Specialization
 
-Import `moilang.library.reflection.Reflection`. The compiler resolves queries
-during typed lowering. No runtime registry is maintained.
+Call queries directly on a value without importing a library. The compiler
+uses its static type after generic specialization. A declared method of
+the same name takes precedence. For queries without a value, import
+`moilang.library.reflection.Reflection` and use the static form below.
+No runtime registry or hidden fields are added to instances.
+
+For example, `user.typeOf()`, `user.sizeOf()`, `user.implements<Named>()`
+and `user.hasField("age")` produce constants. On a local variable,
+`user.fieldsOf().len()` and `user.methodsOf()[0]` can produce the count
+and name directly. The same optimization applies to `user.annotationsOf()`.
+A receiver with side effects, such as `create().typeOf()`, runs once.
+
+`user.get<int>("age", -1)` resolves the public field at compile time.
+The value comes from the object at runtime. The fallback is evaluated
+once and used for a missing, private or incompatible field. A dynamic
+key in `user.get<int>(key, -1)` or `user.hasField(key)` requires `@Reflect`.
+A local or parameter supports `comptime for field in user.fieldsOf()` as
+shown below.
 
 ```moi
 package example
-import moilang.library.reflection.Reflection
 
 class User {
     public var name: string = "Ana"
@@ -16,7 +31,7 @@ class User {
 
 func describe<T>(value: T): string {
     var result = ""
-    comptime for field in Reflection.fieldsOf<T>() {
+    comptime for field in value.fieldsOf() {
         result = result + field.name + "=" + "${field.get(value)}" + ";"
     }
     return result
@@ -53,6 +68,52 @@ including strings. The compiler emits comparisons at each lookup site for
 eligible fields only. No discovery of dynamically loaded classes is provided.
 A missing annotation produces MOISL4035. Invalid queries produce MOISL4034.
 
+## Typed member references
+
+Import the descriptor used by each expression. The compiler resolves the
+receiver and the declaration, substitutes type arguments and generates a
+getter with a fixed field offset or method target. References can be saved
+and passed as values. No `@Reflect` annotation or runtime name search is
+required. Creating a descriptor and retaining a bound receiver have a cost.
+
+```moi
+package example
+import moilang.library.reflection.Class
+import moilang.library.reflection.Property0
+import moilang.library.reflection.Property1
+import moilang.library.reflection.Property2
+import moilang.library.flow.Flow
+
+class User {
+    public var name: string = "Ana"
+    public method label(suffix: string): string { return name + suffix }
+}
+
+func main(): int {
+    let user = User()
+    let metadata: Class<User> = User::class
+    let current: Property0<string> = user::name
+    let key: Property1<User, string> = User::name
+    let label: Property2<User, string, string> = User::label
+    user.name = "Bia"
+    if current.get() != key.get(user) { return 1 }
+    if label.bind(user).get("!") != "Bia!" { return 2 }
+    let names = Flow.from([user]).map(key.getter())
+    if names.firstOr("") != "Bia" { return 3 }
+    return 0
+}
+```
+
+`Class<T>` exposes `name`, `size`, `fields()` and `methods()`. The name lists
+contain public declarations and each accessor returns a copy. An instance
+reference uses its static type. A property retains its name. Calling `get`
+reads the current value. `bind` fixes the first receiver and `getter()`
+returns a callable. Computed getters are synchronous, non-generic public
+instance methods with a result and at most one explicit parameter. That
+parameter acts as the second receiver. They run on each read and may have
+side effects. Private, missing and unsupported members report MOISL4038.
+The descriptors provide read access only.
+
 ## Pipelines
 
 ```moi
@@ -76,35 +137,52 @@ func main(): int {
 }
 ```
 
-Flow snapshots the input once. Building a branch copies the stage list
-and shares the snapshot and callbacks. Traversals use independent cursor
-state. Map and filter run in order without intermediate data arrays. `firstOr` and
+Flow factories copy the input sequence once. A generic stage wraps its upstream
+producer and forwards values on demand. Returning false from the downstream
+sink stops the traversal. Each traversal creates its own counters and sets. Map and filter run in order without intermediate data arrays. `firstOr` and
 `anyMatch` stop early. `toArray` copies results. `count`, `sum`, `reduce` and
 `forEach` are synchronous. Negative skips do nothing and nonpositive limits
 yield no values.
 
-Use pure mappers and predicates for repeatability. Synchronous callbacks can
-mutate their own state. Keep a cursor local to one reader. For an IntConsumer,
-`forEachAsync(sink)` submits one isolated Pulsar task. The return value of
-`parallelForEach(workers, sink)` counts submitted tasks, capped at 16 per call.
-Nonpositive worker counts and empty sources submit none. Skip and limit use
-one task to preserve global ordering. Otherwise each chunk has its own data
-and callback snapshot. Keep effects independent across chunks. Shared files
-and output devices require application coordination. Captures must pass the
-compiler's isolation checks. Submission provides no join, cancellation or
-result channel. The runtime drains tasks at exit. Parallel execution depends
-on the native host. Copying chunks may outweigh the benefit for small inputs.
+Use pure mappers and predicates for repeatability. The legacy integer
+adapter remains available for nominal callbacks, `sum`, `cursor` and `sorted`.
+
+### Isolated generic terminals
+
+`Flow<T>.forEachAsync(consumer)` accepts a `func(T) -> unit` and schedules
+one task for nonempty output. `parallelForEach(workers, consumer)` returns
+the task count, bounded by the output length, the requested count and 16.
+Nonpositive worker counts and empty inputs submit nothing.
+
+```moi
+let plan = Flow.from(["one", "two", "three"]).limit(2)
+plan.forEachAsync((word) -> { Console.println(word) })
+let tasks = plan.parallelForEach(2, (word) -> { Console.println(word) })
+```
+
+The caller materializes the ordered pipeline once before submitting work.
+Only the consumer runs in the workers. Each receives a snapshot of its
+batch and captured environment. The compiler requires a closed element
+type and checks the reachable graph, including closure captures, before
+emitting an executable. This proof is conservative across callbacks with
+the same signature. LocalOnly, Exclusive and Releasable data cannot travel
+in a snapshot. Invalid captures report MOISL5003.
+
+Chunk order is local. External effects such as writes to a shared file
+need application coordination. Submission provides no join or result
+channel. The runtime drains tasks at exit. Physical concurrency depends
+on the native host. The VM checks results and the native progress fixture
+requires two workers to observe each other. Snapshot and scheduling costs
+can outweigh the benefit on small inputs.
 
 Run `make test-reflection-flow` with a matching installed CLI. The fixtures
 under `bootstrap/fixtures/projects` include a serializer and consumer examples.
 
 ## Collections
 
-Use a typed factory to start a pipeline. This API specializes the streamed
-elements to int. Map keys or values outside the projection can be generic.
+Use a typed factory to start a pipeline. The projected type becomes the element type of `Flow<T>`.
 Factories take an independent snapshot once. Do not mutate the collection
-during snapshot creation. After that, the source, each traversal and the
-collected output can evolve independently.
+during snapshot creation. The snapshot is shallow. Objects referenced by the elements remain shared.
 
 ```moi
 package example
@@ -131,15 +209,15 @@ func main(): int {
 
 | Factory | Source | Order |
 | --- | --- | --- |
-| fromList / fromIntArray | Array&lt;int&gt; / IntArray | Index |
-| fromSet | Set&lt;int&gt; | Insertion |
-| fromQueue / fromStack | Queue&lt;int&gt; / Stack&lt;int&gt; | Dequeue / pop |
-| fromHeap | MinHeap&lt;int&gt; | Removal by priority |
-| fromKeys / fromValues | Map&lt;int, V&gt; / Map&lt;K, int&gt; | Key insertion |
+| fromList / fromIntArray | Array&lt;T&gt; / IntArray | Index |
+| fromSet | Set&lt;T&gt; | Insertion |
+| fromQueue / fromStack | Queue&lt;T&gt; / Stack&lt;T&gt; | Dequeue / pop |
+| fromHeap | MinHeap&lt;T&gt; | Removal by priority |
+| fromKeys / fromValues | Map&lt;K, V&gt; | Key insertion |
 | fromTreeKeys | Tree&lt;V&gt; | Ascending key |
 
-`distinct()` retains the first occurrence using a traversal-local hash set.
-Like skip and limit, it uses one ordered task for parallelForEach. `sorted()`
+`distinct()` retains the first occurrence using a traversal-local `Set<T>`.
+For integer pipelines, `sorted()`
 is an eager barrier that consumes the preceding stages once in O(n log n)
 time and returns a reusable sorted snapshot. A heap snapshot also takes
 O(n log n) time. Other source snapshots take linear time.
@@ -148,5 +226,61 @@ O(n log n) time. Other source snapshots take linear time.
 `toSet()` retains insertion order. `toMap(keyMapper, valueMapper)` preserves
 the first position of each key and stores its last value. Collectors write
 directly to a fresh collection. The current generic Set and Map use linear
-lookups, so collecting many unique keys can take quadratic time. Use distinct
-when only deduplication is needed. See the executable FlowCollections fixture.
+lookups, so collecting many unique keys can take quadratic time. This cost also applies to generic `distinct()`. See the executable FlowCollections fixture.
+
+## Function values and collection pipelines
+
+Import `moilang.library.flow.Flow` alongside the collection. Calling
+`.flow()` on `Array<T>`, `Set<T>`, `Stack<T>`, `Queue<T>` or `MinHeap<T>` creates
+a `Flow<T>`. A `Map<K, V>` produces a `Flow<V>`. Use `Flow.fromKeys(map)` for
+a `Flow<K>`. An `IntArray` or the keys of a `Tree<V>` produce a `Flow<int>`.
+The mapper result determines the next element type. The initial value
+determines the accumulator type of `reduce<A>`.
+
+```moi
+let labels = Flow.from(["Ana", "Bob"]).map((name) -> name + "!")
+let total = labels.reduce(0, (count, label) -> count + 1)
+let flags = labels.map((label) -> label == "Ana!").toList()
+```
+
+```moi
+package example
+import moilang.library.collections.array.Array
+import moilang.library.flow.Flow
+
+func doubleIt(n: int): int { return n * 2 }
+func apply(f: func(int) -> int, n: int): int { return f(n) }
+
+func main(): int {
+    let list = Array<int>()
+    list.append(1)
+    list.append(2)
+    let f = doubleIt
+    let pipeline = list.flow().map(f).limit((x) -> x < 5)
+    if pipeline.count((x) -> x > 2) != 1 { return 1 }
+    let sum = pipeline.reduce(0, (a, b) -> { return a + b })
+    if sum != apply(f, 3) { return 2 }
+    return 0
+}
+```
+
+`limit(n)` takes up to n elements. `limit(predicate)` ends the traversal
+before the first rejected element. `count()` counts all elements.
+`filter`, `anyMatch` and `count(predicate)` use boolean predicates.
+`forEach` accepts a callback returning unit. A zero-argument block such
+as `() -> {}` has type `func() -> unit`. Lambda parameters take their types from the
+expected signature, including type arguments inferred from earlier arguments.
+Without context, binary operations with literals can constrain a parameter.
+Annotate ambiguous parameters such as `(x: string) -> x` or provide a typed
+binding. An unconstrained parameter produces MOISL4031.
+
+Closures retain values including strings, arrays, objects and other functions.
+Captured arrays and objects share references. Keep mutations synchronized
+when sharing data. The compiler rejects direct captures of exclusive,
+pointer and releasable values (MOISL4037). Pulsar has separate isolation
+checks as described above.
+
+Declare contracts with `class Car : Automobile { ... }`. Separate multiple
+contracts with commas. Each required method needs a visible implementation
+with the matching signature. Explicit `impl Trait for Type` blocks remain
+available. The query `Reflection.implements<T, U>()` retains its method name.

@@ -4,7 +4,7 @@ interface ProcessorArchitecture {
     method code(bits: int): int
 }
 
-class UnknownArchitecture implements ProcessorArchitecture {
+class UnknownArchitecture : ProcessorArchitecture {
     method code(bits: bool): int { return 0 }
 }
 

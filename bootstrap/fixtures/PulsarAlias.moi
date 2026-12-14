@@ -5,7 +5,7 @@ interface Observer {
     method check(a: int[], b: int[]): unit
 }
 
-class Reader implements Observer {
+class Reader : Observer {
     var offset: int
     public method check(a: int[], b: int[]): unit {
         a[0] = a[0] + offset

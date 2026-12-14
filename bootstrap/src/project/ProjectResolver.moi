@@ -68,6 +68,11 @@ class ProjectResolver {
                     if directory == "" { directory = "bootstrap/library/memory" }
                     model.addRoot(PackageName(text.bytesOf("moilang.library.memory")), ProjectPath(text.bytesOf(directory)), 1)
                 }
+                if text.underPackage(name, text.bytesOf("moilang.library.reflection")) && model.longestRoot(name, text) < 0 {
+                    var directory = Runtime.environment("MOIL_REFLECTION_ROOT")
+                    if directory == "" { directory = "bootstrap/library/reflection" }
+                    model.addRoot(PackageName(text.bytesOf("moilang.library.reflection")), ProjectPath(text.bytesOf(directory)), 1)
+                }
                 if text.underPackage(name, text.bytesOf("moilang.library.flow")) && model.longestRoot(name, text) < 0 {
                     var directory = Runtime.environment("MOIL_FLOW_ROOT")
                     if directory == "" { directory = "bootstrap/library/flow" }

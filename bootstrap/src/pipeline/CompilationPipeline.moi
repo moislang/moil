@@ -32,7 +32,14 @@ func writeImage(src: int[], bg: CompilerState, cx: CompilerContext, image: int[]
     i = 0
     while i < bg.fn_loc.len() {
         var fn = i
-        if i < bg.fn_ns.len() { scopeWriteFnName(src, bg, image, i) }
+        let closure = i - bg.fn_ns.len() - bg.irInstances.len()
+        if closure >= 0 {
+            let name = textBytes(closureName(closure) + "." + callableMethod(bg.signatures[bg.closures[closure].signature - 7000000]))
+            pushU32(image, name.len())
+            var j = 0
+            while j < name.len() { image.push(name[j]); j = j + 1 }
+            pushU32(image, bg.signatures[bg.closures[closure].signature - 7000000].parameters.len() + 1)
+        } else if i < bg.fn_ns.len() { scopeWriteFnName(src, bg, image, i) }
         else {
             fn = bg.irInstances[i - bg.fn_ns.len()].functionIndex
             // Internal names cannot collide with a source identifier.
@@ -46,7 +53,7 @@ func writeImage(src: int[], bg: CompilerState, cx: CompilerContext, image: int[]
                 k = k + 1
             }
         }
-        pushU32(image, bg.fn_ar[fn])
+        if closure < 0 { pushU32(image, bg.fn_ar[fn]) }
         pushU32(image, bg.fn_loc[i])
         pushU32(image, bg.fn_len[i])
         var j = 0
@@ -101,7 +108,7 @@ func recordFailure(src: int[], bg: CompilerState, cx: CompilerContext, failure: 
         failure.push(start + bg.tn[cx.error_token])
         return
     }
-    if cx.error_phase == 3 || cx.error_phase == 19 || cx.error_phase == 30 || cx.error_phase == 31 || cx.error_phase == 32 || cx.error_phase == 33 || cx.error_phase == 34 || cx.error_phase == 35 || cx.error_phase == 36 || cx.error_phase == 37 || cx.error_phase == 38 || cx.error_phase == 39 || cx.error_phase == 40 || cx.error_phase == 41 || cx.error_phase == 42 || cx.error_phase == 43 || cx.error_phase == 44 || cx.error_phase == 45 || cx.error_phase == 46 || cx.error_phase == 47 || cx.error_phase == 48 || cx.error_phase == 49 || cx.error_phase == 50 || cx.error_phase == 51 { failure.push(cx.error_end); return }
+    if cx.error_phase == 3 || cx.error_phase == 19 || cx.error_phase == 30 || cx.error_phase == 31 || cx.error_phase == 32 || cx.error_phase == 33 || cx.error_phase == 34 || cx.error_phase == 35 || cx.error_phase == 36 || cx.error_phase == 37 || cx.error_phase == 38 || cx.error_phase == 39 || cx.error_phase == 40 || cx.error_phase == 41 || cx.error_phase == 42 || cx.error_phase == 43 || cx.error_phase == 44 || cx.error_phase == 45 || cx.error_phase == 46 || cx.error_phase == 47 || cx.error_phase == 48 || cx.error_phase == 49 || cx.error_phase == 50 || cx.error_phase == 51 || cx.error_phase == 52 || cx.error_phase == 53 || cx.error_phase == 54 { failure.push(cx.error_end); return }
     failure.push(start + 1)
 }
 
@@ -128,7 +135,7 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
         scopeImportFiles: scope.importFiles, scopeImportStarts: scope.importStarts,
         scopeImportCounts: scope.importCounts,
         tk: [], ts: [], tn: [], tv: [], tl: [],
-        nk: [], na: [], nb: [], nc: [], nd: [], ir_integers: [], ir_integer_index: [], ir_integer_binaries: [], ir_integer_binary_index: [], irExpressionTypes: [], irInstances: [], activeInstance: -1, ir_direct_calls: [], ir_direct_call_index: [], ir_return_blocks: [], ir_return_block_index: [], ir_local_return_blocks: [], ir_local_return_block_index: [], ir_if_return_blocks: [], ir_if_return_block_index: [], ir_while_return_blocks: [], ir_while_return_block_index: [], cfg_ops: [], cfg_blocks: [], cfg_functions: [], cfg_function_index: [],
+        nk: [], na: [], nb: [], nc: [], nd: [], ir_integers: [], ir_integer_index: [], ir_integer_binaries: [], ir_integer_binary_index: [], irExpressionTypes: [], signatures: [], lambdas: [], closures: [], taskProofs: [], hasFlowTasks: false, emittingClosure: false, irInstances: [], activeInstance: -1, ir_direct_calls: [], ir_direct_call_index: [], ir_return_blocks: [], ir_return_block_index: [], ir_local_return_blocks: [], ir_local_return_block_index: [], ir_if_return_blocks: [], ir_if_return_block_index: [], ir_while_return_blocks: [], ir_while_return_block_index: [], cfg_ops: [], cfg_blocks: [], cfg_functions: [], cfg_function_index: [],
         loc_slot: [], loc_ns: [], loc_nl: [], loc_ty: [], loc_mut: [], nline: [], parse_line: 0,
         fd_st: [], fd_ns: [], fd_nl: [], fd_ty: [],
         st_ns: [], st_nl: [],
@@ -139,7 +146,7 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
         pool_b: [], pool_s: [], pool_n: [],
         allc: [],
         fn_own: [], fn_async: [], fn_pulsar: [], fn_static: [], constructors: [],
-        fn_return_ty: [], st_kind: [], st_tp_count: [], typeApplications: [], ti_base: [], ti_arg_start: [], ti_arg_count: [], ti_arg: [], impl_owner: [], impl_ns: [], impl_nl: [], fd_init: [], privateFields: [], privateMethods: [],
+        fn_return_ty: [], st_kind: [], st_tp_count: [], typeApplications: [], ti_base: [], ti_arg_start: [], ti_arg_count: [], ti_arg: [], impl_owner: [], inlineContract: [], impl_ns: [], impl_nl: [], fd_init: [], privateFields: [], privateMethods: [],
         annotationTokens: [], annotationStarts: [], annotationLengths: [],
         reflectedField: -1, hasFieldLoops: false, reflectedBinding: -1, reflectedType: 0,
         va_ns: [], va_nl: [], va_en: [],
@@ -234,7 +241,7 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
         recordFailure(src, bg, cx, failure)
         return 1
     }
-    if bg.fn_loc.len() != bg.fn_ns.len() + bg.irInstances.len() {
+    if bg.fn_loc.len() != bg.fn_ns.len() + bg.irInstances.len() + bg.closures.len() {
         fail(cx)
         if analysisMode != 0 { analysis.capture(src, bg, cx, lexerCursor, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }

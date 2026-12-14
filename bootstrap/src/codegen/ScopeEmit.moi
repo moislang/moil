@@ -144,7 +144,11 @@ func scopeCallOp(bg: CompilerState, code: int[], fn: int, argc: int, launch: int
 }
 
 func specializedCall(bg: CompilerState, cx: CompilerContext, code: int[], fn: int, argc: int, launch: int, receiver: int, types: int, start: int): unit {
-    if launch != 0 { scopeCallOp(bg, code, fn, argc, launch); return }
+    if launch != 0 {
+        let worker = irInstanceTarget(bg, cx, fn, receiver, types, start)
+        scopeCallOp(bg, code, worker, argc, launch)
+        return
+    }
     let target = irInstanceTarget(bg, cx, fn, receiver, types, start)
     if target == fn { scopeCallOp(bg, code, fn, argc, launch); return }
     code.push(33)
@@ -314,7 +318,26 @@ func emitInstanceMethod(src: int[], bg: CompilerState, cx: CompilerContext, code
         return 1
     }
     if arityMismatch(src, bg, cx, m, consCount(bg, args) + 1, 1, ns) != 0 { return 1 }
+    if bg.st_nl[st] == 4 && flowLibraryType(src, bg, cx, st, "Flow") &&
+       (reflectionWord(src, ns, nl, "parallelForEach") || reflectionWord(src, ns, nl, "forEachAsync")) {
+        bg.hasFlowTasks = true
+        if irClosedType(bg, ty, 0) == false || launch != 0 { typeFail(src, cx, 35, ns); return 1 }
+        let element = genericTypeArg(bg, ty, 0)
+        checkTaskCapture(src, bg, cx, element, ns, nl)
+        let consumer = scopeArgAt(bg, args, consCount(bg, args) - 1)
+        checkTaskCapture(src, bg, cx, callableType(bg, [element], -4), exprStart(bg, consumer), 1)
+    }
     if launch != 0 || bg.fn_pulsar[m] != 0 {
+        // The uninstantiated library template has no provable element type.
+        // Never emit a task there. Closed instances emit the real launch
+        // and validate the whole batch including the callback environment.
+        if launch != 0 && bg.activeInstance < 0 && irClosedType(bg, ty, 0) == false &&
+           flowLibraryType(src, bg, cx, st, "FlowBatch") && cx.owner >= 0 &&
+           flowLibraryType(src, bg, cx, cx.owner, "Flow") {
+            code.push(52)
+            cx.expr_ty = -4
+            return 1
+        }
         checkTaskCapture(src, bg, cx, ty, rs, rn)
         if cx.failed != 0 { return 1 }
     }
@@ -346,6 +369,10 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
     if callee < 0 { return 0 }
     let ck = bg.nk[callee]
     if ck == 10 {
+        if args < 0 && launch == 0 && bg.na[callee] == 0 && bg.nb[callee] >= 0 && bg.nk[bg.nb[callee]] == 7 &&
+           (reflectionWord(src, bg.nc[callee], bg.nd[callee], "len") || reflectionWord(src, bg.nc[callee], bg.nd[callee], "length")) &&
+           foldReflectionList(src, bg, cx, code, bg.nb[callee], -2) { return 1 }
+        if emitInstanceReflection(src, bg, cx, code, fat, fb, nd, launch) { return 1 }
         let ns = bg.nc[callee]
         let nl = bg.nd[callee]
         // A declared method such as Box.get() takes precedence over array
@@ -382,7 +409,7 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
             } else {
                 let slot = findLocal(src, bg, cx, rs, rn)
                 let ty = localTypeOf(bg, cx, slot)
-                if ty > 0 && isArrayType(ty) == false {
+                if ty > 0 && ty < 7000000 && isArrayType(ty) == false {
                     var st = genericTypeBase(bg, ty)
                     if ty >= 1000000 && ty < 2000000 {
                         var parameter = 0
@@ -423,20 +450,37 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
                             parameter = parameter + 1
                         }
                     }
-                    if m >= 0 {
-                        return emitInstanceMethod(src, bg, cx, code, fat, fb, nd, launch, ty, st, m, false)
+                    if st >= 0 && st < bg.st_kind.len() {
+                        let methodId = flowOverload(src, bg, cx, st, ns, nl, args, m)
+                        if emitIntegerFlow(src, bg, cx, code, fat, fb, nd, launch, ty, st, false) { return 1 }
+                        if methodId >= 0 { return emitInstanceMethod(src, bg, cx, code, fat, fb, nd, launch, ty, st, methodId, false) }
+                        let factory = flowFactory(src, bg, ty, ns, nl)
+                        if factory >= 0 && args < 0 && launch == 0 {
+                            emitExpr(src, bg, cx, code, fat, fb, recv)
+                            emitFlowFactory(src, bg, cx, code, factory, ty, ns)
+                            return 1
+                        }
                     }
                 }
             }
         }
-        if recv >= 0 && (bg.nk[recv] == 7 || bg.nk[recv] == 10) {
+        if recv >= 0 && (bg.nk[recv] == 7 || bg.nk[recv] == 10 || bg.nk[recv] == 62) {
             emitExpr(src, bg, cx, code, fat, fb, recv)
             if cx.failed != 0 { return 1 }
             let ty = cx.expr_ty
             let st = genericTypeBase(bg, ty)
             if st >= 0 && st < bg.st_kind.len() && isArrayType(ty) == false {
                 let m = scopeFindMethod(src, bg, st, ns, nl)
-                if m >= 0 { return emitInstanceMethod(src, bg, cx, code, fat, fb, nd, launch, ty, st, m, true) }
+                if st >= 0 && st < bg.st_kind.len() {
+                    let methodId = flowOverload(src, bg, cx, st, ns, nl, args, m)
+                    if emitIntegerFlow(src, bg, cx, code, fat, fb, nd, launch, ty, st, true) { return 1 }
+                    if methodId >= 0 { return emitInstanceMethod(src, bg, cx, code, fat, fb, nd, launch, ty, st, methodId, true) }
+                    let factory = flowFactory(src, bg, ty, ns, nl)
+                    if factory >= 0 && args < 0 && launch == 0 {
+                        emitFlowFactory(src, bg, cx, code, factory, ty, ns)
+                        return 1
+                    }
+                }
             }
             if bg.na[callee] != 0 { typeFail(src, cx, 46, ns); cx.error_end = parenStart; return 1 }
             if launch != 0 { fail(cx); return 1 }
@@ -472,6 +516,12 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
     if ck != 4 { return 0 }
     let ns = bg.na[callee]
     let nl = bg.nb[callee]
+    let callableSlot = findLocal(src, bg, cx, ns, nl)
+    if callableSlot >= 0 && localTypeOf(bg, cx, callableSlot) >= 7000000 {
+        if launch != 0 { fail(cx); return 1 }
+        emitInvocation(src, bg, cx, code, fat, fb, callableSlot, args, ns)
+        return 1
+    }
     if scopeBuiltinName(src, ns, nl) != 0 { return 0 }
     let fn = findFunc(src, bg, ns, nl)
     if fn >= 0 {
@@ -621,7 +671,7 @@ func irActiveType(bg: CompilerState, ty: int): int {
 func irInstanceTarget(bg: CompilerState, cx: CompilerContext, fn: int, receiver: int, instance: int, start: int): int {
     // Field reads inside a comptime loop must be validated on closed
     // instances even for analysis-only requests.
-    if cx.analysisMode != 0 && bg.hasFieldLoops == false { return fn }
+    if cx.analysisMode != 0 && bg.hasFieldLoops == false && bg.hasFlowTasks == false { return fn }
     if bg.fn_async[fn] != 0 || bg.fn_pulsar[fn] != 0 { return fn }
     if isGenericTypeCode(receiver) == false && isGenericTypeCode(instance) == false { return fn }
     if receiver != 0 && irClosedType(bg, receiver, 0) == false { return fn }
@@ -641,7 +691,7 @@ func irInstanceTarget(bg: CompilerState, cx: CompilerContext, fn: int, receiver:
         i = i + 1
     }
     if i >= 512 {
-        if bg.hasFieldLoops { fail(cx) }
+        if bg.hasFieldLoops || bg.hasFlowTasks { fail(cx) }
         return fn
     }
     var parameters: int[] = []
@@ -659,4 +709,107 @@ func irInstanceTarget(bg: CompilerState, cx: CompilerContext, fn: int, receiver:
     if parameters.len() != bg.fn_ar[fn] { fail(cx); return fn }
     bg.irInstances.push(TypedIrInstance(fn, receiver, key, parameters, result, start))
     return bg.fn_ns.len() + i
+}
+
+// Resolve collection extensions only against a matching factory signature.
+// Map streams values in insertion order. Key projection stays explicit.
+func flowFactory(src: int[], bg: CompilerState, ty: int, ns: int, nl: int): int {
+    if nl != 4 || reflectionWord(src, ns, nl, "flow") == false { return -1 }
+    let st = genericTypeBase(bg, ty)
+    if st < 0 || st >= bg.st_ns.len() { return -1 }
+    var fn = 0
+    while fn < bg.fn_own.len() {
+        let owner = bg.fn_own[fn]
+        if owner >= 0 && bg.fn_static[fn] != 0 && bg.fn_ar[fn] == 1 && reflectionWord(src, bg.st_ns[owner], bg.st_nl[owner], "Flow") {
+            let param = paramTypeAt(bg, fn, 0)
+            if genericTypeBase(bg, param) == st && genericTypeBase(bg, callResultType(bg, fn)) == owner {
+                if reflectionWord(src, bg.fn_ns[fn], bg.fn_nl[fn], "fromKeys") == false { return fn }
+            }
+        }
+        fn = fn + 1
+    }
+    return -1
+}
+
+func flowOverload(src: int[], bg: CompilerState, cx: CompilerContext, st: int, ns: int, nl: int, args: int, original: int): int {
+    if consCount(bg, args) != 1 || (reflectionWord(src, bg.st_ns[st], bg.st_nl[st], "Flow") == false && reflectionWord(src, bg.st_ns[st], bg.st_nl[st], "IntFlow") == false) { return original }
+    var target = ""
+    if reflectionWord(src, ns, nl, "count") { target = "countIf" }
+    if reflectionWord(src, ns, nl, "anymatch") { target = "anyMatch" }
+    if reflectionWord(src, ns, nl, "limit") {
+        let arg = scopeArgAt(bg, args, 0)
+        if bg.nk[arg] == 61 { target = "limitWhile" }
+        if bg.nk[arg] == 4 {
+            let slot = findLocal(src, bg, cx, bg.na[arg], bg.nb[arg])
+            if slot >= 0 && localTypeOf(bg, cx, slot) > 0 { target = "limitWhile" }
+            if slot < 0 && findFunc(src, bg, bg.na[arg], bg.nb[arg]) >= 0 { target = "limitWhile" }
+        }
+    }
+    if target == "" { return original }
+    var fn = 0
+    while fn < bg.fn_own.len() {
+        if bg.fn_own[fn] == st && reflectionWord(src, bg.fn_ns[fn], bg.fn_nl[fn], target) { return fn }
+        fn = fn + 1
+    }
+    return original
+}
+
+func emitFlowFactory(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], factory: int, ty: int, ns: int): unit {
+    let owner = 0 - factory - 1
+    var keys: int[] = []
+    var values: int[] = []
+    if inferGenericType(src, bg, owner, paramTypeAt(bg, factory, 0), ty, keys, values) == 0 {
+        typeFail(src, cx, 10, ns)
+        return
+    }
+    var instance = 0
+    if keys.len() > 0 { instance = finishInference(src, bg, cx, owner, keys.len(), keys, values, ns) }
+    specializedCall(bg, cx, code, factory, 1, 0, 0, instance, ns)
+    cx.expr_ty = substituteGenericType(bg, owner, callResultType(bg, factory), instance)
+}
+
+// Bridge the original nominal callbacks and numeric operations only on Flow<int>.
+func emitIntegerFlow(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int, launch: int, ty: int, st: int, onStack: bool): bool {
+    if reflectionWord(src, bg.st_ns[st], bg.st_nl[st], "Flow") == false || genericTypeArg(bg, ty, 0) != -7 { return false }
+    let callee = bg.nb[nd]
+    let ns = bg.nc[callee]
+    let nl = bg.nd[callee]
+    let args = bg.nc[nd]
+    var adapt = reflectionWord(src, ns, nl, "sum") || reflectionWord(src, ns, nl, "sorted") || reflectionWord(src, ns, nl, "cursor")
+    if adapt == false && args >= 0 {
+        let arg = scopeArgAt(bg, args, consCount(bg, args) - 1)
+        if bg.nk[arg] == 7 {
+            let head = bg.nb[arg]
+            if bg.nk[head] == 4 { adapt = findStruct(src, bg, bg.na[head], bg.nb[head]) >= 0 }
+        }
+        if bg.nk[arg] == 4 {
+            let slot = findLocal(src, bg, cx, bg.na[arg], bg.nb[arg])
+            if slot >= 0 {
+                let local = localTypeOf(bg, cx, slot)
+                adapt = local > 0 && local <= bg.st_ns.len()
+            }
+        }
+    }
+    if adapt == false { return false }
+    var fn = 0
+    while fn < bg.fn_own.len() {
+        let owner = bg.fn_own[fn]
+        if owner >= 0 && reflectionWord(src, bg.fn_ns[fn], bg.fn_nl[fn], "fromFlow") && reflectionWord(src, bg.st_ns[owner], bg.st_nl[owner], "IntFlow") && paramTypeAt(bg, fn, 0) == ty {
+            let target = flowOverload(src, bg, cx, owner, ns, nl, args, scopeFindMethod(src, bg, owner, ns, nl))
+            if target < 0 { return false }
+            if onStack == false { emitExpr(src, bg, cx, code, fat, fb, bg.nb[callee]) }
+            scopeCallOp(bg, code, fn, 1, 0)
+            emitInstanceMethod(src, bg, cx, code, fat, fb, nd, launch, callResultType(bg, fn), owner, target, true)
+            return true
+        }
+        fn = fn + 1
+    }
+    return false
+}
+
+func flowLibraryType(src: int[], bg: CompilerState, cx: CompilerContext, st: int, name: string): bool {
+    if reflectionWord(src, bg.st_ns[st], bg.st_nl[st], name) == false { return false }
+    if cx.analysisMode != 0 && bg.scopeModuleStarts.len() <= 1 { return true }
+    let file = scopeModuleAt(bg, bg.st_ns[st])
+    return file < bg.scopePackageStarts.len() && reflectionWord(bg.scopeBytes, bg.scopePackageStarts[file], bg.scopePackageCounts[file], "moilang.library.flow")
 }

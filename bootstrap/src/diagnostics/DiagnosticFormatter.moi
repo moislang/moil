@@ -216,8 +216,11 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         Console.printline("")
         return
     }
-    if cx.error_phase >= 41 && cx.error_phase <= 51 {
+    if cx.error_phase >= 41 && cx.error_phase <= 54 {
         if cx.error_phase == 50 { Console.print("error[MOISL4034]: invalid Reflection query. Import moilang.library.reflection.Reflection and check types and arguments at line ") }
+        if cx.error_phase == 54 { Console.print("error[MOISL4038]: invalid member reference. Check the public member, receiver and reflection imports at line ") }
+        if cx.error_phase == 53 { Console.print("error[MOISL4037]: cannot capture this value safely in a lambda at line ") }
+        if cx.error_phase == 52 { Console.print("error[MOISL4036]: expected ':' before the contract name at line ") }
         if cx.error_phase == 51 { Console.print("error[MOISL4035]: runtime field lookup requires @Reflect on the type at line ") }
         if cx.error_phase == 49 { Console.print("error[MOISL4033]: builtin imports are no longer supported. Use moilang.library.* instead at line ") }
         if cx.error_phase == 48 { Console.print("error[MOISL4032]: declare this impl in the package defining the trait or the implementing type at line ") }

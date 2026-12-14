@@ -57,6 +57,7 @@ class IntCursor {
                 } else if op < 0 {
                     let predicate: IntPredicate = tests[0 - op - 1]
                     keep = predicate.test(item)
+                    if keep == false && windows[i] == 1 { index = data.len(); return false }
                 } else if windows[i] == -1 {
                     let values: IntSet = seen[setIndex]
                     keep = values.add(item)

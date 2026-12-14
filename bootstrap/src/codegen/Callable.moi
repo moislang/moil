@@ -1,0 +1,338 @@
+package mois.compiler.codegen
+import mois.compiler.core
+import mois.compiler.frontend
+
+// Structural signatures are interned per compilation. Each expression creates
+// a receiver that retains captured values, including shared object references.
+class CallableSignature {
+    public var parameters: int[]
+    public var result: int
+}
+
+class CallableBody {
+    public var signature: int
+    public var body: int
+    public var named: int
+    public var names: int[]
+    public var first: int
+    public var end: int
+    public var captures: int[]
+    public var types: int[]
+    public var compiled: int[]
+    public var locals: int
+}
+
+func callableType(bg: CompilerState, parameters: int[], result: int): int {
+    var i = 0
+    while i < bg.signatures.len() {
+        if bg.signatures[i].result == result && bg.signatures[i].parameters.len() == parameters.len() {
+            var j = 0
+            while j < parameters.len() && parameters[j] == bg.signatures[i].parameters[j] { j = j + 1 }
+            if j == parameters.len() { return 7000000 + i }
+        }
+        i = i + 1
+    }
+    bg.signatures.push(CallableSignature(parameters, result))
+    return 7000000 + i
+}
+
+func parseCallableType(src: int[], bg: CompilerState, cx: CompilerContext): int {
+    bump(cx)
+    expectTok(bg, cx, 17)
+    var parameters: int[] = []
+    while cx.failed == 0 && atTok(bg, cx, 18) == false {
+        parameters.push(parseType(src, bg, cx))
+        if atTok(bg, cx, 25) == false { break }
+        bump(cx)
+    }
+    expectTok(bg, cx, 18)
+    if atTok(bg, cx, 23) { bump(cx) } else { expectTok(bg, cx, 62) }
+    return callableType(bg, parameters, parseType(src, bg, cx))
+}
+
+func lambdaAhead(bg: CompilerState, start: int): bool {
+    var i = start + 1
+    while i + 1 < bg.tk.len() {
+        let k = bg.tk[i]
+        if k == 18 { return bg.tk[i + 1] == 62 }
+        if k != 1 && k != 25 && k != 23 && k != 30 && k != 32 && k != 46 && k != 21 && k != 22 { return false }
+        i = i + 1
+    }
+    return false
+}
+
+func parseLambda(src: int[], bg: CompilerState, cx: CompilerContext): int {
+    let start = bg.ts[cx.pos]
+    bump(cx)
+    var names: int[] = []
+    var parameters: int[] = []
+    while cx.failed == 0 && atTok(bg, cx, 18) == false {
+        names.push(cx.pos)
+        expectTok(bg, cx, 1)
+        var ty = 0
+        if atTok(bg, cx, 23) { bump(cx); ty = parseType(src, bg, cx) }
+        parameters.push(ty)
+        if atTok(bg, cx, 25) == false { break }
+        bump(cx)
+    }
+    expectTok(bg, cx, 18)
+    let arrow = cx.pos
+    expectTok(bg, cx, 62)
+    let first = cx.pos
+    var i = bg.nk.len()
+    var body = -1
+    if atTok(bg, cx, 19) { body = parseBlock(src, bg, cx) }
+    else { body = node(bg, 23, 0, parseExpr(src, bg, cx, 1), -1, arrow) }
+    if cx.failed != 0 { return -1 }
+    // Infer constraints from literal operands only when a parameter has
+    // no annotation. A contextual signature takes precedence at the call.
+    while i < bg.nk.len() {
+        if bg.nk[i] == 6 {
+            constrainLambda(src, bg, names, parameters, bg.nb[i], bg.nc[i])
+            constrainLambda(src, bg, names, parameters, bg.nc[i], bg.nb[i])
+        }
+        i = i + 1
+    }
+    let signature = callableType(bg, parameters, 0)
+    bg.lambdas.push(CallableBody(signature, body, -1, names, first, cx.pos, [], [], [], 0))
+    return node(bg, 61, start, bg.lambdas.len() - 1, -1, -1)
+}
+
+func constrainLambda(src: int[], bg: CompilerState, names: int[], types: int[], lhs: int, rhs: int): unit {
+    if lhs < 0 || rhs < 0 || bg.nk[lhs] != 4 { return }
+    var ty = 0
+    if bg.nk[rhs] == 1 { ty = -7 }
+    if bg.nk[rhs] == 2 { ty = -2 }
+    if bg.nk[rhs] == 3 { ty = -3 }
+    var i = 0
+    while i < names.len() {
+        let token = names[i]
+        if types[i] == 0 && spanEq(src, bg.ts[token], bg.tn[token], bg.na[lhs], bg.nb[lhs]) { types[i] = ty }
+        i = i + 1
+    }
+}
+
+// Bind variables already inferred from earlier arguments without forcing a
+// result type for a mapper whose return is still being inferred.
+func partialSignature(bg: CompilerState, owner: int, ty: int, keys: int[], values: int[]): int {
+    if keys.len() == 0 { return ty }
+    var args: int[] = []
+    var i = 0
+    while i < bg.tp_scope.len() {
+        if bg.tp_scope[i] == owner {
+            var value = bg.tp_ty[i]
+            var k = 0
+            while k < keys.len() {
+                if keys[k] == args.len() { value = values[k] }
+                k = k + 1
+            }
+            args.push(value)
+        }
+        i = i + 1
+    }
+    return substituteGenericType(bg, owner, ty, internGenericType(bg, owner, args))
+}
+
+func namedCallable(bg: CompilerState, fn: int): CallableBody {
+    var parameters: int[] = []
+    while parameters.len() < bg.fn_ar[fn] { parameters.push(paramTypeAt(bg, fn, parameters.len())) }
+    var result = callResultType(bg, fn)
+    if result == 0 { result = -4 }
+    return CallableBody(callableType(bg, parameters, result), -1, fn, [], 0, 0, [], [], [], 0)
+}
+
+func closureName(id: int): string { return "$lambda${id}" }
+
+func callableMethod(sig: CallableSignature): string {
+    if sig.parameters.len() == 1 && sig.parameters[0] == -7 {
+        if sig.result == -7 { return "apply" }
+        if sig.result == -2 { return "test" }
+        if sig.result == -4 { return "accept" }
+    }
+    if sig.parameters.len() == 2 && sig.parameters[0] == -7 && sig.parameters[1] == -7 && sig.result == -7 { return "combine" }
+    return "invoke"
+}
+
+func callbackMatches(src: int[], bg: CompilerState, st: int, sig: CallableSignature): bool {
+    if bg.st_kind[st] != 4 && bg.st_kind[st] != 2 { return false }
+    var found = false
+    var i = 0
+    while i < bg.fn_own.len() {
+        if bg.fn_own[i] == st {
+            if found || bg.fn_ar[i] != sig.parameters.len() + 1 || callResultType(bg, i) != sig.result { return false }
+            if reflectionWord(src, bg.fn_ns[i], bg.fn_nl[i], callableMethod(sig)) == false { return false }
+            var j = 0
+            while j < sig.parameters.len() {
+                if paramTypeAt(bg, i, j) != sig.parameters[j] { return false }
+                j = j + 1
+            }
+            found = true
+        }
+        i = i + 1
+    }
+    return found
+}
+
+func captureAllowed(src: int[], bg: CompilerState, ty: int): bool {
+    if ty == 0 || ty == -4 || ty == analysisErrorType() { return false }
+    if isArrayType(ty) { return captureAllowed(src, bg, elementType(ty)) }
+    if pointerReceiver(src, bg, ty) || releaseMethod(src, bg, ty) >= 0 { return false }
+    var i = 0
+    while i < bg.impl_owner.len() {
+        if bg.impl_owner[i] == genericTypeBase(bg, ty) && reflectionWord(src, bg.impl_ns[i], bg.impl_nl[i], "Exclusive") { return false }
+        i = i + 1
+    }
+    return true
+}
+
+func emitCallable(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], def: CallableBody): unit {
+    let item = CallableBody(def.signature, def.body, def.named, def.names, def.first, def.end, [], [], [], 0)
+    var p = 0
+    while p < bg.signatures[item.signature - 7000000].parameters.len() {
+        if bg.signatures[item.signature - 7000000].parameters[p] == 0 {
+            typeFail(src, cx, 47, bg.ts[item.names[p]])
+            return
+        }
+        p = p + 1
+    }
+    var slots: int[] = []
+    var i = item.first
+    while i < item.end {
+        if bg.tk[i] == 1 && bg.tk[i - 1] != 26 {
+            let slot = findLocal(src, bg, cx, bg.ts[i], bg.tn[i])
+            if slot >= 0 && hasInt(slots, slot) == false {
+                slots.push(slot)
+                var shadow = false
+                var j = 0
+                while j < item.names.len() {
+                    let p = item.names[j]
+                    if spanEq(src, bg.ts[p], bg.tn[p], bg.ts[i], bg.tn[i]) { shadow = true }
+                    j = j + 1
+                }
+                if shadow == false {
+                    let ty = localTypeOf(bg, cx, slot)
+                    if captureAllowed(src, bg, ty) == false { typeFail(src, cx, 53, bg.ts[i]); cx.error_end = bg.ts[i] + bg.tn[i]; return }
+                    item.captures.push(i)
+                    item.types.push(ty)
+                    code.push(8)
+                    pushU32(code, slot)
+                }
+            }
+        }
+        i = i + 1
+    }
+    // Compile in a separate lexical frame now so the caller can infer
+    // the result of arbitrary expressions, including member calls.
+    let savedLocals = cx.locals
+    let savedWater = cx.water
+    let savedBase = cx.loc_base
+    let savedFirst = cx.firstBinding
+    let savedReturn = cx.ret_ty
+    let savedOwner = cx.owner
+    let savedDecl = cx.decl_owner
+    let savedClosure = bg.emittingClosure
+    bg.emittingClosure = true
+    emitCallableBody(src, bg, cx, item)
+    while bg.loc_slot.len() > cx.loc_base {
+        bg.loc_slot.pop()
+        bg.loc_ns.pop()
+        bg.loc_nl.pop()
+        bg.loc_ty.pop()
+        bg.loc_mut.pop()
+    }
+    bg.emittingClosure = savedClosure
+    cx.locals = savedLocals
+    cx.water = savedWater
+    cx.loc_base = savedBase
+    cx.firstBinding = savedFirst
+    cx.ret_ty = savedReturn
+    cx.owner = savedOwner
+    cx.decl_owner = savedDecl
+    if cx.failed != 0 { return }
+    code.push(36)
+    pushU32(code, internBytes(textBytes(closureName(bg.closures.len())), bg))
+    pushU32(code, item.captures.len())
+    bg.closures.push(item)
+    cx.expr_ty = item.signature
+}
+
+func emitInvocation(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], slot: int, args: int, start: int): unit {
+    let index = localTypeOf(bg, cx, slot) - 7000000
+    let count = consCount(bg, args)
+    if count != bg.signatures[index].parameters.len() {
+        arityFail(src, cx, bg.signatures[index].parameters.len(), count, start)
+        return
+    }
+    code.push(8)
+    pushU32(code, slot)
+    var i = 0
+    while i < bg.signatures[index].parameters.len() {
+        let arg = scopeArgAt(bg, args, i)
+        contextualConstructor(src, bg, arg, bg.signatures[index].parameters[i])
+        emitExpr(src, bg, cx, code, fat, fb, arg)
+        if cx.failed != 0 || checkArgType(src, bg, cx, bg.signatures[index].parameters[i], cx.expr_ty, exprStart(bg, arg)) != 0 { return }
+        i = i + 1
+    }
+    code.push(59)
+    pushU32(code, internBytes(textBytes(callableMethod(bg.signatures[index])), bg))
+    pushU32(code, i + 1)
+    cx.expr_ty = bg.signatures[index].result
+}
+
+func emitCallableBody(src: int[], bg: CompilerState, cx: CompilerContext, item: CallableBody): unit {
+    cx.locals = 0
+    cx.water = 0
+    cx.loc_base = bg.loc_slot.len()
+    cx.ret_ty = 0
+    cx.owner = -1
+    cx.decl_owner = -1
+    var code: int[] = []
+    var fat: int[] = []
+    var fb: int[] = []
+    addLocalWith(bg, cx, 0, 0, 0, 0)
+    var i = 0
+    while i < bg.signatures[item.signature - 7000000].parameters.len() {
+        if item.named >= 0 {
+            addLocalWith(bg, cx, 0, 0, bg.signatures[item.signature - 7000000].parameters[i], 0)
+            code.push(8)
+            pushU32(code, i + 1)
+        } else {
+            let p = item.names[i]
+            addLocalWith(bg, cx, bg.ts[p], bg.tn[p], bg.signatures[item.signature - 7000000].parameters[i], 0)
+        }
+        i = i + 1
+    }
+    if item.named >= 0 {
+        code.push(33)
+        pushU32(code, item.named)
+        pushU32(code, i)
+        code.push(35)
+    } else {
+        i = 0
+        while i < item.captures.len() {
+            let p = item.captures[i]
+            let slot = addLocalWith(bg, cx, bg.ts[p], bg.tn[p], item.types[i], 0)
+            code.push(8)
+            pushU32(code, 0)
+            code.push(37)
+            pushU32(code, i)
+            code.push(9)
+            pushU32(code, slot)
+            code.push(6)
+            i = i + 1
+        }
+        cx.firstBinding = cx.locals
+        emitStmt(src, bg, cx, code, fat, fb, item.body)
+        if cx.ret_ty == 0 { cx.ret_ty = -4 }
+        item.signature = callableType(bg, bg.signatures[item.signature - 7000000].parameters, cx.ret_ty)
+    }
+    code.push(5)
+    code.push(35)
+    item.locals = cx.water
+
+    var j = 0
+    while j < code.len() {
+        item.compiled.push(byteAt(code, fat, fb, j))
+        j = j + 1
+    }
+}

@@ -1,0 +1,33 @@
+package example
+import moilang.library.flow.Flow
+import moilang.library.runtime.Runtime
+
+// A sequential fallback cannot write both acknowledgements. Each worker
+// must observe its peer and its own snapshot of the captured array.
+class Peer {
+    public var name: string
+    public var other: string
+}
+
+func main(): int {
+    let state = ["original"]
+    let plan = Flow.from([Peer("1", "2"), Peer("2", "1")])
+    let jobs = plan.parallelForEach(2, (peer) -> {
+        let before = state[0]
+        state[0] = peer.name
+        Runtime.writeText(peer.name + ".ready", "1")
+        var attempts = 0
+        while attempts < 20000 {
+            if Runtime.fileExists(peer.other + ".ready") {
+                if state[0] == peer.name && before == "original" {
+                    Runtime.writeText(peer.name + ".ok", "42")
+                }
+                return
+            }
+            attempts = attempts + 1
+        }
+    })
+    if jobs != 2 || state[0] != "original" { return 1 }
+    state[0] = "changed"
+    return 0
+}

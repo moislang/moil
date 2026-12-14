@@ -6,13 +6,13 @@ interface ProcessorArchitecture {
     method canEmitNative(): bool
 }
 
-class Aarch64ProcessorArchitecture implements ProcessorArchitecture {
+class Aarch64ProcessorArchitecture : ProcessorArchitecture {
     method triple(): string { return "aarch64" }
     method instructionSet(): string { return "AArch64" }
     method canEmitNative(): bool { return true }
 }
 
-class X86_64ProcessorArchitecture implements ProcessorArchitecture {
+class X86_64ProcessorArchitecture : ProcessorArchitecture {
     method triple(): string { return "x86_64" }
     method instructionSet(): string { return "x86-64" }
     method canEmitNative(): bool { return false }

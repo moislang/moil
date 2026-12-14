@@ -1,0 +1,37 @@
+package example
+import moilang.library.reflection.Class
+import moilang.library.reflection.Property0
+import moilang.library.reflection.Property1
+import moilang.library.reflection.Property2
+import moilang.library.flow.Flow
+
+class User {
+    public var name: string = "Ana"
+    private var secret: int = 1
+    public method greet(): string { return name }
+    public method label(suffix: string): string { return name + suffix }
+    private method hidden(): string { return name }
+}
+class Box<T> { public var value: T }
+
+func main(): int {
+    let user = User()
+    let type: Class<User> = User::class
+    let key: Property1<User, string> = User::name
+    let current: Property0<string> = user::name
+    if type.name != "User" || type.fields().len() != 1 || type.methods()[0] != "greet" { return 1 }
+    if key.name != "name" || key.get(user) != "Ana" { return 2 }
+    user.name = "Bia"
+    if current.get() != "Bia" || key.bind(user).get() != "Bia" { return 3 }
+    let pair = Property2<User, string, string>("label", (u, suffix) -> u.name + suffix)
+    if pair.get(user, "!") != "Bia!" || pair.bind(user).get("?") != "Bia?" { return 4 }
+    let value = Box<string>::value
+    if value.get(Box<string>("ok")) != "ok" { return 5 }
+    if Flow.from([user]).map(key.getter()).firstOr("") != "Bia" { return 6 }
+    let label: Property2<User, string, string> = User::label
+    let bound: Property1<string, string> = user::label
+    let greeting: Property0<string> = user::greet
+    if label.get(user, "!") != "Bia!" || bound.get("?") != "Bia?" { return 7 }
+    if greeting.get() != "Bia" || label.bind(user).get(".") != "Bia." { return 8 }
+    return 0
+}

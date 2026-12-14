@@ -95,7 +95,7 @@ The installed reference compiler accepts and interprets interface dispatch,
 but its SnBC emitter rejects a call through an interface (`MOISL0400: cannot
 lower call to SnBC`). The bootstrap compiles and runs interface and trait
 dispatch through SnBC opcode 59. It retains concrete object type identity,
-validates `class Type implements Contract` and explicit
+validates `class Type : Contract` and explicit
 `impl Contract for Type` conformance (method name, arity, parameter types and
 return type), and builds a sorted method index for O(log F) VM lookup. The
 native backend stores a concrete type pool id in each object and dispatches

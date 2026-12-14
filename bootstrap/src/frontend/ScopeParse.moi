@@ -117,12 +117,15 @@ func scopeContractType(bg: CompilerState, contract: int, owner: int, ty: int): i
 }
 
 func scopeSignatureMatches(bg: CompilerState, required: int, actual: int): bool {
+    if hasInt(bg.privateMethods, actual) || bg.fn_body[actual] < 0 || bg.fn_async[actual] != bg.fn_async[required] { return false }
     if bg.fn_pulsar[required] != bg.fn_pulsar[actual] { return false }
     if bg.fn_static[required] != 0 || bg.fn_static[actual] != 0 { return false }
     if bg.fn_ar[required] != bg.fn_ar[actual] { return false }
     let contract = bg.fn_own[required]
     let owner = bg.fn_own[actual]
-    if scopeContractType(bg, contract, owner, bg.fn_return_ty[required]) != bg.fn_return_ty[actual] { return false }
+    let result = scopeContractType(bg, contract, owner, bg.fn_return_ty[required])
+    let provided = bg.fn_return_ty[actual]
+    if result != provided && (result != 0 && result != -4 || provided != 0 && provided != -4) { return false }
     let parameterCount = bg.fn_ar[required] - 1
     let requiredStart = scopeParameterStart(bg, required)
     let actualStart = scopeParameterStart(bg, actual)
@@ -171,7 +174,12 @@ func scopeValidateImplementations(src: int[], bg: CompilerState, cx: CompilerCon
                             candidate = candidate + 1
                         }
                         if actual < 0 || scopeSignatureMatches(bg, required, actual) == false {
-                            scopeFailContract(src, cx, bg.fn_ns[required], bg.fn_nl[required])
+                            cx.error_expected = required + 1
+                            if bg.inlineContract[implementationIndex] == false {
+                                scopeFailContract(src, cx, bg.fn_ns[required], bg.fn_nl[required])
+                            } else {
+                                scopeFailContract(src, cx, bg.impl_ns[implementationIndex], bg.impl_nl[implementationIndex])
+                            }
                         }
                     }
                 }
@@ -197,33 +205,23 @@ func scopeValidateImplementations(src: int[], bg: CompilerState, cx: CompilerCon
     }
 }
 
-func scopeSkipToBrace(src: int[], bg: CompilerState, cx: CompilerContext, owner: int): unit {
-    var go = 1
-    var readingImplementations = 0
-    while go == 1 {
-        if cx.failed != 0 { go = 0 }
-        else {
-            if atTok(bg, cx, 19) {
-                go = 0
-            } else if kindOf(bg, cx) == 0 {
-                fail(cx)
-                go = 0
-            } else if kindOf(bg, cx) == 1 && isWord(src, bg.ts[cx.pos], bg.tn[cx.pos], 10, 105, 109, 112, 108, 101, 109, 101, 110, 116, 115, 0, 0) {
-                readingImplementations = 1
-                bump(cx)
-            } else if readingImplementations == 1 && kindOf(bg, cx) == 1 {
-                bg.impl_owner.push(owner)
-                bg.impl_ns.push(bg.ts[cx.pos])
-                bg.impl_nl.push(bg.tn[cx.pos])
-                readingImplementations = 0
-                bump(cx)
-            } else if readingImplementations == 1 && atTok(bg, cx, 25) {
-                bump(cx)
-            } else {
-                readingImplementations = 0
-                bump(cx)
-            }
-        }
+// Class contracts are comma separated. Never discard an unknown header.
+func scopeClassContracts(src: int[], bg: CompilerState, cx: CompilerContext, owner: int): unit {
+    if atTok(bg, cx, 19) { return }
+    if kindOf(bg, cx) == 1 {
+        scopeFailContract(src, cx, bg.ts[cx.pos], bg.tn[cx.pos])
+        cx.error_phase = 52
+        return
+    }
+    expectTok(bg, cx, 23)
+    while cx.failed == 0 {
+        if kindOf(bg, cx) != 1 { fail(cx); return }
+        bg.inlineContract.push(true); bg.impl_owner.push(owner)
+        bg.impl_ns.push(bg.ts[cx.pos])
+        bg.impl_nl.push(bg.tn[cx.pos])
+        bump(cx)
+        if atTok(bg, cx, 25) == false { return }
+        bump(cx)
     }
 }
 
@@ -266,6 +264,8 @@ func scopeParseTypeBody(src: int[], bg: CompilerState, cx: CompilerContext, st: 
             } else {
                 var modifier = cx.pos
                 scopeTakeMods(src, bg, cx)
+                if kindOf(bg, cx) == 1 && peekKind(bg, cx, 1) == 60 &&
+                   isWord(src, bg.ts[cx.pos], bg.tn[cx.pos], 8, 111, 118, 101, 114, 114, 105, 100, 101, 0, 0, 0, 0) { bump(cx) }
                 var privateMember = false
                 while modifier < cx.pos {
                     if bg.tk[modifier] == 61 { privateMember = true }
@@ -389,7 +389,8 @@ func scopeParseClass(src: int[], bg: CompilerState, cx: CompilerContext, kind: i
         parameterIndex = parameterIndex + 1
     }
     bg.st_tp_count[st] = parameterCount
-    scopeSkipToBrace(src, bg, cx, st)
+    scopeClassContracts(src, bg, cx, st)
+    if cx.failed != 0 { return }
     scopeParseTypeBody(src, bg, cx, st)
 }
 
@@ -449,7 +450,7 @@ func scopeParseImpl(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         }
         expectTok(bg, cx, 32)
     } else if atTok(bg, cx, 30) { fail(cx); return }
-    bg.impl_owner.push(owner)
+    bg.inlineContract.push(false); bg.impl_owner.push(owner)
     bg.impl_ns.push(traitStart)
     bg.impl_nl.push(traitLength)
     expectTok(bg, cx, 19)
@@ -494,7 +495,6 @@ func scopeParseEnum(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         bg.st_kind.push(3)
         bg.st_tp_count.push(0)
     }
-    scopeSkipToBrace(src, bg, cx, st)
     expectTok(bg, cx, 19)
     var go = 1
     while go == 1 {

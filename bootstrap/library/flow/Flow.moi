@@ -14,8 +14,239 @@ import moilang.library.collections.tree.Tree
 import moilang.library.collections.heap.MinHeap
 import moilang.library.collections.array.IntArray
 
+/// A reusable, ordered pipeline. Each terminal creates its own traversal state.
+class Flow<T> {
+    private var visit: func(func(T) -> bool) -> unit
+
+    public constructor(producer: func(func(T) -> bool) -> unit) { visit = producer }
+
+    private static method owned<E>(values: E[]): Flow<E> {
+        return Flow<E>((sink) -> {
+            var i = 0
+            while i < values.len() {
+                if sink(values[i]) == false { return }
+                i = i + 1
+            }
+        })
+    }
+
+    /// Copies the input array once. Element references are shared.
+    public static method from<E>(values: E[]): Flow<E> {
+        var copy: E[] = []
+        var i = 0
+        while i < values.len() { copy.push(values[i]); i = i + 1 }
+        return Flow.owned(copy)
+    }
+
+    public static method fromList<E>(source: Array<E>): Flow<E> { return Flow.owned(source.slice(0, source.count())) }
+    public static method fromIntArray(source: IntArray): Flow<int> { return Flow.owned(source.values()) }
+    public static method fromSet<E>(source: Set<E>): Flow<E> { return Flow.owned(source.snapshot()) }
+    public static method fromQueue<E>(source: Queue<E>): Flow<E> { return Flow.owned(source.snapshot()) }
+    public static method fromStack<E>(source: Stack<E>): Flow<E> { return Flow.owned(source.snapshot()) }
+    public static method fromHeap<E>(source: MinHeap<E>): Flow<E> { return Flow.owned(source.snapshot()) }
+    public static method fromKeys<K, V>(source: Map<K, V>): Flow<K> { return Flow.owned(source.snapshot()) }
+    public static method fromValues<K, V>(source: Map<K, V>): Flow<V> { return Flow.owned(source.valueSnapshot()) }
+    public static method fromTreeKeys<V>(source: Tree<V>): Flow<int> { return Flow.owned(source.orderedKeys()) }
+
+    /// Transforms each requested element. The mapper determines the output type.
+    public method map<U>(mapper: func(T) -> U): Flow<U> {
+        let source = visit
+        return Flow<U>((sink) -> { source((item) -> sink(mapper(item))) })
+    }
+
+    /// Keeps elements satisfying the predicate.
+    public method filter(predicate: func(T) -> bool): Flow<T> {
+        let source = visit
+        return Flow<T>((sink) -> {
+            source((item) -> {
+                if predicate(item) { return sink(item) }
+                return true
+            })
+        })
+    }
+
+    /// Stops before the first rejected element.
+    public method limitWhile(predicate: func(T) -> bool): Flow<T> {
+        let source = visit
+        return Flow<T>((sink) -> {
+            source((item) -> {
+                if predicate(item) == false { return false }
+                return sink(item)
+            })
+        })
+    }
+
+    /// Takes at most n elements, or a prefix selected by limit(predicate).
+    public method limit(n: int): Flow<T> {
+        let source = visit
+        return Flow<T>((sink) -> {
+            if n <= 0 { return }
+            let left = [n]
+            source((item) -> {
+                left[0] = left[0] - 1
+                if sink(item) == false { return false }
+                return left[0] > 0
+            })
+        })
+    }
+
+    public method skip(n: int): Flow<T> {
+        let source = visit
+        return Flow<T>((sink) -> {
+            let left = [n]
+            source((item) -> {
+                if left[0] <= 0 { return sink(item) }
+                left[0] = left[0] - 1
+                return true
+            })
+        })
+    }
+
+    public method distinct(): Flow<T> {
+        let source = visit
+        return Flow<T>((sink) -> {
+            let seen = Set<T>()
+            source((item) -> {
+                if seen.add(item) { return sink(item) }
+                return true
+            })
+        })
+    }
+
+    public method toArray(): T[] {
+        var output: T[] = []
+        let source = visit
+        source((item) -> { output.push(item); return true })
+        return output
+    }
+
+    public method toList(): Array<T> {
+        let output = Array<T>()
+        let source = visit
+        source((item) -> { output.append(item); return true })
+        return output
+    }
+
+    public method toSet(): Set<T> {
+        let output = Set<T>()
+        let source = visit
+        source((item) -> { output.add(item); return true })
+        return output
+    }
+
+    public method toQueue(): Queue<T> {
+        let output = Queue<T>()
+        let source = visit
+        source((item) -> { output.enqueue(item); return true })
+        return output
+    }
+
+    public method toStack(): Stack<T> {
+        let output = Stack<T>()
+        let source = visit
+        source((item) -> { output.push(item); return true })
+        return output
+    }
+
+    public method toMap<K, V>(key: func(T) -> K, value: func(T) -> V): Map<K, V> {
+        let output = Map<K, V>()
+        let source = visit
+        source((item) -> { output.put(key(item), value(item)); return true })
+        return output
+    }
+
+    /// Counts all elements or those selected by count(predicate).
+    public method count(): int {
+        let result = [0]
+        let source = visit
+        source((item) -> { result[0] = result[0] + 1; return true })
+        return result[0]
+    }
+
+    public method countIf(predicate: func(T) -> bool): int {
+        return filter(predicate).count()
+    }
+
+    public method firstOr(fallback: T): T {
+        let result = [fallback]
+        let source = visit
+        source((item) -> { result[0] = item; return false })
+        return result[0]
+    }
+
+    /// Stops at the first match.
+    public method anyMatch(predicate: func(T) -> bool): bool {
+        let result = [false]
+        let source = visit
+        source((item) -> {
+            result[0] = predicate(item)
+            return result[0] == false
+        })
+        return result[0]
+    }
+
+    /// Folds elements in order using an independent accumulator type.
+    public method reduce<A>(identity: A, reducer: func(A, T) -> A): A {
+        let result = [identity]
+        let source = visit
+        source((item) -> { result[0] = reducer(result[0], item); return true })
+        return result[0]
+    }
+
+    public method forEach(consumer: func(T) -> unit): unit {
+        let source = visit
+        source((item) -> { consumer(item); return true })
+    }
+
+    /// Snapshots this traversal and schedules one isolated consumer task.
+    public method forEachAsync(consumer: func(T) -> unit): unit {
+        let values = toArray()
+        if values.len() == 0 { return }
+        let batch = FlowBatch<T>(values, consumer)
+        pulsar batch.run()
+    }
+
+    /// Submits up to 16 isolated chunks. Returns the number submitted.
+    /// Ordered stages finish before workers start. External effects may interleave.
+    public method parallelForEach(workers: int, consumer: func(T) -> unit): int {
+        if workers <= 0 { return 0 }
+        let values = toArray()
+        var tasks = workers
+        if tasks > 16 { tasks = 16 }
+        if tasks > values.len() { tasks = values.len() }
+        var start = 0
+        var i = 0
+        while i < tasks {
+            let end = start + (values.len() - start) / (tasks - i)
+            var chunk: T[] = []
+            while start < end { chunk.push(values[start]); start = start + 1 }
+            let batch = FlowBatch<T>(chunk, consumer)
+            pulsar batch.run()
+            i = i + 1
+        }
+        return tasks
+    }
+}
+
+// Only the selected values and consumer cross the Pulsar boundary.
+class FlowBatch<T> {
+    private var data: T[]
+    private var action: func(T) -> unit
+
+    public constructor(values: T[], consumer: func(T) -> unit) {
+        data = values
+        action = consumer
+    }
+
+    public method run(): unit {
+        let consume = action
+        var i = 0
+        while i < data.len() { consume(data[i]); i = i + 1 }
+    }
+}
+
 /// Reusable integer pipeline. Each terminal operation has its own cursor.
-class Flow {
+class IntFlow {
     private var data: int[] = []
     private var ops: int[] = []
     private var maps: IntMapper[] = []
@@ -32,84 +263,16 @@ class Flow {
         }
     }
 
-    /// Snapshots the input once. Subsequent stages share the snapshot.
-    public static method from(values: int[]): Flow { return Flow(values) }
-
-    /// Takes an independent snapshot in index order.
-    public static method fromList(source: Array<int>): Flow {
-        var none: int[] = []
-        let result = Flow(none)
-        result.data = source.slice(0, source.count())
+    public static method fromFlow(source: Flow<int>): IntFlow {
+        var emptyInput: int[] = []
+        let result = IntFlow(emptyInput)
+        result.data = source.toArray()
         return result
     }
 
-    /// Takes an independent snapshot in logical index order.
-    public static method fromIntArray(source: IntArray): Flow {
+    private method branch(): IntFlow {
         var none: int[] = []
-        let result = Flow(none)
-        result.data = source.values()
-        return result
-    }
-
-    /// Takes an independent snapshot in insertion order.
-    public static method fromSet(source: Set<int>): Flow {
-        var none: int[] = []
-        let result = Flow(none)
-        result.data = source.snapshot()
-        return result
-    }
-
-    /// Takes an independent snapshot in FIFO order.
-    public static method fromQueue(source: Queue<int>): Flow {
-        var none: int[] = []
-        let result = Flow(none)
-        result.data = source.snapshot()
-        return result
-    }
-
-    /// Takes an independent snapshot in pop order.
-    public static method fromStack(source: Stack<int>): Flow {
-        var none: int[] = []
-        let result = Flow(none)
-        result.data = source.snapshot()
-        return result
-    }
-
-    /// Takes an independent snapshot in priority order.
-    public static method fromHeap(source: MinHeap<int>): Flow {
-        var none: int[] = []
-        let result = Flow(none)
-        result.data = source.snapshot()
-        return result
-    }
-
-    /// Takes an independent snapshot in key insertion order.
-    public static method fromKeys<V>(source: Map<int, V>): Flow {
-        var none: int[] = []
-        let result = Flow(none)
-        result.data = source.snapshot()
-        return result
-    }
-
-    /// Takes an independent snapshot in key insertion order.
-    public static method fromValues<K>(source: Map<K, int>): Flow {
-        var none: int[] = []
-        let result = Flow(none)
-        result.data = source.valueSnapshot()
-        return result
-    }
-
-    /// Takes an independent snapshot in ascending key order.
-    public static method fromTreeKeys<V>(source: Tree<V>): Flow {
-        var none: int[] = []
-        let result = Flow(none)
-        result.data = source.orderedKeys()
-        return result
-    }
-
-    private method branch(): Flow {
-        var none: int[] = []
-        let result = Flow(none)
+        let result = IntFlow(none)
         result.data = data
         result.ordered = ordered
         result.empty = empty
@@ -127,7 +290,7 @@ class Flow {
     }
 
     /// Lazily transforms each element. Use a pure mapper for reusable pipelines.
-    public method map(mapper: IntMapper): Flow {
+    public method map(mapper: IntMapper): IntFlow {
         let result = branch()
         result.maps.push(mapper)
         result.ops.push(result.maps.len())
@@ -136,7 +299,7 @@ class Flow {
     }
 
     /// Retains elements that satisfy the predicate.
-    public method filter(predicate: IntPredicate): Flow {
+    public method filter(predicate: IntPredicate): IntFlow {
         let result = branch()
         result.tests.push(predicate)
         result.ops.push(0 - result.tests.len())
@@ -145,7 +308,7 @@ class Flow {
     }
 
     /// Keeps the first occurrence of each integer. Each traversal owns its hash sets.
-    public method distinct(): Flow {
+    public method distinct(): IntFlow {
         let result = branch()
         result.ops.push(0)
         // Initial skip counters start at -2 or less. Reserve -1 for distinct.
@@ -155,18 +318,18 @@ class Flow {
     }
 
     /// Materializes this stage in ascending order using a minimum heap.
-    public method sorted(): Flow {
+    public method sorted(): IntFlow {
         let heap = MinHeap<int>()
         let it = cursor()
         while it.advance() { heap.insert(it.value(), it.value()) }
         var none: int[] = []
-        let result = Flow(none)
+        let result = IntFlow(none)
         while heap.count() > 0 { result.data.push(heap.removeMinimum(0)) }
         return result
     }
 
     /// Drops at most n elements at this stage. Nonpositive n drops nothing.
-    public method skip(n: int): Flow {
+    public method skip(n: int): IntFlow {
         let result = branch()
         if n > 0 {
             result.ops.push(0)
@@ -176,8 +339,8 @@ class Flow {
         return result
     }
 
-    /// Stops after n elements at this stage. Nonpositive n yields an empty flow.
-    public method limit(n: int): Flow {
+    /// Stops after n elements, or before the first false result for limit(predicate).
+    public method limit(n: int): IntFlow {
         let result = branch()
         result.ops.push(0)
         if n > 0 { result.windows.push(n) } else { result.windows.push(0) }
@@ -247,6 +410,25 @@ class Flow {
     }
 
     /// Counts accepted elements without building an intermediate array.
+    /// Counts elements matching a predicate. Also available as count(predicate).
+    public method countIf(predicate: IntPredicate): int {
+        let scan = cursor()
+        var total = 0
+        while scan.advance() {
+            if predicate.test(scan.value()) { total = total + 1 }
+        }
+        return total
+    }
+
+    /// Stops at the first element that fails the predicate.
+    public method limitWhile(predicate: IntPredicate): IntFlow {
+        let result = filter(predicate)
+        result.windows[result.windows.len() - 1] = 1
+        result.ordered = true
+        return result
+    }
+
+    /// Counts all elements, or just matches when called as count(predicate).
     public method count(): int {
         if ops.len() == 0 { return data.len() }
         let it = cursor()
