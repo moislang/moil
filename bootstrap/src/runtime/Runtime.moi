@@ -1,6 +1,6 @@
 package mois.compiler.runtime
 
-import builtin.runtime
+import moilang.library.runtime.Runtime
 
 public func sourcePath(): string {
     return Runtime.argument(0)

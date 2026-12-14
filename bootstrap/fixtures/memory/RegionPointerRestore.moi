@@ -1,6 +1,6 @@
 package memory
 
-import builtin.memory.Region
+import moilang.library.memory.Region
 
 func main(): int {
     var region = Region<int>([])

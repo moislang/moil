@@ -2,6 +2,21 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-14 — [Reflection and Flow preview](https://github.com/moislang/moil/issues/161)
+
+On macOS ARM64 the VM and native fixtures produced matching results for two
+serializer specializations, scalar lookup and pipeline terminals. Ten native
+two-task runs observed both ready files and the original captured value.
+The runtime reported zero live blocks and bytes at exit.
+
+Run `python3 scripts/test-reflection-flow.py moil --native --benchmark` with
+the matching CLI. For 50,000 integers, five native launches per variant,
+the median elapsed time including startup was 29.07 ms (peak 2,671,744
+runtime bytes) for filter/map/sum and 40.39 ms (2,951,008 bytes) with an
+explicit toArray and new source snapshot between filter and map. This
+comparison includes the cost of the second snapshot. It measures neither
+general parallel speedup nor total process memory.
+
 ## 2026-12-13 — scalar inequality in the bundled VM ([#159](https://github.com/moislang/moil/issues/159))
 
 [Platform CLI run 49060924221](https://github.com/moislang/moil/actions/runs/49060924221)

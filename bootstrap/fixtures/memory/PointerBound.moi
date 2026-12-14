@@ -1,6 +1,6 @@
 package memory
 
-import builtin.memory.contract.Pointer
+import moilang.library.memory.contract.Pointer
 
 func accept<P: Pointer>(pointer: P): int { return 42 }
 func main(): int { return accept(42) }

@@ -146,6 +146,18 @@ func parseStmt(src: int[], bg: CompilerState, cx: CompilerContext): int {
 func parseStmtAt(src: int[], bg: CompilerState, cx: CompilerContext): int {
     if cx.failed != 0 { return -1 }
     let k = kindOf(bg, cx)
+    // Contextual keyword. Keep ordinary identifiers named comptime legal.
+    if k == 1 && peekKind(bg, cx, 1) == 57 && isWord(src, bg.ts[cx.pos], bg.tn[cx.pos], 8, 99, 111, 109, 112, 116, 105, 109, 101, 0, 0, 0, 0) {
+        bump(cx)
+        bump(cx)
+        let binding = cx.pos
+        expectTok(bg, cx, 1)
+        expectTok(bg, cx, 59)
+        let query = parseExpr(src, bg, cx, 1)
+        let body = parseBlock(src, bg, cx)
+        bg.hasFieldLoops = true
+        return node(bg, 60, binding, query, body, -1)
+    }
     if k == 11 || k == 12 { return parseBinding(src, bg, cx) }
     if k == 19 { return parseBlock(src, bg, cx) }
     if k == 13 { return parseReturn(src, bg, cx) }
@@ -334,6 +346,11 @@ func parseRoutine(src: int[], bg: CompilerState, cx: CompilerContext, initializi
     bg.fn_async.push(cx.decl_async)
     bg.fn_pulsar.push(cx.decl_pulsar)
     bg.fn_static.push(cx.decl_static)
+    // Keep parallel tables aligned even when recovery exits this routine
+    // before the signature or body is complete.
+    bg.fn_ar.push(0)
+    bg.fn_return_ty.push(0)
+    bg.fn_body.push(-1)
     if cx.decl_static != 0 && cx.decl_owner < 0 {
         fail(cx)
         return
@@ -368,12 +385,12 @@ func parseRoutine(src: int[], bg: CompilerState, cx: CompilerContext, initializi
         }
     }
     if cx.decl_owner >= 0 && cx.decl_static == 0 {
-        bg.fn_ar.push(arity + 1)
+        bg.fn_ar[fi] = arity + 1
     } else {
-        bg.fn_ar.push(arity)
+        bg.fn_ar[fi] = arity
     }
-    bg.fn_return_ty.push(returnType)
-    bg.fn_body.push(body)
+    bg.fn_return_ty[fi] = returnType
+    bg.fn_body[fi] = body
     cx.type_scope = savedTypeScope
 }
 
@@ -478,9 +495,11 @@ func parseFileDeclarations(src: int[], bg: CompilerState, cx: CompilerContext): 
                     // between tokens. Project imports are checked by the resolver.
                     let first = origin + 1
                     let second = first + 2
-                    if second < token && isWord(src, bg.ts[first], bg.tn[first], 4, 109, 111, 105, 115, 0, 0, 0, 0, 0, 0, 0, 0) && isWord(src, bg.ts[second], bg.tn[second], 8, 99, 111, 109, 112, 105, 108, 101, 114, 0, 0, 0, 0) {
+                    let retired = isWord(src, bg.ts[first], bg.tn[first], 7, 98, 117, 105, 108, 116, 105, 110, 0, 0, 0, 0, 0)
+                    if retired || second < token && isWord(src, bg.ts[first], bg.tn[first], 4, 109, 111, 105, 115, 0, 0, 0, 0, 0, 0, 0, 0) && isWord(src, bg.ts[second], bg.tn[second], 8, 99, 111, 109, 112, 105, 108, 101, 114, 0, 0, 0, 0) {
                         fail(cx)
                         cx.error_phase = 44
+                        if retired { cx.error_phase = 49 }
                         cx.error_start = bg.ts[first]
                         cx.error_end = bg.ts[token - 1] + bg.tn[token - 1]
                         cx.error_line = bg.tl[first]

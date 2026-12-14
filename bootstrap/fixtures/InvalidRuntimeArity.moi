@@ -1,6 +1,6 @@
 package bootstrap.fixture
 
-import builtin.runtime
+import moilang.library.runtime.Runtime
 
 func main(): int {
     Runtime.writeText("build/bootstrap/never.txt")

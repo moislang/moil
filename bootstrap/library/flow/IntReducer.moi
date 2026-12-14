@@ -1,0 +1,6 @@
+package moilang.library.flow
+
+/// Combines the running accumulator and the next value.
+trait IntReducer {
+    method combine(acc: int, value: int): int
+}

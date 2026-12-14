@@ -43,4 +43,17 @@ class MinHeap<T> {
         priorities[i] = priority
         return result
     }
+
+    /// Returns a copy in removal order without mutating the source.
+    public method snapshot(): T[] {
+        let copy = MinHeap<T>()
+        var result: T[] = []
+        var i = 0
+        while i < data.len() {
+            copy.insert(priorities[i], data[i])
+            i = i + 1
+        }
+        while copy.count() > 0 { result.push(copy.removeMinimum(data[0])) }
+        return result
+    }
 }

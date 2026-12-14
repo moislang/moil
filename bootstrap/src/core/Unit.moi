@@ -1,7 +1,7 @@
 package mois.compiler.core
 
-import builtin.io.console
-import builtin.runtime
+import moilang.library.io.Console
+import moilang.library.runtime.Runtime
 
 // Mois compiler for the slice this file is written in.
 // The Mois joiner combines this package source with the compiler modules for the seed.
@@ -293,6 +293,14 @@ struct CompilerState {
     public var impl_ns: int[]
     public var impl_nl: int[]
     public var fd_init: int[]
+    public var annotationTokens: int[]
+    public var annotationStarts: int[]
+    public var annotationLengths: int[]
+    public var privateMethods: int[]
+    public var reflectedField: int
+    public var hasFieldLoops: bool
+    public var reflectedBinding: int
+    public var reflectedType: int
     public var privateFields: int[]
     public var va_ns: int[]
     public var va_nl: int[]

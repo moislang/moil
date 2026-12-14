@@ -1,6 +1,6 @@
 package com.example
 
-import builtin.io.console
+import moilang.library.io.Console
 import com.example.models.entities.User
 import org.mathlib.Calc
 

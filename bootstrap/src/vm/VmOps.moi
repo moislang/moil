@@ -1,7 +1,7 @@
 package mois.compiler.vm
 
-import builtin.io.console
-import builtin.runtime
+import moilang.library.io.Console
+import moilang.library.runtime.Runtime
 
 func vmIntBinary(op: int, left: int, right: int): int {
     if op == 12 { return left + right }

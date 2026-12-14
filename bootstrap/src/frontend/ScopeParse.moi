@@ -264,8 +264,13 @@ func scopeParseTypeBody(src: int[], bg: CompilerState, cx: CompilerContext, st: 
             if atTok(bg, cx, 20) || kindOf(bg, cx) == 0 {
                 go = 0
             } else {
-                let privateMember = atTok(bg, cx, 61)
+                var modifier = cx.pos
                 scopeTakeMods(src, bg, cx)
+                var privateMember = false
+                while modifier < cx.pos {
+                    if bg.tk[modifier] == 61 { privateMember = true }
+                    modifier = modifier + 1
+                }
                 cx.decl_owner = st
                 // Contextual declaration. A field named constructor still takes a colon.
                 if atTok(bg, cx, 1) && cx.pos + 1 < bg.tk.len() && bg.tk[cx.pos + 1] == 17 &&
@@ -279,6 +284,7 @@ func scopeParseTypeBody(src: int[], bg: CompilerState, cx: CompilerContext, st: 
                     if cx.failed != 0 { return }
                     bg.constructors.push(fn)
                 } else if atTok(bg, cx, 60) || atTok(bg, cx, 9) {
+                    if privateMember { bg.privateMethods.push(bg.fn_ns.len()) }
                     parseFunc(src, bg, cx)
                 } else {
                     if bg.st_kind[st] == 2 || bg.st_kind[st] == 4 {

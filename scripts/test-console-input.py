@@ -36,7 +36,7 @@ for command in commands:
 
 with tempfile.TemporaryDirectory() as directory:
     path = Path(directory) / "Input.moi"
-    for imports, expr in [("", "Console.readln()"), ("import builtin.io.console", "Console.readln(1)"),
+    for imports, expr in [("", "Console.readln()"), ("import moilang.library.io.Console", "Console.readln(1)"),
                           ("", "readBytes(123)"), ("", 'read_bytes("file")')]:
         path.write_text(f"package demo\n{imports}\nfunc main(): int {{ let x = {expr} return 0 }}\n")
         result = subprocess.run([compiler, "build", str(path), "-o", str(path.with_suffix(".mlbc"))],

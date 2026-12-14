@@ -1,4 +1,4 @@
-package builtin.memory.contract
+package moilang.library.memory.contract
 
 // Membership grants no access or thread-safety capabilities.
 trait Pointer {}

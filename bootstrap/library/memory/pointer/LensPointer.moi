@@ -1,8 +1,8 @@
-package builtin.memory.pointer
+package moilang.library.memory.pointer
 
-import builtin.memory.contract.Pointer
-import builtin.memory.contract.Readable
-import builtin.memory.pointer.CorePointer
+import moilang.library.memory.contract.Pointer
+import moilang.library.memory.contract.Readable
+import moilang.library.memory.pointer.CorePointer
 
 class LensPointer<T> {
     private var storage: CorePointer<T>

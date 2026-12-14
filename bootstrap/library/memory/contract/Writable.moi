@@ -1,4 +1,4 @@
-package builtin.memory.contract
+package moilang.library.memory.contract
 
 trait Writable<T> {
     method write(next: T): unit

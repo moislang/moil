@@ -4,7 +4,7 @@ import mois.compiler.frontend
 import mois.compiler.codegen
 import mois.compiler.vm
 
-import builtin.io.console
+import moilang.library.io.Console
 
 func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     if cx.error_phase == 1 {
@@ -216,14 +216,17 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         Console.printline("")
         return
     }
-    if cx.error_phase >= 41 && cx.error_phase <= 48 {
+    if cx.error_phase >= 41 && cx.error_phase <= 51 {
+        if cx.error_phase == 50 { Console.print("error[MOISL4034]: invalid Reflection query. Import moilang.library.reflection.Reflection and check types and arguments at line ") }
+        if cx.error_phase == 51 { Console.print("error[MOISL4035]: runtime field lookup requires @Reflect on the type at line ") }
+        if cx.error_phase == 49 { Console.print("error[MOISL4033]: builtin imports are no longer supported. Use moilang.library.* instead at line ") }
         if cx.error_phase == 48 { Console.print("error[MOISL4032]: declare this impl in the package defining the trait or the implementing type at line ") }
         if cx.error_phase == 47 { Console.print("error[MOISL4031]: cannot infer all type parameters. Specify type arguments explicitly at line ") }
         if cx.error_phase == 46 { Console.print("error[MOISL4030]: wrong number of type arguments; check the declaration's type parameters at line ") }
         if cx.error_phase == 45 { Console.print("error[MOISL4029]: Runtime.argument expects an integer index or a string key at line ") }
-        if cx.error_phase == 44 { Console.print("error[MOISL4028]: mois.compiler is internal; use a public moilang.library or builtin package at line ") }
-        if cx.error_phase == 41 { Console.print("error[MOISL4025]: missing import builtin.io.console for console I/O at line ") }
-        if cx.error_phase == 42 { Console.print("error[MOISL4026]: missing import builtin.runtime for Runtime at line ") }
+        if cx.error_phase == 44 { Console.print("error[MOISL4028]: mois.compiler is internal; use a public moilang.library package at line ") }
+        if cx.error_phase == 41 { Console.print("error[MOISL4025]: missing import moilang.library.io.Console for console I/O at line ") }
+        if cx.error_phase == 42 { Console.print("error[MOISL4026]: missing import moilang.library.runtime.Runtime for Runtime at line ") }
         if cx.error_phase == 43 { Console.print("error[MOISL4027]: unknown type, check its declaration or import at line ") }
         Console.print(cx.error_line)
         Console.print(", span ")

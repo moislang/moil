@@ -1,7 +1,7 @@
 package memory
 
-import builtin.memory.pointer.LensPointer
-import builtin.memory.pointer.SoloPointer
+import moilang.library.memory.pointer.LensPointer
+import moilang.library.memory.pointer.SoloPointer
 
 func escape(): LensPointer<int> {
     var owner = SoloPointer.new(40)

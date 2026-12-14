@@ -1,6 +1,6 @@
 package bootstrap.fixture
 
-import builtin.io.console
+import moilang.library.io.Console
 
 // BinaryTree: insertion, replacement, lookup of present and missing keys,
 // ordered traversal, extremes and an empty tree.

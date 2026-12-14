@@ -1,6 +1,6 @@
 package bootstrap.fixture
 
-import builtin.io.console
+import moilang.library.io.Console
 
 // Sorting: merge sort with duplicates and negatives, plus empty and single
 // arrays; the input stays unchanged. `Sorting` is an instance API, so

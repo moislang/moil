@@ -30,6 +30,8 @@ SHA256 = $(shell command -v sha256sum > /dev/null 2>&1 && echo sha256sum || echo
 # adding a module never requires another per-file Makefile entry.
 COMPILER_ROOT := bootstrap/src
 LIBRARY_ROOT := bootstrap/library
+# The seed lacks self-hosted byte conversions and pointer traits.
+SEED_LIBRARY_FILES = find $(LIBRARY_ROOT) -type f -name '*.moi' ! -path '$(LIBRARY_ROOT)/meta/*' ! -path '$(LIBRARY_ROOT)/memory/*' ! -path '$(LIBRARY_ROOT)/flow/*' -print
 LIBRARY_ROOT_FIXTURES := LibrarySearch LibrarySorting LibraryIntArray LibraryBinaryHeap LibraryBinaryTree LibraryIntMap
 ROOT_PROJECT := $(BUILD_DIR)/root-project
 
@@ -59,7 +61,7 @@ bootstrap-root-project:
 	mkdir -p $(ROOT_PROJECT)/library
 	@find $(COMPILER_ROOT) -type f -name '*.moi' ! -path '$(COMPILER_ROOT)/app/Main.moi' -print | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/$${source#$(COMPILER_ROOT)/}; mkdir -p "$${target%/*}"; cp "$$source" "$$target" || exit 1; done
 	@cp $(COMPILER_ROOT)/app/Main.moi $(ROOT_PROJECT)/Main.moi
-	@find $(LIBRARY_ROOT) -type f -name '*.moi' -print | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/library/$${source#$(LIBRARY_ROOT)/}; mkdir -p "$${target%/*}"; cp "$$source" "$$target" || exit 1; done
+	@$(SEED_LIBRARY_FILES) | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/library/$${source#$(LIBRARY_ROOT)/}; mkdir -p "$${target%/*}"; cp "$$source" "$$target" || exit 1; done
 
 .PHONY: bootstrap-toolchain-capabilities
 bootstrap-toolchain-capabilities:
@@ -156,7 +158,7 @@ bootstrap-build: bootstrap-check
 	mkdir -p $(BUILD_DIR)
 ifdef BOOTSTRAP_TRIPLE
 	$(MOIL) build --project $(ROOT_PROJECT) -o $(BUILD_DIR)/bootstrap-seed
-	printf 'package mois.compiler\nimport builtin.io.console\nimport builtin.runtime\n\n' > $(BUILD_DIR)/bootstrap-host.moi
+	printf 'package mois.compiler\nimport moilang.library.io.Console\nimport moilang.library.runtime.Runtime\n\n' > $(BUILD_DIR)/bootstrap-host.moi
 	@for source in $(NATIVE_COMPILER_SOURCES); do sed '/^package /d; /^import /d' $$source >> $(BUILD_DIR)/bootstrap-host.moi; done
 	$(PRIVATE_SEED) $(BUILD_DIR)/bootstrap-seed $(BUILD_DIR)/bootstrap-host.moi $(BUILD_DIR)/bootstrap-host.s --target $(BOOTSTRAP_TRIPLE)
 ifeq ($(BOOTSTRAP_HOST),Darwin-arm64)
@@ -589,7 +591,7 @@ NATIVE_COMPILER_BINARY := $(BUILD_DIR)/compiler-native
 
 bootstrap-native-self: bootstrap-build
 	mkdir -p $(BUILD_DIR)
-	printf 'package mois.compiler\nimport builtin.io.console\nimport builtin.runtime\n\n' > $(NATIVE_COMPILER_SOURCE)
+	printf 'package mois.compiler\nimport moilang.library.io.Console\nimport moilang.library.runtime.Runtime\n\n' > $(NATIVE_COMPILER_SOURCE)
 	@for source in $(NATIVE_COMPILER_SOURCES); do sed '/^package /d; /^import /d' $$source >> $(NATIVE_COMPILER_SOURCE); done
 	$(COMPILER_BUNDLE) $(NATIVE_COMPILER_SOURCE) $(NATIVE_COMPILER_ASSEMBLY) native
 	as -arch arm64 $(NATIVE_COMPILER_ASSEMBLY) -o $(BUILD_DIR)/compiler-native.o
@@ -719,7 +721,7 @@ bootstrap-native-self-target: bootstrap-native-self-emit
 
 bootstrap-native-self-emit: bootstrap-build
 	mkdir -p $(NATIVE_TARGET_DIR)
-	printf 'package mois.compiler\nimport builtin.io.console\nimport builtin.runtime\n\n' > $(NATIVE_TARGET_DIR)/compiler-joined.moi
+	printf 'package mois.compiler\nimport moilang.library.io.Console\nimport moilang.library.runtime.Runtime\n\n' > $(NATIVE_TARGET_DIR)/compiler-joined.moi
 	@for source in $(NATIVE_COMPILER_SOURCES); do sed '/^package /d; /^import /d' $$source >> $(NATIVE_TARGET_DIR)/compiler-joined.moi; done
 	$(COMPILER_BUNDLE) $(NATIVE_TARGET_DIR)/compiler-joined.moi $(NATIVE_TARGET_DIR)/stage1.s --target $(NATIVE_TARGET)
 
@@ -765,8 +767,8 @@ LIBRARY_FIXTURES := LibrarySearch LibrarySorting LibraryIntArray LibraryBinaryHe
 # The predecessor reads builtin imports only in the module header. Local
 # library imports resolve to declarations in this single fixture unit.
 JOIN_LIBRARY_FIXTURE = { \
-	awk '{print} /^package / {print "import builtin.runtime"}' bootstrap/fixtures/$$fixture.moi && \
-	for source in $$(find $(LIBRARY_ROOT) -type f -name '*.moi' -print | sort); do \
+	awk '{print} /^package / {print "import moilang.library.runtime.Runtime"}' bootstrap/fixtures/$$fixture.moi && \
+	for source in $$($(SEED_LIBRARY_FILES) | sort); do \
 		printf '\n'; grep -Ev '^(package|import) ' "$$source" || exit 1; \
 	done; \
 } > "$$joined"
@@ -780,7 +782,14 @@ bootstrap-regex: bootstrap-build
 	$(COMPILER_BUNDLE) $(BUILD_DIR)/LibraryRegex.mlbc run > $(BUILD_DIR)/LibraryRegex.vm.txt
 	tr -d '\r' < $(BUILD_DIR)/LibraryRegex.vm.txt | grep -Fxq 'regex ok'
 
+.PHONY: bootstrap-meta
+bootstrap-meta:
+	mkdir -p $(BUILD_DIR)
+	$(MOIL) run bootstrap/fixtures/projects/meta/Main.moi > $(BUILD_DIR)/GeneratedMeta.moi
+	@result=0; $(MOIL) run $(BUILD_DIR)/GeneratedMeta.moi || result=$$?; test "$$result" -eq 42
+
 bootstrap-library: bootstrap-build bootstrap-regex
+	$(MAKE) bootstrap-meta MOIL="$(COMPILER_BUNDLE)"
 	@fixture=LibraryRegex; \
 		$(COMPILER_BUNDLE) $(BUILD_DIR)/LibraryRegex.joined.moi $(BUILD_DIR)/LibraryRegex.s native && \
 		$(NATIVE_LINK) && \
@@ -871,7 +880,7 @@ bootstrap-concurrency: bootstrap-build
 # source buffer, so stage the same declarations in dependency order.
 .PHONY: bootstrap-pointers
 bootstrap-pointers: bootstrap-build
-	@set -e; for source in bootstrap/builtin/memory/pointer/*.moi; do \
+	@set -e; for source in bootstrap/library/memory/pointer/*.moi; do \
 		name=$${source##*/}; name=$${name%.moi}; \
 		printf '%s\n' "$$name" | grep -Eq '^[A-Z][A-Za-z0-9]*Pointer$$' && \
 		grep -Eq "^class $$name<" "$$source" && \
@@ -885,7 +894,7 @@ bootstrap-pointers: bootstrap-build
 		case "$$fixture" in ''|'#'*) continue;; esac; \
 		input=bootstrap/fixtures/memory/$$fixture.moi; prefix=$(BUILD_DIR)/$$fixture; \
 		status=0; $(COMPILER_BUNDLE) run "$$input" > "$$prefix.project.log" 2>&1 || status=$$?; \
-		{ echo 'package memory'; awk '!/^(package|import) /' bootstrap/builtin/memory/contract/*.moi bootstrap/builtin/memory/Option.moi bootstrap/builtin/memory/pointer/*.moi bootstrap/builtin/memory/Region.moi "$$input"; } > "$$prefix.unit.moi"; \
+		{ echo 'package memory'; awk '!/^(package|import) /' bootstrap/library/memory/contract/*.moi bootstrap/library/memory/Option.moi bootstrap/library/memory/pointer/*.moi bootstrap/library/memory/Region.moi "$$input"; } > "$$prefix.unit.moi"; \
 		case "$$expected" in MOISL*) \
 			test "$$status" = 1 && grep -Fq "error[$$expected]" "$$prefix.project.log" && grep -Fq "source span $$span in " "$$prefix.project.log" || { cat "$$prefix.project.log"; exit 1; }; \
 			status=0; $(COMPILER_BUNDLE) analyze "$$prefix.unit.moi" --schema-version 2 > "$$prefix.analysis.json" || status=$$?; \
@@ -914,9 +923,17 @@ install-native-cli:
 	install -m 755 "$(MOIL_NATIVE_CORE)" "$(DESTDIR)$(PREFIX)/libexec/moil/moil-core"
 	install -m 644 bootstrap/runtime-modules.list "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/"
 	install -m 644 bootstrap/runtime/*.moi "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/runtime/"
+	@for dir in memory memory/contract memory/pointer flow collections/array collections/map collections/set collections/queue collections/stack collections/tree collections/heap; do \
+		install -d "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/library/$$dir" && \
+		install -m 644 bootstrap/library/$$dir/*.moi "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/library/$$dir/" || exit 1; \
+	done
 	install -m 755 scripts/moil "$(DESTDIR)$(PREFIX)/bin/moil"
 
 .PHONY: test-native-cli
 test-native-cli:
 	$(MAKE) install-native-cli PREFIX="$(CURDIR)/$(BUILD_DIR)/native-cli-test" DESTDIR=
 	sh scripts/test-native-cli.sh "$(BUILD_DIR)/native-cli-test/bin/moil"
+
+.PHONY: test-reflection-flow
+test-reflection-flow:
+	python3 scripts/test-reflection-flow.py "$(MOIL)" $(if $(filter Darwin-arm64,$(shell uname -s)-$(shell uname -m)),--native)

@@ -1,5 +1,5 @@
 package memory
-import builtin.memory.pointer.SoloPointer
+import moilang.library.memory.pointer.SoloPointer
 
 func mirror(input: SoloPointer<int>): SoloPointer<int> { return input }
 func main(): int {

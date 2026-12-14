@@ -1,0 +1,6 @@
+package moilang.library.flow
+
+/// Transforms one value.
+trait IntMapper {
+    method apply(value: int): int
+}

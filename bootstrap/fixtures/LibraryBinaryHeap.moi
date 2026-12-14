@@ -1,6 +1,6 @@
 package bootstrap.fixture
 
-import builtin.io.console
+import moilang.library.io.Console
 
 // BinaryHeap as a priority queue: values come out in ascending order, and
 // an empty heap returns the sentinel.

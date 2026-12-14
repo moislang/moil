@@ -1,4 +1,4 @@
-package builtin.memory.contract
+package moilang.library.memory.contract
 
 // Passing a named handle by value transfers its ownership.
 trait Exclusive {}

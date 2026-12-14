@@ -1,5 +1,5 @@
 package bootstrap.fixture
-import builtin.runtime
+import moilang.library.runtime.Runtime
 import bootstrap.fixture.Missing
 import bootstrap.fixture.ProjectSourceUnitB
 

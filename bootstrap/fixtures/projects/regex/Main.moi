@@ -1,6 +1,6 @@
 package example
 
-import builtin.io.console
+import moilang.library.io.Console
 import moilang.library.text.Regex
 
 func main(): int {

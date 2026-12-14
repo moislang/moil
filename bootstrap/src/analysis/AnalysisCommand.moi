@@ -2,7 +2,7 @@ package mois.compiler.analysis
 import mois.compiler.analysis.result
 import mois.compiler.runtime
 
-import builtin.io.console
+import moilang.library.io.Console
 
 // CLI adapter for external editor processes. The in-process AnalysisApi stays
 // data-only; this adapter owns JSON serialization and process exit status.

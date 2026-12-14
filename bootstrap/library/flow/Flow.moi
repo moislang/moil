@@ -1,0 +1,342 @@
+package moilang.library.flow
+import moilang.library.flow.IntMapper
+import moilang.library.flow.IntPredicate
+import moilang.library.flow.IntReducer
+import moilang.library.flow.IntConsumer
+import moilang.library.flow.IntCursor
+
+import moilang.library.collections.array.Array
+import moilang.library.collections.set.Set
+import moilang.library.collections.queue.Queue
+import moilang.library.collections.stack.Stack
+import moilang.library.collections.map.Map
+import moilang.library.collections.tree.Tree
+import moilang.library.collections.heap.MinHeap
+import moilang.library.collections.array.IntArray
+
+/// Reusable integer pipeline. Each terminal operation has its own cursor.
+class Flow {
+    private var data: int[] = []
+    private var ops: int[] = []
+    private var maps: IntMapper[] = []
+    private var tests: IntPredicate[] = []
+    private var windows: int[] = []
+    private var ordered: bool = false
+    private var empty: bool = false
+
+    public constructor(values: int[]) {
+        var i = 0
+        while i < values.len() {
+            data.push(values[i])
+            i = i + 1
+        }
+    }
+
+    /// Snapshots the input once. Subsequent stages share the snapshot.
+    public static method from(values: int[]): Flow { return Flow(values) }
+
+    /// Takes an independent snapshot in index order.
+    public static method fromList(source: Array<int>): Flow {
+        var none: int[] = []
+        let result = Flow(none)
+        result.data = source.slice(0, source.count())
+        return result
+    }
+
+    /// Takes an independent snapshot in logical index order.
+    public static method fromIntArray(source: IntArray): Flow {
+        var none: int[] = []
+        let result = Flow(none)
+        result.data = source.values()
+        return result
+    }
+
+    /// Takes an independent snapshot in insertion order.
+    public static method fromSet(source: Set<int>): Flow {
+        var none: int[] = []
+        let result = Flow(none)
+        result.data = source.snapshot()
+        return result
+    }
+
+    /// Takes an independent snapshot in FIFO order.
+    public static method fromQueue(source: Queue<int>): Flow {
+        var none: int[] = []
+        let result = Flow(none)
+        result.data = source.snapshot()
+        return result
+    }
+
+    /// Takes an independent snapshot in pop order.
+    public static method fromStack(source: Stack<int>): Flow {
+        var none: int[] = []
+        let result = Flow(none)
+        result.data = source.snapshot()
+        return result
+    }
+
+    /// Takes an independent snapshot in priority order.
+    public static method fromHeap(source: MinHeap<int>): Flow {
+        var none: int[] = []
+        let result = Flow(none)
+        result.data = source.snapshot()
+        return result
+    }
+
+    /// Takes an independent snapshot in key insertion order.
+    public static method fromKeys<V>(source: Map<int, V>): Flow {
+        var none: int[] = []
+        let result = Flow(none)
+        result.data = source.snapshot()
+        return result
+    }
+
+    /// Takes an independent snapshot in key insertion order.
+    public static method fromValues<K>(source: Map<K, int>): Flow {
+        var none: int[] = []
+        let result = Flow(none)
+        result.data = source.valueSnapshot()
+        return result
+    }
+
+    /// Takes an independent snapshot in ascending key order.
+    public static method fromTreeKeys<V>(source: Tree<V>): Flow {
+        var none: int[] = []
+        let result = Flow(none)
+        result.data = source.orderedKeys()
+        return result
+    }
+
+    private method branch(): Flow {
+        var none: int[] = []
+        let result = Flow(none)
+        result.data = data
+        result.ordered = ordered
+        result.empty = empty
+        var i = 0
+        while i < ops.len() {
+            result.ops.push(ops[i])
+            result.windows.push(windows[i])
+            i = i + 1
+        }
+        i = 0
+        while i < maps.len() { result.maps.push(maps[i]); i = i + 1 }
+        i = 0
+        while i < tests.len() { result.tests.push(tests[i]); i = i + 1 }
+        return result
+    }
+
+    /// Lazily transforms each element. Use a pure mapper for reusable pipelines.
+    public method map(mapper: IntMapper): Flow {
+        let result = branch()
+        result.maps.push(mapper)
+        result.ops.push(result.maps.len())
+        result.windows.push(0)
+        return result
+    }
+
+    /// Retains elements that satisfy the predicate.
+    public method filter(predicate: IntPredicate): Flow {
+        let result = branch()
+        result.tests.push(predicate)
+        result.ops.push(0 - result.tests.len())
+        result.windows.push(0)
+        return result
+    }
+
+    /// Keeps the first occurrence of each integer. Each traversal owns its hash sets.
+    public method distinct(): Flow {
+        let result = branch()
+        result.ops.push(0)
+        // Initial skip counters start at -2 or less. Reserve -1 for distinct.
+        result.windows.push(-1)
+        result.ordered = true
+        return result
+    }
+
+    /// Materializes this stage in ascending order using a minimum heap.
+    public method sorted(): Flow {
+        let heap = MinHeap<int>()
+        let it = cursor()
+        while it.advance() { heap.insert(it.value(), it.value()) }
+        var none: int[] = []
+        let result = Flow(none)
+        while heap.count() > 0 { result.data.push(heap.removeMinimum(0)) }
+        return result
+    }
+
+    /// Drops at most n elements at this stage. Nonpositive n drops nothing.
+    public method skip(n: int): Flow {
+        let result = branch()
+        if n > 0 {
+            result.ops.push(0)
+            result.windows.push(0 - n - 1)
+            result.ordered = true
+        }
+        return result
+    }
+
+    /// Stops after n elements at this stage. Nonpositive n yields an empty flow.
+    public method limit(n: int): Flow {
+        let result = branch()
+        result.ops.push(0)
+        if n > 0 { result.windows.push(n) } else { result.windows.push(0) }
+        result.ordered = true
+        if n <= 0 { result.empty = true }
+        return result
+    }
+
+    /// Creates independent state for this traversal.
+    public method cursor(): IntCursor {
+        if empty {
+            var none: int[] = []
+            return IntCursor(none, ops, maps, tests, windows)
+        }
+        return IntCursor(data, ops, maps, tests, windows)
+    }
+
+    /// Materializes accepted elements in encounter order.
+    public method toArray(): int[] {
+        let it = cursor()
+        var result: int[] = []
+        while it.advance() { result.push(it.value()) }
+        return result
+    }
+
+    /// Collects into a new Array in encounter order.
+    public method toList(): Array<int> {
+        let result = Array<int>()
+        let it = cursor()
+        while it.advance() { result.append(it.value()) }
+        return result
+    }
+
+    /// Keeps the first occurrence of each value.
+    public method toSet(): Set<int> {
+        let result = Set<int>()
+        let it = cursor()
+        while it.advance() { result.add(it.value()) }
+        return result
+    }
+
+    /// Collects into a fresh FIFO queue.
+    public method toQueue(): Queue<int> {
+        let result = Queue<int>()
+        let it = cursor()
+        while it.advance() { result.enqueue(it.value()) }
+        return result
+    }
+
+    /// Pushes in encounter order. The last value becomes the top.
+    public method toStack(): Stack<int> {
+        let result = Stack<int>()
+        let it = cursor()
+        while it.advance() { result.push(it.value()) }
+        return result
+    }
+
+    /// Collects by key in first insertion order. The last value wins on collisions.
+    public method toMap(key: IntMapper, value: IntMapper): Map<int, int> {
+        let result = Map<int, int>()
+        let it = cursor()
+        while it.advance() {
+            let item = it.value()
+            result.put(key.apply(item), value.apply(item))
+        }
+        return result
+    }
+
+    /// Counts accepted elements without building an intermediate array.
+    public method count(): int {
+        if ops.len() == 0 { return data.len() }
+        let it = cursor()
+        var total = 0
+        while it.advance() { total = total + 1 }
+        return total
+    }
+
+    /// Adds accepted values in encounter order.
+    public method sum(): int {
+        let it = cursor()
+        var total = 0
+        while it.advance() { total = total + it.value() }
+        return total
+    }
+
+    /// Folds values left to right, returning the identity for empty input.
+    public method reduce(identity: int, reducer: IntReducer): int {
+        let it = cursor()
+        var total = identity
+        while it.advance() { total = reducer.combine(total, it.value()) }
+        return total
+    }
+
+    /// Short-circuits after the first accepted element.
+    public method firstOr(fallback: int): int {
+        let it = cursor()
+        if it.advance() { return it.value() }
+        return fallback
+    }
+
+    /// Stops at the first match.
+    public method anyMatch(predicate: IntPredicate): bool {
+        let it = cursor()
+        while it.advance() { if predicate.test(it.value()) { return true } }
+        return false
+    }
+
+    /// Visits values sequentially.
+    public method forEach(consumer: IntConsumer): unit {
+        let it = cursor()
+        while it.advance() { consumer.accept(it.value()) }
+    }
+
+    /// Schedules a single isolated traversal. The runtime drains Pulsar on exit.
+    public method forEachAsync(consumer: IntConsumer): unit {
+        pulsar this.forEach(consumer)
+    }
+
+    /// Launches up to 16 isolated chunks. Windows require a single ordered task.
+    /// Returns the number of tasks submitted. Zero means empty or invalid input.
+    public method parallelForEach(workers: int, consumer: IntConsumer): int {
+        if workers <= 0 || data.len() == 0 || empty { return 0 }
+        var tasks = workers
+        if tasks > 16 { tasks = 16 }
+        if tasks > data.len() { tasks = data.len() }
+        if ordered || tasks == 1 { forEachAsync(consumer); return 1 }
+        var i = 0
+        var start = 0
+        while i < tasks {
+            let part = branch()
+            var chunk: int[] = []
+            let end = start + (data.len() - start) / (tasks - i)
+            while start < end { chunk.push(data[start]); start = start + 1 }
+            part.data = chunk
+            pulsar part.forEach(consumer)
+            i = i + 1
+        }
+        return tasks
+    }
+}
+
+// Concrete defaults also keep the closed-world task capture proof valid
+// when an application only uses a subset of the callback contracts.
+class IntIdentity {}
+impl IntMapper for IntIdentity {
+    method apply(value: int): int { return value }
+}
+
+class IntNonzero {}
+impl IntPredicate for IntNonzero {
+    method test(value: int): bool { return value != 0 }
+}
+
+class IntDiscard {}
+impl IntConsumer for IntDiscard {
+    method accept(value: int): unit {}
+}
+
+class IntSum {}
+impl IntReducer for IntSum {
+    method combine(acc: int, value: int): int { return acc + value }
+}

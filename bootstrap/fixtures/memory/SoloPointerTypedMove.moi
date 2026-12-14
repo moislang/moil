@@ -1,6 +1,6 @@
 package memory
 
-import builtin.memory.pointer.SoloPointer
+import moilang.library.memory.pointer.SoloPointer
 
 func main(): int {
     let first: SoloPointer<int> = SoloPointer.new(42)

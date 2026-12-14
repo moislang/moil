@@ -1,6 +1,6 @@
 package mois.compiler.vm
 
-import builtin.io.console
+import moilang.library.io.Console
 import mois.compiler.runtime
 
 func vmPoolText(vm: VmState, start: int, size: int): string {

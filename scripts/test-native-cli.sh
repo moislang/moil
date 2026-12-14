@@ -29,6 +29,11 @@ status=0
 ./app >result || status=$?
 test "$status" = 42
 grep -Fx 'project app ok' result
+# The CLI must resolve memory types without a compiler checkout in the CWD.
+cp "$root/bootstrap/fixtures/memory/OrbitPointerLocal.moi" Memory.moi
+status=0
+"$cli" run Memory.moi || status=$?
+test "$status" = 42
 cp app previous
 reject() {
     expected_status=$1

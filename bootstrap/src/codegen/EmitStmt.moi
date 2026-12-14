@@ -226,6 +226,10 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         return
     }
     let k = bg.nk[nd]
+    if k == 60 {
+        emitFieldLoop(src, bg, cx, code, fat, fb, nd)
+        return
+    }
     if (k == 27 || k == 28) && bg.loopLocals.len() > 0 {
         releaseBindings(src, bg, cx, code, fat, fb, bg.loopLocals[bg.loopLocals.len() - 1], -1)
     }
@@ -497,6 +501,8 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
     cx.expr_ty = 0
     cx.ret_ty = irActiveType(bg, callResultType(bg, fi))
     cx.owner = bg.fn_own[fi]
+    // Static methods retain class access without an implicit receiver.
+    cx.decl_owner = cx.owner
     // A static method has no instance: no self local, no implicit fields.
     if bg.fn_static[fi] != 0 { cx.owner = -1 }
     if cx.owner >= 0 {

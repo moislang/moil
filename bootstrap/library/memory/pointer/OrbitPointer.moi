@@ -1,10 +1,10 @@
-package builtin.memory.pointer
+package moilang.library.memory.pointer
 
-import builtin.memory.contract.LocalOnly
-import builtin.memory.contract.Pointer
-import builtin.memory.contract.Readable
-import builtin.memory.contract.Releasable
-import builtin.memory.pointer.EchoPointer
+import moilang.library.memory.contract.LocalOnly
+import moilang.library.memory.contract.Pointer
+import moilang.library.memory.contract.Readable
+import moilang.library.memory.contract.Releasable
+import moilang.library.memory.pointer.EchoPointer
 
 // One shared payload slot, one local pair of counts and a per-handle flag.
 // Removing the last payload leaves only the control data for observers.

@@ -1,6 +1,6 @@
 package mois.compiler.runtime
 
-import builtin.runtime
+import moilang.library.runtime.Runtime
 
 // Root fallback for the `read_dir` builtin (SPEC-0003, ADR-0011). `moil`
 // v0.3.0 has no directory listing, so the compiler that it builds answers

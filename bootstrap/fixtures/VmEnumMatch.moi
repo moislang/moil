@@ -1,6 +1,6 @@
 package bootstrap.fixture
 
-import builtin.io.console
+import moilang.library.io.Console
 
 // Unit enum variants (VARIANT 42) and match (IS_VARIANT 43, literal and
 // binding patterns, wildcard). Prints integers only, so `moil run-snbc`

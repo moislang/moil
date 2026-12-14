@@ -1,6 +1,6 @@
 package bootstrap.fixture
 
-import builtin.io.console
+import moilang.library.io.Console
 
 struct Counter {
     public var label: string

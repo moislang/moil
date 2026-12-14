@@ -28,13 +28,13 @@ diagnostic, = json.load(open(sys.argv[1]))['diagnostics']
 assert diagnostic['code'] == 4025 and diagnostic['line'] == 3
 assert open(sys.argv[2], 'rb').read()[diagnostic['start']:diagnostic['end']] == b'Console'
 PY
-printf 'package demo\nimport builtin.io.console\nfunc main() { Console.printline("Olá!") }\n' > "$entry"
+printf 'package demo\nimport moilang.library.io.Console\nfunc main() { Console.printline("Olá!") }\n' > "$entry"
 "$compiler" run "$entry" --root-package demo | grep -Fx 'Olá!'
 printf 'package demo\nfunc main(): int { return Runtime.argumentCount() }\n' > "$entry"
 reject MOISL4026
 printf 'package demo\nfunc main() { printline("no") }\n' > "$entry"
 reject MOISL4025
-printf 'package demo\nimport builtin.io.console\nfunc main() { Fake.printline("no") }\n' > "$entry"
+printf 'package demo\nimport moilang.library.io.Console\nfunc main() { Fake.printline("no") }\n' > "$entry"
 reject MOISL3001
 printf 'package demo\nfunc printline(a: int): int { return a }\nfunc main(): int { return printline(0) }\n' > "$entry"
 "$compiler" build "$entry" --root-package demo -o "$dir/local.mlbc"
@@ -45,10 +45,10 @@ class Printer {
     public method show(): unit { Console.printline("ok") }
 }
 MOI
-printf 'package demo\nimport builtin.io.console\nimport demo.lib.Printer\nfunc main() { let p = Printer()\n p.show() }\n' > "$entry"
+printf 'package demo\nimport moilang.library.io.Console\nimport demo.lib.Printer\nfunc main() { let p = Printer()\n p.show() }\n' > "$entry"
 reject MOISL4025
 sed '1a\
-import builtin.io.console
+import moilang.library.io.Console
 ' "$dir/lib/Printer.moi" > "$dir/lib/imported"
 mv "$dir/lib/imported" "$dir/lib/Printer.moi"
 "$compiler" run "$entry" --root-package demo | grep -Fx 'ok'
@@ -65,6 +65,22 @@ printf 'package demo\nfunc main(): int { return answer() }\n' > "$entry"
 reject MOISL3001
 printf 'package demo\nimport demo.lib.answer\nfunc main(): int { return answer() }\n' > "$entry"
 "$compiler" build "$entry" --root-package demo -o "$dir/function.mlbc"
+# A retired import is an error even when unused or alongside a valid import.
+for name in builtin builtin.io.console builtin.runtime builtin.memory.pointer.SoloPointer builtin.unknown; do
+    printf 'package demo\nimport %s\nimport moilang.library.io.Console\nfunc main(): int { return 0 }\n' "$name" > "$entry"
+    reject MOISL4033
+    if "$compiler" "$entry" "$dir/retired.mlbc" > "$dir/raw.log"; then exit 1; fi
+    grep -F MOISL4033 "$dir/raw.log"
+    "$compiler" analyze "$entry" --schema-version 4 > "$dir/analysis.json" || test "$?" = 1
+    python3 - "$dir/analysis.json" "$entry" "$name" <<'CHECK'
+import json, sys
+issue, = json.load(open(sys.argv[1]))["diagnostics"]
+assert issue["code"] == 4033 and issue["line"] == 2
+assert open(sys.argv[2], "rb").read()[issue["start"]:issue["end"]] == sys.argv[3].encode()
+CHECK
+done
+printf 'package demo\nimport builtinTools.io\nfunc main(): int { return 0 }\n' > "$entry"
+"$compiler" "$entry" "$dir/near.mlbc"
 # Compiler imports must fail even when the declaration is unused.
 for name in mois.compiler mois.compiler.analysis mois.compiler.analysis.AnalysisApi; do
     printf 'package demo\nimport %s\nfunc main(): int { return 0 }\n' "$name" > "$entry"

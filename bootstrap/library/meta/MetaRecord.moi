@@ -1,0 +1,44 @@
+package moilang.library.meta
+import moilang.library.meta.MetaNames
+
+/// An ordered description of a struct. Field indexes start at zero.
+class MetaRecord {
+    private var names: string[] = []
+    private var types: string[] = []
+
+    /// Adds one field. Invalid names and duplicates leave the record unchanged.
+    /// @param name Unique field identifier.
+    /// @param typeName Simple type identifier, such as "string" or "User".
+    /// @return Whether the field was added.
+    public method addField(name: string, typeName: string): bool {
+        if MetaNames.isIdentifier(name) == false || MetaNames.isIdentifier(typeName) == false || indexOf(name) >= 0 { return false }
+        names.push(name)
+        types.push(typeName)
+        return true
+    }
+
+    /// Returns the number of declared fields.
+    public method count(): int { return names.len() }
+
+    /// Finds a field by exact name. Returns -1 if absent.
+    public method indexOf(name: string): int {
+        var i = 0
+        while i < names.len() {
+            if names[i] == name { return i }
+            i = i + 1
+        }
+        return -1
+    }
+
+    /// Returns the field name, or an empty string for an invalid index.
+    public method fieldName(index: int): string {
+        if index < 0 || index >= names.len() { return "" }
+        return names[index]
+    }
+
+    /// Returns the field type, or an empty string for an invalid index.
+    public method fieldType(index: int): string {
+        if index < 0 || index >= types.len() { return "" }
+        return types[index]
+    }
+}

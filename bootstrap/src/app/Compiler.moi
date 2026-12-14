@@ -1,6 +1,6 @@
 package mois.compiler.app
-import builtin.io.console
-import builtin.runtime
+import moilang.library.io.Console
+import moilang.library.runtime.Runtime
 import mois.compiler.backend.native
 import mois.compiler.analysis
 import mois.compiler.analysis.result

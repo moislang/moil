@@ -1,7 +1,7 @@
 package mois.tools.version
 
-import builtin.io.console
-import builtin.runtime
+import moilang.library.io.Console
+import moilang.library.runtime.Runtime
 
 func normalized(version: string): string {
     if version.startsWith("v") || version.startsWith("V") {

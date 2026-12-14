@@ -1,6 +1,6 @@
 package bootstrap.fixture
 
-import builtin.io.console
+import moilang.library.io.Console
 
 // Static methods (no implicit self), annotations and instance methods that
 // call a static sibling without qualification.

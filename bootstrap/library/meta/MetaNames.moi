@@ -1,0 +1,21 @@
+package moilang.library.meta
+
+/// Checks source names before inserting them into generated declarations.
+class MetaNames {
+    /// Accepts ASCII identifiers, excluding Moi keywords and the discard name.
+    public static method isIdentifier(name: string): bool {
+        let data = textBytes(name)
+        if data.len() == 0 || name == "_" { return false }
+        var i = 0
+        while i < data.len() {
+            let c = data[i]
+            if c != 95 && (c < 65 || c > 90) && (c < 97 || c > 122) && (i == 0 || c < 48 || c > 57) { return false }
+            i = i + 1
+        }
+        if name == "package" || name == "import" || name == "struct" || name == "class" || name == "interface" || name == "trait" || name == "enum" { return false }
+        if name == "public" || name == "private" || name == "static" || name == "func" || name == "method" || name == "constructor" || name == "override" { return false }
+        if name == "true" || name == "false" || name == "null" || name == "let" || name == "var" || name == "return" || name == "defer" { return false }
+        if name == "if" || name == "else" || name == "while" || name == "for" || name == "in" || name == "match" || name == "break" || name == "continue" { return false }
+        return name != "async" && name != "await" && name != "pulsar"
+    }
+}

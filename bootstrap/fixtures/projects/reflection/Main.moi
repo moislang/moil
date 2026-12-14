@@ -1,0 +1,44 @@
+package example
+import moilang.library.io.Console
+import moilang.library.reflection.Reflection
+trait Named { method title(): string }
+@Reflect
+@Custom
+class User {
+    public var name: string
+    public var age: int
+    private var secret: int = 0
+    public constructor() { name = "Ana" age = 42 }
+    public method title(): string { return name }
+    private method hidden(): int { return secret }
+}
+impl Named for User {}
+func serialize<T>(value: T): string {
+    var result = ""
+    comptime for field in Reflection.fieldsOf<T>() {
+        result = result + field.name + "=" + "${field.get(value)}" + ";"
+    }
+    return result
+}
+class Other { public var id: int = 7 }
+func main(): int {
+    let value = User()
+    Console.println(Reflection.typeOf<User>())
+    Console.println(Reflection.fieldsOf<User>()[0])
+    Console.println(Reflection.methodsOf<User>()[0])
+    Console.println(Reflection.annotationsOf<User>()[0])
+    Console.println(Reflection.implements<User, Named>())
+    Console.println(Reflection.hasField<User>("secret"))
+    let key = "age"
+    Console.println(Reflection.hasField<User>(key))
+    Console.println(Reflection.get<User, int>(value, key, -1))
+    Console.println(Reflection.get<User, string>(value, "name", "missing"))
+    Console.println(Reflection.get<User, int>(value, "secret", -1))
+    Console.println(Reflection.sizeOf<int>())
+    Console.println(serialize(value))
+    Console.println(serialize(Other()))
+    if Reflection.fieldsOf<User>().len() != 2 || Reflection.methodsOf<User>().len() != 1 { return 1 }
+    if Reflection.annotationsOf<User>()[1] != "Custom" { return 2 }
+    if Reflection.hasField<Other>("id") == false { return 3 }
+    return 0
+}

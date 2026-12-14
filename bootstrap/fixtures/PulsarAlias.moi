@@ -1,5 +1,5 @@
 package probe
-import builtin.io.console
+import moilang.library.io.Console
 
 interface Observer {
     method check(a: int[], b: int[]): unit

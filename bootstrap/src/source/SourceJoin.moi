@@ -1,7 +1,7 @@
 package mois.compiler.source
 
-import builtin.io.console
-import builtin.runtime
+import moilang.library.io.Console
+import moilang.library.runtime.Runtime
 
 func runtimePath(path: string): string {
     let root = Runtime.environment("MOIL_RUNTIME_ROOT")

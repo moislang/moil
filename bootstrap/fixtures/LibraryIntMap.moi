@@ -1,6 +1,6 @@
 package bootstrap.fixture
 
-import builtin.io.console
+import moilang.library.io.Console
 
 // IntMap: chaining with colliding keys, replacement, negative keys and
 // missing lookups.

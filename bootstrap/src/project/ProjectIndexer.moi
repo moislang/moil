@@ -1,6 +1,6 @@
 package mois.compiler.project
 
-import builtin.io.console
+import moilang.library.io.Console
 
 // Export identity is a qualified name, independent of traversal order and
 // source offset. The file path and kind are provenance, not the lookup key.

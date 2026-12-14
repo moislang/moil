@@ -1,6 +1,6 @@
 package memory
 
-import builtin.memory.pointer.OrbitPointer
+import moilang.library.memory.pointer.OrbitPointer
 
 func process(value: OrbitPointer<int>): unit {}
 

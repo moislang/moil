@@ -1,8 +1,7 @@
-package builtin.tools.documentation
+package moilang.tools.documentation
 
-import builtin.io.console
-import builtin.runtime
-import builtin.core
+import moilang.library.io.Console
+import moilang.library.runtime.Runtime
 
 func quote(value: string): string {
     var result = "\""

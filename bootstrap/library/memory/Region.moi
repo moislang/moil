@@ -1,7 +1,7 @@
-package builtin.memory
+package moilang.library.memory
 
-import builtin.memory.contract.Releasable
-import builtin.memory.pointer.RegionPointer
+import moilang.library.memory.contract.Releasable
+import moilang.library.memory.pointer.RegionPointer
 
 class Region<T> {
     private var entries: RegionPointer<T>[]

@@ -19,6 +19,8 @@ bootstrap/library/
 │   ├── stack/        IntStack
 │   └── tree/         BinaryTree, TreeNode
 ├── io/               FileSystem
+├── meta/             MetaNames, MetaRecord, MoiSource
+├── memory/           Option, Region, contracts and smart pointers
 ├── net/address/      Ipv4Address
 ├── serialization/json/ JsonFrame, JsonWriter
 ├── testing/assertions/ Assertions
@@ -27,6 +29,62 @@ bootstrap/library/
 
 `moislang.properties` declares the library root package `moilang.library`, so
 applications can add this folder to `library.paths` and import its packages.
+
+## Standard imports
+
+Use the fully qualified class name in each file that uses an intrinsic.
+
+```moi
+package example
+import moilang.library.io.Console
+import moilang.library.runtime.Runtime
+
+func main() {
+    Console.println(Runtime.argument(0))
+}
+```
+
+Console and Runtime are provided by the compiler. The installed native CLI
+also supplies `moilang.library.memory` sources when no project root covers
+them. The retired `builtin` namespace produces MOISL4033 even for unused
+imports. Replace `builtin.io.console` and `builtin.runtime` with the imports
+above. For memory types replace the prefix `builtin.memory` with
+`moilang.library.memory` and keep the rest of the path.
+
+## Metaprogramming (preview)
+
+Add the directory containing the standard library's `moislang.properties`
+to your project's `library.paths`. The [generator example](../../bootstrap/fixtures/projects/meta/Main.moi)
+uses these imports.
+
+```moi
+import moilang.library.meta.MetaNames
+import moilang.library.meta.MetaRecord
+import moilang.library.meta.MoiSource
+
+func generate(): string {
+    let fields = MetaRecord()
+    if fields.addField("title", "string") == false { return "" }
+    return MoiSource.emitStruct("Entry", fields)
+}
+```
+
+`MetaNames.isIdentifier` checks ASCII names and excludes reserved words and
+`_`. A `MetaRecord` owns its fields in insertion order. `addField` rejects
+duplicates and invalid names without modifying the record. Use `count`,
+`indexOf` (-1 for missing names), `fieldName` and `fieldType` (empty string
+for invalid indexes) to inspect it. Types must be simple names. The compiler
+checks whether they exist when compiling the generated code.
+
+`MoiSource.emitStruct` produces public mutable fields and returns an empty
+string for an invalid name or empty record. `MoiSource.quote` returns a
+quoted source literal, escaping quotes, backslashes, interpolation, LF, CR
+and tabs. It rejects other ASCII control bytes with an empty result.
+These APIs use explicit metadata. They do not inspect live objects or run
+annotation processors.
+
+Run `make bootstrap-meta` to generate and run a second program. Its exit
+status must be 42, including when its string contains literal interpolation.
 
 ## Regular expressions (preview)
 
@@ -104,11 +162,9 @@ Package examples:
 - `moilang.library.io.FileSystem`
 - `moilang.library.net.address.Ipv4Address`
 
-Collections are concrete integer collections until generic types and typed
-hash/equality contracts are available. The current runtime has no thread
-creation/atomics, executable async task model, or socket API; the
-`concurrency`, `async`, and network I/O packages remain gated as recorded in
-[SPEC-0003](../specs/SPEC-0003-standard-library-domains.md).
+[Static reflection and Flow](reflection-flow.md) describes the compiler
+intrinsics and integer pipelines. Pulsar provides isolated task submission.
+General thread, atomic, async/await and socket APIs remain separate work.
 
 The source assembly lists in `Makefile` preserve dependency order for the
 bootstrap compiler and fixtures. Once project imports are the normal library

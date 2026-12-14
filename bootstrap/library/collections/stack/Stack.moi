@@ -17,4 +17,12 @@ class Stack<T> {
         if data.len() == 0 { return missing }
         return data.pop()
     }
+
+    /// Copies elements in pop order, leaving the stack intact.
+    public method snapshot(): T[] {
+        var result: T[] = []
+        var i = data.len()
+        while i > 0 { i = i - 1; result.push(data[i]) }
+        return result
+    }
 }

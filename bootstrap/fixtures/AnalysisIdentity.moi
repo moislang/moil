@@ -2,7 +2,7 @@ package mois.compiler.app
 
 import mois.compiler.analysis
 import mois.compiler.analysis.result
-import builtin.io.console
+import moilang.library.io.Console
 
 func main(): int {
     let source = readBytes("bootstrap/fixtures/Hello.moi")

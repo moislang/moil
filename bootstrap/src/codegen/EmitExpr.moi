@@ -84,10 +84,18 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
         ns = bg.nc[callee]
         nl = bg.nd[callee]
         let recv = bg.nb[callee]
+        if reflectionReceiver(src, bg, cx, recv) {
+            emitReflection(src, bg, cx, code, fat, fb, callee, args)
+            return
+        }
+        if reflectedBinding(src, bg, recv) {
+            emitReflectedRead(src, bg, cx, code, fat, fb, callee, args)
+            return
+        }
         if recv >= 0 && bg.nk[recv] == 4 && isWord(src, bg.na[recv], bg.nb[recv], 7, 82, 117, 110, 116, 105, 109, 101, 0, 0, 0, 0, 0) {
             let callId = runtimeCallId(src, ns, nl)
             if callId != 0 {
-                if scopeHasImport(bg, bg.na[recv], textBytes("builtin.runtime")) == false {
+                if scopeHasImport(bg, bg.na[recv], textBytes("moilang.library.runtime.Runtime")) == false {
                     typeFail(src, cx, 42, bg.na[recv])
                     cx.error_end = bg.na[recv] + bg.nb[recv]
                     return
@@ -132,7 +140,7 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
             }
         }
         if console {
-            if scopeHasImport(bg, start, textBytes("builtin.io.console")) == false {
+            if scopeHasImport(bg, start, textBytes("moilang.library.io.Console")) == false {
                 typeFail(src, cx, 41, start)
                 cx.error_end = start + length
                 return
@@ -439,7 +447,7 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
 }
 
 func checkFieldVisibility(src: int[], bg: CompilerState, cx: CompilerContext, owner: int, start: int, length: int): unit {
-    if owner == cx.owner { return }
+    if owner == cx.decl_owner { return }
     var index = 0
     while index < bg.privateFields.len() {
         let field = bg.privateFields[index]
@@ -453,6 +461,18 @@ func checkFieldVisibility(src: int[], bg: CompilerState, cx: CompilerContext, ow
 }
 
 func emitMember(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
+    if reflectedBinding(src, bg, bg.nb[nd]) {
+        let field = bg.reflectedField
+        if reflectionWord(src, bg.nc[nd], bg.nd[nd], "name") {
+            code.push(3)
+            pushU32(code, internSpan(src, bg.fd_ns[field], bg.fd_nl[field], bg))
+        } else if reflectionWord(src, bg.nc[nd], bg.nd[nd], "typeName") {
+            let ty = substituteGenericType(bg, bg.fd_st[field], bg.fd_ty[field], bg.reflectedType)
+            emitTextConstant(bg, code, textBytes(reflectionType(src, bg, ty, 0)))
+        } else { typeFail(src, cx, 50, bg.nc[nd]); return }
+        cx.expr_ty = -3
+        return
+    }
     emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
     let ty = cx.expr_ty
     let st = genericTypeBase(bg, ty)

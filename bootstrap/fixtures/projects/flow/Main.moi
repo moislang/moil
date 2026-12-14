@@ -1,0 +1,66 @@
+package example
+import moilang.library.flow.Flow
+import moilang.library.flow.IntPredicate
+import moilang.library.flow.IntMapper
+import moilang.library.flow.IntConsumer
+import moilang.library.flow.IntReducer
+import moilang.library.io.Console
+
+class Even {}
+impl IntPredicate for Even {
+    method test(value: int): bool { return value % 2 == 0 }
+}
+class DoubleValue {}
+impl IntMapper for DoubleValue {
+    method apply(value: int): int { return value * 2 }
+}
+class Product {}
+impl IntReducer for Product {
+    method combine(acc: int, value: int): int { return acc * value }
+}
+class Output {
+    public var offset: int = 0
+}
+class Tracked {
+    public var calls: int = 0
+}
+impl IntMapper for Tracked {
+    method apply(value: int): int {
+        calls = calls + 1
+        return value
+    }
+}
+impl IntConsumer for Output {
+    method accept(value: int): unit { Console.println(value + offset) }
+}
+func main(): int {
+    var input = [1,2,3,4,5,6]
+    let base = Flow.from(input)
+    let pipeline = base.filter(Even()).map(DoubleValue())
+    input[1] = 0
+    if pipeline.sum() != 24 { return 1 }
+    if pipeline.reduce(1, Product()) != 384 { return 2 }
+    if base.count() != 6 || pipeline.skip(1).limit(1).firstOr(0) != 8 { return 3 }
+    let sink = Output()
+    let mapper = Tracked()
+    let tracked = base.map(mapper)
+    if mapper.calls != 0 || tracked.limit(0).count() != 0 || mapper.calls != 0 { return 4 }
+    if tracked.firstOr(0) != 1 || mapper.calls != 1 { return 5 }
+    if tracked.limit(2).sum() != 3 || mapper.calls != 3 { return 6 }
+    if tracked.anyMatch(Even()) == false || mapper.calls != 5 { return 7 }
+    if pipeline.limit(-1).firstOr(7) != 7 || pipeline.skip(6).reduce(9, Product()) != 9 { return 8 }
+    if pipeline.skip(-1).count() != 3 || pipeline.limit(2).skip(1).sum() != 8 { return 9 }
+    let values = pipeline.toArray()
+    if values.len() != 3 || values[0] != 4 || values[1] != 8 || values[2] != 12 { return 10 }
+    values[0] = 0
+    if pipeline.firstOr(-1) != 4 { return 11 }
+    var none: int[] = []
+    let empty = Flow.from(none)
+    if empty.parallelForEach(3, sink) != 0 || pipeline.parallelForEach(0, sink) != 0 { return 12 }
+    if pipeline.parallelForEach(2, sink) != 2 { return 13 }
+    if pipeline.skip(1).limit(1).parallelForEach(4, sink) != 1 { return 14 }
+    tracked.limit(1).forEachAsync(sink)
+    sink.offset = 1000
+    if mapper.calls != 5 { return 15 }
+    return 0
+}

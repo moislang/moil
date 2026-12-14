@@ -1,6 +1,6 @@
 package com.example.tools
 
-import builtin.runtime
+import moilang.library.runtime.Runtime
 import com.example.services
 import org.mathlib.Calc
 

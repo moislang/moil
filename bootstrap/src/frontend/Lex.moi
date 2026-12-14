@@ -190,8 +190,8 @@ func lexBlockComment(src: int[], cx: CompilerContext, lx: LexerCursor): unit {
     }
 }
 
-// Annotations such as `@Native` produce no token: a bodyless method is
-// already native, and the seed attaches no other meaning to annotations.
+// Preserve annotation names for reflection against the following token.
+// The token stream itself stays unchanged.
 // A lone `@` is still a lexical error.
 func lexAnnotation(src: int[], lx: LexerCursor): unit {
     lx.i = lx.i + 1
@@ -245,7 +245,11 @@ func lexOne(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor)
         return
     }
     if c == 64 && lx.i + 1 < src.len() && isIdentStart(src[lx.i + 1]) {
+        let first = lx.i + 1
         lexAnnotation(src, lx)
+        bg.annotationTokens.push(bg.tk.len())
+        bg.annotationStarts.push(lx.firstByte + first)
+        bg.annotationLengths.push(lx.i - first)
         return
     }
     let line = lx.line

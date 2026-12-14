@@ -1,0 +1,45 @@
+package moilang.library.meta
+import moilang.library.meta.MetaNames
+import moilang.library.meta.MetaRecord
+
+/// Generates Moi source without evaluating it.
+class MoiSource {
+    /**
+     * Generates a struct with public mutable fields in insertion order.
+     * @param name Struct identifier.
+     * @param record Field metadata.
+     * @return Source, or an empty string for an invalid name or empty record.
+     */
+    public static method emitStruct(name: string, record: MetaRecord): string {
+        if MetaNames.isIdentifier(name) == false || record.count() == 0 { return "" }
+        var source = "struct " + name + " {\n"
+        var i = 0
+        while i < record.count() {
+            source = source + "    public var " + record.fieldName(i) + ": " + record.fieldType(i) + "\n"
+            i = i + 1
+        }
+        return source + "}\n"
+    }
+
+    /// Quotes text as a Moi string literal, escaping interpolation and delimiters.
+    /// Returns an empty string for unsupported control bytes.
+    public static method quote(text: string): string {
+        let data = textBytes(text)
+        var out: int[] = [34]
+        var i = 0
+        while i < data.len() {
+            let c = data[i]
+            if c == 10 { out.push(92); out.push(110) }
+            else if c == 13 { out.push(92); out.push(114) }
+            else if c == 9 { out.push(92); out.push(116) }
+            else if c < 32 || c == 127 { return "" }
+            else {
+                if c == 34 || c == 92 || (c == 36 && i + 1 < data.len() && data[i + 1] == 123) { out.push(92) }
+                out.push(c)
+            }
+            i = i + 1
+        }
+        out.push(34)
+        return bytesText(out)
+    }
+}

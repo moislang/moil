@@ -1,7 +1,7 @@
 package mois.compiler.backend.native
 import mois.compiler.backend
 
-import builtin.runtime
+import moilang.library.runtime.Runtime
 
 // Native backend driver (ADR-0005, ADR-0006): builds the collaborating
 // objects, classifies the functions of a validated image (program plus

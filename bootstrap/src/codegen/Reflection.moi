@@ -1,0 +1,295 @@
+package mois.compiler.codegen
+import mois.compiler.core
+import mois.compiler.frontend
+
+// Intrinsics are lowered per closed IR instance. No global type registry.
+func reflectionWord(src: int[], start: int, length: int, word: string): bool {
+    let bytes = textBytes(word)
+    if bytes.len() != length { return false }
+    var i = 0
+    while i < length {
+        if src[start + i] != bytes[i] { return false }
+        i = i + 1
+    }
+    return true
+}
+
+func reflectionReceiver(src: int[], bg: CompilerState, cx: CompilerContext, recv: int): bool {
+    if recv < 0 || bg.nk[recv] != 4 || bg.nb[recv] != 10 { return false }
+    let s = bg.na[recv]
+    return reflectionWord(src, s, 10, "Reflection") && findLocal(src, bg, cx, s, 10) < 0 && findStruct(src, bg, s, 10) < 0
+}
+
+func reflectedBinding(src: int[], bg: CompilerState, recv: int): bool {
+    let token = bg.reflectedBinding
+    return token >= 0 && recv >= 0 && bg.nk[recv] == 4 && spanEq(src, bg.ts[token], bg.tn[token], bg.na[recv], bg.nb[recv])
+}
+
+func reflectionText(src: int[], start: int, length: int): string {
+    var data: int[] = []
+    var i = 0
+    while i < length { data.push(src[start + i]); i = i + 1 }
+    return bytesText(data)
+}
+
+func reflectionType(src: int[], bg: CompilerState, ty: int, depth: int): string {
+    if depth > 32 { return "?" }
+    if isArrayType(ty) { return reflectionType(src, bg, elementType(ty), depth + 1) + "[]" }
+    if ty < 0 && ty >= -12 {
+        let labels = ["?", "int64", "bool", "string", "unit", "int8", "int16", "int32", "?", "uint8", "uint16", "uint32", "uint64"]
+        return labels[0 - ty]
+    }
+    let owner = genericTypeBase(bg, ty)
+    if owner < 0 || owner >= bg.st_ns.len() { return "?" }
+    var result = reflectionText(src, bg.st_ns[owner], bg.st_nl[owner])
+    var i = 0
+    while i < genericTypeArgCount(bg, ty) {
+        if i == 0 { result = result + "<" } else { result = result + ", " }
+        result = result + reflectionType(src, bg, genericTypeArg(bg, ty, i), depth + 1)
+        i = i + 1
+    }
+    if i > 0 { result = result + ">" }
+    return result
+}
+
+// The current VM and ARM64 backends store objects, arrays and strings by
+// reference. Report the value payload width, excluding tags and heap storage.
+func reflectedSize(ty: int): int {
+    if ty == -4 { return 0 }
+    if ty == -2 || ty == -5 || ty == -9 { return 1 }
+    if ty == -6 || ty == -10 { return 2 }
+    if ty == -7 || ty == -11 { return 4 }
+    return 8
+}
+
+func reflectionAnnotationToken(bg: CompilerState, owner: int): int {
+    if owner < 0 || owner >= bg.st_ns.len() { return -1 }
+    var token = 0
+    while token < bg.ts.len() && bg.ts[token] != bg.st_ns[owner] { token = token + 1 }
+    if token >= bg.ts.len() { return -1 }
+    token = token - 1
+    while token > 0 && (bg.tk[token - 1] == 10 || bg.tk[token - 1] == 61) { token = token - 1 }
+    return token
+}
+
+func reflectEnabled(src: int[], bg: CompilerState, owner: int): bool {
+    let token = reflectionAnnotationToken(bg, owner)
+    var i = 0
+    while i < bg.annotationTokens.len() {
+        if bg.annotationTokens[i] == token && reflectionWord(src, bg.annotationStarts[i], bg.annotationLengths[i], "Reflect") { return true }
+        i = i + 1
+    }
+    return false
+}
+
+func reflectionList(src: int[], bg: CompilerState, code: int[], owner: int, kind: string): unit {
+    var count = 0
+    var index = 0
+    var token = -1
+    if kind == "annotationsOf" { token = reflectionAnnotationToken(bg, owner) }
+    var total = bg.fd_st.len()
+    if kind == "methodsOf" { total = bg.fn_ns.len() }
+    if kind == "annotationsOf" { total = bg.annotationTokens.len() }
+    while index < total {
+        var start = -1
+        var length = 0
+        if kind == "fieldsOf" {
+            if bg.fd_st[index] == owner && hasInt(bg.privateFields, index) == false {
+                start = bg.fd_ns[index]
+                length = bg.fd_nl[index]
+            }
+        } else if kind == "methodsOf" {
+            if owner >= 0 && bg.fn_own[index] == owner && hasInt(bg.privateMethods, index) == false && hasInt(bg.constructors, index) == false {
+                start = bg.fn_ns[index]
+                length = bg.fn_nl[index]
+            }
+        } else if bg.annotationTokens[index] == token {
+            start = bg.annotationStarts[index]
+            length = bg.annotationLengths[index]
+        }
+        if start >= 0 {
+            code.push(3)
+            pushU32(code, internSpan(src, start, length, bg))
+            count = count + 1
+        }
+        index = index + 1
+    }
+    code.push(39)
+    pushU32(code, count)
+}
+
+// Literal tests fold to one boolean. For a runtime name, evaluate it once
+// and lower the comparison chain only for an explicitly annotated type.
+func emitFieldTest(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], owner: int, arg: int): unit {
+    let literal = bg.nk[arg] == 3
+    var name = ""
+    let slot = cx.locals
+    if literal {
+        var data: int[] = []
+        decodeString(src, bg.na[arg], bg.nb[arg], data)
+        name = bytesText(data)
+    } else {
+        if reflectEnabled(src, bg, owner) == false { typeFail(src, cx, 51, exprStart(bg, arg)); return }
+        emitExpr(src, bg, cx, code, fat, fb, arg)
+        if cx.failed != 0 { return }
+        if cx.expr_ty != -3 { typeFail(src, cx, 50, exprStart(bg, arg)); return }
+        if slot >= 256 { fail(cx); return }
+        if cx.water <= slot { cx.water = slot + 1 }
+        emitTempStore(code, slot)
+    }
+    var ends: int[] = []
+    var found = 0
+    var i = 0
+    while i < bg.fd_st.len() {
+        if bg.fd_st[i] == owner && hasInt(bg.privateFields, i) == false {
+            if literal {
+                if reflectionWord(src, bg.fd_ns[i], bg.fd_nl[i], name) { found = 1; break }
+            } else {
+                emitTempLoad(code, slot)
+                code.push(3)
+                pushU32(code, internSpan(src, bg.fd_ns[i], bg.fd_nl[i], bg))
+                code.push(24)
+                let next = emitJump(code, 31)
+                code.push(4)
+                code.push(1)
+                ends.push(emitJump(code, 30))
+                patchAt(code, fat, fb, next)
+            }
+        }
+        i = i + 1
+    }
+    code.push(4)
+    code.push(found)
+    i = 0
+    while i < ends.len() { patchAt(code, fat, fb, ends[i]); i = i + 1 }
+    cx.expr_ty = -2
+}
+
+// Read a scalar field by runtime name. Evaluate all arguments once, left to
+// right, before reserving temporaries. A miss returns the supplied default.
+func emitNamedRead(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], ty: int, result: int, args: int, at: int): unit {
+    let owner = genericTypeBase(bg, ty)
+    if reflectEnabled(src, bg, owner) == false { typeFail(src, cx, 51, at); return }
+    if result >= 0 || result == -4 || isArrayType(result) { typeFail(src, cx, 50, at); return }
+    let slot = cx.locals
+    if slot + 2 >= 256 { fail(cx); return }
+    emitExpr(src, bg, cx, code, fat, fb, consFirst(bg, args))
+    if cx.failed != 0 { return }
+    if cx.expr_ty != ty { typeFail(src, cx, 50, at); return }
+    emitExpr(src, bg, cx, code, fat, fb, bg.nb[bg.nc[args]])
+    if cx.failed != 0 { return }
+    if cx.expr_ty != -3 { typeFail(src, cx, 50, at); return }
+    emitExpr(src, bg, cx, code, fat, fb, bg.nb[args])
+    if cx.failed != 0 { return }
+    if cx.expr_ty == 0 || incompatibleTypes(src, bg, result, cx.expr_ty) { typeFail(src, cx, 50, at); return }
+    if cx.water < slot + 3 { cx.water = slot + 3 }
+    emitTempStore(code, slot + 2)
+    emitTempStore(code, slot + 1)
+    emitTempStore(code, slot)
+    var ends: int[] = []
+    var i = 0
+    var index = 0
+    while i < bg.fd_st.len() {
+        if bg.fd_st[i] == owner {
+            if hasInt(bg.privateFields, i) == false && substituteGenericType(bg, owner, bg.fd_ty[i], ty) == result {
+                emitTempLoad(code, slot + 1)
+                code.push(3)
+                pushU32(code, internSpan(src, bg.fd_ns[i], bg.fd_nl[i], bg))
+                code.push(24)
+                let next = emitJump(code, 31)
+                emitTempLoad(code, slot)
+                code.push(37)
+                pushU32(code, index)
+                ends.push(emitJump(code, 30))
+                patchAt(code, fat, fb, next)
+            }
+            index = index + 1
+        }
+        i = i + 1
+    }
+    emitTempLoad(code, slot + 2)
+    i = 0
+    while i < ends.len() { patchAt(code, fat, fb, ends[i]); i = i + 1 }
+    cx.expr_ty = result
+}
+
+func emitReflection(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], callee: int, args: int): unit {
+    let at = bg.nc[callee]
+    let operation = reflectionText(src, at, bg.nd[callee])
+    let types = bg.na[callee]
+    var required = 1
+    if operation == "implements" { required = 2 }
+    var count = 0
+    if operation == "hasField" { count = 1 }
+    if operation == "get" { required = 2; count = 3 }
+    if scopeHasImport(bg, bg.na[bg.nb[callee]], textBytes("moilang.library.reflection.Reflection")) == false ||
+       genericTypeArgCount(bg, types) != required || consCount(bg, args) != count {
+        typeFail(src, cx, 50, at)
+        return
+    }
+    let ty = irActiveType(bg, genericTypeArg(bg, types, 0))
+    let owner = genericTypeBase(bg, ty)
+    if operation == "get" {
+        emitNamedRead(src, bg, cx, code, fat, fb, ty, irActiveType(bg, genericTypeArg(bg, types, 1)), args, at)
+    } else if operation == "typeOf" {
+        emitTextConstant(bg, code, textBytes(reflectionType(src, bg, ty, 0)))
+        cx.expr_ty = -3
+    } else if operation == "sizeOf" {
+        code.push(1)
+        pushI64(code, reflectedSize(ty))
+        cx.expr_ty = -7
+    } else if operation == "implements" {
+        let contract = irActiveType(bg, genericTypeArg(bg, types, 1))
+        code.push(4)
+        if implementsContract(src, bg, contract, ty) { code.push(1) } else { code.push(0) }
+        cx.expr_ty = -2
+    } else if operation == "fieldsOf" || operation == "methodsOf" || operation == "annotationsOf" {
+        reflectionList(src, bg, code, owner, operation)
+        cx.expr_ty = arrayOf(-3)
+    } else if operation == "hasField" {
+        emitFieldTest(src, bg, cx, code, fat, fb, owner, consFirst(bg, args))
+    } else { typeFail(src, cx, 50, at) }
+}
+
+func emitReflectedRead(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], callee: int, args: int): unit {
+    let at = bg.nc[callee]
+    if reflectionWord(src, at, bg.nd[callee], "get") == false || consCount(bg, args) != 1 { typeFail(src, cx, 50, at); return }
+    emitExpr(src, bg, cx, code, fat, fb, consFirst(bg, args))
+    if cx.failed != 0 { return }
+    if cx.expr_ty != bg.reflectedType { typeFail(src, cx, 50, at); return }
+    let i = bg.reflectedField
+    let owner = bg.fd_st[i]
+    code.push(37)
+    pushU32(code, fieldIndex(src, bg, owner, bg.fd_ns[i], bg.fd_nl[i]))
+    cx.expr_ty = substituteGenericType(bg, owner, bg.fd_ty[i], bg.reflectedType)
+}
+
+func emitFieldLoop(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
+    let query = bg.nb[nd]
+    let at = bg.ts[bg.na[nd]]
+    if bg.reflectedBinding >= 0 || query < 0 || bg.nk[query] != 7 || bg.nc[query] >= 0 { typeFail(src, cx, 50, at); return }
+    let callee = bg.nb[query]
+    if bg.nk[callee] != 10 || reflectionReceiver(src, bg, cx, bg.nb[callee]) == false ||
+       reflectionWord(src, bg.nc[callee], bg.nd[callee], "fieldsOf") == false ||
+       genericTypeArgCount(bg, bg.na[callee]) != 1 || scopeHasImport(bg, at, textBytes("moilang.library.reflection.Reflection")) == false {
+        typeFail(src, cx, 50, at)
+        return
+    }
+    let ty = irActiveType(bg, genericTypeArg(bg, bg.na[callee], 0))
+    // Open generic bodies are revisited by emitFunc for each closed instance.
+    if irClosedType(bg, ty, 0) == false { return }
+    let owner = genericTypeBase(bg, ty)
+    bg.reflectedBinding = bg.na[nd]
+    bg.reflectedType = ty
+    var i = 0
+    while i < bg.fd_st.len() && cx.failed == 0 {
+        if bg.fd_st[i] == owner && hasInt(bg.privateFields, i) == false {
+            bg.reflectedField = i
+            emitStmt(src, bg, cx, code, fat, fb, bg.nc[nd])
+        }
+        i = i + 1
+    }
+    bg.reflectedBinding = -1
+    bg.reflectedField = -1
+    bg.reflectedType = 0
+}

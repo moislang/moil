@@ -1,6 +1,6 @@
 package bootstrap.fixture
 
-import builtin.io.console
+import moilang.library.io.Console
 
 // BinarySearch and LinearSearch, including absent targets and an empty array.
 // Both are instance APIs (ADR-0007), so `moil build` v0.3.0 also builds this

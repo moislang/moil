@@ -36,7 +36,7 @@ class ProjectSourceUnit {
 
 // File-local import bindings after closure resolution. Each import keeps its
 // source-order ordinal; target indexes refer to Project.filePathStart.
-// A builtin import has zero targets and remains distinguishable by its name.
+// An intrinsic import has zero targets and remains distinguishable by its name.
 class ProjectSourceBindings {
     public var fileIndex: int
     public var targetStarts: int[]

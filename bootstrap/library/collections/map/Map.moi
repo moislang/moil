@@ -69,4 +69,12 @@ class Map<K, V> {
         }
         return result
     }
+
+    /// Copies values in the same order as the keys returned by snapshot.
+    public method valueSnapshot(): V[] {
+        var result: V[] = []
+        var i = 0
+        while i < values.len() { result.push(values[i]); i = i + 1 }
+        return result
+    }
 }

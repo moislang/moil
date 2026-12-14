@@ -1,0 +1,28 @@
+package example
+import moilang.library.io.Console
+import moilang.library.meta.MetaNames
+import moilang.library.meta.MetaRecord
+import moilang.library.meta.MoiSource
+
+func main(): int {
+    let record = MetaRecord()
+    if MoiSource.emitStruct("Entry", record) != "" { return 1 }
+    if MetaNames.isIdentifier("func") || MetaNames.isIdentifier("2bad") { return 2 }
+    if record.addField("id", "int") == false || record.addField("title", "string") == false { return 3 }
+    if record.addField("id", "bool") || record.addField("x", "int }") || record.addField("x:", "int") { return 4 }
+    if record.count() != 2 || record.indexOf("missing") != -1 || record.fieldType(record.indexOf("title")) != "string" { return 5 }
+    if record.fieldName(-1) != "" || record.fieldType(2) != "" || MoiSource.emitStruct("X {}", record) != "" { return 6 }
+    let marker = MoiSource.quote("\${unknown}\r\t")
+    if marker != "\"\\\${unknown}\\r\\t\"" { return 7 }
+    let literal = MoiSource.quote("Olá \"Moi\"\\\n")
+    Console.println("package generated")
+    Console.print(MoiSource.emitStruct("Entry", record))
+    Console.println("func main(): int {")
+    Console.println("    let entry = Entry { id: 42, title: " + literal + " }")
+    Console.println("    if entry.title != \"Olá \\\"Moi\\\"\\\\\\n\" { return 1 }")
+    Console.println("    let marker = " + marker)
+    Console.println("    if textBytes(marker).len() != 12 { return 2 }")
+    Console.println("    return entry.id")
+    Console.println("}")
+    return 0
+}

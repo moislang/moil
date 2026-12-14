@@ -579,8 +579,10 @@ func borrowStmt(src: int[], bg: CompilerState, cx: CompilerContext, frame: Borro
         borrowJoinInto(frame, afterThen, afterElse, n)
         return
     }
-    if k == 25 {
-        let conditionType = borrowExpr(src, bg, cx, frame, bg.nb[nd], 0)
+    // A static loop can repeat. Check loop-carried moves like a while loop.
+    if k == 25 || k == 60 {
+        var conditionType = 0
+        if k == 25 { conditionType = borrowExpr(src, bg, cx, frame, bg.nb[nd], 0) }
         if cx.failed != 0 { return }
         if conditionType != 0 && isBoolType(conditionType) == false {
             borrowFail(src, cx, 13, exprStart(bg, bg.nb[nd]))

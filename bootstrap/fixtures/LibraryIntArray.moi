@@ -1,6 +1,6 @@
 package bootstrap.fixture
 
-import builtin.io.console
+import moilang.library.io.Console
 
 // IntArray: append, random access, out-of-range reads and writes, removal at
 // the end (including on an empty array), swap, reuse of cells after removal

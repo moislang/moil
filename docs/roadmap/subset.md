@@ -21,7 +21,7 @@ a previous stage can compile it.
 
 ```moi
 package demo
-import builtin.io.console
+import moilang.library.io.Console
 
 func main(): int {
     Console.printline("Name?")
@@ -175,8 +175,8 @@ constructor retains positional field initialization. A method named
 
 ```mois
 package demo
-import builtin.runtime
-import builtin.io.console
+import moilang.library.runtime.Runtime
+import moilang.library.io.Console
 
 class User {
     id: int64

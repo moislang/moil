@@ -1,6 +1,6 @@
 package mois.compiler.project
 
-import builtin.runtime
+import moilang.library.runtime.Runtime
 import mois.compiler.runtime
 
 // Keep paths and names as bytes so offsets remain stable across hosts.
@@ -233,10 +233,6 @@ class ProjectText {
     public method propertiesName(): int[] {
         // moislang.properties
         return [109, 111, 105, 115, 108, 97, 110, 103, 46, 112, 114, 111, 112, 101, 114, 116, 105, 101, 115]
-    }
-
-    public method builtinPrefix(): int[] {
-        return [98, 117, 105, 108, 116, 105, 110, 46]
     }
 
     public method fileExists(path: int[]): bool {

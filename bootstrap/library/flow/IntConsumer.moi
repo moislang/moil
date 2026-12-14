@@ -1,0 +1,6 @@
+package moilang.library.flow
+
+/// Consumes a value. Parallel consumers must isolate external effects.
+trait IntConsumer {
+    method accept(value: int): unit
+}

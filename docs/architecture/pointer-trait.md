@@ -2,12 +2,12 @@
 
 [Implementation issue #157](https://github.com/moislang/moil/issues/157)
 tracks this experimental self-hosted subset. Run the project CLI from the
-repository root. The project resolver loads `builtin.memory` from
-`bootstrap/builtin/memory`. Other builtin imports retain their host behavior.
+repository root. The project resolver loads `moilang.library.memory` from
+`bootstrap/library/memory`. The installed CLI also includes these sources.
 
 ## Membership and access
 
-`builtin.memory.contract.Pointer` is a marker trait. A function may require
+`moilang.library.memory.contract.Pointer` is a marker trait. A function may require
 `P: Pointer` without requiring a payload operation. The implementing class
 carries the type parameter. Each public smart pointer has a PascalCase name
 ending in `Pointer` and a matching file. Contracts, regions and option types
@@ -17,8 +17,8 @@ separate language features.
 ```moi
 package memory
 
-import builtin.memory.contract.Pointer
-import builtin.memory.pointer.SoloPointer
+import moilang.library.memory.contract.Pointer
+import moilang.library.memory.pointer.SoloPointer
 
 func accept<P: Pointer>(pointer: P): int { return 1 }
 

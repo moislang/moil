@@ -1,7 +1,7 @@
 package memory
 
-import builtin.memory.pointer.EchoPointer
-import builtin.memory.pointer.OrbitPointer
+import moilang.library.memory.pointer.EchoPointer
+import moilang.library.memory.pointer.OrbitPointer
 
 func process(value: EchoPointer<int>): unit {}
 

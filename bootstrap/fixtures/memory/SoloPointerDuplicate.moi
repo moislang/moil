@@ -1,6 +1,6 @@
 package memory
 
-import builtin.memory.pointer.SoloPointer
+import moilang.library.memory.pointer.SoloPointer
 
 func combine(first: SoloPointer<int>, second: SoloPointer<int>): int {
     return *first + *second

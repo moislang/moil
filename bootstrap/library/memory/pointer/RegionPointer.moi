@@ -1,9 +1,9 @@
-package builtin.memory.pointer
+package moilang.library.memory.pointer
 
-import builtin.memory.contract.Pointer
-import builtin.memory.contract.Readable
-import builtin.memory.contract.Releasable
-import builtin.memory.contract.Writable
+import moilang.library.memory.contract.Pointer
+import moilang.library.memory.contract.Readable
+import moilang.library.memory.contract.Releasable
+import moilang.library.memory.contract.Writable
 
 // A slot is never refilled after release. All views of the same slot
 // observe invalidation, even after new allocations at the same depth.

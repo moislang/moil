@@ -1,6 +1,6 @@
-package builtin.memory
+package moilang.library.memory
 
-import builtin.memory.contract.Releasable
+import moilang.library.memory.contract.Releasable
 
 // An unused owner must be released even when the caller ignores the value.
 // Taking the value transfers its cleanup obligation to the receiving local.

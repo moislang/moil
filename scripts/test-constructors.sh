@@ -16,8 +16,8 @@ class User {
 MOI
 cat >"$dir/Main.moi" <<'MOI'
 package demo
-import builtin.io.console
-import builtin.runtime
+import moilang.library.io.Console
+import moilang.library.runtime.Runtime
 import demo.model.User
 
 func main(): int {

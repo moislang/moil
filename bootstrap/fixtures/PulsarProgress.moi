@@ -1,7 +1,7 @@
 package bootstrap.fixture
 
-import builtin.runtime
-import builtin.io.console
+import moilang.library.runtime.Runtime
+import moilang.library.io.Console
 
 // Run in a fresh directory. A serial scheduler fails after a bounded wait.
 func waitFor(path: string): bool {

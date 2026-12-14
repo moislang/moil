@@ -1,6 +1,6 @@
 package mois.compiler.project
 
-import builtin.runtime
+import moilang.library.runtime.Runtime
 import mois.compiler.core
 import mois.compiler.runtime
 
@@ -8,15 +8,12 @@ import mois.compiler.runtime
 // import is resolved against the root with the longest package prefix:
 // `root.a.B` is the type file `<source root>/a/B.moi` when it exists (no
 // listing needed), otherwise `root.a.B` is a package and brings every `.moi`
-// file of `<source root>/a/B` (listing needed). `builtin.*` belongs to the
-// toolchain. Files are emitted depth-first, imports in byte order, so the
+// file of `<source root>/a/B` (listing needed). Only Console and Runtime have
+// intrinsic imports. Files are emitted depth-first, imports in byte order, so the
 // dependencies of a file come before it.
 class ProjectResolver {
     private method sourceImport(name: int[], text: ProjectText): bool {
-        if text.startsWith(name, text.builtinPrefix()) {
-            return text.underPackage(name, text.bytesOf("builtin.memory"))
-        }
-        return true
+        return text.negate(text.same(name, text.bytesOf("moilang.library.reflection.Reflection")) || text.same(name, text.bytesOf("moilang.library.io.Console")) || text.same(name, text.bytesOf("moilang.library.runtime.Runtime")))
     }
 
     public method visit(model: Project, file: int, entryFile: int, text: ProjectText, report: ProjectReport): unit {
@@ -66,11 +63,20 @@ class ProjectResolver {
                 return
             }
             if sourceImport(name, text) {
-                if text.startsWith(name, text.builtinPrefix()) {
-                    let root = PackageName(text.bytesOf("builtin.memory"))
-                    if model.findRoot(root, text) < 0 {
-                        model.addRoot(root, ProjectPath(text.bytesOf("bootstrap/builtin/memory")), 1)
-                    }
+                if text.underPackage(name, text.bytesOf("moilang.library.memory")) && model.longestRoot(name, text) < 0 {
+                    var directory = Runtime.environment("MOIL_MEMORY_ROOT")
+                    if directory == "" { directory = "bootstrap/library/memory" }
+                    model.addRoot(PackageName(text.bytesOf("moilang.library.memory")), ProjectPath(text.bytesOf(directory)), 1)
+                }
+                if text.underPackage(name, text.bytesOf("moilang.library.flow")) && model.longestRoot(name, text) < 0 {
+                    var directory = Runtime.environment("MOIL_FLOW_ROOT")
+                    if directory == "" { directory = "bootstrap/library/flow" }
+                    model.addRoot(PackageName(text.bytesOf("moilang.library.flow")), ProjectPath(text.bytesOf(directory)), 1)
+                }
+                if text.underPackage(name, text.bytesOf("moilang.library.collections")) && model.longestRoot(name, text) < 0 {
+                    var directory = Runtime.environment("MOIL_COLLECTIONS_ROOT")
+                    if directory == "" { directory = "bootstrap/library/collections" }
+                    model.addRoot(PackageName(text.bytesOf("moilang.library.collections")), ProjectPath(text.bytesOf(directory)), 1)
                 }
                 let files = resolveImport(model, name, path, header.importLine(item), start, text, report)
                 var index = 0
@@ -91,6 +97,11 @@ class ProjectResolver {
     private method resolveImport(model: Project, name: int[], importer: int[], line: int, start: int, text: ProjectText, report: ProjectReport): int[] {
         var files: int[] = []
         let spanEnd = start + name.len()
+        if text.underPackage(name, text.bytesOf("builtin")) {
+            report.fail(4033, importer, line, start, spanEnd)
+            var retired: int[] = []
+            return retired
+        }
         // Only the compiler driver sets manifestPath for selfBuild. A project
         // root, library.paths or MOIS_MODULE_MANIFEST cannot grant access.
         if text.manifestPath == "" && text.underPackage(name, text.bytesOf("mois.compiler")) {

@@ -1,6 +1,6 @@
 package memory
 
-import builtin.memory.pointer.SoloPointer
+import moilang.library.memory.pointer.SoloPointer
 
 func main(): int {
     var owner = SoloPointer.new(40)

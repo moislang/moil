@@ -1,0 +1,6 @@
+package moilang.library.flow
+
+/// Selects values to retain.
+trait IntPredicate {
+    method test(value: int): bool
+}

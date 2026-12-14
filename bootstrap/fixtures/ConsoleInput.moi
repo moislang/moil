@@ -1,5 +1,5 @@
 package bootstrap.fixture
-import builtin.io.console
+import moilang.library.io.Console
 
 func main(): int {
     Console.printline("Nome?")
