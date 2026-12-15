@@ -79,7 +79,7 @@ jobs:
           token: ${{ secrets.SNL_SOURCE_TOKEN }}
 
       - name: Build and test moil
-        run: bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli
+        run: bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-project bootstrap-target-cli
         env:
           MOIL: ${{ steps.moil.outputs.moil }}
 

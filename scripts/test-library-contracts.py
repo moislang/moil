@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
 projects = root / "bootstrap/fixtures/projects"
-cases = ("genericCollections", "decimalContracts", "portableLibrary", "jsonReader", "applications", "telemetry")
+cases = ("genericCollections", "decimalContracts", "portableLibrary", "jsonReader", "applications", "resultMatch", "telemetry")
 parser = argparse.ArgumentParser()
 parser.add_argument("compiler")
 parser.add_argument("--native", action="store_true")

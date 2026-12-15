@@ -285,6 +285,12 @@ struct CompilerState {
     public var fn_static: int[]
     public var constructors: int[]
     public var fn_return_ty: int[]
+    // Inferred recoverable error effects (function/type pairs) and explicit
+    // postfix-propagation call edges, solved to a fixed point before emission.
+    public var errorEffectFunction: int[]
+    public var errorEffectType: int[]
+    public var errorCallFrom: int[]
+    public var errorCallTo: int[]
     public var st_kind: int[]
     // 5 marks a filename-derived class placeholder populated by a `class`
     // declaration with the same name when one exists.

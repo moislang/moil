@@ -29,11 +29,93 @@ func matchArmsCover(src: int[], bg: CompilerState, arms: int, variant: int): int
     return 0
 }
 
+func matchResultType(src: int[], bg: CompilerState, subjectType: int): int {
+    if subjectType <= 0 || genericTypeArgCount(bg, subjectType) != 2 { return 0 }
+    let result = genericTypeBase(bg, subjectType)
+    if result < 0 || result >= bg.st_kind.len() || bg.st_kind[result] != 2 { return 0 }
+    if isWord(src, bg.st_ns[result], bg.st_nl[result], 6, 82, 101, 115, 117, 108, 116, 0, 0, 0, 0, 0, 0) == false { return 0 }
+    return result + 1
+}
+
+func matchResultPatternCase(src: int[], bg: CompilerState, pattern: int, caseName: string): bool {
+    if pattern < 0 || bg.na[pattern] != 5 { return false }
+    let wanted = textBytes(caseName)
+    if wanted.len() != bg.nc[pattern] { return false }
+    var index = 0
+    while index < wanted.len() {
+        if src[bg.nb[pattern] + index] != wanted[index] { return false }
+        index = index + 1
+    }
+    return true
+}
+
+func matchResultCasesCover(src: int[], bg: CompilerState, arms: int): int {
+    var success = 0
+    var failure = 0
+    var cursor = arms
+    while cursor >= 0 {
+        let pattern = bg.na[bg.nb[cursor]]
+        if matchResultPatternCase(src, bg, pattern, "Success") { success = 1 }
+        if matchResultPatternCase(src, bg, pattern, "Failure") { failure = 1 }
+        cursor = bg.nc[cursor]
+    }
+    if success != 0 && failure != 0 { return 1 }
+    return 0
+}
+
+func matchResultPatternValid(src: int[], bg: CompilerState, arms: int): int {
+    var cursor = arms
+    while cursor >= 0 {
+        let pattern = bg.na[bg.nb[cursor]]
+        if pattern >= 0 && bg.na[pattern] == 5 {
+            let payload = bg.nd[pattern]
+            let binder = payload >= 0 && (bg.na[payload] == 1 || bg.na[payload] == 4)
+            if (matchResultPatternCase(src, bg, pattern, "Success") == false &&
+                matchResultPatternCase(src, bg, pattern, "Failure") == false) || binder == false { return 0 }
+        }
+        cursor = bg.nc[cursor]
+    }
+    return 1
+}
+
+func matchHasResultPattern(bg: CompilerState, arms: int): bool {
+    var cursor = arms
+    while cursor >= 0 {
+        let pattern = bg.na[bg.nb[cursor]]
+        if pattern >= 0 && bg.na[pattern] == 5 { return true }
+        cursor = bg.nc[cursor]
+    }
+    return false
+}
+
+func matchFail(src: int[], bg: CompilerState, cx: CompilerContext, phase: int, matchToken: int): unit {
+    cx.failed = 1
+    cx.error_phase = phase
+    cx.error_token = matchToken
+    cx.error_start = tokenStart(bg, matchToken)
+    cx.error_end = cx.error_start + 1
+    cx.error_line = sourceLine(src, cx.error_start, cx.user_end)
+}
+
 func matchCheckExhaustive(src: int[], bg: CompilerState, cx: CompilerContext, subjectType: int, arms: int, matchToken: int): unit {
     if cx.failed != 0 || subjectType <= 0 || arms < 0 { return }
     if isArrayType(subjectType) { return }
     let st = genericTypeBase(bg, subjectType)
     if st < 0 { return }
+    if matchHasResultPattern(bg, arms) && matchResultType(src, bg, subjectType) == 0 {
+        matchFail(src, bg, cx, 58, matchToken)
+        return
+    }
+    if matchResultType(src, bg, subjectType) > 0 {
+        if matchResultPatternValid(src, bg, arms) == 0 {
+            matchFail(src, bg, cx, 58, matchToken)
+            return
+        }
+        if matchArmsCatchAll(src, bg, arms) == 0 && matchResultCasesCover(src, bg, arms) == 0 {
+            matchFail(src, bg, cx, 57, matchToken)
+        }
+        return
+    }
     if st >= bg.st_kind.len() || bg.st_kind[st] != 3 { return }
     if matchArmsCatchAll(src, bg, arms) != 0 { return }
     var variant = 0

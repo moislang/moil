@@ -1,10 +1,16 @@
 package moilang.library.net.result
 
+import moilang.library.core.Error
+
 // Stable network error categories shared by DNS, sockets and HTTP.
 class NetworkError {
-    var code: int
+    var valueCode: int
     var detail: string
 
-    public method errorCode(): int { return code }
+    public method errorCode(): int { return valueCode }
     public method message(): string { return detail }
+}
+
+impl Error for NetworkError {
+    public method code(): int { return valueCode }
 }

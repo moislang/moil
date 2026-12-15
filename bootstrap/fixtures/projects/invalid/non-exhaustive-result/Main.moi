@@ -1,0 +1,15 @@
+package example
+
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.encoding.HexError
+
+func inspect(value: Result<int, HexError>): int {
+    return match value {
+        Success(success) => success
+    }
+}
+
+func load(): Result<int, HexError> { return Success<int, HexError>(42) }
+
+func main(): int { return inspect(load()) }

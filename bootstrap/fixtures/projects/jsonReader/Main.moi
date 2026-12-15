@@ -6,7 +6,7 @@ import moilang.library.serialization.json.JsonWriter
 func rejected(reader: JsonReader, input: int[], offset: int, line: int): bool {
     let result = reader.parse(input)
     let error = result.errorOr(JsonError(-1, -1, ""))
-    return result.isSuccess() == false && error.offset == offset && error.line == line
+    return result.isSuccess() == false && error.code() == 1 && error.message() != "" && error.offset == offset && error.line == line
 }
 
 func main(): int {

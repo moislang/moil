@@ -83,7 +83,7 @@ jobs:
         with:
           token: ${{ secrets.SNL_SOURCE_TOKEN }}
       - name: Build and verify the Moil CLI
-        run: bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli
+        run: bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-project bootstrap-target-cli
         env:
           MOIL: ${{ steps.moil.outputs.moil }}
       - name: Package CLI

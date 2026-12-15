@@ -1,0 +1,26 @@
+package example
+
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.encoding.HexError
+
+func load(value: int): Result<int, HexError> {
+    if value < 0 { return Failure<int, HexError>(HexError(1, 0, "invalid value")) }
+    return Success<int, HexError>(value)
+}
+
+func propagated(value: int): Result<int, HexError> {
+    let user = load(value)!
+    return Success<int, HexError>(user)
+}
+
+func main(): int {
+    let value = propagated(42)!
+    let failureCode = match load(-1) {
+        Success(success) => 0,
+        Failure(error) => error.code()
+    }
+    if value != 42 || failureCode != 1 { return 1 }
+    return 42
+}

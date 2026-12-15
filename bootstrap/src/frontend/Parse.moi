@@ -351,6 +351,10 @@ func parsePostfix(src: int[], bg: CompilerState, cx: CompilerContext, lhs: int):
                 if atTok(bg, cx, 1) == false && atTok(bg, cx, 50) == false { fail(cx); return -1 }
                 cur = node(bg, 62, bg.ts[cx.pos], cur, bg.tn[cx.pos], cx.pos)
                 bump(cx)
+            } else if atTok(bg, cx, 42) {
+                let bang = cx.pos
+                bump(cx)
+                cur = node(bg, 63, cur, -1, -1, bang)
             } else if atTok(bg, cx, 26) {
                 bump(cx)
                 if kindOf(bg, cx) != 1 {

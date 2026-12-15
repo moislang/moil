@@ -2,6 +2,42 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-15 — Result propagation and exhaustive matching
+
+The self-hosted parser and code generator now include postfix `!` propagation
+for `Result<T, E>`, plus `Success(value)`/`Failure(error)` match patterns with
+both branches required unless a catch-all is present. The Makefile centralizes
+phony target declarations and runs the result consumer projects from one
+fixture list. `make bootstrap-architecture` and `git diff --check` passed.
+`bootstrap-toolchain-capabilities` now builds an `.mlbc` image and runs it with
+the installed `moil`; that gate passed with exit 42. `make bootstrap-check`
+now passes the capability probe and stops later in the root project check with
+`MOISL4007` at line 254, before the new language fixtures run.
+
+## 2026-12-14 — typed library errors and CLI statuses
+
+The core library now defines the `Error` trait and requires `Result<T, E>` to
+use an `E: Error`. Hex, CSV, JSON and network errors provide typed codes and
+messages; Hex and CSV preserve byte offsets. `make library-architecture`
+passed for 122 source files in 22 domains. `make library-contracts
+LIBRARY_CLI=moil` passed VM and native checks for generic collections,
+decimal contracts, portable binary/JSON, JSON reader, applications and
+telemetry, including the new typed-error consumers. The native CLI script
+passed its success, build-failure, usage-error, program-status and runtime
+failure exit checks. The applications and JSON reader projects returned 42;
+`Result<string, int>` was rejected with `MOISL4016`.
+
+The broader portable project script found one existing expectation mismatch:
+`tool-no-listing` emitted the `MOISL6010` span `73..93`, while the fixture
+expects `57..77`. The new untyped-Result rejection passed in that run.
+`make bootstrap-build` stopped at the installed-toolchain capability probe:
+the current `moil build` wrote bytecode where the recipe attempted to execute
+a native binary (exit 126). A self-build invocation emitted a valid SnBC
+stage, but this installed CLI does not provide the `run-mlbc` command needed
+to execute that stage for the fixed-point comparison. Therefore the complete
+self-host fixed-point and native-self gates remain unverified in this
+environment.
+
 ## 2026-12-14 — [Reflection and Flow preview](https://github.com/moislang/moil/issues/161)
 
 On macOS ARM64 the VM and native fixtures produced matching results for two

@@ -130,6 +130,21 @@ these mechanisms. See the [maturity assessment](../roadmap/maturity.md) and
 
 `compileScopedSource` in `pipeline/CompilationPipeline.moi` runs `lexAll`, `parseFile`, `checkAmbiguousCalls`, `borrowCheck`, `buildTypedIr`, `emitUnit`, then `writeImage`. Analysis mode fills the analysis tables and returns before `writeImage`.
 
+Recoverable library failures use `Result<T, E>` with `E: Error`; errors carry a
+numeric code and a human-readable message and remain ordinary values until a
+caller chooses to handle or report them. Exceptions differ by transferring
+control to a handler and unwinding active frames. That requires defined cleanup
+and ownership behavior across the parser, SnBC executor and native backend;
+the current self-hosted subset does not implement that mechanism, so it uses
+typed Results and explicit compiler diagnostics instead.
+
+`Result<T, E>` supports postfix propagation (`load()!`). The success payload
+continues as the expression value; a failure returns from the current
+Result-returning function when its error type accepts `E`. At `main`, an
+unhandled failure becomes status 1. A `match` over Result uses
+`Success(value)` and `Failure(error)` patterns; both cases are required unless
+the arms include a catch-all. The payload bindings retain `T` and `E`.
+
 Syntax and semantic facts still share mutable `CompilerState` arrays. `buildTypedIr` records integer literals, some integer arithmetic, some direct calls, a few return shapes, and a restricted CFG. `emitUnit` uses those tables for the shapes it recognizes and otherwise lowers the AST to SnBC. [ADR-0013](../decisions/ADR-0013-typed-ir.md) proposes a backend-independent IR; that gate is not closed. [ADR-0012](../decisions/ADR-0012-modular-compiler-architecture.md) records the same direct-lowering gap.
 
 `ProjectCommand.selfBuild` and the native Makefile target consume the manifest. Makefile staging discovers compiler sources recursively instead of naming each file. `source/SourceJoin.moi` reads the runtime manifest for the native CLI; it is not the self-build path.

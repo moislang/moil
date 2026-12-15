@@ -108,7 +108,7 @@ func recordFailure(src: int[], bg: CompilerState, cx: CompilerContext, failure: 
         failure.push(start + bg.tn[cx.error_token])
         return
     }
-    if cx.error_phase == 3 || cx.error_phase == 19 || cx.error_phase == 30 || cx.error_phase == 31 || cx.error_phase == 32 || cx.error_phase == 33 || cx.error_phase == 34 || cx.error_phase == 35 || cx.error_phase == 36 || cx.error_phase == 37 || cx.error_phase == 38 || cx.error_phase == 39 || cx.error_phase == 40 || cx.error_phase == 41 || cx.error_phase == 42 || cx.error_phase == 43 || cx.error_phase == 44 || cx.error_phase == 45 || cx.error_phase == 46 || cx.error_phase == 47 || cx.error_phase == 48 || cx.error_phase == 49 || cx.error_phase == 50 || cx.error_phase == 51 || cx.error_phase == 52 || cx.error_phase == 53 || cx.error_phase == 54 { failure.push(cx.error_end); return }
+    if cx.error_phase == 3 || cx.error_phase == 19 || cx.error_phase == 30 || cx.error_phase == 31 || cx.error_phase == 32 || cx.error_phase == 33 || cx.error_phase == 34 || cx.error_phase == 35 || cx.error_phase == 36 || cx.error_phase == 37 || cx.error_phase == 38 || cx.error_phase == 39 || cx.error_phase == 40 || cx.error_phase == 41 || cx.error_phase == 42 || cx.error_phase == 43 || cx.error_phase == 44 || cx.error_phase == 45 || cx.error_phase == 46 || cx.error_phase == 47 || cx.error_phase == 48 || cx.error_phase == 49 || cx.error_phase == 50 || cx.error_phase == 51 || cx.error_phase == 52 || cx.error_phase == 53 || cx.error_phase == 54 || cx.error_phase == 55 || cx.error_phase == 56 || cx.error_phase == 57 || cx.error_phase == 58 { failure.push(cx.error_end); return }
     failure.push(start + 1)
 }
 
@@ -146,7 +146,7 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
         pool_b: [], pool_s: [], pool_n: [],
         allc: [],
         fn_own: [], fn_async: [], fn_pulsar: [], fn_static: [], constructors: [],
-        fn_return_ty: [], st_kind: [], st_tp_count: [], typeApplications: [], ti_base: [], ti_arg_start: [], ti_arg_count: [], ti_arg: [], impl_owner: [], inlineContract: [], impl_ns: [], impl_nl: [], fd_init: [], privateFields: [], privateMethods: [],
+        fn_return_ty: [], errorEffectFunction: [], errorEffectType: [], errorCallFrom: [], errorCallTo: [], st_kind: [], st_tp_count: [], typeApplications: [], ti_base: [], ti_arg_start: [], ti_arg_count: [], ti_arg: [], impl_owner: [], inlineContract: [], impl_ns: [], impl_nl: [], fd_init: [], privateFields: [], privateMethods: [],
         annotationTokens: [], annotationStarts: [], annotationLengths: [],
         reflectedField: -1, hasFieldLoops: false, reflectedBinding: -1, reflectedType: 0,
         va_ns: [], va_nl: [], va_en: [],
@@ -223,6 +223,12 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
         return 1
     }
     if buildTypedIr(src, bg, cx) != 0 {
+        if analysisMode != 0 { analysis.capture(src, bg, cx, lexerCursor, 1) }
+        if analysisMode == 0 { reportFailure(src, bg, cx) }
+        recordFailure(src, bg, cx, failure)
+        return 1
+    }
+    if inferFunctionErrorEffects(src, bg, cx) != 0 {
         if analysisMode != 0 { analysis.capture(src, bg, cx, lexerCursor, 1) }
         if analysisMode == 0 { reportFailure(src, bg, cx) }
         recordFailure(src, bg, cx, failure)

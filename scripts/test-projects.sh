@@ -153,6 +153,11 @@ if [ "$mode" = portable ]; then
         "$compiler" build $invalid/compile-error/Main.moi -o "$out/x.mlbc"
     expect compile-error-entry 1 "note: source span 74..75 in $invalid/compile-error-entry/Main.moi" \
         "$compiler" build $invalid/compile-error-entry/Main.moi -o "$out/x.mlbc"
+    expect untyped-result 1 - "$compiler" build $invalid/untyped-result/Main.moi -o "$out/x.mlbc"
+    if ! grep -Fq 'MOISL4016' "$out/untyped-result.txt"; then
+        echo "untyped-result: expected the Error trait bound diagnostic"
+        failures=$((failures + 1))
+    fi
     expect usage 2 - "$compiler" build
 elif [ "$mode" = listing ]; then
     expect app-index 0 - "$compiler" index $projects/app

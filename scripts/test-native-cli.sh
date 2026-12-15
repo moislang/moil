@@ -50,6 +50,13 @@ reject 2 bad.moi --native -o
 reject 2 bad.moi --native --native
 reject 1 bad.moi --native -o bad.moi
 reject 1 bad.moi --emit-asm unknown -o app
+printf 'package demo\nfunc main(): int { return 0 }\n' >ok.moi
+"$cli" run ok.moi
+printf 'package demo\nfunc main(): int { return 1 / 0 }\n' >runtime-error.moi
+status=0
+"$cli" run runtime-error.moi >runtime-error.log 2>&1 || status=$?
+test "$status" = 70
+grep -F 'runtime error: division by zero' runtime-error.log >/dev/null
 mkdir tools
 for name in clang ld; do
     printf '#!/bin/sh\nexit 1\n' >"tools/$name"

@@ -3,6 +3,72 @@ import mois.compiler.core
 import mois.compiler.frontend
 import mois.compiler.ir
 
+func errorResultType(src: int[], bg: CompilerState, ty: int): int {
+    if ty <= 0 { return 0 }
+    let base = genericTypeBase(bg, ty)
+    if base < 0 || base >= bg.st_kind.len() || bg.st_kind[base] != 2 { return 0 }
+    if isWord(src, bg.st_ns[base], bg.st_nl[base], 6, 82, 101, 115, 117, 108, 116, 0, 0, 0, 0, 0, 0) == false { return 0 }
+    if genericTypeArgCount(bg, ty) != 2 { return 0 }
+    return genericTypeArg(bg, ty, 1)
+}
+
+func errorPropagationCaller(bg: CompilerState, sourceOffset: int): int {
+    var owner = -1
+    var ownerStart = -1
+    var index = 0
+    while index < bg.fn_ns.len() {
+        if bg.fn_ns[index] <= sourceOffset && bg.fn_ns[index] > ownerStart {
+            owner = index
+            ownerStart = bg.fn_ns[index]
+        }
+        index = index + 1
+    }
+    return owner
+}
+
+func scopeEmitErrorPropagation(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
+    let expression = bg.na[nd]
+    emitExpr(src, bg, cx, code, fat, fb, expression)
+    if cx.failed != 0 { return }
+    let resultType = cx.expr_ty
+    let valueType = genericTypeArg(bg, resultType, 0)
+    let errorType = errorResultType(src, bg, resultType)
+    let bangToken = bg.nd[nd]
+    if errorType == 0 {
+        cx.failed = 1
+        cx.error_phase = 55
+        cx.error_start = tokenStart(bg, bangToken)
+        cx.error_end = cx.error_start + 1
+        cx.error_line = sourceLine(src, cx.error_start, cx.user_end)
+        return
+    }
+
+    // Keep the original result below the predicate. Failure returns it
+    // unchanged; Success calls valueOr with a null fallback that is ignored.
+    code.push(7)
+    code.push(59)
+    pushU32(code, internBytes(textBytes("isSuccess"), bg))
+    pushU32(code, 1)
+    let failure = emitJump(code, 31)
+    code.push(5)
+    code.push(59)
+    pushU32(code, internBytes(textBytes("valueOr"), bg))
+    pushU32(code, 2)
+    let done = emitJump(code, 30)
+
+    patchAt(code, fat, fb, failure)
+    let caller = errorPropagationCaller(bg, tokenStart(bg, bangToken))
+    if caller == bg.main_idx {
+        code.push(6)
+        code.push(1)
+        pushI64(code, 1)
+    }
+    releaseBindings(src, bg, cx, code, fat, fb, cx.firstBinding, -1)
+    code.push(35)
+    patchAt(code, fat, fb, done)
+    cx.expr_ty = valueType
+}
+
 func scopeEmitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): int {
     let k = bg.nk[nd]
     if k == 15 {
@@ -16,6 +82,10 @@ func scopeEmitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: int
     }
     if k == 17 {
         scopeEmitMatch(src, bg, cx, code, fat, fb, bg.nb[nd], bg.nc[nd], 1, bg.nd[nd])
+        return 1
+    }
+    if k == 63 {
+        scopeEmitErrorPropagation(src, bg, cx, code, fat, fb, nd)
         return 1
     }
     if k == 10 {
@@ -63,6 +133,21 @@ func scopeEmitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: int
 func scopeEmitPattern(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], subj: int, pat: int): unit {
     code.push(8)
     pushU32(code, subj)
+    if pat >= 0 && bg.na[pat] == 5 {
+        if matchResultPatternCase(src, bg, pat, "Success") {
+            code.push(59)
+            pushU32(code, internBytes(textBytes("isSuccess"), bg))
+            pushU32(code, 1)
+            return
+        }
+        if matchResultPatternCase(src, bg, pat, "Failure") {
+            code.push(59)
+            pushU32(code, internBytes(textBytes("isSuccess"), bg))
+            pushU32(code, 1)
+            code.push(18)
+            return
+        }
+    }
     if pat < 0 || bg.na[pat] == 1 {
         code.push(6)
         code.push(4)
@@ -85,6 +170,28 @@ func scopeEmitPattern(src: int[], bg: CompilerState, cx: CompilerContext, code: 
     code.push(1)
 }
 
+func scopeEmitResultPayload(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], subj: int, subjectType: int, pattern: int): unit {
+    if pattern < 0 || bg.na[pattern] != 5 { return }
+    let payload = bg.nd[pattern]
+    if payload < 0 || bg.na[payload] != 4 { return }
+    code.push(8)
+    pushU32(code, subj)
+    code.push(5)
+    var methodName = "valueOr"
+    var valueType = genericTypeArg(bg, subjectType, 0)
+    if matchResultPatternCase(src, bg, pattern, "Failure") {
+        methodName = "errorOr"
+        valueType = genericTypeArg(bg, subjectType, 1)
+    }
+    code.push(59)
+    pushU32(code, internBytes(textBytes(methodName), bg))
+    pushU32(code, 2)
+    let slot = addLocalWith(bg, cx, bg.nb[payload], bg.nc[payload], valueType, 0)
+    code.push(9)
+    pushU32(code, slot)
+    code.push(6)
+}
+
 func scopeEmitArmValue(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], arm: int, as_value: int): unit {
     if bg.nb[arm] >= 0 {
         emitExpr(src, bg, cx, code, fat, fb, bg.nb[arm])
@@ -104,7 +211,9 @@ func scopeEmitArms(src: int[], bg: CompilerState, cx: CompilerContext, code: int
     let pat = bg.na[arm]
     scopeEmitPattern(src, bg, cx, code, fat, fb, subj, pat)
     let nxt = emitJump(code, 31)
-    if pat >= 0 && bg.na[pat] == 4 {
+    if pat >= 0 && bg.na[pat] == 5 {
+        scopeEmitResultPayload(src, bg, cx, code, subj, subjectType, pat)
+    } else if pat >= 0 && bg.na[pat] == 4 {
         if scopeVariantEn(src, bg, bg.nb[pat], bg.nc[pat]) < 0 {
             let slot = addLocalWith(bg, cx, bg.nb[pat], bg.nc[pat], subjectType, 0)
             code.push(8)

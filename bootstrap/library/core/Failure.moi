@@ -1,7 +1,8 @@
 package moilang.library.core
 import moilang.library.core.Result
+import moilang.library.core.Error
 
-class Failure<T, E> : Result {
+class Failure<T, E: Error> : Result {
     private var error: E
     public constructor(reason: E) { error = reason }
     public method isSuccess(): bool { return false }

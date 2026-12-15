@@ -1,0 +1,20 @@
+package moilang.library.serialization.csv
+
+import moilang.library.core.Error
+
+class CsvError {
+    public var errorCode: int
+    public var offset: int
+    public var detail: string
+
+    public constructor(code: int, position: int, description: string) {
+        errorCode = code
+        offset = position
+        detail = description
+    }
+}
+
+impl Error for CsvError {
+    public method code(): int { return errorCode }
+    public method message(): string { return detail }
+}

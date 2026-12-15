@@ -40,8 +40,30 @@ SEED_LIBRARY_FILES = find $(LIBRARY_ROOT) -type f -name '*.moi' \
     -o -name HexDigit.moi -o -name BinaryHeap.moi -o -name BinaryTree.moi -o -name TreeNode.moi -o -name MapEntry.moi \) -print
 LIBRARY_ROOT_FIXTURES := LibrarySearch LibrarySorting LibraryIntArray LibraryBinaryHeap LibraryBinaryTree LibraryIntMap
 ROOT_PROJECT := $(BUILD_DIR)/root-project
+RESULT_PROJECTS := applications jsonReader resultMatch
 
-.PHONY: toolchain-bootstrap-check toolchain-check toolchain-native-types bootstrap-target-cli bootstrap-native-target bootstrap-native-self-target bootstrap-native-self-emit bootstrap-native-self-run bootstrap-native-linux-aarch64-emit bootstrap-native-linux-aarch64-run bootstrap-root-project bootstrap-architecture bootstrap-check bootstrap-build bootstrap-self-host bootstrap-fixed-point bootstrap-seed-stage bootstrap-seed-fixed-point bootstrap-seed-refresh bootstrap-smoke bootstrap-diagnostics bootstrap-generics bootstrap-analysis-identity bootstrap-analysis-recovery bootstrap-analysis-syntax bootstrap-analysis-names bootstrap-analysis-visible-at bootstrap-analysis-types bootstrap-analysis-type-at bootstrap-analysis-index bootstrap-decimal-scale bootstrap-decimal-divide-to-scale bootstrap-typed-cfg-unary-negation bootstrap-project-source-bindings bootstrap-self-imports bootstrap-self-project-closure bootstrap-image-check bootstrap-vm bootstrap-vm-self bootstrap-native bootstrap-native-self bootstrap-library bootstrap-library-root bootstrap-project bootstrap-project-listing
+.PHONY: \
+	toolchain-bootstrap-check toolchain-check toolchain-native-types \
+	bootstrap-target-cli bootstrap-native-target bootstrap-native-self-target \
+	bootstrap-native-self-emit bootstrap-native-self-run \
+	bootstrap-native-linux-aarch64-emit bootstrap-native-linux-aarch64-run \
+	bootstrap-cli-linux-x86_64 bootstrap-cli-linux-aarch64 bootstrap-cli-linux-ci \
+	bootstrap-native-linux-aarch64 bootstrap-native-linux-aarch64-ci \
+	bootstrap-root-project bootstrap-toolchain-capabilities bootstrap-architecture \
+	bootstrap-check bootstrap-build bootstrap-self-host bootstrap-fixed-point \
+	bootstrap-seed-stage bootstrap-seed-fixed-point bootstrap-seed-refresh \
+	bootstrap-smoke bootstrap-diagnostics bootstrap-generics bootstrap-oop bootstrap-oop-native \
+	bootstrap-analysis-identity bootstrap-analysis-recovery bootstrap-analysis-syntax \
+	bootstrap-analysis-names bootstrap-analysis-visible-at bootstrap-analysis-types \
+	bootstrap-analysis-type-at bootstrap-analysis-index bootstrap-decimal-scale \
+	bootstrap-decimal-divide-to-scale bootstrap-typed-cfg-unary-negation \
+	bootstrap-project-source-bindings bootstrap-self-imports bootstrap-self-project-closure \
+	bootstrap-image-check bootstrap-vm bootstrap-vm-self bootstrap-native \
+	bootstrap-native-self bootstrap-library bootstrap-library-root bootstrap-project \
+	bootstrap-project-listing bootstrap-regex bootstrap-meta bootstrap-concurrency \
+	bootstrap-pointers bootstrap-prerelease bootstrap-reproducible \
+	install-native-cli test-native-cli test-reflection-flow \
+	library-architecture library-contracts library-embedded-sim library-all
 
 # Exercise the pinned compiler from the separate moi-toolchain repository.
 # The fixture covers fixed-width values, typed collections, and native method calls.
@@ -70,11 +92,10 @@ bootstrap-root-project:
 	@cp bootstrap/seed/compat/ReadBytes.moi $(ROOT_PROJECT)/runtime/ReadBytes.moi
 	@$(SEED_LIBRARY_FILES) | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/library/$${source#$(LIBRARY_ROOT)/}; mkdir -p "$${target%/*}"; cp "$$source" "$$target" || exit 1; done
 
-.PHONY: bootstrap-toolchain-capabilities
 bootstrap-toolchain-capabilities:
 	mkdir -p $(BUILD_DIR)
-	$(MOIL) build bootstrap/fixtures/BootstrapCapabilities.moi -o $(BUILD_DIR)/bootstrap-capabilities$(if $(filter Windows_NT,$(OS)),.exe,)
-	@status=0; $(BUILD_DIR)/bootstrap-capabilities$(if $(filter Windows_NT,$(OS)),.exe,) || status=$$?; test "$$status" -eq 42 || { echo "bootstrap toolchain lacks required array/field behavior (exit $$status)"; exit 1; }
+	$(MOIL) build bootstrap/fixtures/BootstrapCapabilities.moi -o $(BUILD_DIR)/bootstrap-capabilities.mlbc
+	@status=0; $(MOIL) $(BUILD_DIR)/bootstrap-capabilities.mlbc run || status=$$?; test "$$status" -eq 42 || { echo "bootstrap toolchain lacks required array/field behavior (exit $$status)"; exit 1; }
 
 bootstrap-check: bootstrap-architecture bootstrap-toolchain-capabilities bootstrap-root-project
 	$(MOIL) check --project $(ROOT_PROJECT)
@@ -228,6 +249,13 @@ bootstrap-project: bootstrap-build
 		test "$$status" -eq 1 && grep -Fq 'MOISL2001' $(BUILD_DIR)/split-source.txt && \
 		grep -Fqx "note: source span 38..38 in $$fixture/left/Item.moi" $(BUILD_DIR)/split-source.txt
 	sh scripts/test-projects.sh portable $(COMPILER_BUNDLE) $(BUILD_DIR)
+	@for fixture in $(RESULT_PROJECTS); do \
+		status=0; $(COMPILER_BUNDLE) run bootstrap/fixtures/projects/$$fixture/Main.moi || status=$$?; \
+		test "$$status" -eq 42 || { echo "$$fixture: expected exit 42, got $$status"; exit 1; }; \
+		echo "Result project ok: $$fixture (exit $$status)"; \
+	done
+	@status=0; $(COMPILER_BUNDLE) run bootstrap/fixtures/projects/invalid/non-exhaustive-result/Main.moi > $(BUILD_DIR)/non-exhaustive-result.txt || status=$$?; \
+	test "$$status" -eq 1 && grep -Fq 'error[MOISL4041]: non-exhaustive match on Result' $(BUILD_DIR)/non-exhaustive-result.txt
 
 PROJECT_COMPILER ?= $(LINUX_AARCH64_DIR)/snl
 bootstrap-project-listing:
@@ -759,7 +787,7 @@ bootstrap-reproducible:
 # Complete the local release gates serially because they share BUILD_DIR.
 # This assembles a local artifact only; publishing remains a separate action.
 bootstrap-prerelease:
-	@set -e; for gate in bootstrap-check bootstrap-analysis-identity bootstrap-self-imports bootstrap-smoke bootstrap-image-check bootstrap-vm bootstrap-diagnostics bootstrap-generics bootstrap-oop bootstrap-native bootstrap-oop-native bootstrap-library bootstrap-seed-fixed-point bootstrap-fixed-point bootstrap-vm-self bootstrap-native-self bootstrap-reproducible; do \
+	@set -e; for gate in bootstrap-check bootstrap-analysis-identity bootstrap-self-imports bootstrap-smoke bootstrap-image-check bootstrap-vm bootstrap-diagnostics bootstrap-generics bootstrap-oop bootstrap-project bootstrap-native bootstrap-oop-native bootstrap-library bootstrap-seed-fixed-point bootstrap-fixed-point bootstrap-vm-self bootstrap-native-self bootstrap-reproducible; do \
 		$(MAKE) -j1 --no-print-directory $$gate; \
 	done
 	python3 scripts/package-prerelease.py $(MOIS_RELEASE_VERSION)
@@ -787,14 +815,12 @@ PREPARE_LIBRARY_REFERENCE = sed -e 's/^import moilang.library.runtime.Runtime$$/
 
 # textBytes belongs to the self-hosted compiler. Keep this fixture out of
 # the predecessor source checker and compare the two supporting backends.
-.PHONY: bootstrap-regex
 bootstrap-regex: bootstrap-build
 	@{ cat bootstrap/fixtures/LibraryRegex.moi && grep -hEv '^(package|import) ' $(LIBRARY_ROOT)/collections/array/IntCell.moi $(LIBRARY_ROOT)/text/Regex.moi; } > $(BUILD_DIR)/LibraryRegex.joined.moi
 	$(COMPILER_BUNDLE) $(BUILD_DIR)/LibraryRegex.joined.moi $(BUILD_DIR)/LibraryRegex.mlbc
 	$(COMPILER_BUNDLE) $(BUILD_DIR)/LibraryRegex.mlbc run > $(BUILD_DIR)/LibraryRegex.vm.txt
 	tr -d '\r' < $(BUILD_DIR)/LibraryRegex.vm.txt | grep -Fxq 'regex ok'
 
-.PHONY: bootstrap-meta
 bootstrap-meta:
 	mkdir -p $(BUILD_DIR)
 	$(MOIL) run bootstrap/fixtures/projects/meta/Main.moi > $(BUILD_DIR)/GeneratedMeta.moi
@@ -857,7 +883,6 @@ bootstrap-library-root: bootstrap-build
 
 # Exercise the same compiler in four processes. Two independent project
 # roots export the same qualified names with different return values.
-.PHONY: bootstrap-concurrency
 bootstrap-concurrency: bootstrap-build
 	@set -eu; \
 	probe=$$(mktemp -d "$(BUILD_DIR)/parallel.XXXXXX"); \
@@ -892,7 +917,6 @@ bootstrap-concurrency: bootstrap-build
 
 # Use real project imports for the VM. The native CLI still consumes one
 # source buffer, so stage the same declarations in dependency order.
-.PHONY: bootstrap-pointers
 bootstrap-pointers: bootstrap-build
 	@set -e; for source in bootstrap/library/memory/pointer/*.moi; do \
 		name=$${source##*/}; name=$${name%.moi}; \
@@ -930,7 +954,6 @@ bootstrap-pointers: bootstrap-build
 # Self-hosted ARM64 CLI with the matching runtime sources and host linker driver.
 PREFIX ?= $(HOME)/.local
 MOIL_NATIVE_CORE ?= $(BUILD_DIR)/compiler-native-stage2
-.PHONY: install-native-cli
 install-native-cli:
 	test -x "$(MOIL_NATIVE_CORE)"
 	install -d "$(DESTDIR)$(PREFIX)/bin" "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/runtime"
@@ -947,19 +970,16 @@ install-native-cli:
 	done
 	install -m 755 scripts/moil "$(DESTDIR)$(PREFIX)/bin/moil"
 
-.PHONY: test-native-cli
 test-native-cli:
 	$(MAKE) install-native-cli PREFIX="$(CURDIR)/$(BUILD_DIR)/native-cli-test" DESTDIR=
 	sh scripts/test-native-cli.sh "$(BUILD_DIR)/native-cli-test/bin/moil"
 
-.PHONY: test-reflection-flow
 test-reflection-flow:
 	python3 scripts/test-reflection-flow.py "$(MOIL)" $(if $(filter Darwin-arm64,$(shell uname -s)-$(shell uname -m)),--native)
 
 # Use the self-hosted CLI for consumer projects. MOIL can point to the predecessor.
 LIBRARY_CLI ?= moil
 LIBRARY_NATIVE ?= $(if $(filter Darwin-arm64,$(BOOTSTRAP_HOST)),--native)
-.PHONY: library-architecture library-contracts library-embedded-sim library-all
 library-architecture:
 	python3 scripts/check-library-architecture.py --root "$(LIBRARY_ROOT)"
 

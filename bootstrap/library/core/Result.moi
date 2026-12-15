@@ -1,7 +1,8 @@
 package moilang.library.core
 
 /// A Success<T, E> or Failure<T, E>. Only the active payload is stored.
-interface Result<T, E> {
+/// E is a typed Error value; callers decide how to report or recover from it.
+interface Result<T, E: Error> {
     method isSuccess(): bool;
     method valueOr(fallback: T): T;
     method errorOr(fallback: E): E;

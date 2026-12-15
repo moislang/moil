@@ -6,7 +6,10 @@ import moilang.library.io.stream.MemoryStream
 import moilang.library.serialization.csv.CsvRecord
 import moilang.library.data.MemoryTable
 import moilang.library.encoding.Hex
+import moilang.library.encoding.HexError
+import moilang.library.serialization.csv.CsvError
 import moilang.library.binary.ByteBuffer
+import moilang.library.net.result.NetworkError
 
 import moilang.library.cli.Arguments
 import moilang.library.configuration.Settings
@@ -41,10 +44,15 @@ func main(): int {
     if data.count() != 3 || data.at(1) != 255 || data.at(2) != 160 { return 2 }
     let encoded = hex.encode(data)
     if encoded.valueOr("") != "00ffa0" { return 20 }
+    let invalidBuffer = hex.encode(ByteBuffer([-1]))
+    let bufferError = invalidBuffer.errorOr(HexError(0, -1, ""))
+    if bufferError.code() != 1 || bufferError.message() != "invalid byte buffer" { return 23 }
     let invalid = hex.decode("0g")
-    if invalid.isSuccess() || invalid.errorOr(-1) != 1 { return 3 }
+    let invalidError = invalid.errorOr(HexError(0, -1, ""))
+    if invalid.isSuccess() || invalidError.code() != 2 || invalidError.offset != 1 || invalidError.message() != "invalid hexadecimal digit" { return 3 }
     let truncated = hex.decode("00b")
-    if truncated.errorOr(-1) != 3 { return 4 }
+    let truncatedError = truncated.errorOr(HexError(0, -1, ""))
+    if truncatedError.code() != 3 || truncatedError.offset != 3 { return 4 }
     let args = Arguments(["--input", "01", "--input", "00ff"])
     if input(args) != "00ff" { return 5 }
     let bad = Arguments(["--input", "ab", "--bad"])
@@ -72,7 +80,15 @@ func main(): int {
     }
     let malformed = csv.decode([34, 97, 34, 98])
     let unfinished = csv.decode([34, 97])
-    if malformed.errorOr(-1) != 3 || unfinished.errorOr(-1) != 2 { return 12 }
+    let malformedError = malformed.errorOr(CsvError(0, -1, ""))
+    let unfinishedError = unfinished.errorOr(CsvError(0, -1, ""))
+    if malformedError.code() != 3 || malformedError.offset != 3 || malformedError.message() != "expected field separator" { return 12 }
+    if unfinishedError.code() != 2 || unfinishedError.offset != 2 { return 21 }
+    let invalidUtf8 = csv.decode([255])
+    let utf8Error = invalidUtf8.errorOr(CsvError(0, -1, ""))
+    if utf8Error.code() != 1 || utf8Error.offset != 0 || utf8Error.message() != "invalid UTF-8" { return 22 }
+    let networkError = NetworkError(5, "offline")
+    if networkError.code() != 5 || networkError.errorCode() != 5 || networkError.message() != "offline" { return 24 }
     let table = MemoryTable<string, string[]>((record: string[]) -> record[0])
     if table.save(row) == false || table.save(["id", "updated"]) { return 13 }
     table.save(["other", "second"])

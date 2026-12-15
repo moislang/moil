@@ -53,6 +53,7 @@ bootstrap/src/codegen/ScopeEmit.moi|root|native
 bootstrap/src/codegen/ScopeMatch.moi|root|native
 bootstrap/src/codegen/MatchCheck.moi|root|native
 bootstrap/src/semantic/BorrowCheck.moi|root|native
+bootstrap/src/semantic/ErrorInference.moi|root|native
 bootstrap/src/project/ProjectText.moi|root|native
 bootstrap/src/project/SourceHeader.moi|root|native
 bootstrap/src/project/PackageName.moi|root|native

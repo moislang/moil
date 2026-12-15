@@ -575,6 +575,12 @@ func scopeParsePattern(src: int[], bg: CompilerState, cx: CompilerContext): int 
     var s = bg.ts[cx.pos]
     var n = bg.tn[cx.pos]
     bump(cx)
+    if atTok(bg, cx, 17) {
+        bump(cx)
+        let payload = scopeParsePattern(src, bg, cx)
+        expectTok(bg, cx, 18)
+        return node(bg, 33, 5, s, n, payload)
+    }
     if atTok(bg, cx, 26) {
         bump(cx)
         if kindOf(bg, cx) != 1 {

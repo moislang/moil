@@ -1,0 +1,8 @@
+package moilang.library.core
+
+/// A typed, recoverable failure. Errors are returned as values; they do not
+/// unwind the caller's stack.
+trait Error {
+    method code(): int
+    method message(): string
+}

@@ -1,0 +1,189 @@
+package mois.compiler.semantic
+import mois.compiler.core
+import mois.compiler.frontend
+import mois.compiler.codegen
+
+func errorEffectHas(bg: CompilerState, functionIndex: int, errorType: int): bool {
+    var index = 0
+    while index < bg.errorEffectFunction.len() {
+        if bg.errorEffectFunction[index] == functionIndex && bg.errorEffectType[index] == errorType { return true }
+        index = index + 1
+    }
+    return false
+}
+
+func errorEffectAdd(bg: CompilerState, functionIndex: int, errorType: int): bool {
+    if functionIndex < 0 || errorType == 0 || errorEffectHas(bg, functionIndex, errorType) { return false }
+    bg.errorEffectFunction.push(functionIndex)
+    bg.errorEffectType.push(errorType)
+    return true
+}
+
+func errorResultErrorType(src: int[], bg: CompilerState, resultType: int): int {
+    if resultType <= 0 || genericTypeArgCount(bg, resultType) != 2 { return 0 }
+    let base = genericTypeBase(bg, resultType)
+    if base < 0 || base >= bg.st_kind.len() || bg.st_kind[base] != 2 { return 0 }
+    if isWord(src, bg.st_ns[base], bg.st_nl[base], 6, 82, 101, 115, 117, 108, 116, 0, 0, 0, 0, 0, 0) == false { return 0 }
+    return genericTypeArg(bg, resultType, 1)
+}
+
+func errorTypeCanPropagate(src: int[], bg: CompilerState, expectedType: int, actualType: int): bool {
+    if expectedType == actualType { return true }
+    return implementsContract(src, bg, expectedType, actualType)
+}
+
+func errorEffectFunctionAt(bg: CompilerState, sourceOffset: int): int {
+    var owner = -1
+    var ownerStart = -1
+    var index = 0
+    while index < bg.fn_ns.len() {
+        if bg.fn_ns[index] <= sourceOffset && bg.fn_ns[index] > ownerStart {
+            owner = index
+            ownerStart = bg.fn_ns[index]
+        }
+        index = index + 1
+    }
+    return owner
+}
+
+func errorEffectReceiverType(src: int[], bg: CompilerState, functionIndex: int, receiver: int): int {
+    if receiver < 0 { return 0 }
+    if bg.nk[receiver] == 4 {
+        if functionIndex >= 0 && isWord(src, bg.na[receiver], bg.nb[receiver], 4, 116, 104, 105, 115, 0, 0, 0, 0, 0, 0, 0, 0) {
+            if bg.fn_own[functionIndex] >= 0 { return bg.fn_own[functionIndex] + 1 }
+        }
+        var parameter = 0
+        while parameter < bg.par_fn.len() {
+            if bg.par_fn[parameter] == functionIndex && spanEq(src, bg.par_ns[parameter], bg.par_nl[parameter], bg.na[receiver], bg.nb[receiver]) {
+                return bg.par_ty[parameter]
+            }
+            parameter = parameter + 1
+        }
+        let localType = findStruct(src, bg, bg.na[receiver], bg.nb[receiver])
+        if localType >= 0 { return localType + 1 }
+    }
+    if bg.nk[receiver] == 18 { return bg.nd[receiver] }
+    return 0
+}
+
+func errorEffectCallTarget(src: int[], bg: CompilerState, functionIndex: int, call: int): int {
+    if call < 0 || bg.nk[call] != 7 { return -1 }
+    let callee = bg.nb[call]
+    if callee < 0 { return -1 }
+    if bg.nk[callee] == 4 { return findFunc(src, bg, bg.na[callee], bg.nb[callee]) }
+    if bg.nk[callee] == 10 {
+        let receiver = bg.nb[callee]
+        let receiverType = errorEffectReceiverType(src, bg, functionIndex, receiver)
+        let owner = genericTypeBase(bg, receiverType)
+        if owner >= 0 { return scopeFindMethod(src, bg, owner, bg.nc[callee], bg.nd[callee]) }
+    }
+    return -1
+}
+
+func errorEffectAddEdge(bg: CompilerState, caller: int, callee: int): unit {
+    if caller < 0 || callee < 0 { return }
+    var index = 0
+    while index < bg.errorCallFrom.len() {
+        if bg.errorCallFrom[index] == caller && bg.errorCallTo[index] == callee { return }
+        index = index + 1
+    }
+    bg.errorCallFrom.push(caller)
+    bg.errorCallTo.push(callee)
+}
+
+func errorEffectAddCallTargets(src: int[], bg: CompilerState, caller: int, target: int): unit {
+    if target < 0 || target >= bg.fn_own.len() { return }
+    let owner = bg.fn_own[target]
+    if owner < 0 || owner >= bg.st_kind.len() || (bg.st_kind[owner] != 2 && bg.st_kind[owner] != 4) {
+        errorEffectAddEdge(bg, caller, target)
+        return
+    }
+    // A trait or interface call may dispatch to any known implementation.
+    var implementation = 0
+    var found = false
+    while implementation < bg.impl_owner.len() {
+        let concrete = bg.impl_owner[implementation]
+        let contract = findStruct(src, bg, bg.impl_ns[implementation], bg.impl_nl[implementation])
+        if contract == owner {
+            var method = 0
+            while method < bg.fn_own.len() {
+                if bg.fn_own[method] == concrete && spanEq(src, bg.fn_ns[method], bg.fn_nl[method], bg.fn_ns[target], bg.fn_nl[target]) {
+                    errorEffectAddEdge(bg, caller, method)
+                    found = true
+                }
+                method = method + 1
+            }
+        }
+        implementation = implementation + 1
+    }
+    if found == false { errorEffectAddEdge(bg, caller, target) }
+}
+
+// Collect the effects exposed by Result-returning functions and explicit
+// postfix propagation. Call edges are then closed transitively, including
+// mutually recursive methods.
+func inferFunctionErrorEffects(src: int[], bg: CompilerState, cx: CompilerContext): int {
+    bg.errorEffectFunction = []
+    bg.errorEffectType = []
+    bg.errorCallFrom = []
+    bg.errorCallTo = []
+    var functionIndex = 0
+    while functionIndex < bg.fn_return_ty.len() {
+        let declaredError = errorResultErrorType(src, bg, bg.fn_return_ty[functionIndex])
+        if declaredError != 0 { errorEffectAdd(bg, functionIndex, declaredError) }
+        functionIndex = functionIndex + 1
+    }
+
+    var nodeIndex = 0
+    while nodeIndex < bg.nk.len() {
+        if bg.nk[nodeIndex] == 63 {
+            let call = bg.na[nodeIndex]
+            let bang = bg.nd[nodeIndex]
+            let caller = errorEffectFunctionAt(bg, tokenStart(bg, bang))
+            let target = errorEffectCallTarget(src, bg, caller, call)
+            if caller >= 0 && target >= 0 {
+                errorEffectAddCallTargets(src, bg, caller, target)
+                let resultType = callResultType(bg, target)
+                let errorType = errorResultErrorType(src, bg, resultType)
+                if errorType != 0 {
+                    if caller != bg.main_idx {
+                        let acceptedType = errorResultErrorType(src, bg, bg.fn_return_ty[caller])
+                        if acceptedType == 0 || errorTypeCanPropagate(src, bg, acceptedType, errorType) == false {
+                            cx.failed = 1
+                            cx.error_phase = 56
+                            cx.error_start = tokenStart(bg, bang)
+                            cx.error_end = cx.error_start + 1
+                            cx.error_line = sourceLine(src, cx.error_start, cx.user_end)
+                            return 1
+                        }
+                    }
+                    errorEffectAdd(bg, caller, errorType)
+                }
+            }
+        }
+        nodeIndex = nodeIndex + 1
+    }
+
+    var changed = true
+    var rounds = 0
+    let roundLimit = bg.fn_ns.len() * (bg.fn_ns.len() + 1) + 1
+    while changed && rounds < roundLimit {
+        changed = false
+        var edge = 0
+        while edge < bg.errorCallFrom.len() {
+            let caller = bg.errorCallFrom[edge]
+            let callee = bg.errorCallTo[edge]
+            var effect = 0
+            while effect < bg.errorEffectFunction.len() {
+                if bg.errorEffectFunction[effect] == callee && errorEffectAdd(bg, caller, bg.errorEffectType[effect]) {
+                    changed = true
+                }
+                effect = effect + 1
+            }
+            edge = edge + 1
+        }
+        rounds = rounds + 1
+    }
+    if changed { cx.phase = 3; fail(cx); return 1 }
+    return 0
+}

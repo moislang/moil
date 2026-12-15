@@ -437,6 +437,10 @@ class AnalysisResult {
         if cx.error_phase == 53 { code = 4037 }
         if cx.error_phase == 52 { code = 4036 }
         if cx.error_phase == 51 { code = 4035 }
+        if cx.error_phase == 55 { code = 4039 }
+        if cx.error_phase == 56 { code = 4040 }
+        if cx.error_phase == 57 { code = 4041 }
+        if cx.error_phase == 58 { code = 4042 }
         var start = cx.error_start
         var end = cx.error_end
         var line = cx.error_line
@@ -493,6 +497,8 @@ class AnalysisResult {
     }
 
     private method errorMessage(code: int): string {
+        if code == 4041 { return "non-exhaustive match on Result; handle Success and Failure or add a catch-all" }
+        if code == 4042 { return "Result patterns must use Success(value) or Failure(error)" }
         if code == 4025 { return "missing import moilang.library.io.Console for console I/O" }
         if code == 4026 { return "missing import moilang.library.runtime.Runtime for Runtime" }
         if code == 4032 { return "Declare this impl in the package defining the trait or the implementing type." }
