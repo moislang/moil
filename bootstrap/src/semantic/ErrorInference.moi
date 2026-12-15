@@ -105,13 +105,13 @@ func errorEffectAddCallTargets(src: int[], bg: CompilerState, caller: int, targe
         let concrete = bg.impl_owner[implementation]
         let contract = findStruct(src, bg, bg.impl_ns[implementation], bg.impl_nl[implementation])
         if contract == owner {
-            var method = 0
-            while method < bg.fn_own.len() {
-                if bg.fn_own[method] == concrete && spanEq(src, bg.fn_ns[method], bg.fn_nl[method], bg.fn_ns[target], bg.fn_nl[target]) {
-                    errorEffectAddEdge(bg, caller, method)
+            var methodIndex = 0
+            while methodIndex < bg.fn_own.len() {
+                if bg.fn_own[methodIndex] == concrete && spanEq(src, bg.fn_ns[methodIndex], bg.fn_nl[methodIndex], bg.fn_ns[target], bg.fn_nl[target]) {
+                    errorEffectAddEdge(bg, caller, methodIndex)
                     found = true
                 }
-                method = method + 1
+                methodIndex = methodIndex + 1
             }
         }
         implementation = implementation + 1
