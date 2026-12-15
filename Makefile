@@ -94,8 +94,8 @@ bootstrap-root-project:
 
 bootstrap-toolchain-capabilities:
 	mkdir -p $(BUILD_DIR)
-	$(MOIL) build bootstrap/fixtures/BootstrapCapabilities.moi -o $(BUILD_DIR)/bootstrap-capabilities.mlbc
-	@status=0; $(MOIL) $(BUILD_DIR)/bootstrap-capabilities.mlbc run || status=$$?; test "$$status" -eq 42 || { echo "bootstrap toolchain lacks required array/field behavior (exit $$status)"; exit 1; }
+	$(MOIL) build bootstrap/fixtures/BootstrapCapabilities.moi -o $(BUILD_DIR)/bootstrap-capabilities$(if $(filter Windows_NT,$(OS)),.exe,)
+	@status=0; $(BUILD_DIR)/bootstrap-capabilities$(if $(filter Windows_NT,$(OS)),.exe,) || status=$$?; test "$$status" -eq 42 || { echo "bootstrap toolchain lacks required array/field behavior (exit $$status)"; exit 1; }
 
 bootstrap-check: bootstrap-architecture bootstrap-toolchain-capabilities bootstrap-root-project
 	$(MOIL) check --project $(ROOT_PROJECT)
