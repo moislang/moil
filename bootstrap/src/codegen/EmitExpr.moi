@@ -2,6 +2,7 @@ package mois.compiler.codegen
 import mois.compiler.core
 import mois.compiler.frontend
 import mois.compiler.ir
+import mois.compiler.runtime
 
 func isArgumentCount(src: int[], start: int, count: int): bool {
     if count != 13 { return false }

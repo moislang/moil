@@ -1,6 +1,7 @@
 package mois.compiler.codegen
 import mois.compiler.core
 import mois.compiler.frontend
+import mois.compiler.runtime
 
 // Match exhaustiveness (MOISL4004), the rule of moisc's
 // sn_check_match_exhaustiveness: a match whose subject has a known enum type
@@ -32,7 +33,7 @@ func matchArmsCover(src: int[], bg: CompilerState, arms: int, variant: int): int
 func matchResultType(src: int[], bg: CompilerState, subjectType: int): int {
     if subjectType <= 0 || genericTypeArgCount(bg, subjectType) != 2 { return 0 }
     let result = genericTypeBase(bg, subjectType)
-    if result < 0 || result >= bg.st_kind.len() || bg.st_kind[result] != 2 { return 0 }
+    if result < 0 || result >= bg.st_kind.len() || (bg.st_kind[result] != 2 && bg.st_kind[result] != 4) { return 0 }
     if isWord(src, bg.st_ns[result], bg.st_nl[result], 6, 82, 101, 115, 117, 108, 116, 0, 0, 0, 0, 0, 0) == false { return 0 }
     return result + 1
 }
@@ -519,13 +520,13 @@ func inferGenericType(src: int[], bg: CompilerState, owner: int, want: int, got:
     if want >= 7000000 && got >= 7000000 {
         let left = want - 7000000
         let right = got - 7000000
-        if bg.signatures[left].parameters.len() != bg.signatures[right].parameters.len() { return 0 }
+        if signatureParameters(bg.signatures[left]).len() != signatureParameters(bg.signatures[right]).len() { return 0 }
         var p = 0
-        while p < bg.signatures[left].parameters.len() {
-            if inferGenericType(src, bg, owner, bg.signatures[left].parameters[p], bg.signatures[right].parameters[p], keys, values) == 0 { return 0 }
+        while p < signatureParameters(bg.signatures[left]).len() {
+            if inferGenericType(src, bg, owner, signatureParameters(bg.signatures[left])[p], signatureParameters(bg.signatures[right])[p], keys, values) == 0 { return 0 }
             p = p + 1
         }
-        return inferGenericType(src, bg, owner, bg.signatures[left].result, bg.signatures[right].result, keys, values)
+        return inferGenericType(src, bg, owner, signatureResult(bg.signatures[left]), signatureResult(bg.signatures[right]), keys, values)
     }
     if isArrayType(want) {
         if isArrayType(got) == false { return 0 }
@@ -798,11 +799,11 @@ func taskSnapshotSafe(src: int[], bg: CompilerState, ty: int): bool {
                 var closure = 0
                 var matched = false
                 while closure < bg.closures.len() {
-                    if bg.closures[closure].signature == current {
+                    if callableSignature(bg.closures[closure]) == current {
                         matched = true
                         var capture = 0
-                        while capture < bg.closures[closure].types.len() {
-                            types.push(bg.closures[closure].types[capture])
+                        while capture < callableTypes(bg.closures[closure]).len() {
+                            types.push(callableTypes(bg.closures[closure])[capture])
                             capture = capture + 1
                         }
                     }

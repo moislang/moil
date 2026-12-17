@@ -1,8 +1,7 @@
 name: Platform CLI builds
 
-# Fast path: each platform downloads the pinned native compiler from the
-# separate moi-toolchain release. Linux ARM64 has no packaged CLI, so the
-# Linux x86_64 job emits assembly and expected VM results for its runner.
+# Each CLI host builds the pinned bootstrap compiler. The Linux x86_64 job
+# emits assembly and expected VM results for the Linux ARM64 runner.
 
 on:
   push:

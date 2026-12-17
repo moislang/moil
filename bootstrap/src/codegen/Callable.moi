@@ -1,6 +1,7 @@
 package mois.compiler.codegen
 import mois.compiler.core
 import mois.compiler.frontend
+import mois.compiler.runtime
 
 // Bind variables already inferred from earlier arguments without forcing a
 // result type for a mapper whose return is still being inferred.
@@ -28,10 +29,19 @@ func namedCallable(bg: CompilerState, fn: int): CallableBody {
     while parameters.len() < bg.fn_ar[fn] { parameters.push(paramTypeAt(bg, fn, parameters.len())) }
     var result = callResultType(bg, fn)
     if result == 0 { result = -4 }
-    return CallableBody(callableType(bg, parameters, result), -1, fn, [], 0, 0, [], [], [], 0)
+    return CallableBody(callableType(bg, parameters, result), -1, fn, emptyIndices(), 0, 0, emptyIndices(), emptyIndices(), emptyIndices(), 0)
 }
 
-func closureName(id: int): string { return "$lambda${id}" }
+func closureName(id: int): string {
+    var bytes: int[] = [36, 108, 97, 109, 98, 100, 97]
+    var divisor = 1
+    while id / divisor >= 10 { divisor = divisor * 10 }
+    while divisor > 0 {
+        bytes.push(48 + id / divisor % 10)
+        divisor = divisor / 10
+    }
+    return bytesText(bytes)
+}
 
 func callableMethod(sig: CallableSignature): string {
     if sig.parameters.len() == 1 && sig.parameters[0] == -7 {
@@ -76,10 +86,10 @@ func captureAllowed(src: int[], bg: CompilerState, ty: int): bool {
 }
 
 func emitCallable(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], def: CallableBody): unit {
-    let item = CallableBody(def.signature, def.body, def.named, def.names, def.first, def.end, [], [], [], 0)
+    let item = CallableBody(def.signature, def.body, def.named, def.names, def.first, def.end, emptyIndices(), emptyIndices(), emptyIndices(), 0)
     var p = 0
-    while p < bg.signatures[item.signature - 7000000].parameters.len() {
-        if bg.signatures[item.signature - 7000000].parameters[p] == 0 {
+    while p < signatureParameters(bg.signatures[item.signature - 7000000]).len() {
+        if signatureParameters(bg.signatures[item.signature - 7000000])[p] == 0 {
             typeFail(src, cx, 47, bg.ts[item.names[p]])
             return
         }
@@ -122,14 +132,7 @@ func emitCallable(src: int[], bg: CompilerState, cx: CompilerContext, code: int[
     let savedDecl = cx.decl_owner
     let savedClosure = bg.emittingClosure
     bg.emittingClosure = true
-    emitCallableBody(src, bg, cx, item)
-    while bg.loc_slot.len() > cx.loc_base {
-        bg.loc_slot.pop()
-        bg.loc_ns.pop()
-        bg.loc_nl.pop()
-        bg.loc_ty.pop()
-        bg.loc_mut.pop()
-    }
+    emitCallableFrame(src, bg, cx, item, bg.loc_slot, bg.loc_ns, bg.loc_nl, bg.loc_ty, bg.loc_mut)
     bg.emittingClosure = savedClosure
     cx.locals = savedLocals
     cx.water = savedWater
@@ -149,24 +152,24 @@ func emitCallable(src: int[], bg: CompilerState, cx: CompilerContext, code: int[
 func emitInvocation(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], slot: int, args: int, start: int): unit {
     let index = localTypeOf(bg, cx, slot) - 7000000
     let count = consCount(bg, args)
-    if count != bg.signatures[index].parameters.len() {
-        arityFail(src, cx, bg.signatures[index].parameters.len(), count, start)
+    if count != signatureParameters(bg.signatures[index]).len() {
+        arityFail(src, cx, signatureParameters(bg.signatures[index]).len(), count, start)
         return
     }
     code.push(8)
     pushU32(code, slot)
     var i = 0
-    while i < bg.signatures[index].parameters.len() {
+    while i < signatureParameters(bg.signatures[index]).len() {
         let arg = scopeArgAt(bg, args, i)
-        contextualConstructor(src, bg, arg, bg.signatures[index].parameters[i])
+        contextualConstructor(src, bg, arg, signatureParameters(bg.signatures[index])[i])
         emitExpr(src, bg, cx, code, fat, fb, arg)
-        if cx.failed != 0 || checkArgType(src, bg, cx, bg.signatures[index].parameters[i], cx.expr_ty, exprStart(bg, arg)) != 0 { return }
+        if cx.failed != 0 || checkArgType(src, bg, cx, signatureParameters(bg.signatures[index])[i], cx.expr_ty, exprStart(bg, arg)) != 0 { return }
         i = i + 1
     }
     code.push(59)
     pushU32(code, internBytes(textBytes(callableMethod(bg.signatures[index])), bg))
     pushU32(code, i + 1)
-    cx.expr_ty = bg.signatures[index].result
+    cx.expr_ty = signatureResult(bg.signatures[index])
 }
 
 func emitCallableBody(src: int[], bg: CompilerState, cx: CompilerContext, item: CallableBody): unit {
@@ -181,14 +184,14 @@ func emitCallableBody(src: int[], bg: CompilerState, cx: CompilerContext, item: 
     var fb: int[] = []
     addLocalWith(bg, cx, 0, 0, 0, 0)
     var i = 0
-    while i < bg.signatures[item.signature - 7000000].parameters.len() {
+    while i < signatureParameters(bg.signatures[item.signature - 7000000]).len() {
         if item.named >= 0 {
-            addLocalWith(bg, cx, 0, 0, bg.signatures[item.signature - 7000000].parameters[i], 0)
+            addLocalWith(bg, cx, 0, 0, signatureParameters(bg.signatures[item.signature - 7000000])[i], 0)
             code.push(8)
             pushU32(code, i + 1)
         } else {
             let p = item.names[i]
-            addLocalWith(bg, cx, bg.ts[p], bg.tn[p], bg.signatures[item.signature - 7000000].parameters[i], 0)
+            addLocalWith(bg, cx, bg.ts[p], bg.tn[p], signatureParameters(bg.signatures[item.signature - 7000000])[i], 0)
         }
         i = i + 1
     }
@@ -214,7 +217,7 @@ func emitCallableBody(src: int[], bg: CompilerState, cx: CompilerContext, item: 
         cx.firstBinding = cx.locals
         emitStmt(src, bg, cx, code, fat, fb, item.body)
         if cx.ret_ty == 0 { cx.ret_ty = -4 }
-        item.signature = callableType(bg, bg.signatures[item.signature - 7000000].parameters, cx.ret_ty)
+        item.signature = callableType(bg, signatureParameters(bg.signatures[item.signature - 7000000]), cx.ret_ty)
     }
     code.push(5)
     code.push(35)
@@ -225,4 +228,19 @@ func emitCallableBody(src: int[], bg: CompilerState, cx: CompilerContext, item: 
         item.compiled.push(byteAt(code, fat, fb, j))
         j = j + 1
     }
+}
+
+// Isolate nested locals and restore the caller even if emission failed.
+func emitCallableFrame(src: int[], bg: CompilerState, cx: CompilerContext, item: CallableBody, slots: int[], starts: int[], lengths: int[], types: int[], mutations: int[]): unit {
+    bg.loc_slot = emptyIndices()
+    bg.loc_ns = emptyIndices()
+    bg.loc_nl = emptyIndices()
+    bg.loc_ty = emptyIndices()
+    bg.loc_mut = emptyIndices()
+    emitCallableBody(src, bg, cx, item)
+    bg.loc_slot = slots
+    bg.loc_ns = starts
+    bg.loc_nl = lengths
+    bg.loc_ty = types
+    bg.loc_mut = mutations
 }

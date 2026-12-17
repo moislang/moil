@@ -573,3 +573,25 @@ class CallableBody {
     public var compiled: int[]
     public var locals: int
 }
+
+// Give each caller independent storage even when the seed cannot infer [].
+func emptyIndices(): int[] {
+    var values: int[] = []
+    return values
+}
+
+// The seed resolves fields on typed parameters but loses the element type
+// when lowering a field access directly after an array subscript.
+func setCallableSignature(item: CallableBody, signature: int): unit { item.signature = signature }
+func callableCompiled(item: CallableBody): int[] { return item.compiled }
+func callableLocals(item: CallableBody): int { return item.locals }
+func callableNames(item: CallableBody): int[] { return item.names }
+func callableSignature(item: CallableBody): int { return item.signature }
+func callableTypes(item: CallableBody): int[] { return item.types }
+func instanceArguments(item: TypedIrInstance): int { return item.arguments }
+func instanceFunctionIndex(item: TypedIrInstance): int { return item.functionIndex }
+func instanceParameters(item: TypedIrInstance): int[] { return item.parameters }
+func instanceReceiver(item: TypedIrInstance): int { return item.receiver }
+func instanceResult(item: TypedIrInstance): int { return item.result }
+func signatureParameters(item: CallableSignature): int[] { return item.parameters }
+func signatureResult(item: CallableSignature): int { return item.result }

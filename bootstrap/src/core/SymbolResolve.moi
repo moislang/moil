@@ -1,4 +1,5 @@
 package mois.compiler.core
+import mois.compiler.runtime
 
 func scopeModuleAt(bg: CompilerState, offset: int): int {
     var found = 0

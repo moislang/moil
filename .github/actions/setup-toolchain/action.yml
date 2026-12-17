@@ -1,18 +1,17 @@
 name: Set up Moislang toolchain
-description: Install the pinned toolchain, building the same revision on extended platforms
+description: Build the pinned bootstrap compiler with compatibility fixes
 inputs:
   token:
-    description: Read token for the toolchain repository and release assets
+    description: Read token for the toolchain repository
     required: true
 outputs:
   moil:
     description: Path to the moi-toolchain compiler
-    value: ${{ steps.install.outputs.moil || steps.buildMac.outputs.moil || steps.buildWindows.outputs.moil }}
+    value: ${{ steps.buildUnix.outputs.moil || steps.buildWindows.outputs.moil }}
 runs:
   using: composite
   steps:
-    - name: Check out the pinned toolchain for extended platforms
-      if: (runner.os == 'macOS' && runner.arch == 'X64') || (runner.os == 'Windows' && runner.arch == 'ARM64')
+    - name: Check out the pinned bootstrap compiler
       uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       with:
         repository: moislang/moi-toolchain
@@ -20,6 +19,14 @@ runs:
         token: ${{ inputs.token }}
         path: build/toolchain-source
         persist-credentials: false
+    # v0.4.2 evaluates the RHS twice on indexed writes, leaking a stack slot
+    # per write. The runner also compares booleans using uninitialized padding.
+    - name: Apply the bootstrap compatibility fix
+      shell: bash
+      run: |
+        set -euo pipefail
+        test "$(git -C build/toolchain-source rev-parse HEAD)" = 40c9ed594cb5a5688e6e7325308b7f7399c1d58b
+        git -C build/toolchain-source apply --ignore-space-change ../../.github/actions/setup-toolchain/bootstrap.patch
     - id: windowsCacheInputs
       name: Identify the Windows ARM64 toolchain build
       if: runner.os == 'Windows' && runner.arch == 'ARM64'
@@ -34,35 +41,41 @@ runs:
       uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
       with:
         path: build/toolchain-source/build/moil.exe
-        key: moi-toolchain-v1-${{ runner.os }}-${{ runner.arch }}-40c9ed594cb5a5688e6e7325308b7f7399c1d58b-${{ steps.windowsCacheInputs.outputs.clangDigest }}-static-ws2_32
-    - id: buildMac
-      name: Build the pinned toolchain for macOS Intel
-      if: runner.os == 'macOS' && runner.arch == 'X64'
+        key: moi-toolchain-${{ hashFiles('.github/actions/setup-toolchain/bootstrap.patch') }}-${{ runner.os }}-${{ runner.arch }}-40c9ed594cb5a5688e6e7325308b7f7399c1d58b-${{ steps.windowsCacheInputs.outputs.clangDigest }}-static-ws2_32
+    - id: buildUnix
+      name: Build the pinned toolchain on macOS and Linux
+      if: runner.os != 'Windows'
       shell: bash
       run: |
         set -euo pipefail
         sourceDir="$GITHUB_WORKSPACE/build/toolchain-source"
-        test "$(git -C "$sourceDir" rev-parse HEAD)" = 40c9ed594cb5a5688e6e7325308b7f7399c1d58b
         make -C "$sourceDir" -j2 build/moil SNOVAC_VERSION=v0.4.2
         moilExe="$sourceDir/build/moil"
         test "$("$moilExe" --version)" = "moil v0.4.2"
         echo "moil=$moilExe" >> "$GITHUB_OUTPUT"
         echo "$(dirname "$moilExe")" >> "$GITHUB_PATH"
     - id: buildWindows
-      name: Build or reuse the pinned toolchain for Windows ARM64
-      if: runner.os == 'Windows' && runner.arch == 'ARM64'
+      name: Build or reuse the pinned toolchain for Windows
+      if: runner.os == 'Windows'
       shell: msys2 {0}
       run: |
         set -euo pipefail
         sourceDir=$(cygpath -u "$GITHUB_WORKSPACE/build/toolchain-source")
-        test "$(git -C "$sourceDir" rev-parse HEAD)" = 40c9ed594cb5a5688e6e7325308b7f7399c1d58b
+        case "$RUNNER_ARCH" in
+          X64) compiler=gcc ;;
+          ARM64) compiler=clang ;;
+          *) echo "Unsupported Windows architecture $RUNNER_ARCH" >&2; exit 1 ;;
+        esac
         if [ "${{ steps.windowsToolchainCache.outputs.cache-hit }}" = "true" ]; then
           echo "Using cached Windows ARM64 toolchain build"
         else
-          make -C "$sourceDir" -j2 build/moil.exe OS=Windows_NT CC=clang EXTRA_LIBS="-lws2_32 -static" SNOVAC_VERSION=v0.4.2
+          make -C "$sourceDir" -j2 build/moil.exe OS=Windows_NT CC="$compiler" EXTRA_LIBS="-lws2_32 -static" SNOVAC_VERSION=v0.4.2
         fi
+        # Use the same MSYS2 compiler for generated executables on cache hits too.
+        echo "SNOVA_CC=$compiler" >> "$GITHUB_ENV"
         moilExe="$sourceDir/build/moil.exe"
-        test "$("$moilExe" --version)" = "moil v0.4.2"
+        version=$("$moilExe" --version)
+        test "${version%$'\r'}" = "moil v0.4.2"
         moilExe=$(cygpath -m "$moilExe")
         echo "moil=$moilExe" >> "$GITHUB_OUTPUT"
         echo "$(dirname "$moilExe")" >> "$GITHUB_PATH"
@@ -71,34 +84,4 @@ runs:
       uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
       with:
         path: build/toolchain-source/build/moil.exe
-        key: moi-toolchain-v1-${{ runner.os }}-${{ runner.arch }}-40c9ed594cb5a5688e6e7325308b7f7399c1d58b-${{ steps.windowsCacheInputs.outputs.clangDigest }}-static-ws2_32
-    - id: install
-      if: "!((runner.os == 'macOS' && runner.arch == 'X64') || (runner.os == 'Windows' && runner.arch == 'ARM64'))"
-      shell: bash
-      env:
-        TOOLCHAIN_VERSION: v0.4.2
-        TOOLCHAIN_TOKEN: ${{ inputs.token }}
-      run: |
-        set -euo pipefail
-        case "$RUNNER_OS-$RUNNER_ARCH" in
-          macOS-ARM64) asset=snovac-darwin-aarch64.tar.gz; asset_id=866759177; sha=3adf0cfe0a56bb0ae28010f7f63470cb906ac15ef3853c1a06377dcfcaf57a74; exe=moil ;;
-          Linux-X64)   asset=snovac-linux-x86_64.tar.gz;   asset_id=866759168; sha=eaced7193244ff9876d35709855d040c81452d01239794f33c189bbe631288fa; exe=moil ;;
-          Windows-X64) asset=snovac-windows-x86_64.zip;    asset_id=866759170; sha=5493d8068169e5616b2d31fe1f9196f1b7b38c04387d73b9f5112ffc8e97a406; exe=moil.exe ;;
-          *) echo "::error::moi-toolchain $TOOLCHAIN_VERSION has no binary for $RUNNER_OS-$RUNNER_ARCH"; exit 1 ;;
-        esac
-        dir="$RUNNER_TEMP/moi-toolchain-$TOOLCHAIN_VERSION"
-        if command -v cygpath > /dev/null; then dir=$(cygpath -u "$dir"); fi
-        mkdir -p "$dir"
-        url="https://api.github.com/repos/moislang/moi-toolchain/releases/assets/$asset_id"
-        curl -fsSL --retry 3 -H "Authorization: Bearer $TOOLCHAIN_TOKEN" -H "Accept: application/octet-stream" -o "$dir/$asset" "$url"
-        if command -v sha256sum > /dev/null; then actual=$(sha256sum "$dir/$asset" | cut -d' ' -f1); else actual=$(shasum -a 256 "$dir/$asset" | cut -d' ' -f1); fi
-        if [ "$actual" != "$sha" ]; then echo "::error::$asset SHA-256 $actual, expected $sha"; exit 1; fi
-        case "$asset" in
-          *.zip) if command -v unzip > /dev/null; then unzip -q -o "$dir/$asset" -d "$dir"; else pwsh -NoProfile -Command "Expand-Archive -Force -Path '$(cygpath -w "$dir/$asset")' -DestinationPath '$(cygpath -w "$dir")'"; fi ;;
-          *) tar -xzf "$dir/$asset" -C "$dir" ;;
-        esac
-        moil_exe="$dir/bin/$exe"
-        if command -v cygpath > /dev/null; then moil_exe=$(cygpath -m "$moil_exe"); fi
-        test "$("$moil_exe" --version)" = "moil $TOOLCHAIN_VERSION"
-        echo "moil=$moil_exe" >> "$GITHUB_OUTPUT"
-        echo "$(dirname "$moil_exe")" >> "$GITHUB_PATH"
+        key: moi-toolchain-${{ hashFiles('.github/actions/setup-toolchain/bootstrap.patch') }}-${{ runner.os }}-${{ runner.arch }}-40c9ed594cb5a5688e6e7325308b7f7399c1d58b-${{ steps.windowsCacheInputs.outputs.clangDigest }}-static-ws2_32

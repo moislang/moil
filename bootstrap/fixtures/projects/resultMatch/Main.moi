@@ -18,8 +18,8 @@ func propagated(value: int): Result<int, HexError> {
 func main(): int {
     let value = propagated(42)!
     let failureCode = match load(-1) {
-        Success(success) => 0,
-        Failure(error) => error.code()
+        Success(success) -> 0,
+        Failure(error) -> error.code()
     }
     if value != 42 || failureCode != 1 { return 1 }
     return 42

@@ -321,6 +321,10 @@ func lexBuffer(src: int[], bg: CompilerState, cx: CompilerContext, start: int, f
     var docLengths: int[] = []
     var docEndLines: int[] = []
     var lx = LexerCursor { interpolationDepth: 0, firstByte: firstByte, i: start, line: firstLine, docStarts: docStarts, docLengths: docLengths, docEndLines: docEndLines }
+    return lexTokens(src, bg, cx, lx)
+}
+
+func lexTokens(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor): LexerCursor {
     cx.phase = 1
     var go = 1
     while go == 1 {
@@ -336,8 +340,8 @@ func lexBuffer(src: int[], bg: CompilerState, cx: CompilerContext, start: int, f
                 lexOne(src, bg, cx, lx)
                 if cx.failed != 0 && cx.analysisMode != 0 {
                     if cx.error_start < 0 {
-                        cx.error_start = firstByte + origin
-                        cx.error_end = firstByte + lx.i
+                        cx.error_start = lx.firstByte + origin
+                        cx.error_end = lx.firstByte + lx.i
                     }
                     if cx.error_end <= cx.error_start { cx.error_end = cx.error_start + 1 }
                     recordAnalysisError(cx)

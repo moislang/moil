@@ -233,15 +233,15 @@ func contextualConstructor(src: int[], bg: CompilerState, init: int, expected: i
     }
     if init >= 0 && bg.nk[init] == 61 && expected >= 7000000 {
         let id = bg.nb[init]
-        let parameters = bg.lambdas[id].names.len()
-        if parameters != bg.signatures[expected - 7000000].parameters.len() { return }
+        let parameters = callableNames(bg.lambdas[id]).len()
+        if parameters != signatureParameters(bg.signatures[expected - 7000000]).len() { return }
         var i = 0
         while i < parameters {
-            if bg.tk[bg.lambdas[id].names[i] + 1] == 23 && bg.signatures[bg.lambdas[id].signature - 7000000].parameters[i] != bg.signatures[expected - 7000000].parameters[i] { return }
+            if bg.tk[callableNames(bg.lambdas[id])[i] + 1] == 23 && signatureParameters(bg.signatures[callableSignature(bg.lambdas[id]) - 7000000])[i] != signatureParameters(bg.signatures[expected - 7000000])[i] { return }
             i = i + 1
         }
         // The body is checked against this result type during emission.
-        bg.lambdas[id].signature = expected
+        setCallableSignature(bg.lambdas[id], expected)
         return
     }
     if init < 0 || bg.nk[init] != 7 { return }
@@ -544,7 +544,7 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
     if bg.fn_static[fi] != 0 { cx.owner = -1 }
     if cx.owner >= 0 {
         var selfType = bg.fn_own[fi] + 1
-        if bg.activeInstance >= 0 { selfType = bg.irInstances[bg.activeInstance].receiver }
+        if bg.activeInstance >= 0 { selfType = instanceReceiver(bg.irInstances[bg.activeInstance]) }
         addLocalWith(bg, cx, 0, 0, selfType, 0)
     }
     var i = 0
@@ -552,7 +552,7 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
         if bg.par_fn[i] == fi {
             var ty = bg.par_ty[i]
             if bg.activeInstance >= 0 {
-                ty = bg.irInstances[bg.activeInstance].parameters[cx.locals]
+                ty = instanceParameters(bg.irInstances[bg.activeInstance])[cx.locals]
             }
             addLocalWith(bg, cx, bg.par_ns[i], bg.par_nl[i], ty, 0)
         }
@@ -671,8 +671,8 @@ func emitUnit(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     var index = 0
     while index < bg.irInstances.len() && cx.failed == 0 {
         bg.activeInstance = index
-        if bg.irInstances[index].result != irActiveType(bg, callResultType(bg, bg.irInstances[index].functionIndex)) { fail(cx); return }
-        emitFunc(src, bg, cx, bg.irInstances[index].functionIndex)
+        if instanceResult(bg.irInstances[index]) != irActiveType(bg, callResultType(bg, instanceFunctionIndex(bg.irInstances[index]))) { fail(cx); return }
+        emitFunc(src, bg, cx, instanceFunctionIndex(bg.irInstances[index]))
         index = index + 1
     }
     bg.activeInstance = -1
@@ -681,11 +681,11 @@ func emitUnit(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     var closure = 0
     while closure < bg.closures.len() && cx.failed == 0 {
         bg.fn_off.push(bg.allc.len())
-        bg.fn_len.push(bg.closures[closure].compiled.len())
-        bg.fn_loc.push(bg.closures[closure].locals)
+        bg.fn_len.push(callableCompiled(bg.closures[closure]).len())
+        bg.fn_loc.push(callableLocals(bg.closures[closure]))
         var j = 0
-        while j < bg.closures[closure].compiled.len() {
-            bg.allc.push(bg.closures[closure].compiled[j])
+        while j < callableCompiled(bg.closures[closure]).len() {
+            bg.allc.push(callableCompiled(bg.closures[closure])[j])
             j = j + 1
         }
         closure = closure + 1

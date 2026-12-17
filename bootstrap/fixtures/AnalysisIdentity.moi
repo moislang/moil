@@ -11,7 +11,7 @@ func main(): int {
     if api.analyzeAtPath(source, "fixtures/Hello.moi", result) != 0 { return 1 }
     if result.symbolKinds.len() != 1 { return 2 }
     if result.symbolPaths.len() != 1 { return 3 }
-    if result.symbolKinds[0] != 1 || result.symbolStarts[0] != 59 || result.symbolLengths[0] != 4 { return 4 }
+    if result.symbolKinds[0] != 1 || result.symbolStarts[0] != 67 || result.symbolLengths[0] != 4 { return 4 }
     Console.printline(result.symbolPaths[0])
     return 42
 }

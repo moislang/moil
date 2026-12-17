@@ -1,0 +1,19 @@
+--- a/src/bc/emit_bc_part2.inc
++++ b/src/bc/emit_bc_part2.inc
+@@ -105,5 +105,5 @@
+             break;
+         }
+-        compile_expr(c, e->rhs);
++        if (!e->lhs || e->lhs->kind != SN_EXPR_INDEX) compile_expr(c, e->rhs);
+         const char *rhs_ty = c->expr_type_name;
+         int stored = 0;
+--- a/src/native/native_backend_part3.inc
++++ b/src/native/native_backend_part3.inc
+@@ -147,2 +147,3 @@
+           "      if (a.tag == VAL_DOUBLE || b.tag == VAL_DOUBLE) r.as.b = (a.tag == VAL_DOUBLE ? a.as.d : (double)a.as.i) == (b.tag == VAL_DOUBLE ? b.as.d : (double)b.as.i);\n"
++          "      else if (a.tag == VAL_BOOL && b.tag == VAL_BOOL) r.as.b = a.as.b == b.as.b;\n"
+           "      else r.as.b = (a.tag != VAL_NULL && b.tag != VAL_NULL && a.as.i == b.as.i);\n"
+@@ -153,2 +154,3 @@
+           "      if (a.tag == VAL_DOUBLE || b.tag == VAL_DOUBLE) r.as.b = (a.tag == VAL_DOUBLE ? a.as.d : (double)a.as.i) != (b.tag == VAL_DOUBLE ? b.as.d : (double)b.as.i);\n"
++          "      else if (a.tag == VAL_BOOL && b.tag == VAL_BOOL) r.as.b = a.as.b != b.as.b;\n"
+           "      else r.as.b = (a.tag == VAL_NULL || b.tag == VAL_NULL || a.as.i != b.as.i);\n"

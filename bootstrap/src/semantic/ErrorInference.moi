@@ -19,14 +19,6 @@ func errorEffectAdd(bg: CompilerState, functionIndex: int, errorType: int): bool
     return true
 }
 
-func errorResultErrorType(src: int[], bg: CompilerState, resultType: int): int {
-    if resultType <= 0 || genericTypeArgCount(bg, resultType) != 2 { return 0 }
-    let base = genericTypeBase(bg, resultType)
-    if base < 0 || base >= bg.st_kind.len() || bg.st_kind[base] != 2 { return 0 }
-    if isWord(src, bg.st_ns[base], bg.st_nl[base], 6, 82, 101, 115, 117, 108, 116, 0, 0, 0, 0, 0, 0) == false { return 0 }
-    return genericTypeArg(bg, resultType, 1)
-}
-
 func errorTypeCanPropagate(src: int[], bg: CompilerState, expectedType: int, actualType: int): bool {
     if expectedType == actualType { return true }
     return implementsContract(src, bg, expectedType, actualType)
@@ -123,13 +115,13 @@ func errorEffectAddCallTargets(src: int[], bg: CompilerState, caller: int, targe
 // postfix propagation. Call edges are then closed transitively, including
 // mutually recursive methods.
 func inferFunctionErrorEffects(src: int[], bg: CompilerState, cx: CompilerContext): int {
-    bg.errorEffectFunction = []
-    bg.errorEffectType = []
-    bg.errorCallFrom = []
-    bg.errorCallTo = []
+    bg.errorEffectFunction = emptyIndices()
+    bg.errorEffectType = emptyIndices()
+    bg.errorCallFrom = emptyIndices()
+    bg.errorCallTo = emptyIndices()
     var functionIndex = 0
     while functionIndex < bg.fn_return_ty.len() {
-        let declaredError = errorResultErrorType(src, bg, bg.fn_return_ty[functionIndex])
+        let declaredError = errorResultType(src, bg, bg.fn_return_ty[functionIndex])
         if declaredError != 0 { errorEffectAdd(bg, functionIndex, declaredError) }
         functionIndex = functionIndex + 1
     }
@@ -144,10 +136,10 @@ func inferFunctionErrorEffects(src: int[], bg: CompilerState, cx: CompilerContex
             if caller >= 0 && target >= 0 {
                 errorEffectAddCallTargets(src, bg, caller, target)
                 let resultType = callResultType(bg, target)
-                let errorType = errorResultErrorType(src, bg, resultType)
+                let errorType = errorResultType(src, bg, resultType)
                 if errorType != 0 {
-                    if caller != bg.main_idx {
-                        let acceptedType = errorResultErrorType(src, bg, bg.fn_return_ty[caller])
+                    if caller != cx.main_idx {
+                        let acceptedType = errorResultType(src, bg, bg.fn_return_ty[caller])
                         if acceptedType == 0 || errorTypeCanPropagate(src, bg, acceptedType, errorType) == false {
                             cx.failed = 1
                             cx.error_phase = 56

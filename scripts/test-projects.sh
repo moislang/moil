@@ -80,7 +80,7 @@ if [ "$mode" = portable ]; then
     homonyms_manifest=$projects/homonyms/modules.list
     expect homonyms-index 0 "export demo.left.Item $projects/homonyms/left/Item.moi" \
         env MOIS_MODULE_MANIFEST=$homonyms_manifest "$compiler" index $projects/homonyms/Main.moi
-    if ! grep -Fqx "export demo.right.Item $projects/homonyms/right/Item.moi" "$out/homonyms-index.txt"; then
+    if ! tr -d '\r' < "$out/homonyms-index.txt" | grep -Fqx "export demo.right.Item $projects/homonyms/right/Item.moi"; then
         echo "homonyms-index: missing second qualified export"
         failures=$((failures + 1))
     fi
@@ -109,9 +109,9 @@ if [ "$mode" = portable ]; then
     (cd $projects/app && "$absolute" run com.example.App) > "$out/app-qualified.txt" 2>&1
     status=$?
     if [ "$status" -ne 42 ]; then echo "app-qualified: exit $status, expected 42"; failures=$((failures + 1)); fi
-    expect tool-no-listing 1 "error[MOISL6010]: cannot expand package import \`com.example.services\`: directory listing is not available on this host at line 4, span 57..77 in $projects/app/tools/Tool.moi" \
+    expect tool-no-listing 1 "error[MOISL6010]: cannot expand package import \`com.example.services\`: directory listing is not available on this host at line 4, span 73..93 in $projects/app/tools/Tool.moi" \
         "$compiler" run $projects/app/tools/Tool.moi
-    if ! grep -Fqx "hint: check the .moi file path and case, or set MOIS_MODULE_MANIFEST for package imports" "$out/tool-no-listing.txt"; then
+    if ! tr -d '\r' < "$out/tool-no-listing.txt" | grep -Fqx "hint: check the .moi file path and case, or set MOIS_MODULE_MANIFEST for package imports"; then
         echo "tool-no-listing: missing actionable hint"
         failures=$((failures + 1))
     fi
@@ -139,7 +139,7 @@ if [ "$mode" = portable ]; then
         "$compiler" build $invalid/package-mismatch/Main.moi -o "$out/x.mlbc"
     expect unresolved-import 1 "error[MOISL6009]: cannot resolve import \`org.nowhere.Thing\` at line 3, span 21..38 in $invalid/unresolved-import/Main.moi" \
         "$compiler" build $invalid/unresolved-import/Main.moi -o "$out/x.mlbc"
-    if ! grep -Fqx "hint: check the import spelling, root.package, source.dir and library.paths in moislang.properties" "$out/unresolved-import.txt"; then
+    if ! tr -d '\r' < "$out/unresolved-import.txt" | grep -Fqx "hint: check the import spelling, root.package, source.dir and library.paths in moislang.properties"; then
         echo "unresolved-import: missing actionable hint"
         failures=$((failures + 1))
     fi

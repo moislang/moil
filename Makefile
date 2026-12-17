@@ -2,10 +2,11 @@ MOIL ?= moil
 BUILD_DIR ?= build/bootstrap
 MOIS_RELEASE_VERSION ?= 0.1.0-preview.1
 # The seed bundle only emits the self-hosted compiler on native ARM64 hosts.
-COMPILER_BUNDLE := $(BUILD_DIR)/mois-bootstrap
-ifeq ($(OS),Windows_NT)
-COMPILER_BUNDLE := $(BUILD_DIR)/mois-bootstrap.exe
-endif
+# MSYS make may omit OS even when running under MinGW.
+HOST_SYSTEM := $(shell uname -s)
+WINDOWS_HOST := $(filter Windows_NT MINGW% MSYS% CYGWIN% CLANGARM64%,$(OS) $(HOST_SYSTEM))
+EXE_SUFFIX := $(if $(WINDOWS_HOST),.exe)
+COMPILER_BUNDLE := $(BUILD_DIR)/mois-bootstrap$(EXE_SUFFIX)
 VM_STAGE_IMAGE := $(BUILD_DIR)/vm-stage.mlbc
 VM_DIFF_FIXTURES := StringInterpolation NumericVm NumericFlow Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership StaticMethods VmEnumMatch
 NATIVE_FIXTURES := NumericVm NumericFlow NativeCalls
@@ -79,8 +80,8 @@ toolchain-check:
 
 toolchain-native-types: toolchain-check
 	@mkdir -p $(BUILD_DIR)
-	$(MOIL_TOOLCHAIN) build bootstrap/fixtures/ToolchainNativeTypes.moi -o $(BUILD_DIR)/toolchain-native-types$(if $(filter Windows_NT,$(OS)),.exe,)
-	@status=0; $(BUILD_DIR)/toolchain-native-types$(if $(filter Windows_NT,$(OS)),.exe,) || status=$$?; test "$$status" -eq 42
+	$(MOIL_TOOLCHAIN) build bootstrap/fixtures/ToolchainNativeTypes.moi -o $(BUILD_DIR)/toolchain-native-types$(EXE_SUFFIX)
+	@status=0; $(BUILD_DIR)/toolchain-native-types$(EXE_SUFFIX) || status=$$?; test "$$status" -eq 42
 
 bootstrap-architecture:
 	python3 scripts/check-compiler-architecture.py
@@ -88,17 +89,15 @@ bootstrap-architecture:
 bootstrap-root-project:
 	rm -rf $(ROOT_PROJECT)
 	mkdir -p $(ROOT_PROJECT)/library
-	mkdir -p $(ROOT_PROJECT)/moilang/library/runtime
-	@find $(COMPILER_ROOT) -type f -name '*.moi' ! -path '$(COMPILER_ROOT)/app/Main.moi' -print | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/$${source#$(COMPILER_ROOT)/}; mkdir -p "$${target%/*}"; cp "$$source" "$$target" || exit 1; done
+	@find $(COMPILER_ROOT) -type f -name '*.moi' ! -path '$(COMPILER_ROOT)/app/Main.moi' -print | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/$${source#$(COMPILER_ROOT)/}; mkdir -p "$${target%/*}"; sed -E -f bootstrap/seed/compat/imports.sed "$$source" > "$$target" || exit 1; done
 	@cp $(COMPILER_ROOT)/app/Main.moi $(ROOT_PROJECT)/Main.moi
 	@cp bootstrap/seed/compat/ReadBytes.moi $(ROOT_PROJECT)/runtime/ReadBytes.moi
-	@cp bootstrap/seed/compat/Runtime.moi $(ROOT_PROJECT)/moilang/library/runtime/Runtime.moi
-	@$(SEED_LIBRARY_FILES) | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/library/$${source#$(LIBRARY_ROOT)/}; mkdir -p "$${target%/*}"; cp "$$source" "$$target" || exit 1; done
+	@$(SEED_LIBRARY_FILES) | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/library/$${source#$(LIBRARY_ROOT)/}; mkdir -p "$${target%/*}"; sed -E -f bootstrap/seed/compat/imports.sed "$$source" > "$$target" || exit 1; done
 
 bootstrap-toolchain-capabilities:
 	mkdir -p $(BUILD_DIR)
-	$(MOIL) build bootstrap/fixtures/BootstrapCapabilities.moi -o $(BUILD_DIR)/bootstrap-capabilities$(if $(filter Windows_NT,$(OS)),.exe,)
-	@status=0; $(BUILD_DIR)/bootstrap-capabilities$(if $(filter Windows_NT,$(OS)),.exe,) || status=$$?; test "$$status" -eq 42 || { echo "bootstrap toolchain lacks required array/field behavior (exit $$status)"; exit 1; }
+	$(MOIL) build bootstrap/fixtures/BootstrapCapabilities.moi -o $(BUILD_DIR)/bootstrap-capabilities$(EXE_SUFFIX)
+	@status=0; $(BUILD_DIR)/bootstrap-capabilities$(EXE_SUFFIX) || status=$$?; test "$$status" -eq 42 || { echo "bootstrap toolchain lacks required array/field behavior (exit $$status)"; exit 1; }
 
 # Keep the same boundary for the bundled toolchain; executable bootstrap gates
 # validate compiler bodies and behavior after the dependency graph resolves.
@@ -107,7 +106,7 @@ bootstrap-check: bootstrap-architecture bootstrap-toolchain-capabilities bootstr
 
 bootstrap-analysis-identity:
 	$(MAKE) bootstrap-root-project BUILD_DIR=$(BUILD_DIR)/identity
-	cp bootstrap/fixtures/AnalysisIdentity.moi $(BUILD_DIR)/identity/root-project/Main.moi
+	sed -E -f bootstrap/seed/compat/imports.sed bootstrap/fixtures/AnalysisIdentity.moi > $(BUILD_DIR)/identity/root-project/Main.moi
 	$(MOIL) build --project $(BUILD_DIR)/identity/root-project -o $(BUILD_DIR)/identity/analysis-identity
 	@output=$$($(BUILD_DIR)/identity/analysis-identity); status=$$?; test "$$status" -eq 42 && test "$$output" = "fixtures/Hello.moi"
 	cp bootstrap/fixtures/AnalysisIdentityStable.moi $(BUILD_DIR)/identity/root-project/Main.moi
@@ -171,10 +170,10 @@ bootstrap-project-source-bindings:
 
 # Select the host independently from the requested cross-compilation target.
 # The seed scheduler cannot guarantee progress for mutually waiting tasks.
-ifeq ($(OS),Windows_NT)
+ifneq ($(WINDOWS_HOST),)
 BOOTSTRAP_HOST :=
 else
-BOOTSTRAP_HOST := $(shell uname -s)-$(shell uname -m)
+BOOTSTRAP_HOST := $(HOST_SYSTEM)-$(shell uname -m)
 endif
 ifeq ($(BOOTSTRAP_HOST),Darwin-arm64)
 BOOTSTRAP_TRIPLE := aarch64-apple-darwin
@@ -245,14 +244,14 @@ bootstrap-seed-refresh: bootstrap-fixed-point
 
 bootstrap-smoke: bootstrap-build
 	$(COMPILER_BUNDLE) $(SMOKE_SOURCE) $(BUILD_DIR)/hello.mlbc
-	test "$$( $(MOIL) run-mlbc $(BUILD_DIR)/hello.mlbc)" = "mois bootstrap ok"
+	@output=$$( $(MOIL) run-mlbc $(BUILD_DIR)/hello.mlbc) && test "$$(printf '%s' "$$output" | tr -d '\r')" = "mois bootstrap ok"
 
 # Project resolution (SPEC-0003). Keep the portable checks usable on seed-only hosts.
 bootstrap-project: bootstrap-build
 	@fixture=bootstrap/fixtures/projects/invalid/split; status=0; \
 		$(COMPILER_BUNDLE) run $$fixture/Main.moi > $(BUILD_DIR)/split-source.txt || status=$$?; \
 		test "$$status" -eq 1 && grep -Fq 'MOISL2001' $(BUILD_DIR)/split-source.txt && \
-		grep -Fqx "note: source span 38..38 in $$fixture/left/Item.moi" $(BUILD_DIR)/split-source.txt
+		tr -d '\r' < $(BUILD_DIR)/split-source.txt | grep -Fqx "note: source span 38..38 in $$fixture/left/Item.moi"
 	sh scripts/test-projects.sh portable $(COMPILER_BUNDLE) $(BUILD_DIR)
 	@for fixture in $(RESULT_PROJECTS); do \
 		status=0; $(COMPILER_BUNDLE) run bootstrap/fixtures/projects/$$fixture/Main.moi || status=$$?; \
@@ -415,7 +414,7 @@ bootstrap-diagnostics: bootstrap-build
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/vmArrayPopEmpty.mlbc run > $(BUILD_DIR)/vmArrayPopEmpty.txt; test "$$?" -eq 70
 	tr '\r' '\n' < $(BUILD_DIR)/vmArrayPopEmpty.txt | grep -Fqx "runtime error: pop from empty array"
 	$(COMPILER_BUNDLE) bootstrap/fixtures/VmArrayPopString.moi $(BUILD_DIR)/vmArrayPopString.mlbc
-	test "$$( $(COMPILER_BUNDLE) $(BUILD_DIR)/vmArrayPopString.mlbc run)" = "popped"
+	@output=$$( $(COMPILER_BUNDLE) $(BUILD_DIR)/vmArrayPopString.mlbc run) && test "$$(printf '%s' "$$output" | tr -d '\r')" = "popped"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/WarnMismatch.moi $(BUILD_DIR)/warnMismatch.mlbc > $(BUILD_DIR)/warn-mismatch.txt; then echo "expected comparison type failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/warn-mismatch.txt | grep -Fqx "error[MOISL4008]: operator cannot be applied to these operand types at line 10, span 171..172"
 	$(COMPILER_BUNDLE) bootstrap/fixtures/WarnCompare.moi $(BUILD_DIR)/warnCompare.mlbc > $(BUILD_DIR)/warn-compare.txt
@@ -423,7 +422,7 @@ bootstrap-diagnostics: bootstrap-build
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/warnCompare.mlbc run; test "$$?" -eq 7
 
 bootstrap-image-check: bootstrap-self-host
-	test "$$( $(COMPILER_BUNDLE) $(STAGE1_IMAGE))" = "valid SnBC image"
+	@output=$$( $(COMPILER_BUNDLE) $(STAGE1_IMAGE)) && test "$$(printf '%s' "$$output" | tr -d '\r')" = "valid SnBC image"
 	head -c 8 $(STAGE1_IMAGE) > $(BUILD_DIR)/truncated.mlbc
 	@if $(COMPILER_BUNDLE) $(BUILD_DIR)/truncated.mlbc > $(BUILD_DIR)/image-error.txt; then echo "expected image failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/image-error.txt | grep -Fqx "invalid SnBC image"

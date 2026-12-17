@@ -6,7 +6,7 @@ import moilang.library.encoding.HexError
 
 func inspect(value: Result<int, HexError>): int {
     return match value {
-        Success(success) => success
+        Success(success) -> success
     }
 }
 

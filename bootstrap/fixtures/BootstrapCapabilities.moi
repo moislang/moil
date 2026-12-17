@@ -10,6 +10,15 @@ func update(state: BootstrapState): unit {
     state.values[1] = state.value + 1
 }
 
+func nextValue(state: BootstrapState): int {
+    state.value = state.value + 1
+    return state.value
+}
+
+func isAnswer(state: BootstrapState): bool {
+    return state.value == 42
+}
+
 func main(): int {
     var values: int[] = [0, 0, 0]
     values[0] = 19
@@ -18,8 +27,17 @@ func main(): int {
     update(state)
     state.value = state.values[1] + 2
     if values[1] != 40 { return 1 }
+    if isAnswer(state) != true { return 4 }
     var text: string[] = ["before", "unchanged"]
     text[0] = "after"
     if text[0] != "after" || text[1] != "unchanged" { return 2 }
-    return state.value
+    // More writes than the seed value stack can hold. Each RHS must run once.
+    var index = 0
+    while index < 5000 {
+        values[0] = nextValue(state)
+        index = index + 1
+    }
+    if values[0] != 5042 || state.value != 5042 { return 3 }
+    if isAnswer(state) == true || isAnswer(state) != false { return 5 }
+    return state.value - index
 }

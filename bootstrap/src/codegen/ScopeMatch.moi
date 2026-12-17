@@ -2,13 +2,10 @@ package mois.compiler.codegen
 import mois.compiler.core
 import mois.compiler.frontend
 import mois.compiler.ir
+import mois.compiler.runtime
 
 func errorResultType(src: int[], bg: CompilerState, ty: int): int {
-    if ty <= 0 { return 0 }
-    let base = genericTypeBase(bg, ty)
-    if base < 0 || base >= bg.st_kind.len() || bg.st_kind[base] != 2 { return 0 }
-    if isWord(src, bg.st_ns[base], bg.st_nl[base], 6, 82, 101, 115, 117, 108, 116, 0, 0, 0, 0, 0, 0) == false { return 0 }
-    if genericTypeArgCount(bg, ty) != 2 { return 0 }
+    if matchResultType(src, bg, ty) == 0 { return 0 }
     return genericTypeArg(bg, ty, 1)
 }
 
@@ -58,7 +55,7 @@ func scopeEmitErrorPropagation(src: int[], bg: CompilerState, cx: CompilerContex
 
     patchAt(code, fat, fb, failure)
     let caller = errorPropagationCaller(bg, tokenStart(bg, bangToken))
-    if caller == bg.main_idx {
+    if caller == cx.main_idx {
         code.push(6)
         code.push(1)
         pushI64(code, 1)

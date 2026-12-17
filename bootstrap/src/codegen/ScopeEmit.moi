@@ -663,9 +663,9 @@ func irClosedType(bg: CompilerState, ty: int, depth: int): bool {
 func irActiveType(bg: CompilerState, ty: int): int {
     let i = bg.activeInstance
     if i < 0 { return ty }
-    let fn = bg.irInstances[i].functionIndex
-    let outer = substituteGenericType(bg, bg.fn_own[fn], ty, bg.irInstances[i].receiver)
-    return substituteGenericType(bg, 0 - fn - 1, outer, bg.irInstances[i].arguments)
+    let fn = instanceFunctionIndex(bg.irInstances[i])
+    let outer = substituteGenericType(bg, bg.fn_own[fn], ty, instanceReceiver(bg.irInstances[i]))
+    return substituteGenericType(bg, 0 - fn - 1, outer, instanceArguments(bg.irInstances[i]))
 }
 
 func irInstanceTarget(bg: CompilerState, cx: CompilerContext, fn: int, receiver: int, instance: int, start: int): int {
@@ -687,7 +687,7 @@ func irInstanceTarget(bg: CompilerState, cx: CompilerContext, fn: int, receiver:
     if types.len() > 0 { key = internGenericType(bg, owner, types) }
     i = 0
     while i < bg.irInstances.len() {
-        if bg.irInstances[i].functionIndex == fn && bg.irInstances[i].receiver == receiver && bg.irInstances[i].arguments == key { return bg.fn_ns.len() + i }
+        if instanceFunctionIndex(bg.irInstances[i]) == fn && instanceReceiver(bg.irInstances[i]) == receiver && instanceArguments(bg.irInstances[i]) == key { return bg.fn_ns.len() + i }
         i = i + 1
     }
     if i >= 512 {

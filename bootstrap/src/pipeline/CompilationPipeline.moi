@@ -34,14 +34,14 @@ func writeImage(src: int[], bg: CompilerState, cx: CompilerContext, image: int[]
         var fn = i
         let closure = i - bg.fn_ns.len() - bg.irInstances.len()
         if closure >= 0 {
-            let name = textBytes(closureName(closure) + "." + callableMethod(bg.signatures[bg.closures[closure].signature - 7000000]))
+            let name = textBytes(closureName(closure) + "." + callableMethod(bg.signatures[callableSignature(bg.closures[closure]) - 7000000]))
             pushU32(image, name.len())
             var j = 0
             while j < name.len() { image.push(name[j]); j = j + 1 }
-            pushU32(image, bg.signatures[bg.closures[closure].signature - 7000000].parameters.len() + 1)
+            pushU32(image, signatureParameters(bg.signatures[callableSignature(bg.closures[closure]) - 7000000]).len() + 1)
         } else if i < bg.fn_ns.len() { scopeWriteFnName(src, bg, image, i) }
         else {
-            fn = bg.irInstances[i - bg.fn_ns.len()].functionIndex
+            fn = instanceFunctionIndex(bg.irInstances[i - bg.fn_ns.len()])
             // Internal names cannot collide with a source identifier.
             pushU32(image, bg.fn_nl[fn] + 3)
             image.push(36)
@@ -163,6 +163,10 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
         analysisErrorPhases: [], analysisErrorTokens: [], analysisErrorStarts: [], analysisErrorEnds: [], analysisErrorLines: [], analysisErrorExpected: [],
         analysisInvalidNodes: [], analysisErrorCount: 0
     }
+    return compileUnit(src, image, failure, analysisMode, analysis, scope, bg, cx)
+}
+
+func compileUnit(src: int[], image: int[], failure: int[], analysisMode: int, analysis: AnalysisResult, scope: CompilerScope, bg: CompilerState, cx: CompilerContext): int {
     let invalid = invalidUtf8(src, 0, src.len())
     if invalid >= 0 {
         cx.phase = 1

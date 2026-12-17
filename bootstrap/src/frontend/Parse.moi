@@ -567,11 +567,11 @@ func substituteGenericType(bg: CompilerState, owner: int, ty: int, instance: int
         let signature = ty - 7000000
         var parameters: int[] = []
         var p = 0
-        while p < bg.signatures[signature].parameters.len() {
-            parameters.push(substituteGenericType(bg, owner, bg.signatures[signature].parameters[p], instance))
+        while p < signatureParameters(bg.signatures[signature]).len() {
+            parameters.push(substituteGenericType(bg, owner, signatureParameters(bg.signatures[signature])[p], instance))
             p = p + 1
         }
-        return callableType(bg, parameters, substituteGenericType(bg, owner, bg.signatures[signature].result, instance))
+        return callableType(bg, parameters, substituteGenericType(bg, owner, signatureResult(bg.signatures[signature]), instance))
     }
     var parameter = 0
     var index = 0
@@ -681,9 +681,9 @@ func parseType(src: int[], bg: CompilerState, cx: CompilerContext): int {
 func callableType(bg: CompilerState, parameters: int[], result: int): int {
     var i = 0
     while i < bg.signatures.len() {
-        if bg.signatures[i].result == result && bg.signatures[i].parameters.len() == parameters.len() {
+        if signatureResult(bg.signatures[i]) == result && signatureParameters(bg.signatures[i]).len() == parameters.len() {
             var j = 0
-            while j < parameters.len() && parameters[j] == bg.signatures[i].parameters[j] { j = j + 1 }
+            while j < parameters.len() && parameters[j] == signatureParameters(bg.signatures[i])[j] { j = j + 1 }
             if j == parameters.len() { return 7000000 + i }
         }
         i = i + 1
@@ -750,7 +750,7 @@ func parseLambda(src: int[], bg: CompilerState, cx: CompilerContext): int {
         i = i + 1
     }
     let signature = callableType(bg, parameters, 0)
-    bg.lambdas.push(CallableBody(signature, body, -1, names, first, cx.pos, [], [], [], 0))
+    bg.lambdas.push(CallableBody(signature, body, -1, names, first, cx.pos, emptyIndices(), emptyIndices(), emptyIndices(), 0))
     return node(bg, 61, start, bg.lambdas.len() - 1, -1, -1)
 }
 
