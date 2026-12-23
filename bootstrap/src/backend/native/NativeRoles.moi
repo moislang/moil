@@ -171,11 +171,13 @@ class NativeRoles {
         while functionIndex < functionCount {
             let nameLength = image.u32(offset)
             let nameStart = offset + 4
-            functionRole.push(find(roles, image, nameStart, nameLength))
-            let typeLength = typeLength(image, nameStart, nameLength)
-            if typeLength > 0 && find(types, image, nameStart, typeLength) >= 0 {
+            let internalName = nameLength > 1 && image.byteAt(nameStart) == 36
+            let ownerLength = typeLength(image, nameStart + 1, nameLength - 1)
+            if internalName && ownerLength > 0 && find(types, image, nameStart + 1, ownerLength) >= 0 {
+                functionRole.push(find(roles, image, nameStart + 1, nameLength - 1))
                 runtimeFunction.push(1)
             } else {
+                functionRole.push(-1)
                 runtimeFunction.push(0)
             }
             offset = nameStart + nameLength

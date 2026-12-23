@@ -1,0 +1,17 @@
+package bootstrap.fixture
+
+class Cell<T> {
+    public var item: T
+    public constructor(item: T) { this.item = item }
+}
+
+class Value {
+    public var number: int
+}
+
+func main(): int {
+    let left = Cell<int>(20)
+    let right = Cell<Value>(Value(12))
+    right.item = Value(22)
+    return left.item + right.item.number
+}

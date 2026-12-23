@@ -2,12 +2,32 @@ package mois.compiler.backend.native
 
 import mois.compiler.runtime
 
+// The bootstrap host compares strings by identity. Keep tokens as bytes
+// until a label or immediate actually needs to be written as text.
+class X64Token {
+    public var bytes: int[]
+}
+
 // Legalize the shared slot emitter's closed instruction vocabulary to GNU
 // AMD64. r15 points to a per-thread register file. rsp is the Moi stack.
 // rax, rcx, rdx and rsi are temporary, never live across instructions.
 class LinuxX64 {
-    private method number(value: string): int {
-        let data = textBytes(value)
+    private method raw(token: X64Token): int[] { return token.bytes }
+
+    private method spelling(token: X64Token): string { return bytesText(token.bytes) }
+
+    private method same(left: int[], right: int[]): bool {
+        if left.len() != right.len() { return false }
+        var i = 0
+        while i < left.len() {
+            if left[i] != right[i] { return false }
+            i = i + 1
+        }
+        return true
+    }
+
+    private method number(value: X64Token): int {
+        let data = raw(value)
         var i = 0
         var result = 0
         while i < data.len() {
@@ -19,65 +39,67 @@ class LinuxX64 {
 
     private method emptyWord(): int[] { var blank: int[] = []; return blank }
 
-    private method tokens(data: int[]): string[] {
-        var parts: string[] = []
+    private method tokens(data: int[]): X64Token[] {
+        var parts: X64Token[] = []
         var word: int[] = []
         var i = 4
         while i < data.len() {
             let c = data[i]
             if c == 32 || c == 44 {
                 if word.len() > 0 {
-                    parts.push(bytesText(word))
+                    parts.push(X64Token(word))
                     word = emptyWord()
                 }
             } else if c == 93 && i + 1 < data.len() && data[i + 1] == 44 {
-                parts.push(bytesText(word))
+                parts.push(X64Token(word))
                 word = emptyWord()
-                parts.push("post")
+                parts.push(X64Token([112,111,115,116]))
             } else if c != 91 && c != 93 && c != 33 {
                 if c == 35 { word.push(36) } else { word.push(c) }
             }
             i = i + 1
         }
-        if word.len() > 0 { parts.push(bytesText(word)) }
+        if word.len() > 0 { parts.push(X64Token(word)) }
         return parts
     }
 
-    private method location(out: NativeAssembly, name: string): string {
-        if name == "sp" { return "%rsp" }
-        if name == "xzr" || name == "wzr" { return "$0" }
-        let data = textBytes(name)
-        if data[0] == 36 { return name }
+    private method location(out: NativeAssembly, name: X64Token): string {
+        if same(raw(name), [115, 112]) { return "%rsp" }
+        if same(raw(name), [120, 122, 114]) || same(raw(name), [119, 122, 114]) { return "$0" }
+        let data = raw(name)
+        if data[0] == 36 { return spelling(name) }
         return out.decimal(number(name) * 8) + "(%r15)"
     }
 
-    private method load(out: NativeAssembly, name: string, scratch: string): string {
+    private method load(out: NativeAssembly, name: X64Token, scratch: string): string {
         return "movq " + location(out,name) + ", " + scratch + "\n"
     }
 
-    private method save(out: NativeAssembly, name: string): string {
+    private method save(out: NativeAssembly, name: X64Token): string {
         return "movq %rax, " + location(out,name) + "\n"
     }
 
-    private method memory(out: NativeAssembly, p: string[], pair: bool, reading: bool): string {
+    private method memory(out: NativeAssembly, p: X64Token[], pair: bool, reading: bool): string {
         var base = 2
         if pair { base = 3 }
         let address = location(out,p[base])
         var code = ""
         var after = ""
+        var post = false
         if p.len() > base + 1 {
-            let offset = p[base + 1]
-            if pair && offset == "$-16" {
+            let offset = raw(p[base + 1])
+            if pair && same(offset, [36, 45, 49, 54]) {
                 code = "leaq -16(%rsp), %rsp\n"
-            } else if pair && offset == "post" {
+            } else if pair && same(offset, [112, 111, 115, 116]) {
+                post = true
                 after = "leaq 16(%rsi), %rsi\nmovq %rsi, " + address
             }
         }
         code = code + "movq " + address + ", %rsi\n"
-        if !pair && p.len() > base + 1 && p[base + 1] == "$-16" {
+        if !pair && p.len() > base + 1 && same(raw(p[base + 1]), [36, 45, 49, 54]) {
             code = code + "leaq -16(%rsi), %rsi\n"
         }
-        if p.len() > base + 1 && after == "" && p[base + 1] != "$-16" {
+        if p.len() > base + 1 && !post && same(raw(p[base + 1]), [36, 45, 49, 54]) == false {
             if p.len() > base + 2 {
                 code = code + load(out,p[base + 1],"%rcx") + "leaq (%rsi,%rcx,8), %rsi\n"
             } else {
@@ -86,16 +108,16 @@ class LinuxX64 {
         }
         if reading {
             var instruction = "movq (%rsi), %rax\n"
-            let dest = textBytes(p[1])
+            let dest = raw(p[1])
             if dest[0] == 119 { instruction = "movl (%rsi), %eax\n" }
-            if p[0] == "ldrb" { instruction = "movzbq (%rsi), %rax\n" }
+            if same(raw(p[0]), [108, 100, 114, 98]) { instruction = "movzbq (%rsi), %rax\n" }
             code = code + instruction + save(out,p[1])
             if pair { code = code + "movq 8(%rsi), %rax\n" + save(out,p[2]) }
         } else {
             code = code + load(out,p[1],"%rax")
             var instruction = "movq %rax, (%rsi)\n"
-            if p[0] == "strb" { instruction = "movb %al, (%rsi)\n" }
-            if p[0] == "stlr" { instruction = "movl %eax, (%rsi)\n" }
+            if same(raw(p[0]), [115, 116, 114, 98]) { instruction = "movb %al, (%rsi)\n" }
+            if same(raw(p[0]), [115, 116, 108, 114]) { instruction = "movl %eax, (%rsi)\n" }
             code = code + instruction
             if pair { code = code + load(out,p[2],"%rax") + "movq %rax, 8(%rsi)\n" }
         }
@@ -140,21 +162,21 @@ class LinuxX64 {
         return code + "movq %rax, (%r15)"
     }
 
-    private method condition(name: string): string {
-        if name == "eq" { return "e" }
-        if name == "ne" { return "ne" }
-        if name == "ge" { return "ge" }
-        if name == "le" { return "le" }
-        if name == "gt" { return "g" }
-        if name == "lt" { return "l" }
+    private method condition(name: X64Token): string {
+        if same(raw(name), [101, 113]) { return "e" }
+        if same(raw(name), [110, 101]) { return "ne" }
+        if same(raw(name), [103, 101]) { return "ge" }
+        if same(raw(name), [108, 101]) { return "le" }
+        if same(raw(name), [103, 116]) { return "g" }
+        if same(raw(name), [108, 116]) { return "l" }
         return "invalid"
     }
 
-    private method binary(out: NativeAssembly, p: string[], instruction: string): string {
-        let operand = textBytes(p[3])
+    private method binary(out: NativeAssembly, p: X64Token[], instruction: string): string {
+        let operand = raw(p[3])
         if operand[0] == 58 { return "\n" }
         var code = load(out,p[2],"%rax") + load(out,p[3],"%rcx")
-        if p.len() == 6 { code = code + "shlq " + p[5] + ", %rcx\n" }
+        if p.len() == 6 { code = code + "shlq " + spelling(p[5]) + ", %rcx\n" }
         return code + instruction + "\n" + save(out,p[1])
     }
 
@@ -162,37 +184,37 @@ class LinuxX64 {
         return "leaq 1f(%rip), %rax\nmovq %rax, 240(%r15)\njmp " + target + "\n1:"
     }
 
-    private method selectValue(out: NativeAssembly, p: string[]): string {
+    private method selectValue(out: NativeAssembly, p: X64Token[]): string {
         let code = load(out,p[2],"%rcx") + load(out,p[3],"%rax")
         return code + "cmov" + condition(p[4]) + "q %rcx, %rax\n" + save(out,p[1])
     }
 
-    private method divide(out: NativeAssembly, p: string[]): string {
+    private method divide(out: NativeAssembly, p: X64Token[]): string {
         // Avoid the hardware overflow trap on INT64_MIN / -1.
         let setup = load(out,p[2],"%rax") + load(out,p[3],"%rcx")
         return setup + "cmpq $-1, %rcx\njne 1f\nnegq %rax\njmp 2f\n1:\ncqto\nidivq %rcx\n2:\n" + save(out,p[1])
     }
 
-    private method scaled(out: NativeAssembly, p: string[]): string {
+    private method scaled(out: NativeAssembly, p: X64Token[]): string {
         let code = load(out,p[2],"%rax") + load(out,p[3],"%rcx") + load(out,p[4],"%rdx")
         return code + "imulq %rcx, %rax\nsubq %rax, %rdx\nmovq %rdx, %rax\n" + save(out,p[1])
     }
 
-    private method constant(out: NativeAssembly, p: string[]): string {
-        let code = load(out,p[2],"%rax") + "shlq " + p[4] + ", %rax\n"
+    private method constant(out: NativeAssembly, p: X64Token[]): string {
+        let code = load(out,p[2],"%rax") + "shlq " + spelling(p[4]) + ", %rax\n"
         return code + "orq %rax, " + location(out,p[1])
     }
 
-    private method zeroJump(out: NativeAssembly, p: string[], branch: string): string {
-        return load(out,p[1],"%rax") + "testq %rax, %rax\n" + branch + " " + p[2]
+    private method zeroJump(out: NativeAssembly, p: X64Token[], branch: string): string {
+        return load(out,p[1],"%rax") + "testq %rax, %rax\n" + branch + " " + spelling(p[2])
     }
 
-    private method instruction(out: NativeAssembly, p: string[], op: int, id: int): string {
+    private method instruction(out: NativeAssembly, p: X64Token[], op: int, id: int): string {
         return match op {
             0 -> load(out,p[2],"%rax") + save(out,p[1]), // mov
             1 -> load(out,p[2],"%rax") + save(out,p[1]), // movz
             2 -> constant(out,p), // movk
-            3 -> "leaq " + p[2] + "(%rip), %rax\n" + save(out,p[1]), // adrp
+            3 -> "leaq " + spelling(p[2]) + "(%rip), %rax\n" + save(out,p[1]), // adrp
             4 -> memory(out,p,true,true), // ldp
             5 -> memory(out,p,true,false), // stp
             6 -> memory(out,p,false,true), // ldr
@@ -210,11 +232,11 @@ class LinuxX64 {
             18 -> divide(out,p), // sdiv
             19 -> scaled(out,p), // msub
             20 -> "jmp *240(%r15)", // ret
-            21 -> call(p[1]), // bl
+            21 -> call(spelling(p[1])), // bl
             22 -> call("*" + location(out,p[1])), // blr
             23 -> zeroJump(out,p,"je"), // cbz
             24 -> zeroJump(out,p,"jne"), // cbnz
-            25 -> load(out,p[1],"%rax") + "btq " + p[2] + ", %rax\njc " + p[3], // tbnz
+            25 -> load(out,p[1],"%rax") + "btq " + spelling(p[2]) + ", %rax\njc " + spelling(p[3]), // tbnz
             26 -> "ud2", // brk
             27 -> syscall(out,id), // svc
             28 -> binary(out,p,"addq %rcx, %rax"), // add
@@ -226,35 +248,37 @@ class LinuxX64 {
             34 -> binary(out,p,"xorq %rcx, %rax"), // eor
             35 -> binary(out,p,"shlq %cl, %rax"), // lsl
             36 -> binary(out,p,"sarq %cl, %rax"), // asr
-            37 -> "jmp " + p[1], // b
-            38 -> "jne " + p[1], // b.ne
-            39 -> "je " + p[1], // b.eq
-            40 -> "ja " + p[1], // b.hi
-            41 -> "jae " + p[1], // b.hs
-            42 -> "jbe " + p[1], // b.ls
-            43 -> "jl " + p[1], // b.lt
-            44 -> "jle " + p[1], // b.le
-            45 -> "jge " + p[1], // b.ge
+            37 -> "jmp " + spelling(p[1]), // b
+            38 -> "jne " + spelling(p[1]), // b.ne
+            39 -> "je " + spelling(p[1]), // b.eq
+            40 -> "ja " + spelling(p[1]), // b.hi
+            41 -> "jae " + spelling(p[1]), // b.hs
+            42 -> "jbe " + spelling(p[1]), // b.ls
+            43 -> "jl " + spelling(p[1]), // b.lt
+            44 -> "jle " + spelling(p[1]), // b.le
+            45 -> "jge " + spelling(p[1]), // b.ge
             _ -> ""
         }
     }
 
     public method lower(out: NativeAssembly): bool {
-        let names = ["mov","movz","movk","adrp","ldp","stp","ldr","str","ldrb","strb","ldar","ldaxr","stlr","stxr","cmp","cset","csel","neg","sdiv","msub","ret","bl","blr","cbz","cbnz","tbnz","brk","svc","add","sub","subs","mul","and","orr","eor","lsl","asr","b","b.ne","b.eq","b.hi","b.hs","b.ls","b.lt","b.le","b.ge"]
+        let names = tokens(textBytes("    mov movz movk adrp ldp stp ldr str ldrb strb ldar ldaxr stlr stxr cmp cset csel neg sdiv msub ret bl blr cbz cbnz tbnz brk svc add sub subs mul and orr eor lsl asr b b.ne b.eq b.hi b.hs b.ls b.lt b.le b.ge"))
         var id = -1
         var i = 0
         while i < out.lines.len() {
             let line = out.lines[i]
             let data = textBytes(line)
-            if line == "_start:" {
+            if same(data, [95, 115, 116, 97, 114, 116, 58]) {
                 out.lines[i] = "_start:\nleaq Lmois_registers(%rip), %r15"
             } else if data.len() > 4 && data[0] == 32 && data[4] != 46 {
                 let parts = tokens(data)
                 var op = 0
-                while op < names.len() && names[op] != parts[0] { op = op + 1 }
-                if op == 0 && parts[1] == "x8" { id = number(parts[2]) }
+                if parts.len() == 0 { return false }
+                while op < names.len() && same(raw(names[op]), raw(parts[0])) == false { op = op + 1 }
+                if op == names.len() { return false }
+                if op == 27 && syscallId(id) < 0 { return false }
+                if op == 0 && same(raw(parts[1]), [120, 56]) { id = number(parts[2]) }
                 let code = instruction(out,parts,op,id)
-                if code == "" { return false }
                 out.lines[i] = code
             }
             i = i + 1

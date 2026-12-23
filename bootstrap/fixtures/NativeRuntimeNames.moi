@@ -1,0 +1,18 @@
+package bootstrap.fixture
+
+class Value {
+    public var amount: int
+    public method read(): int { return amount }
+}
+
+class Heap {
+    public static method allocate(): Value { return Value(20) }
+}
+
+class Text { public static method size(): int { return 12 } }
+class Primitive { public static method state(): int { return 10 } }
+
+func main(): int {
+    let value = Heap.allocate()
+    return value.read() + Text.size() + Primitive.state()
+}

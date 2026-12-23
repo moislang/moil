@@ -23,6 +23,7 @@ func printUsage(): unit {
     Console.printline("usage: moil --help | -h")
     Console.printline("       moil <command> <entry> [options]")
     Console.printline("       moil --ir-coverage <single-file.moi>")
+    Console.printline("       moil --legacy-mlbc <single-file.moi> <output.mlbc>")
     Console.printline("")
     Console.printline("Projects")
     Console.printline("  run <entry> [--root-package <name>] [args...]")
@@ -106,13 +107,14 @@ func stageBundle(path: string, directory: string): int {
 
 func reportIrCoverage(path: string): int {
     var image: int[] = []
-    let coverage = EmissionCoverage(0, 0, 0, -1)
+    let coverage = EmissionCoverage(0, 0, 0, -1, 0)
     if measureEmission(readSource(path), image, coverage) != 0 { return 2 }
     if validateImage(image) == 0 { return 2 }
     Console.print("cfg=")
     Console.print(coverage.cfg)
     Console.print(" restricted=")
     Console.print(coverage.restricted)
+    if coverage.stack > 0 { Console.print(" stack="); Console.print(coverage.stack) }
     Console.print(" direct=")
     Console.print(coverage.direct)
     Console.print(" firstDirectStart=")
@@ -124,6 +126,14 @@ func reportIrCoverage(path: string): int {
 func compilerMain(): int {
     let argc = cliArgumentCount()
     let resolver = NativeTargetResolver()
+    if argc > 0 && resolver.optionKind(textBytes(Runtime.argument(0))) == 14 {
+        if argc != 3 { printUsage(); return 2 }
+        var legacyImage: int[] = []
+        if compileLegacy(readSource(Runtime.argument(1)), legacyImage) != 0 { return 1 }
+        if validateImage(legacyImage) == 0 { return 1 }
+        writeImageFile(Runtime.argument(2), legacyImage)
+        return 0
+    }
     if argc > 0 && resolver.optionKind(textBytes(Runtime.argument(0))) == 13 {
         if argc != 2 { printUsage(); return 2 }
         return reportIrCoverage(Runtime.argument(1))

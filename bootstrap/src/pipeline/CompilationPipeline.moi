@@ -39,7 +39,7 @@ func writeImage(src: int[], bg: CompilerState, cx: CompilerContext, image: int[]
             var j = 0
             while j < name.len() { image.push(name[j]); j = j + 1 }
             pushU32(image, signatureParameters(bg.signatures[callableSignature(bg.closures[closure]) - 7000000]).len() + 1)
-        } else if i < bg.fn_ns.len() { scopeWriteFnName(src, bg, image, i) }
+        } else if i < bg.fn_ns.len() { scopeWriteFnName(src, bg, image, i, cx.user_end) }
         else {
             fn = instanceFunctionIndex(bg.irInstances[i - bg.fn_ns.len()])
             // Internal names cannot collide with a source identifier.
@@ -123,6 +123,7 @@ class EmissionCoverage {
     public var restricted: int
     public var direct: int
     public var firstDirectStart: int
+    public var stack: int
 }
 
 func emptyCompilerScope(): CompilerScope {
@@ -146,7 +147,7 @@ func compileSource(src: int[], image: int[], userEnd: int, failure: int[], analy
 func measureEmission(src: int[], image: int[], coverage: EmissionCoverage): int {
     var failure: int[] = []
     var roles: int[] = []
-    return compileMeasured(src, image, src.len(), failure, 0, AnalysisResult(), emptyCompilerScope(), false, roles, coverage)
+    return compileMeasured(src, image, src.len(), failure, 0, AnalysisResult(), emptyCompilerScope(), false, roles, coverage, false)
 }
 
 func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[], analysisMode: int, analysis: AnalysisResult, scope: CompilerScope): int {
@@ -155,10 +156,10 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
 }
 
 func compileForTarget(src: int[], image: int[], userEnd: int, failure: int[], analysisMode: int, analysis: AnalysisResult, scope: CompilerScope, wasm: bool, roles: int[]): int {
-    return compileMeasured(src, image, userEnd, failure, analysisMode, analysis, scope, wasm, roles, EmissionCoverage(0, 0, 0, -1))
+    return compileMeasured(src, image, userEnd, failure, analysisMode, analysis, scope, wasm, roles, EmissionCoverage(0, 0, 0, -1, 0), false)
 }
 
-func compileMeasured(src: int[], image: int[], userEnd: int, failure: int[], analysisMode: int, analysis: AnalysisResult, scope: CompilerScope, wasm: bool, roles: int[], coverage: EmissionCoverage): int {
+func compileMeasured(src: int[], image: int[], userEnd: int, failure: int[], analysisMode: int, analysis: AnalysisResult, scope: CompilerScope, wasm: bool, roles: int[], coverage: EmissionCoverage, legacy: bool): int {
     var bg: CompilerState = CompilerState {
         scopeBytes: scope.bytes, scopeModuleStarts: scope.moduleStarts,
         scopePackageStarts: scope.packageStarts, scopePackageCounts: scope.packageCounts,
@@ -178,7 +179,7 @@ func compileMeasured(src: int[], image: int[], userEnd: int, failure: int[], ana
         allc: [],
         fn_own: [], fn_async: [], fn_pulsar: [], fn_static: [], constructors: [],
         fn_return_ty: [], errorEffectFunction: [], errorEffectType: [], errorCallFrom: [], errorCallTo: [], st_kind: [], st_tp_count: [], typeApplications: [], ti_base: [], ti_arg_start: [], ti_arg_count: [], ti_arg: [], impl_owner: [], inlineContract: [], impl_ns: [], impl_nl: [], fd_init: [], privateFields: [], privateMethods: [],
-        emittedCfg: 0, emittedRestricted: 0, emittedDirect: 0, firstDirectStart: -1,
+        emittedCfg: 0, emittedRestricted: 0, emittedStack: 0, legacyDispatch: legacy, emittedDirect: 0, firstDirectStart: -1,
         annotationTokens: [], annotationStarts: [], annotationLengths: [],
         reflectedField: -1, hasFieldLoops: false, reflectedBinding: -1, reflectedType: 0,
         va_ns: [], va_nl: [], va_en: [],
@@ -196,12 +197,17 @@ func compileMeasured(src: int[], image: int[], userEnd: int, failure: int[], ana
         analysisInvalidNodes: [], analysisErrorCount: 0
     }
     let status = compileUnit(src, image, failure, analysisMode, analysis, scope, bg, cx)
-    coverage.cfg = bg.emittedCfg
-    coverage.restricted = bg.emittedRestricted
-    coverage.direct = bg.emittedDirect
-    coverage.firstDirectStart = bg.firstDirectStart
+    recordCoverage(bg, coverage)
     if status == 0 && wasm { collectWasmRoles(src,bg,cx,roles) }
     return status
+}
+
+func recordCoverage(bg: CompilerState, coverage: EmissionCoverage): unit {
+    coverage.cfg = bg.emittedCfg
+    coverage.restricted = bg.emittedRestricted
+    coverage.stack = bg.emittedStack
+    coverage.direct = bg.emittedDirect
+    coverage.firstDirectStart = bg.firstDirectStart
 }
 
 func compileUnit(src: int[], image: int[], failure: int[], analysisMode: int, analysis: AnalysisResult, scope: CompilerScope, bg: CompilerState, cx: CompilerContext): int {
@@ -224,6 +230,7 @@ func compileUnit(src: int[], image: int[], failure: int[], analysisMode: int, an
         recordFailure(src, bg, cx, failure)
         return 1
     }
+    isolateRuntimeTypes(src, bg, cx.user_end)
     parseFile(src, bg, cx)
     // Unresolved type annotations retain a complete syntax tree. Keep
     // collecting independent diagnostics until emission has finished.
@@ -308,4 +315,10 @@ func compileUnit(src: int[], image: int[], failure: int[], analysisMode: int, an
     reportWarnings(bg)
     writeImage(src, bg, cx, image)
     return 0
+}
+
+func compileLegacy(src: int[], image: int[]): int {
+    var failure: int[] = []
+    var roles: int[] = []
+    return compileMeasured(src, image, src.len(), failure, 0, AnalysisResult(), emptyCompilerScope(), false, roles, EmissionCoverage(0, 0, 0, -1, 0), true)
 }

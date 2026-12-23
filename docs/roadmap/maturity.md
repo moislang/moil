@@ -12,7 +12,7 @@ separate evidence. See the [evidence log](evidence.md) and the
 |---|---|---|
 | 1 · P0 [Modules](https://github.com/moislang/moil/issues/145) | ProjectResolver supplies file identities, imports and lexical boundaries. The parser respects file boundaries. Spelling still uses shared byte storage and several tables use parallel arrays. | Resolve every declaration through file and package identity. Test reordered files, conflicting imports, missing imports and file-local UTF-8 spans. |
 | 2 · P0 [Semantics](https://github.com/moislang/moil/issues/146) | Bounds on recorded type applications now run before borrowing and IR. Several expression and call checks still depend on emission. | Give every expression a checked type or a recoverable error. Reject invalid programs before emission and preserve identical first diagnostics in build, VM and native modes. |
-| 3 · P0 [Typed IR](https://github.com/moislang/moil/issues/147) | The sample below contains 153 direct body emissions. Native generation still translates SnBC. | Cover each accepted construct, verify types, control flow, layouts and ownership, reach zero direct emissions and feed each backend from verified IR. Run differential and fixed-point tests after each migration. |
+| 3 · P0 [Typed IR](https://github.com/moislang/moil/issues/147) | All measured bodies pass through verified instruction plans. Native generation still translates SnBC. | Cover each accepted construct, verify types, control flow, layouts and ownership and feed each backend from verified IR. Run differential and fixed-point tests after each migration. |
 | 4 · P0/P1 [Language contracts](https://github.com/moislang/moil/issues/148) | Generic specialization has limits. Move checks and runtime ownership cover part of the memory model. Numeric support excludes the upper half of uint64 and native 128-bit integers. | Specify aliasing, cycles, task isolation and cancellation first. Define overflow, conversions, trait coherence, inference, exhaustiveness and guarded/range patterns. Pair each rule with positive and negative tests across targets. |
 | 5 · P2/P3 [Library and tooling](https://github.com/moislang/moil/issues/149) | 131 library files in 23 domains. Runtime modules include synchronous subprocesses and environment changes. Analysis offers bounded recovery. | Version public APIs and test real projects, including embedded use. Qualify incremental analysis, formatting, navigation, rename, debugging and profiling. Keep dependency resolution, publication permissions, lockfiles and offline installs in [mpkg](https://github.com/moislang/mpkg). |
 | 6 · Continuous [Qualification](https://github.com/moislang/moil/issues/150) | Self-hosting and a small differential corpus provide a baseline. | Pin compiler, VM and bytecode compatibility, compare clean builds, run diverse double compilation with an independent root, publish provenance and define support and deprecation windows. |
@@ -49,17 +49,18 @@ the earlier annotation now wins over the later constructor call.
 route taken by emitFunc for each emitted body, including repeated specialized
 bodies. Bodyless declarations and editor traversal are excluded. The
 [snapshot](../../bootstrap/fixtures/expected/ir-coverage.txt) includes every
-accepted standalone input in `bootstrap/fixtures/*.moi`. On Darwin ARM64, 92 of 224 files
-compile independently. Of those, 34 use only typed routes and 58 contain
-direct emission. Of 247 emitted bodies, 84 use typed CFG, 10 restricted IR
-and 153 direct emission. The 132 excluded files include intentional failures
-and sources requiring a project context. This measures the selected route
-for a whole body. A mixed file can have a typed method and an untyped caller.
+accepted standalone input in `bootstrap/fixtures/*.moi`. On Darwin ARM64, the predecessor-hosted and self-hosted compilers accept
+96 of 231 files independently. The other 135 include intentional failures
+and inputs requiring a project context. The 274 measured bodies include
+115 typed CFG bodies, nine restricted IR bodies and 150 general stack IR
+bodies. None writes instructions directly to the image. The same snapshot
+applies to both hosts, including InstanceReflection.
 
-The predecessor-hosted compiler accepts 91 inputs. It reports MOISL3001
-on InstanceReflection at line 9. The self-hosted compiler accepts that
-input with eight direct bodies. The Makefile tracks this difference
-explicitly and checks for a changed rejection on predecessor-only hosts.
+The general route records source positions, result types where known, symbolic
+branches and operands. Its verifier checks stack heights and known types at
+joins, local slots, argument counts and specialized parameter types. It does
+not infer missing type facts or prove all ownership effects. The CFG still
+provides stronger layout and ownership checks.
 
 | Construct and examples | Observed route | Verification and remaining work |
 |---|---|---|
@@ -68,11 +69,12 @@ explicitly and checks for a changed rejection on predecessor-only hosts.
 | Calls, parameters and negation · TypedCfgCallArgs, TypedCfgParameters, TypedCfgUnaryNegation | CFG | Verify argument types and unary operands in both callers and callees. |
 | Boolean results and array mutation · TypedCfgStraightLine | CFG | Verify the returned value against the declared result and track array ownership across calls. |
 | Integer arrays, indexing, mutation · TypedCfgArrayOwnership, TypedCfgArrayCall | CFG | Track element types and ownership on the operation stack. Extend to general elements and moves. |
-| Concrete layouts, fields and resolved methods · TypedCfgObjects, FieldAssignment, AnalysisTypesSource | CFG | Verify field slots, declaring types, receiver and arguments. StaticMethods still has a direct caller. |
-| Variants, enum and match · VmVariantValue, VmEnumMatch, MatchExhaustive | Direct | Verify discriminants, payloads, arm joins and exhaustiveness. |
-| Generic instances and traits · GenericCalls, ClassBound, TraitDispatch | Direct or mixed | Verify substituted receiver, parameter, result and witness types. |
-| Moves and tasks · MoveSemantics, Pulsar | Direct | Verify transfer, isolation and cleanup on all exits. |
-| Text, interpolation, equality and host I/O · StringInterpolation, VmEquality, NativeHostIo | Direct | Model ownership, effects and host signatures. |
+| Concrete layouts, fields and resolved methods · TypedCfgObjects, FieldAssignment, AnalysisTypesSource | CFG | Verify field slots, declaring types, receiver and arguments. StaticMethods uses stack IR for the caller. |
+| Variants, enum and match · VmVariantValue, VmEnumMatch, MatchExhaustive | Stack IR | Verify discriminants, payloads, arm joins and exhaustiveness. |
+| Generic layouts and constructors · ClassBound, TypedCfgGenericConstructor, GenericCalls, GenericIndexedReceiver | CFG and stack IR | Check substituted fields and constructor arguments. Extend verification to inferred instances and general generic method bodies. |
+| Reference fields and dispatch · TypedCfgReferences, InterfaceDispatch, TraitDispatch | CFG | Check reference ownership, declared implementations and dynamic signatures. Extend to generic contracts and reference results. |
+| Moves and tasks · MoveSemantics, Pulsar | Stack IR | Verify transfer, isolation and cleanup on all exits. |
+| Text, interpolation, equality and host I/O · StringInterpolation, VmEquality, NativeHostIo | Stack IR | Model ownership, effects and host signatures. |
 
 All three routes produce SnBC here. Image validation alone cannot qualify
 native ABI behavior or WebAssembly support. Imports, annotation semantics, pointer
@@ -81,13 +83,14 @@ contracts and multi-file resolution need additional coverage.
 - `moil --ir-coverage bootstrap/fixtures/TypedCfgFlow.moi` compiles one
   standalone input in memory. Exit 0 means no direct body, 1 means direct
   emission, 2 means invalid invocation, compilation or image validation.
-  firstDirectStart is the zero-based source byte offset of the first direct
+  `stack` counts general plans and is omitted when zero.
+  `firstDirectStart` is the zero-based source byte offset of the first direct
   function name in emission order, or -1.
 - `make bootstrap-ir-coverage` compares accepted inputs, routes and statuses with the
   reviewed snapshot and checks a rejected input. Review source offsets and
   route changes before updating the snapshot.
-- `make bootstrap-ir-strict` also fails on any direct body. It is a release
-  criterion and currently fails. Run `make bootstrap-diagnostics` for the
+- `make bootstrap-ir-strict` also fails on any direct body. It passes on the
+  recorded sample. Run `make bootstrap-diagnostics` for the
   regression checks during migration.
 
 ## Complexity changes and limits

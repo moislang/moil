@@ -476,31 +476,6 @@ func checkAmbiguousCalls(src: int[], bg: CompilerState, cx: CompilerContext): in
     return 0
 }
 
-// Array-of-T encoding used by MOISL4007 (`push`) and later index element
-// types: a known primitive or unit T becomes T-20; a known struct T
-// (st+1) becomes T+10000. Unknown stays 0.
-func arrayOf(elem: int): int {
-    if elem == 0 { return 0 }
-    if elem >= 1000000 && elem < 2000000 { return elem + 3000000 }
-    if elem < 0 { return elem - 20 }
-    return elem + 10000
-}
-
-func isArrayType(ty: int): bool {
-    if ty <= -21 { return true }
-    if ty >= 10000 && ty < 1000000 { return true }
-    if ty >= 2010000 && ty < 3010000 { return true }
-    if ty >= 4000000 && ty < 5000000 { return true }
-    return false
-}
-
-func elementType(ty: int): int {
-    if ty <= -21 { return ty + 20 }
-    if ty >= 4000000 && ty < 5000000 { return ty - 3000000 }
-    if ty >= 10000 { return ty - 10000 }
-    return 0
-}
-
 func typeCode(src: int[], bg: CompilerState, s: int, n: int): int {
     if isWord(src, s, n, 4, 117, 110, 105, 116, 0, 0, 0, 0, 0, 0, 0, 0) { return -4 }
     if n >= 3 && src[s] == 105 && src[s + 1] == 110 && src[s + 2] == 116 {
@@ -534,95 +509,6 @@ func typeParameterCode(src: int[], bg: CompilerState, scope: int, s: int, n: int
         index = index + 1
     }
     return 0
-}
-
-func isGenericTypeCode(ty: int): bool {
-    return ty >= 2000000 && ty < 2010000
-}
-
-func genericTypeBase(bg: CompilerState, ty: int): int {
-    // Avoid comparing a boolean result to `false`: the historical native
-    // runner on Linux/Windows can mis-evaluate that form after nested calls.
-    if ty < 2000000 || ty >= 2010000 { return ty - 1 }
-    let instance = ty - 2000000
-    if instance < 0 || instance >= bg.ti_base.len() { return -1 }
-    return bg.ti_base[instance]
-}
-
-func genericTypeArgCount(bg: CompilerState, ty: int): int {
-    if isGenericTypeCode(ty) == false { return 0 }
-    let instance = ty - 2000000
-    if instance < 0 || instance >= bg.ti_arg_count.len() { return 0 }
-    return bg.ti_arg_count[instance]
-}
-
-func genericTypeArg(bg: CompilerState, ty: int, index: int): int {
-    if isGenericTypeCode(ty) == false { return 0 }
-    let instance = ty - 2000000
-    if instance < 0 || instance >= bg.ti_arg_count.len() || index < 0 || index >= bg.ti_arg_count[instance] { return 0 }
-    return bg.ti_arg[bg.ti_arg_start[instance] + index]
-}
-
-func substituteGenericType(bg: CompilerState, owner: int, ty: int, instance: int): int {
-    if isGenericTypeCode(instance) == false { return ty }
-    if ty >= 7000000 && ty - 7000000 < bg.signatures.len() {
-        let signature = ty - 7000000
-        var parameters: int[] = []
-        var p = 0
-        while p < signatureParameters(bg.signatures[signature]).len() {
-            parameters.push(substituteGenericType(bg, owner, signatureParameters(bg.signatures[signature])[p], instance))
-            p = p + 1
-        }
-        return callableType(bg, parameters, substituteGenericType(bg, owner, signatureResult(bg.signatures[signature]), instance))
-    }
-    var parameter = 0
-    var index = 0
-    while index < bg.tp_scope.len() {
-        if bg.tp_scope[index] == owner {
-            if bg.tp_ty[index] == ty { return genericTypeArg(bg, instance, parameter) }
-            parameter = parameter + 1
-        }
-        index = index + 1
-    }
-    if isArrayType(ty) {
-        return arrayOf(substituteGenericType(bg, owner, elementType(ty), instance))
-    }
-    if isGenericTypeCode(ty) {
-        let base = genericTypeBase(bg, ty)
-        var arguments: int[] = []
-        index = 0
-        while index < genericTypeArgCount(bg, ty) {
-            arguments.push(substituteGenericType(bg, owner, genericTypeArg(bg, ty, index), instance))
-            index = index + 1
-        }
-        return internGenericType(bg, base, arguments)
-    }
-    return ty
-}
-
-func internGenericType(bg: CompilerState, base: int, arguments: int[]): int {
-    var instance = 0
-    while instance < bg.ti_base.len() {
-        if bg.ti_base[instance] == base && bg.ti_arg_count[instance] == arguments.len() {
-            var same = 1
-            var index = 0
-            while index < arguments.len() {
-                if bg.ti_arg[bg.ti_arg_start[instance] + index] != arguments[index] { same = 0 }
-                index = index + 1
-            }
-            if same != 0 { return instance + 2000000 }
-        }
-        instance = instance + 1
-    }
-    bg.ti_base.push(base)
-    bg.ti_arg_start.push(bg.ti_arg.len())
-    bg.ti_arg_count.push(arguments.len())
-    var index = 0
-    while index < arguments.len() {
-        bg.ti_arg.push(arguments[index])
-        index = index + 1
-    }
-    return bg.ti_base.len() - 1 + 2000000
 }
 
 func parseType(src: int[], bg: CompilerState, cx: CompilerContext): int {
@@ -678,20 +564,6 @@ func parseType(src: int[], bg: CompilerState, cx: CompilerContext): int {
     }
     scopeTypeSuffix(bg, cx)
     return code
-}
-
-func callableType(bg: CompilerState, parameters: int[], result: int): int {
-    var i = 0
-    while i < bg.signatures.len() {
-        if signatureResult(bg.signatures[i]) == result && signatureParameters(bg.signatures[i]).len() == parameters.len() {
-            var j = 0
-            while j < parameters.len() && parameters[j] == signatureParameters(bg.signatures[i])[j] { j = j + 1 }
-            if j == parameters.len() { return 7000000 + i }
-        }
-        i = i + 1
-    }
-    bg.signatures.push(CallableSignature(parameters, result))
-    return 7000000 + i
 }
 
 func parseCallableType(src: int[], bg: CompilerState, cx: CompilerContext): int {

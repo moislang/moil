@@ -66,13 +66,13 @@ not contain a machine-specific compiler path.
 
 ### C3 — Complete typed IR and direct backends (partial)
 
-- Existing base: a restricted typed CFG handles control flow, calls, arrays,
-  ownership and signed negation; other accepted constructs can fall back to
-  direct emission. Native still translates SnBC.
+- The restricted CFG handles control flow, calls, arrays, layouts and
+  ownership. Other bodies lower through restricted IR or a general stack
+  plan. All three use a checked serializer. Native still translates SnBC.
 - C3.1: Publish a construct-by-construct coverage matrix and add verifier
   rules for layouts, methods, variants, match, generics and ownership effects.
-- C3.2: Lower every accepted construct into typed IR and remove direct SnBC
-  emission fallback. Compare IR and execution against current fixtures.
+- C3.2 tracks full typing of remaining unknown stack values and moving
+  semantic checks out of the lowering pass. Keep the strict coverage gate.
 - C3.3: Make SnBC, Mois executor and native backends consume the same verified
   IR. Gate absence of SnBC translation in native compilation.
 

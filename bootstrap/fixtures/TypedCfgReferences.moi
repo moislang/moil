@@ -1,0 +1,46 @@
+package bootstrap.fixture
+
+interface Score {
+    method score(extra: int): int
+}
+
+trait Bonus {
+    method points(): int
+}
+
+class Number : Score {
+    public var value: int
+    public constructor(base: int) { this.value = base + 1 }
+    public method score(extra: int): int { return value + extra }
+}
+
+class Extra {}
+
+impl Bonus for Extra {
+    method points(): int { return 2 }
+}
+
+class Box<T> {
+    public var value: T
+}
+
+class Pair {
+    public var first: Number
+    public var values: int[]
+    public var title: string
+}
+
+func evaluate(score: Score, bonus: Bonus): int {
+    return score.score(bonus.points())
+}
+
+func main(): int {
+    let item = Number(35)
+    let pair = Pair(item, [1, 2], "before")
+    let numbers = Box<int>(4)
+    let objects = Box<Pair>(pair)
+    objects.value.title = "after"
+    objects.value.values[0] = numbers.value
+    objects.value.first.value = item.value + pair.values[0]
+    return evaluate(item, Extra())
+}

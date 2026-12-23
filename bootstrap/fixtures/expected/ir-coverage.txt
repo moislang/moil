@@ -2,67 +2,71 @@ AnalysisIdentityA 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 AnalysisIdentityB 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 AnalysisIndexSource 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 AnalysisNamesSource 0 cfg=2 restricted=0 direct=0 firstDirectStart=-1
-AnalysisSyntaxMatchSource 1 cfg=0 restricted=0 direct=1 firstDirectStart=32
+AnalysisSyntaxMatchSource 0 cfg=0 restricted=0 stack=1 direct=0 firstDirectStart=-1
 AnalysisSyntaxSource 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 AnalysisTypeAtCommentSource 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
-AnalysisTypeAtSource 1 cfg=0 restricted=0 direct=2 firstDirectStart=67
+AnalysisTypeAtSource 0 cfg=0 restricted=0 stack=2 direct=0 firstDirectStart=-1
 AnalysisTypesSource 0 cfg=3 restricted=0 direct=0 firstDirectStart=-1
-ArgTypes 1 cfg=2 restricted=0 direct=1 firstDirectStart=260
-Array 1 cfg=0 restricted=0 direct=3 firstDirectStart=32
+ArgTypes 0 cfg=2 restricted=0 stack=1 direct=0 firstDirectStart=-1
+Array 0 cfg=0 restricted=0 stack=3 direct=0 firstDirectStart=-1
 BoolConditions 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
-BootstrapCapabilities 1 cfg=2 restricted=0 direct=2 firstDirectStart=190
-BoundDispatch 1 cfg=1 restricted=0 direct=3 firstDirectStart=160
-BoundForward 1 cfg=2 restricted=0 direct=7 firstDirectStart=230
-Box 1 cfg=0 restricted=0 direct=1 firstDirectStart=67
-ClassBound 1 cfg=1 restricted=0 direct=1 firstDirectStart=204
-ConsoleInput 1 cfg=0 restricted=0 direct=1 firstDirectStart=66
-DistinctMethods 1 cfg=0 restricted=4 direct=1 firstDirectStart=142
+BootstrapCapabilities 0 cfg=2 restricted=0 stack=2 direct=0 firstDirectStart=-1
+BoundDispatch 0 cfg=1 restricted=0 stack=3 direct=0 firstDirectStart=-1
+BoundForward 0 cfg=2 restricted=0 stack=7 direct=0 firstDirectStart=-1
+Box 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
+ClassBound 0 cfg=2 restricted=0 direct=0 firstDirectStart=-1
+ConsoleInput 0 cfg=0 restricted=0 stack=1 direct=0 firstDirectStart=-1
+DistinctMethods 0 cfg=0 restricted=4 stack=1 direct=0 firstDirectStart=-1
 FieldAssignment 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 ForwardEnum 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
-GenericCalls 1 cfg=0 restricted=0 direct=21 firstDirectStart=121
-GenericContext 1 cfg=0 restricted=1 direct=6 firstDirectStart=51
-GenericFieldCall 1 cfg=1 restricted=0 direct=4 firstDirectStart=114
-Hello 1 cfg=0 restricted=0 direct=1 firstDirectStart=67
-Identity 1 cfg=0 restricted=0 direct=3 firstDirectStart=32
-ImmutableBindings 1 cfg=1 restricted=0 direct=1 firstDirectStart=176
-ImplBoundTwo 1 cfg=0 restricted=3 direct=4 firstDirectStart=171
-InstanceReflection 1 cfg=0 restricted=0 direct=8 firstDirectStart=168
-InterfaceDispatch 1 cfg=2 restricted=0 direct=2 firstDirectStart=245
-MatchExhaustive 1 cfg=0 restricted=0 direct=5 firstDirectStart=111
-MethodBound 1 cfg=1 restricted=0 direct=3 firstDirectStart=210
-MoveSemantics 1 cfg=0 restricted=0 direct=2 firstDirectStart=73
-MultiBound 1 cfg=2 restricted=0 direct=5 firstDirectStart=258
-NativeCalls 1 cfg=2 restricted=0 direct=1 firstDirectStart=185
-NativeCycle 1 cfg=0 restricted=0 direct=2 firstDirectStart=145
-NativeHostIo 1 cfg=0 restricted=0 direct=1 firstDirectStart=312
-NativeMemory 1 cfg=0 restricted=0 direct=5 firstDirectStart=263
+GenericCalls 0 cfg=5 restricted=0 stack=16 direct=0 firstDirectStart=-1
+GenericContext 0 cfg=1 restricted=0 stack=6 direct=0 firstDirectStart=-1
+GenericFieldCall 0 cfg=3 restricted=0 stack=2 direct=0 firstDirectStart=-1
+GenericIndexedReceiver 0 cfg=3 restricted=0 stack=10 direct=0 firstDirectStart=-1
+Hello 0 cfg=0 restricted=0 stack=1 direct=0 firstDirectStart=-1
+Identity 0 cfg=0 restricted=0 stack=3 direct=0 firstDirectStart=-1
+ImmutableBindings 0 cfg=1 restricted=0 stack=1 direct=0 firstDirectStart=-1
+ImplBoundTwo 0 cfg=0 restricted=3 stack=4 direct=0 firstDirectStart=-1
+InstanceReflection 0 cfg=0 restricted=0 stack=8 direct=0 firstDirectStart=-1
+InterfaceDispatch 0 cfg=4 restricted=0 direct=0 firstDirectStart=-1
+MatchExhaustive 0 cfg=0 restricted=0 stack=5 direct=0 firstDirectStart=-1
+MethodBound 0 cfg=1 restricted=0 stack=3 direct=0 firstDirectStart=-1
+MoveSemantics 0 cfg=0 restricted=0 stack=2 direct=0 firstDirectStart=-1
+MultiBound 0 cfg=2 restricted=0 stack=5 direct=0 firstDirectStart=-1
+NativeCalls 0 cfg=2 restricted=0 stack=1 direct=0 firstDirectStart=-1
+NativeCycle 0 cfg=0 restricted=0 stack=2 direct=0 firstDirectStart=-1
+NativeHostIo 0 cfg=0 restricted=0 stack=1 direct=0 firstDirectStart=-1
+NativeMemory 0 cfg=1 restricted=0 stack=4 direct=0 firstDirectStart=-1
+NativeRuntimeNames 0 cfg=3 restricted=0 stack=2 direct=0 firstDirectStart=-1
 NumericFlow 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 NumericVm 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
-OperatorTypes 1 cfg=0 restricted=0 direct=1 firstDirectStart=32
+OperatorTypes 0 cfg=0 restricted=0 stack=1 direct=0 firstDirectStart=-1
 ProjectSourceBindingMissing 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 ProjectSourceBindingPackage 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 ProjectSourceUnitA 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 ProjectSourceUnitB 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
-Pulsar 1 cfg=0 restricted=0 direct=5 firstDirectStart=74
-PulsarAlias 1 cfg=0 restricted=0 direct=3 firstDirectStart=180
-PulsarFailure 1 cfg=0 restricted=0 direct=2 firstDirectStart=19
-PulsarMainFailure 1 cfg=1 restricted=0 direct=2 firstDirectStart=19
-PulsarNestedFailure 1 cfg=0 restricted=0 direct=4 firstDirectStart=20
-PulsarProgress 1 cfg=0 restricted=0 direct=4 firstDirectStart=182
-ReturnTypes 1 cfg=1 restricted=0 direct=3 firstDirectStart=76
-StaticMethodBound 1 cfg=1 restricted=0 direct=3 firstDirectStart=200
-StaticMethods 1 cfg=3 restricted=0 direct=1 firstDirectStart=564
-StringInterpolation 1 cfg=0 restricted=0 direct=2 firstDirectStart=67
-ToolchainNativeTypes 1 cfg=1 restricted=0 direct=1 firstDirectStart=175
-TraitBound 1 cfg=1 restricted=2 direct=1 firstDirectStart=220
-TraitDispatch 1 cfg=2 restricted=0 direct=2 firstDirectStart=364
+Pulsar 0 cfg=0 restricted=0 stack=5 direct=0 firstDirectStart=-1
+PulsarAlias 0 cfg=0 restricted=0 stack=3 direct=0 firstDirectStart=-1
+PulsarFailure 0 cfg=0 restricted=0 stack=2 direct=0 firstDirectStart=-1
+PulsarMainFailure 0 cfg=1 restricted=0 stack=2 direct=0 firstDirectStart=-1
+PulsarNestedFailure 0 cfg=0 restricted=0 stack=4 direct=0 firstDirectStart=-1
+PulsarProgress 0 cfg=0 restricted=0 stack=4 direct=0 firstDirectStart=-1
+ReturnTypes 0 cfg=1 restricted=0 stack=3 direct=0 firstDirectStart=-1
+StaticMethodBound 0 cfg=1 restricted=0 stack=3 direct=0 firstDirectStart=-1
+StaticMethods 0 cfg=3 restricted=0 stack=1 direct=0 firstDirectStart=-1
+StringInterpolation 0 cfg=0 restricted=0 stack=2 direct=0 firstDirectStart=-1
+ToolchainNativeTypes 0 cfg=1 restricted=0 stack=1 direct=0 firstDirectStart=-1
+TraitBound 0 cfg=1 restricted=2 stack=1 direct=0 firstDirectStart=-1
+TraitDispatch 0 cfg=4 restricted=0 direct=0 firstDirectStart=-1
 TwoTraitsOneClass 0 cfg=3 restricted=0 direct=0 firstDirectStart=-1
 TypedCfgArrayCall 0 cfg=2 restricted=0 direct=0 firstDirectStart=-1
 TypedCfgArrayOwnership 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 TypedCfgCallArgs 0 cfg=2 restricted=0 direct=0 firstDirectStart=-1
 TypedCfgFlow 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
+TypedCfgGenericConstructor 0 cfg=4 restricted=0 direct=0 firstDirectStart=-1
 TypedCfgObjects 0 cfg=5 restricted=0 direct=0 firstDirectStart=-1
 TypedCfgParameters 0 cfg=2 restricted=0 direct=0 firstDirectStart=-1
+TypedCfgReferences 0 cfg=5 restricted=0 direct=0 firstDirectStart=-1
 TypedCfgStraightLine 0 cfg=4 restricted=0 direct=0 firstDirectStart=-1
 TypedCfgUnaryNegation 0 cfg=2 restricted=0 direct=0 firstDirectStart=-1
 TypedIrCall 0 cfg=2 restricted=0 direct=0 firstDirectStart=-1
@@ -72,21 +76,21 @@ TypedIrLocalReturn 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 TypedIrReturn 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 TypedIrWhileReturn 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 TypedLet 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
-UnaryMethod 1 cfg=1 restricted=0 direct=2 firstDirectStart=81
-VmArrayPop 1 cfg=0 restricted=0 direct=1 firstDirectStart=32
-VmArrayPopEmpty 1 cfg=0 restricted=0 direct=1 firstDirectStart=32
-VmArrayPopString 1 cfg=0 restricted=0 direct=1 firstDirectStart=67
+UnaryMethod 0 cfg=2 restricted=0 stack=1 direct=0 firstDirectStart=-1
+VmArrayPop 0 cfg=0 restricted=0 stack=1 direct=0 firstDirectStart=-1
+VmArrayPopEmpty 0 cfg=0 restricted=0 stack=1 direct=0 firstDirectStart=-1
+VmArrayPopString 0 cfg=0 restricted=0 stack=1 direct=0 firstDirectStart=-1
 VmArraySet 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
-VmCalls 1 cfg=2 restricted=0 direct=1 firstDirectStart=341
-VmComposite 1 cfg=0 restricted=0 direct=2 firstDirectStart=169
-VmEnumMatch 1 cfg=0 restricted=0 direct=3 firstDirectStart=314
-VmEquality 1 cfg=0 restricted=0 direct=1 firstDirectStart=145
-VmHostText 1 cfg=0 restricted=0 direct=1 firstDirectStart=106
-VmMatchNoArm 1 cfg=1 restricted=0 direct=2 firstDirectStart=403
+VmCalls 0 cfg=2 restricted=0 stack=1 direct=0 firstDirectStart=-1
+VmComposite 0 cfg=0 restricted=0 stack=2 direct=0 firstDirectStart=-1
+VmEnumMatch 0 cfg=0 restricted=0 stack=3 direct=0 firstDirectStart=-1
+VmEquality 0 cfg=0 restricted=0 stack=1 direct=0 firstDirectStart=-1
+VmHostText 0 cfg=0 restricted=0 stack=1 direct=0 firstDirectStart=-1
+VmMatchNoArm 0 cfg=1 restricted=0 stack=2 direct=0 firstDirectStart=-1
 VmStackOverflow 0 cfg=2 restricted=0 direct=0 firstDirectStart=-1
-VmUtf8 1 cfg=0 restricted=0 direct=1 firstDirectStart=53
-VmUtf8RoundTrip 1 cfg=0 restricted=0 direct=1 firstDirectStart=55
-VmVariantValue 1 cfg=0 restricted=0 direct=1 firstDirectStart=376
-WarnCompare 1 cfg=0 restricted=0 direct=1 firstDirectStart=32
-WebAssemblyScalar 1 cfg=1 restricted=0 direct=2 firstDirectStart=77
-WebAssemblyWideLocal 1 cfg=0 restricted=0 direct=1 firstDirectStart=92
+VmUtf8 0 cfg=0 restricted=0 stack=1 direct=0 firstDirectStart=-1
+VmUtf8RoundTrip 0 cfg=0 restricted=0 stack=1 direct=0 firstDirectStart=-1
+VmVariantValue 0 cfg=0 restricted=0 stack=1 direct=0 firstDirectStart=-1
+WarnCompare 0 cfg=0 restricted=0 stack=1 direct=0 firstDirectStart=-1
+WebAssemblyScalar 0 cfg=1 restricted=0 stack=2 direct=0 firstDirectStart=-1
+WebAssemblyWideLocal 0 cfg=0 restricted=0 stack=1 direct=0 firstDirectStart=-1

@@ -3,14 +3,21 @@ import mois.compiler.core
 import mois.compiler.frontend
 import mois.compiler.ir
 
-func emitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
-    emitExpressionValue(src, bg, cx, code, fat, fb, nd)
+func emitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): unit {
+    let previous = code.origin
+    let before = code.kinds.len()
+    if nd >= 0 { code.origin = exprStart(bg, nd) }
+    emitExpressionValue(src, bg, cx, code, nd)
+    if code.kinds.len() > before && cx.failed == 0 {
+        code.results[code.kinds.len() - 1] = cx.expr_ty
+    }
+    code.origin = previous
     if nd >= 0 && cx.failed == 0 && bg.activeInstance < 0 && nd < bg.irExpressionTypes.len() {
         bg.irExpressionTypes[nd] = cx.expr_ty
     }
 }
 
-func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
+func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): unit {
     if cx.failed != 0 { return }
     if nd < 0 {
         fail(cx)
@@ -25,18 +32,18 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
             return
         }
     }
-    if scopeEmitExpr(src, bg, cx, code, fat, fb, nd) != 0 { return }
+    if scopeEmitExpr(src, bg, cx, code, nd) != 0 { return }
     if k == 1 {
         let ir = typedIrIntegerAt(bg, nd)
         if ir < 0 { fail(cx); return }
-        code.push(1)
-        pushI64(code, irValue(bg.ir_integers[ir]))
+        stackOp(code, 1)
+        stackArg(code, irValue(bg.ir_integers[ir]))
         cx.expr_ty = irType(bg.ir_integers[ir])
         return
     }
     if k == 2 {
-        code.push(4)
-        code.push(bg.na[nd])
+        stackOp(code, 4)
+        stackArg(code, bg.na[nd])
         cx.expr_ty = -2
         return
     }
@@ -44,13 +51,13 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
         var tmp: int[] = []
         decodeString(src, bg.na[nd], bg.nb[nd], tmp)
         let si = internBytes(tmp, bg)
-        code.push(3)
-        pushU32(code, si)
+        stackOp(code, 3)
+        stackArg(code, si)
         cx.expr_ty = -3
         return
     }
     if k == 62 {
-        emitMemberReference(src, bg, cx, code, fat, fb, nd)
+        emitMemberReference(src, bg, cx, code, nd)
         return
     }
     if k == 61 {
@@ -60,8 +67,8 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
     if k == 4 {
         let slot = findLocal(src, bg, cx, bg.na[nd], bg.nb[nd])
         if slot >= 0 {
-            code.push(8)
-            pushU32(code, slot)
+            stackOp(code, 8)
+            stackArg(code, slot)
             cx.expr_ty = localTypeOf(bg, cx, slot)
             return
         }
@@ -76,14 +83,14 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
     }
     if k == 5 {
         if bg.na[nd] == 36 {
-            emitPointerAccess(src, bg, cx, code, fat, fb, nd, -1)
+            emitPointerAccess(src, bg, cx, code, nd, -1)
             return
         }
-        emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
+        emitExpr(src, bg, cx, code, bg.nb[nd])
         if bg.na[nd] == 66 {
             if cx.failed != 0 { return }
-            if isIntType(cx.expr_ty) { emitDecimalText(bg, cx, code, fat, fb) }
-            else if isBoolType(cx.expr_ty) { emitBooleanText(bg, code, fat, fb) }
+            if isIntType(cx.expr_ty) { emitDecimalText(bg, cx, code) }
+            else if isBoolType(cx.expr_ty) { emitBooleanText(bg, code) }
             else if isStringType(cx.expr_ty) == false {
                 typeFail(src, cx, 39, exprStart(bg, bg.nb[nd]))
                 return
@@ -99,7 +106,7 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
                 typeFail(src, cx, 12, start)
                 return
             }
-            code.push(17)
+            stackOp(code, 17)
             cx.expr_ty = -7
             if operandType == -1 { cx.expr_ty = -1 }
         } else {
@@ -108,7 +115,7 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
                     typeFail(src, cx, 12, start)
                     return
                 }
-                code.push(18)
+                stackOp(code, 18)
                 cx.expr_ty = -2
             } else {
                 fail(cx)
@@ -119,16 +126,16 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
     if k == 6 {
         let start = tokenStart(bg, bg.nd[nd])
         if bg.na[nd] == 43 {
-            emitAnd(src, bg, cx, code, fat, fb, bg.nb[nd], bg.nc[nd], start)
+            emitAnd(src, bg, cx, code, bg.nb[nd], bg.nc[nd], start)
             return
         }
         if bg.na[nd] == 44 {
-            emitOr(src, bg, cx, code, fat, fb, bg.nb[nd], bg.nc[nd], start)
+            emitOr(src, bg, cx, code, bg.nb[nd], bg.nc[nd], start)
             return
         }
-        emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
+        emitExpr(src, bg, cx, code, bg.nb[nd])
         let leftType = cx.expr_ty
-        emitExpr(src, bg, cx, code, fat, fb, bg.nc[nd])
+        emitExpr(src, bg, cx, code, bg.nc[nd])
         let rightType = cx.expr_ty
         if checkBinaryTypes(src, cx, bg.na[nd], leftType, rightType, start) != 0 { return }
         let ir = typedIrIntegerBinaryAt(bg, nd)
@@ -139,20 +146,20 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
             fail(cx)
             return
         }
-        code.push(op)
+        stackOp(code, op)
         cx.expr_ty = binaryExprType(bg.na[nd], leftType, rightType)
         if ir >= 0 { cx.expr_ty = irBinaryType(bg.ir_integer_binaries[ir]) }
         return
     }
     if k == 7 {
-        emitCall(src, bg, cx, code, fat, fb, bg.nb[nd], bg.nc[nd], bg.nd[nd])
+        emitCall(src, bg, cx, code, bg.nb[nd], bg.nc[nd], bg.nd[nd])
         return
     }
     if k == 8 {
         let count = consCount(bg, bg.nc[nd])
-        emitForward(src, bg, cx, code, fat, fb, bg.nc[nd], 0)
-        code.push(39)
-        pushU32(code, count)
+        emitForward(src, bg, cx, code, bg.nc[nd], 0)
+        stackOp(code, 39)
+        stackArg(code, count)
         if count > 0 { cx.expr_ty = arrayOf(cx.expr_ty) }
         else { cx.expr_ty = 0 }
         return
@@ -161,16 +168,16 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
         let index = bg.nc[nd]
         if index >= 0 && bg.nk[index] == 1 && bg.na[index] >= 0 &&
            foldReflectionList(src, bg, cx, code, bg.nb[nd], bg.na[index]) { return }
-        emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
+        emitExpr(src, bg, cx, code, bg.nb[nd])
         let recvType = cx.expr_ty
-        emitExpr(src, bg, cx, code, fat, fb, bg.nc[nd])
+        emitExpr(src, bg, cx, code, bg.nc[nd])
         let indexType = cx.expr_ty
         if indexType != 0 && isIntType(indexType) == false {
             typeFail(src, cx, 12, tokenStart(bg, bg.nd[nd]))
             cx.error_found = 1
             return
         }
-        code.push(40)
+        stackOp(code, 40)
         if isArrayType(recvType) {
             cx.expr_ty = elementType(recvType)
         } else {
@@ -179,21 +186,21 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
         return
     }
     if k == 10 {
-        emitMember(src, bg, cx, code, fat, fb, nd)
+        emitMember(src, bg, cx, code, nd)
         return
     }
     if k == 11 {
-        emitStruct(src, bg, cx, code, fat, fb, nd)
+        emitStruct(src, bg, cx, code, nd)
         return
     }
     if k == 12 {
-        emitAssign(src, bg, cx, code, fat, fb, bg.nb[nd], bg.nc[nd])
+        emitAssign(src, bg, cx, code, bg.nb[nd], bg.nc[nd])
         return
     }
     fail(cx)
 }
 
-func emitStmt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
+func emitStmt(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): unit {
     if cx.analysisMode != 0 {
         var index = 0
         while index < cx.analysisInvalidNodes.len() {
@@ -203,7 +210,7 @@ func emitStmt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
     }
     let saved = cx.line
     if nd >= 0 && nd < bg.nline.len() && bg.nline[nd] > 0 { cx.line = bg.nline[nd] }
-    emitStmtAt(src, bg, cx, code, fat, fb, nd)
+    emitStmtAt(src, bg, cx, code, nd)
     if cx.failed != 0 && cx.analysisMode != 0 {
         recordAnalysisError(cx)
         if nd >= 0 && (bg.nk[nd] == 21 || bg.nk[nd] == 36) {
@@ -254,7 +261,7 @@ func contextualConstructor(src: int[], bg: CompilerState, init: int, expected: i
     }
 }
 
-func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
+func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): unit {
     if cx.failed != 0 { return }
     if nd < 0 {
         fail(cx)
@@ -262,26 +269,26 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
     }
     let k = bg.nk[nd]
     if k == 60 {
-        emitFieldLoop(src, bg, cx, code, fat, fb, nd)
+        emitFieldLoop(src, bg, cx, code, nd)
         return
     }
     if (k == 27 || k == 28) && bg.loopLocals.len() > 0 {
-        releaseBindings(src, bg, cx, code, fat, fb, bg.loopLocals[bg.loopLocals.len() - 1], -1)
+        releaseBindings(src, bg, cx, code, bg.loopLocals[bg.loopLocals.len() - 1], -1)
     }
-    if scopeEmitStmt(src, bg, cx, code, fat, fb, nd) != 0 { return }
+    if scopeEmitStmt(src, bg, cx, code, nd) != 0 { return }
     if k == 20 {
-        emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
-        code.push(6)
+        emitExpr(src, bg, cx, code, bg.nb[nd])
+        stackOp(code, 6)
         return
     }
     if k == 21 || k == 36 {
         let declaredType = irActiveType(bg, bg.nd[nd])
         if bg.nc[nd] >= 0 {
             contextualConstructor(src, bg, bg.nc[nd], declaredType)
-            emitExpr(src, bg, cx, code, fat, fb, bg.nc[nd])
+            emitExpr(src, bg, cx, code, bg.nc[nd])
             if cx.failed != 0 { return }
         } else {
-            code.push(5)
+            stackOp(code, 5)
             cx.expr_ty = 0
         }
         let inferredType = cx.expr_ty
@@ -317,67 +324,66 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         if k == 36 { mutable = 0 }
         let moved = releaseSource(src, bg, cx, bg.nc[nd])
         let slot = addLocalWith(bg, cx, bg.na[nd], bg.nb[nd], ty, mutable)
-        code.push(9)
-        pushU32(code, slot)
-        code.push(6)
+        stackOp(code, 9)
+        stackArg(code, slot)
+        stackOp(code, 6)
         if moved >= cx.firstBinding {
-            code.push(5)
-            code.push(9)
-            pushU32(code, moved)
-            code.push(6)
+            stackOp(code, 5)
+            stackOp(code, 9)
+            stackArg(code, moved)
+            stackOp(code, 6)
         }
         return
     }
     if k == 23 {
         if bg.nb[nd] >= 0 {
             contextualConstructor(src, bg, bg.nb[nd], cx.ret_ty)
-            emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
+            emitExpr(src, bg, cx, code, bg.nb[nd])
             if bg.emittingClosure && cx.ret_ty == 0 { cx.ret_ty = cx.expr_ty }
             if checkReturnType(src, bg, cx, nd, cx.expr_ty) != 0 { return }
         } else {
-            code.push(5)
+            stackOp(code, 5)
             if bg.emittingClosure && cx.ret_ty == 0 { cx.ret_ty = -4 }
             if checkReturnType(src, bg, cx, nd, -4) != 0 { return }
         }
-        releaseBindings(src, bg, cx, code, fat, fb, cx.firstBinding, releaseSource(src, bg, cx, bg.nb[nd]))
-        code.push(35)
+        releaseBindings(src, bg, cx, code, cx.firstBinding, releaseSource(src, bg, cx, bg.nb[nd]))
+        stackOp(code, 35)
         return
     }
     if k == 24 {
-        emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
+        emitExpr(src, bg, cx, code, bg.nb[nd])
         if checkBoolCondition(src, bg, cx, bg.nb[nd], cx.expr_ty) != 0 { return }
         let jelse = emitJump(code, 31)
-        emitStmt(src, bg, cx, code, fat, fb, bg.nc[nd])
+        emitStmt(src, bg, cx, code, bg.nc[nd])
         if bg.nd[nd] >= 0 {
             let jend = emitJump(code, 30)
-            patchAt(code, fat, fb, jelse)
-            emitStmt(src, bg, cx, code, fat, fb, bg.nd[nd])
-            patchAt(code, fat, fb, jend)
+            patchAt(code, jelse)
+            emitStmt(src, bg, cx, code, bg.nd[nd])
+            patchAt(code, jend)
         } else {
-            patchAt(code, fat, fb, jelse)
+            patchAt(code, jelse)
         }
         return
     }
     if k == 25 {
-        let start = code.len()
+        let start = stackPosition(code)
         scopeLoopEnter(bg, cx, start, 1)
-        emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
+        emitExpr(src, bg, cx, code, bg.nb[nd])
         if checkBoolCondition(src, bg, cx, bg.nb[nd], cx.expr_ty) != 0 { return }
         let jexit = emitJump(code, 31)
-        emitStmt(src, bg, cx, code, fat, fb, bg.nc[nd])
-        code.push(30)
-        let at = code.len()
-        let off = start - (at + 4)
-        pushU32(code, off)
-        patchAt(code, fat, fb, jexit)
-        scopePatchBrk(code, fat, fb, bg)
+        emitStmt(src, bg, cx, code, bg.nc[nd])
+        stackOp(code, 30)
+        let off = start
+        stackArg(code, off)
+        patchAt(code, jexit)
+        scopePatchBrk(code, bg)
         scopeLoopLeave(bg)
         return
     }
     if k == 26 {
         let saved = cx.locals
-        emitForward(src, bg, cx, code, fat, fb, bg.nc[nd], 1)
-        if cx.failed == 0 { releaseBindings(src, bg, cx, code, fat, fb, saved, -1) }
+        emitForward(src, bg, cx, code, bg.nc[nd], 1)
+        if cx.failed == 0 { releaseBindings(src, bg, cx, code, saved, -1) }
         cx.locals = saved
         return
     }
@@ -385,11 +391,11 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
 }
 
 // This vertical slice emits a complete single-return block from validated IR.
-func emitTypedIrIntegerExpression(bg: CompilerState, cx: CompilerContext, code: int[], nd: int): unit {
+func emitTypedIrIntegerExpression(bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): unit {
     let integer = typedIrIntegerAt(bg, nd)
     if integer >= 0 {
-        code.push(1)
-        pushI64(code, irValue(bg.ir_integers[integer]))
+        stackOp(code, 1)
+        stackArg(code, irValue(bg.ir_integers[integer]))
         cx.expr_ty = irType(bg.ir_integers[integer])
         return
     }
@@ -401,35 +407,69 @@ func emitTypedIrIntegerExpression(bg: CompilerState, cx: CompilerContext, code: 
         if cx.failed != 0 { return }
         let op = binOp(irBinaryOp(bg.ir_integer_binaries[binary]))
         if op < 0 { fail(cx); return }
-        code.push(op)
+        stackOp(code, op)
         cx.expr_ty = irBinaryType(bg.ir_integer_binaries[binary])
         return
     }
     let call = typedIrDirectCallAt(bg, nd)
     if call >= 0 {
-        code.push(33)
-        pushU32(code, irCallTarget(bg.ir_direct_calls[call]))
-        pushU32(code, 0)
+        stackOp(code, 33)
+        stackArg(code, irCallTarget(bg.ir_direct_calls[call]))
+        stackArg(code, 0)
         cx.expr_ty = irCallType(bg.ir_direct_calls[call])
         return
     }
     fail(cx)
 }
 
-func cfgPatchTarget(fat: int[], fb: int[], at: int, target: int): unit {
-    var value = target - (at + 4)
-    var byte = 0
-    while byte < 4 {
-        fat.push(at + byte)
-        fb.push(value & 255)
-        value = value >> 8
-        byte = byte + 1
-    }
-}
 
 // CFG blocks are already typed and verified. Emit operations, then resolve
 // both forward and backward edges from block IDs to byte offsets.
-func emitTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], fi: int): unit {
+func emitCfgReference(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, op: TypedCfgOp): unit {
+    let target = op.operand
+    if op.kind == 26 {
+        stackOp(code, 8)
+        stackArg(code, op.sourceSlot)
+        stackOp(code, 8)
+        stackArg(code, 0)
+        stackOp(code, 38)
+        stackArg(code, bg.fieldSlots[target])
+        stackOp(code, 6)
+        return
+    }
+    if op.kind == 22 { return }
+    if op.kind == 25 {
+        var bytes: int[] = []
+        decodeString(src, op.start, target, bytes)
+        stackOp(code, 3)
+        stackArg(code, internBytes(bytes, bg))
+        return
+    }
+    if op.kind == 23 {
+        let owner = genericTypeBase(bg, op.ty)
+        let count = cfgLayoutSize(bg.objectLayouts[owner])
+        var slot = 0
+        while slot < count {
+            emitDefault(bg, code, cfgFieldType(bg, op.ty, cfgLayoutField(bg.objectLayouts[owner], slot)))
+            slot = slot + 1
+        }
+        stackOp(code, 36)
+        stackArg(code, internSpan(src, bg.st_ns[owner], bg.st_nl[owner], bg))
+        stackArg(code, count)
+        stackOp(code, 7)
+        return
+    }
+    if op.kind == 21 {
+        stackOp(code, 59)
+        stackArg(code, internSpan(src, bg.fn_ns[target], bg.fn_nl[target], bg))
+        stackArg(code, bg.fn_ar[target])
+    } else {
+        specializedCall(bg, cx, code, target, bg.fn_ar[target], 0, op.ty, 0, op.start)
+        stackOp(code, 6)
+    }
+}
+
+func emitTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, fi: int): unit {
     let index = typedCfgFunctionAt(bg, fi)
     if index < 0 { fail(cx); return }
     let first = cfgFunctionFirst(bg.cfg_functions[index])
@@ -440,7 +480,7 @@ func emitTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext, code: int[
     var fixTarget: int[] = []
     var block = first
     while block < first + count {
-        offsets.push(code.len())
+        offsets.push(code.kinds.len())
         let opFirst = cfgBlockFirst(bg.cfg_blocks[block])
         let opCount = cfgBlockCount(bg.cfg_blocks[block])
         var offset = 0
@@ -448,59 +488,61 @@ func emitTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext, code: int[
             let opIndex = opFirst + offset
             let kind = cfgOpKind(bg.cfg_ops[opIndex])
             let operand = cfgOpOperand(bg.cfg_ops[opIndex])
-            if kind == 1 {
-                code.push(1)
-                pushI64(code, operand)
+            if kind >= 21 {
+                emitCfgReference(src, bg, cx, code, bg.cfg_ops[opIndex])
+            } else if kind == 1 {
+                stackOp(code, 1)
+                stackArg(code, operand)
             } else if kind == 2 {
-                code.push(4)
-                code.push(operand)
+                stackOp(code, 4)
+                stackArg(code, operand)
             } else if kind == 3 {
-                code.push(8)
-                pushU32(code, operand)
+                stackOp(code, 8)
+                stackArg(code, operand)
             } else if kind == 4 {
-                code.push(9)
-                pushU32(code, operand)
-                code.push(6)
+                stackOp(code, 9)
+                stackArg(code, operand)
+                stackOp(code, 6)
             } else if kind == 5 {
                 let opcode = binOp(operand)
                 if opcode < 0 { fail(cx); return }
-                code.push(opcode)
+                stackOp(code, opcode)
             } else if kind == 6 || kind == 16 || kind == 20 {
-                code.push(33)
-                pushU32(code, operand)
-                pushU32(code, bg.fn_ar[operand])
+                stackOp(code, 33)
+                stackArg(code, operand)
+                stackArg(code, bg.fn_ar[operand])
             } else if kind == 7 {
                 let opcode = binOp(operand)
                 if opcode < 0 { fail(cx); return }
-                code.push(opcode)
+                stackOp(code, opcode)
             } else if kind == 8 {
-                code.push(18)
+                stackOp(code, 18)
             } else if kind == 9 {
-                code.push(39)
-                pushU32(code, operand)
+                stackOp(code, 39)
+                stackArg(code, operand)
             } else if kind == 10 {
-                code.push(40)
+                stackOp(code, 40)
             } else if kind == 11 {
-                code.push(41)
+                stackOp(code, 41)
             } else if kind == 12 {
-                code.push(6)
+                stackOp(code, 6)
             } else if kind == 13 {
-                code.push(9)
-                pushU32(code, operand)
-                code.push(6)
+                stackOp(code, 9)
+                stackArg(code, operand)
+                stackOp(code, 6)
             } else if kind == 14 {
-                code.push(8)
-                pushU32(code, operand)
+                stackOp(code, 8)
+                stackArg(code, operand)
             } else if kind == 15 {
-                code.push(17)
+                stackOp(code, 17)
             } else if kind == 17 {
                 let name = internSpan(src, bg.st_ns[operand], bg.st_nl[operand], bg)
-                code.push(36)
-                pushU32(code, name)
-                pushU32(code, cfgLayoutSize(bg.objectLayouts[operand]))
+                stackOp(code, 36)
+                stackArg(code, name)
+                stackArg(code, cfgLayoutSize(bg.objectLayouts[operand]))
             } else if kind == 18 || kind == 19 {
-                if kind == 18 { code.push(37) } else { code.push(38) }
-                pushU32(code, bg.fieldSlots[operand])
+                if kind == 18 { stackOp(code, 37) } else { stackOp(code, 38) }
+                stackArg(code, bg.fieldSlots[operand])
             } else {
                 fail(cx)
                 return
@@ -509,7 +551,7 @@ func emitTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext, code: int[
         }
         let term = cfgBlockTerm(bg.cfg_blocks[block])
         if term == 1 {
-            code.push(35)
+            stackOp(code, 35)
         } else if term == 2 {
             let falseAt = emitJump(code, 31)
             fixAt.push(falseAt)
@@ -522,9 +564,9 @@ func emitTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext, code: int[
             fixAt.push(jumpAt)
             fixTarget.push(cfgBlockTrue(bg.cfg_blocks[block]))
         } else if term == 4 {
-            code.push(5)
-            code.push(35)
-        } else {
+            stackOp(code, 5)
+            stackOp(code, 35)
+        } else if term != 5 {
             fail(cx)
             return
         }
@@ -534,7 +576,7 @@ func emitTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext, code: int[
     while fix < fixAt.len() {
         let target = fixTarget[fix] - first
         if target < 0 || target >= offsets.len() { fail(cx); return }
-        cfgPatchTarget(fat, fb, fixAt[fix], offsets[target])
+        code.first[fixAt[fix]] = offsets[target]
         fix = fix + 1
     }
 }
@@ -567,78 +609,76 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
         i = i + 1
     }
     cx.firstBinding = cx.locals
-    var code: int[] = []
-    var fat: int[] = []
-    var fb: int[] = []
+    let code: StackPlan = newStackPlan()
+    let routesBefore = bg.emittedCfg + bg.emittedRestricted + bg.emittedStack
     let returnBlock = typedIrReturnBlockAt(bg, fi)
     let localReturnBlock = typedIrLocalReturnBlockAt(bg, fi)
     let ifReturnBlock = typedIrIfReturnBlockAt(bg, fi)
     let whileReturnBlock = typedIrWhileReturnBlockAt(bg, fi)
     if cx.analysisMode != 0 {
         // Visit every source statement, including ones omitted by optimized IR.
-        if bg.fn_body[fi] >= 0 { emitStmt(src, bg, cx, code, fat, fb, bg.fn_body[fi]) }
+        if bg.fn_body[fi] >= 0 { emitStmt(src, bg, cx, code, bg.fn_body[fi]) }
     } else if typedCfgFunctionAt(bg, fi) >= 0 {
         bg.emittedCfg = bg.emittedCfg + 1
-        emitTypedCfg(src, bg, cx, code, fat, fb, fi)
+        emitTypedCfg(src, bg, cx, code, fi)
     } else if returnBlock >= 0 {
         bg.emittedRestricted = bg.emittedRestricted + 1
         emitTypedIrIntegerExpression(bg, cx, code, irReturnExpression(bg.ir_return_blocks[returnBlock]))
-        if cx.failed == 0 { code.push(35) }
+        if cx.failed == 0 { stackOp(code, 35) }
     } else if localReturnBlock >= 0 {
         bg.emittedRestricted = bg.emittedRestricted + 1
         let binding = irLocalBinding(bg.ir_local_return_blocks[localReturnBlock])
         emitTypedIrIntegerExpression(bg, cx, code, irLocalInitializer(bg.ir_local_return_blocks[localReturnBlock]))
         if cx.failed == 0 {
             let slot = addLocalWith(bg, cx, bg.na[binding], bg.nb[binding], irLocalType(bg.ir_local_return_blocks[localReturnBlock]), 0)
-            code.push(9)
-            pushU32(code, slot)
-            code.push(6)
-            code.push(8)
-            pushU32(code, slot)
-            code.push(35)
+            stackOp(code, 9)
+            stackArg(code, slot)
+            stackOp(code, 6)
+            stackOp(code, 8)
+            stackArg(code, slot)
+            stackOp(code, 35)
         }
     } else if ifReturnBlock >= 0 {
         bg.emittedRestricted = bg.emittedRestricted + 1
-        code.push(4)
-        code.push(irIfValue(bg.ir_if_return_blocks[ifReturnBlock]))
+        stackOp(code, 4)
+        stackArg(code, irIfValue(bg.ir_if_return_blocks[ifReturnBlock]))
         let binding = irIfBinding(bg.ir_if_return_blocks[ifReturnBlock])
         if binding >= 0 {
             let slot = addLocalWith(bg, cx, bg.na[binding], bg.nb[binding], -2, 0)
-            code.push(9)
-            pushU32(code, slot)
-            code.push(6)
-            code.push(8)
-            pushU32(code, slot)
+            stackOp(code, 9)
+            stackArg(code, slot)
+            stackOp(code, 6)
+            stackOp(code, 8)
+            stackArg(code, slot)
         }
         let jelse = emitJump(code, 31)
         emitTypedIrIntegerExpression(bg, cx, code, irIfThen(bg.ir_if_return_blocks[ifReturnBlock]))
-        if cx.failed == 0 { code.push(35) }
+        if cx.failed == 0 { stackOp(code, 35) }
         let jend = emitJump(code, 30)
-        patchAt(code, fat, fb, jelse)
+        patchAt(code, jelse)
         emitTypedIrIntegerExpression(bg, cx, code, irIfElse(bg.ir_if_return_blocks[ifReturnBlock]))
-        if cx.failed == 0 { code.push(35) }
-        patchAt(code, fat, fb, jend)
+        if cx.failed == 0 { stackOp(code, 35) }
+        patchAt(code, jend)
     } else if whileReturnBlock >= 0 {
         bg.emittedRestricted = bg.emittedRestricted + 1
-        let start = code.len()
-        code.push(4)
-        code.push(irWhileValue(bg.ir_while_return_blocks[whileReturnBlock]))
+        let start = stackPosition(code)
+        stackOp(code, 4)
+        stackArg(code, irWhileValue(bg.ir_while_return_blocks[whileReturnBlock]))
         let jexit = emitJump(code, 31)
         emitTypedIrIntegerExpression(bg, cx, code, irWhileLoop(bg.ir_while_return_blocks[whileReturnBlock]))
-        if cx.failed == 0 { code.push(35) }
-        code.push(30)
-        let at = code.len()
-        pushU32(code, start - (at + 4))
-        patchAt(code, fat, fb, jexit)
+        if cx.failed == 0 { stackOp(code, 35) }
+        stackOp(code, 30)
+        stackArg(code, start)
+        patchAt(code, jexit)
         emitTypedIrIntegerExpression(bg, cx, code, irWhileExit(bg.ir_while_return_blocks[whileReturnBlock]))
-        if cx.failed == 0 { code.push(35) }
+        if cx.failed == 0 { stackOp(code, 35) }
     } else {
         if bg.fn_body[fi] < 0 {
-            code.push(52)
+            stackOp(code, 52)
         } else {
-            if bg.emittedDirect == 0 { bg.firstDirectStart = bg.fn_ns[fi] }
-            bg.emittedDirect = bg.emittedDirect + 1
-            emitStmt(src, bg, cx, code, fat, fb, bg.fn_body[fi])
+            stackOrigin(code, bg.fn_ns[fi])
+            emitStmt(src, bg, cx, code, bg.fn_body[fi])
+            if cx.failed == 0 { bg.emittedStack = bg.emittedStack + 1 }
         }
     }
     // Analysis can continue with another function after a failed body. Its
@@ -647,18 +687,24 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
         cx.owner = -1
         return
     }
-    code.push(5)
-    code.push(35)
+    stackOp(code, 5)
+    stackOp(code, 35)
     cx.owner = -1
     let off = bg.allc.len()
-    var j = 0
-    while j < code.len() {
-        bg.allc.push(byteAt(code, fat, fb, j))
-        j = j + 1
-    }
+    if cx.failed != 0 { return }
+    let localCount = finalizePlan(src, bg, cx.water, code, bg.allc)
+    if localCount < 0 { fail(cx); return }
     bg.fn_off.push(off)
-    bg.fn_len.push(code.len())
-    bg.fn_loc.push(cx.water)
+    bg.fn_len.push(bg.allc.len() - off)
+    bg.fn_loc.push(localCount)
+    // Count concrete bodies independently of the selected lowering path.
+    if cx.analysisMode == 0 && bg.fn_body[fi] >= 0 {
+        let routesAfter = bg.emittedCfg + bg.emittedRestricted + bg.emittedStack
+        if routesAfter != routesBefore + 1 {
+            if bg.emittedDirect == 0 { bg.firstDirectStart = bg.fn_ns[fi] }
+            bg.emittedDirect = bg.emittedDirect + 1
+        }
+    }
 }
 
 func emitUnit(src: int[], bg: CompilerState, cx: CompilerContext): unit {

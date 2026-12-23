@@ -1,0 +1,11 @@
+package bootstrap.fixture
+
+class Cell<T> {
+    public var item: T
+    public method replace(value: T): T { return value }
+}
+
+func main(): int {
+    let items = [Cell<int>(42)]
+    return items[0].replace("invalid")
+}

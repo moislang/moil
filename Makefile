@@ -8,12 +8,12 @@ WINDOWS_HOST := $(filter Windows_NT MINGW% MSYS% CYGWIN% CLANGARM64%,$(OS) $(HOS
 EXE_SUFFIX := $(if $(WINDOWS_HOST),.exe)
 COMPILER_BUNDLE := $(BUILD_DIR)/mois-bootstrap$(EXE_SUFFIX)
 VM_STAGE_IMAGE := $(BUILD_DIR)/vm-stage.mlbc
-VM_DIFF_FIXTURES := StringInterpolation NumericVm NumericFlow Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership StaticMethods VmEnumMatch TypedCfgStraightLine TypedLet VmArraySet TypedCfgObjects FieldAssignment
+VM_DIFF_FIXTURES := StringInterpolation NumericVm NumericFlow Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership StaticMethods VmEnumMatch TypedCfgStraightLine TypedLet VmArraySet TypedCfgObjects FieldAssignment TypedCfgGenericConstructor GenericIndexedReceiver
 NATIVE_FIXTURES := NumericVm NumericFlow NativeCalls
-NATIVE_RUNTIME_FIXTURES := StringInterpolation Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm Pulsar PulsarAlias VmUtf8 VmUtf8RoundTrip PulsarFailure PulsarNestedFailure PulsarMainFailure TypedCfgStraightLine TypedLet TypedCfgObjects FieldAssignment
-GENERIC_FIXTURES := Array Box GenericCalls GenericContext GenericFieldCall TraitBound BoundDispatch ClassBound BoundForward MethodBound StaticMethodBound DistinctMethods TwoTraitsOneClass MultiBound
+NATIVE_RUNTIME_FIXTURES := StringInterpolation Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm Pulsar PulsarAlias VmUtf8 VmUtf8RoundTrip PulsarFailure PulsarNestedFailure PulsarMainFailure TypedCfgStraightLine TypedLet TypedCfgObjects FieldAssignment TypedCfgReferences TypedCfgGenericConstructor GenericIndexedReceiver NativeRuntimeNames
+GENERIC_FIXTURES := Array Box GenericCalls GenericContext GenericFieldCall TraitBound BoundDispatch ClassBound BoundForward MethodBound StaticMethodBound DistinctMethods TwoTraitsOneClass MultiBound GenericIndexedReceiver
 # Programs that end normally must free every block before exit.
-NATIVE_OWNERSHIP_FIXTURES := Hello VmCalls VmComposite VmArraySet VmEquality TypedCfgArrayOwnership NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmEnumMatch VmVariantValue VmUtf8RoundTrip TypedCfgStraightLine TypedCfgObjects FieldAssignment
+NATIVE_OWNERSHIP_FIXTURES := Hello VmCalls VmComposite VmArraySet VmEquality TypedCfgArrayOwnership NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmEnumMatch VmVariantValue VmUtf8RoundTrip TypedCfgStraightLine TypedCfgObjects FieldAssignment TypedCfgReferences TypedCfgGenericConstructor GenericIndexedReceiver NativeRuntimeNames
 SDK_PATH = $(shell xcrun --show-sdk-path)
 SDK_VERSION = $(shell xcrun --show-sdk-version)
 STAGE1_IMAGE := $(BUILD_DIR)/stage1.mlbc
@@ -53,8 +53,8 @@ RESULT_PROJECTS := applications jsonReader resultMatch
 	bootstrap-root-project bootstrap-toolchain-capabilities bootstrap-architecture \
 	bootstrap-check bootstrap-build bootstrap-self-host bootstrap-fixed-point \
 	bootstrap-seed-stage bootstrap-seed-fixed-point bootstrap-seed-refresh \
-	bootstrap-smoke bootstrap-diagnostics bootstrap-generics bootstrap-oop bootstrap-oop-native \
-	bootstrap-type-applications bootstrap-ir-coverage bootstrap-ir-strict bootstrap-cfg-straight-line bootstrap-cfg-objects \
+	bootstrap-smoke bootstrap-diagnostics bootstrap-generics bootstrap-oop bootstrap-legacy-dispatch bootstrap-oop-native \
+	bootstrap-type-applications bootstrap-ir-coverage bootstrap-ir-strict bootstrap-cfg-straight-line bootstrap-cfg-objects bootstrap-cfg-references \
 	bootstrap-analysis-identity bootstrap-analysis-recovery bootstrap-analysis-syntax \
 	bootstrap-analysis-names bootstrap-analysis-visible-at bootstrap-analysis-types \
 	bootstrap-analysis-type-at bootstrap-analysis-index bootstrap-decimal-scale \
@@ -286,7 +286,17 @@ bootstrap-project-listing:
 
 # OOP contracts: interface implementations are checked statically and calls
 # through interface values dispatch to the concrete method in the Mois VM.
-bootstrap-oop: bootstrap-build
+bootstrap-legacy-dispatch: bootstrap-build
+	@set -e; for fixture in InterfaceDispatch TraitDispatch BoundForward MultiBound TypedCfgReferences; do \
+		image="$(BUILD_DIR)/$$fixture.legacy.mlbc"; \
+		$(COMPILER_BUNDLE) --legacy-mlbc bootstrap/fixtures/$$fixture.moi "$$image"; \
+		case "$$fixture" in InterfaceDispatch|TraitDispatch) expected=86 ;; *) expected=42 ;; esac; \
+		status=0; $(MOIL) run-mlbc "$$image" || status=$$?; test "$$status" = "$$expected"; \
+		status=0; $(COMPILER_BUNDLE) "$$image" run || status=$$?; test "$$status" = "$$expected"; \
+		echo "legacy dispatch ok: $$fixture (exit $$status)"; \
+	done
+
+bootstrap-oop: bootstrap-build bootstrap-legacy-dispatch
 	$(COMPILER_BUNDLE) bootstrap/fixtures/InterfaceDispatch.moi $(BUILD_DIR)/InterfaceDispatch.mlbc
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/InterfaceDispatch.mlbc run; test "$$?" -eq 86
 	$(COMPILER_BUNDLE) bootstrap/fixtures/TraitDispatch.moi $(BUILD_DIR)/TraitDispatch.mlbc
@@ -339,20 +349,12 @@ bootstrap-ir-coverage: bootstrap-build
 		esac; \
 	done > $(BUILD_DIR)/ir-coverage.raw
 	LC_ALL=C sort $(BUILD_DIR)/ir-coverage.raw > $(BUILD_DIR)/ir-coverage.txt
-ifdef BOOTSTRAP_TRIPLE
 	diff -u bootstrap/fixtures/expected/ir-coverage.txt $(BUILD_DIR)/ir-coverage.txt
-else
-	@# The predecessor-hosted compiler rejects instance reflection during lowering.
-	grep -v '^InstanceReflection ' bootstrap/fixtures/expected/ir-coverage.txt > $(BUILD_DIR)/ir-seed-expected.txt
-	diff -u $(BUILD_DIR)/ir-seed-expected.txt $(BUILD_DIR)/ir-coverage.txt
-	@status=0; $(COMPILER_BUNDLE) --ir-coverage bootstrap/fixtures/InstanceReflection.moi > $(BUILD_DIR)/ir-reflection.txt || status=$$?; test "$$status" = 2
-	grep -F 'error[MOISL3001]' $(BUILD_DIR)/ir-reflection.txt
-endif
 	@status=0; $(COMPILER_BUNDLE) --ir-coverage bootstrap/fixtures/InvalidRepeatedBounds.moi > $(BUILD_DIR)/ir-rejected.txt || status=$$?; test "$$status" = 2
 	grep -F 'error[MOISL4016]' $(BUILD_DIR)/ir-rejected.txt
 
 bootstrap-ir-strict: bootstrap-ir-coverage
-	@awk '$$2 != 0 || $$5 != "direct=0" { print; failed = 1 } END { exit failed }' $(BUILD_DIR)/ir-coverage.txt
+	@awk '$$2 != 0 || $$(NF-1) != "direct=0" { print; failed = 1 } END { exit failed }' $(BUILD_DIR)/ir-coverage.txt
 
 bootstrap-cfg-straight-line: bootstrap-build
 	@set -e; dir=$$(mktemp -d "$(BUILD_DIR)/linear.XXXXXX"); \
@@ -376,7 +378,25 @@ bootstrap-cfg-objects: bootstrap-build
 	test "$$status" = 1 && test ! -e $$dir/bad.mlbc || exit 1; \
 	grep -Fqx 'error[MOISL4023]: field is private to its declaring type at line 10, span 180..185' $$dir/error
 
-bootstrap-diagnostics: bootstrap-build bootstrap-type-applications bootstrap-ir-coverage bootstrap-cfg-straight-line bootstrap-cfg-objects
+bootstrap-cfg-references: bootstrap-build
+	@set -e; dir=$$(mktemp -d "$(BUILD_DIR)/references.XXXXXX"); \
+	for fixture in TypedCfgReferences TypedCfgGenericConstructor; do \
+		source=bootstrap/fixtures/$$fixture.moi; \
+		coverage=$$($(COMPILER_BUNDLE) --ir-coverage $$source); \
+		case "$$fixture" in TypedCfgReferences) count=5 ;; *) count=4 ;; esac; \
+		test "$$coverage" = "cfg=$$count restricted=0 direct=0 firstDirectStart=-1"; \
+		$(COMPILER_BUNDLE) $$source $$dir/$$fixture.mlbc; \
+		status=0; $(COMPILER_BUNDLE) $$dir/$$fixture.mlbc run || status=$$?; test "$$status" = 42; \
+	done; \
+	for fixture in InvalidCfgGenericWrite InvalidCfgContract InvalidGenericIndexedReceiver; do \
+		status=0; $(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $$dir/$$fixture.mlbc > $$dir/$$fixture.txt || status=$$?; \
+		test "$$status" = 1 && test ! -e $$dir/$$fixture.mlbc || exit 1; \
+	done; \
+	grep -Fqx 'error[MOISL4003]: assignment type does not match field at line 9, span 126..127' $$dir/InvalidCfgGenericWrite.txt; \
+	grep -Fqx 'error[MOISL4007]: argument type does not match parameter at line 10, span 204..205' $$dir/InvalidGenericIndexedReceiver.txt; \
+	grep -Fqx 'error[MOISL4007]: argument type does not match parameter at line 7, span 218..219' $$dir/InvalidCfgContract.txt
+
+bootstrap-diagnostics: bootstrap-build bootstrap-type-applications bootstrap-ir-coverage bootstrap-cfg-straight-line bootstrap-cfg-objects bootstrap-cfg-references
 	@for invalid in Empty Unclosed Type; do \
 		source=bootstrap/fixtures/InvalidInterpolation$$invalid.moi; \
 		status=0; $(COMPILER_BUNDLE) "$$source" $(BUILD_DIR)/invalid.mlbc > $(BUILD_DIR)/invalid$$invalid.txt || status=$$?; \
@@ -799,27 +819,35 @@ NATIVE_STAGE1_CHECK ?= required
 # Only assembly text is checked, so it runs on every CI host.
 bootstrap-target-cli: bootstrap-build
 	@dir=$(BUILD_DIR)/target-cli; mkdir -p $$dir; \
+	$(PRIVATE_SEED); export TEMP; \
+	emit_target_assembly() { \
+		output=$$1; shift; \
+		$(COMPILER_BUNDLE) $(SMOKE_SOURCE) "$$output" "$$@" > "$$output.log" 2>&1 || { \
+			echo "target CLI failed for $$*" >&2; cat "$$output.log" >&2; exit 1; \
+		}; \
+	}; \
 	$(COMPILER_BUNDLE) --help > $$dir/help.txt; \
 	tr -d '\r' < $$dir/help.txt | grep -Fq 'usage: moil --help' || exit 1; \
 	$(COMPILER_BUNDLE) > $$dir/no-args.txt; status=$$?; \
 	test "$$status" -eq 2 || { echo "no-argument exit $$status, expected 2"; exit 1; }; \
 	tr -d '\r' < $$dir/no-args.txt | grep -Fq 'usage: moil --help' || exit 1; \
 	for target in $(NATIVE_TARGETS); do \
-		$(COMPILER_BUNDLE) $(SMOKE_SOURCE) $$dir/$$target-flag.s --target $$target > /dev/null || exit 1; \
-		$(COMPILER_BUNDLE) $(SMOKE_SOURCE) $$dir/$$target-native-flag.s native --target $$target > /dev/null || exit 1; \
-		$(COMPILER_BUNDLE) $(SMOKE_SOURCE) $$dir/$$target-positional.s native $$target > /dev/null || exit 1; \
+		emit_target_assembly $$dir/$$target-flag.s --target $$target; \
+		emit_target_assembly $$dir/$$target-native-flag.s native --target $$target; \
+		emit_target_assembly $$dir/$$target-positional.s native $$target; \
 		cmp $$dir/$$target-flag.s $$dir/$$target-native-flag.s || exit 1; \
 		cmp $$dir/$$target-flag.s $$dir/$$target-positional.s || exit 1; \
+		echo "target CLI forms agree: $$target"; \
 	done; \
-	$(COMPILER_BUNDLE) $(SMOKE_SOURCE) $$dir/default.s native > /dev/null || exit 1; \
+	emit_target_assembly $$dir/default.s native; \
 	cmp $$dir/default.s $$dir/aarch64-apple-darwin-flag.s || { echo "default target is not aarch64-apple-darwin"; exit 1; }; \
 	grep -q '__TEXT' $$dir/aarch64-apple-darwin-flag.s || { echo "Mach-O sections missing"; exit 1; }; \
 	grep -q '@PAGE' $$dir/aarch64-apple-darwin-flag.s || { echo "Mach-O relocations missing"; exit 1; }; \
-	grep -q '^ *\.section \.text$$' $$dir/aarch64-unknown-linux-gnu-flag.s || { echo "ELF text section missing"; exit 1; }; \
+	awk '{ sub(/\r$$/, ""); if (/^ *\.section \.text$$/) found=1 } END { exit !found }' $$dir/aarch64-unknown-linux-gnu-flag.s || { echo "ELF text section missing"; exit 1; }; \
 	grep -q ':lo12:' $$dir/aarch64-unknown-linux-gnu-flag.s || { echo "ELF relocations missing"; exit 1; }; \
 	if grep -q '@PAGE\|__TEXT' $$dir/aarch64-unknown-linux-gnu-flag.s; then echo "Mach-O syntax in ELF output"; exit 1; fi; \
-	grep -q 'syscall' $$dir/x86_64-unknown-linux-gnu-flag.s || exit 1; \
-	grep -q '%rip' $$dir/x86_64-unknown-linux-gnu-flag.s || exit 1; \
+	grep -Fq 'syscall' $$dir/x86_64-unknown-linux-gnu-flag.s || { echo "AMD64 syscall missing"; exit 1; }; \
+	grep -Fq 'leaq Lmois_registers(%rip), %r15' $$dir/x86_64-unknown-linux-gnu-flag.s || { echo "AMD64 register setup missing"; exit 1; }; \
 	if $(COMPILER_BUNDLE) $(SMOKE_SOURCE) $$dir/unknown.s --target sparc-sun-solaris > $$dir/unknown.txt; then echo "expected unknown target failure"; exit 1; fi; \
 	tr -d '\r' < $$dir/unknown.txt | grep -Fqx "native target is unknown or unsupported" || exit 1; \
 	for args in "--target" "native --target" "bogus" "--target a b"; do \

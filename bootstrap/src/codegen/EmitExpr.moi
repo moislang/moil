@@ -32,36 +32,36 @@ func runtimeCallArity(callId: int): int {
 
 // The receiver is already on the stack. Re-evaluating a chained call
 // would duplicate its side effects.
-func emitCollectionMethod(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], callee: int, args: int): unit {
+func emitCollectionMethod(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, callee: int, args: int): unit {
     let receiverType = cx.expr_ty
     let ns = bg.nc[callee]
     let nl = bg.nd[callee]
     let argc = consCount(bg, args)
     if argc == 0 && (isWord(src, ns, nl, 3, 108, 101, 110, 0, 0, 0, 0, 0, 0, 0, 0, 0) || isWord(src, ns, nl, 6, 108, 101, 110, 103, 116, 104, 0, 0, 0, 0, 0, 0)) {
-        code.push(49)
+        stackOp(code, 49)
         cx.expr_ty = -7
         return
     }
     if argc == 1 && isWord(src, ns, nl, 4, 112, 117, 115, 104, 0, 0, 0, 0, 0, 0, 0, 0) {
         let recvType = cx.expr_ty
-        emitExpr(src, bg, cx, code, fat, fb, consFirst(bg, args))
+        emitExpr(src, bg, cx, code, consFirst(bg, args))
         if isArrayType(recvType) {
             if checkArgType(src, bg, cx, elementType(recvType), cx.expr_ty, exprStart(bg, consFirst(bg, args))) != 0 { return }
         }
-        code.push(50)
+        stackOp(code, 50)
         cx.expr_ty = -7
         return
     }
     if argc == 1 && isWord(src, ns, nl, 3, 103, 101, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0) {
-        emitExpr(src, bg, cx, code, fat, fb, consFirst(bg, args))
-        code.push(40)
+        emitExpr(src, bg, cx, code, consFirst(bg, args))
+        stackOp(code, 40)
         cx.expr_ty = 0
         if isArrayType(receiverType) { cx.expr_ty = elementType(receiverType) }
         return
     }
     if argc == 0 && isWord(src, ns, nl, 3, 112, 111, 112, 0, 0, 0, 0, 0, 0, 0, 0, 0) {
         let recvType = cx.expr_ty
-        code.push(58)
+        stackOp(code, 58)
         if isArrayType(recvType) { cx.expr_ty = elementType(recvType) }
         else { cx.expr_ty = 0 }
         return
@@ -69,7 +69,7 @@ func emitCollectionMethod(src: int[], bg: CompilerState, cx: CompilerContext, co
     fail(cx)
 }
 
-func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], callee: int, args: int, paren: int): unit {
+func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, callee: int, args: int, paren: int): unit {
     if callee < 0 {
         fail(cx)
         return
@@ -86,11 +86,11 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
         nl = bg.nd[callee]
         let recv = bg.nb[callee]
         if reflectionReceiver(src, bg, cx, recv) {
-            emitReflection(src, bg, cx, code, fat, fb, callee, args)
+            emitReflection(src, bg, cx, code, callee, args)
             return
         }
         if reflectedBinding(src, bg, recv) {
-            emitReflectedRead(src, bg, cx, code, fat, fb, callee, args)
+            emitReflectedRead(src, bg, cx, code, callee, args)
             return
         }
         if recv >= 0 && bg.nk[recv] == 4 && isWord(src, bg.na[recv], bg.nb[recv], 7, 82, 117, 110, 116, 105, 109, 101, 0, 0, 0, 0, 0) {
@@ -106,14 +106,14 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
                     fail(cx)
                     return
                 }
-                emitForward(src, bg, cx, code, fat, fb, args, 0)
+                emitForward(src, bg, cx, code, args, 0)
                 if callId == 7 && cx.expr_ty != 0 && cx.expr_ty != -3 && isIntType(cx.expr_ty) == false {
                     typeFail(src, cx, 45, exprStart(bg, consFirst(bg, args)))
                     return
                 }
-                code.push(57)
-                pushU32(code, callId)
-                pushU32(code, argc)
+                stackOp(code, 57)
+                stackArg(code, callId)
+                stackArg(code, argc)
                 cx.expr_ty = -3
                 if callId == 6 { cx.expr_ty = -7 }
                 if callId == 4 || callId == 2 { cx.expr_ty = -2 }
@@ -149,24 +149,24 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
             if input {
                 let argc = consCount(bg, args)
                 if argc != 0 { arityFail(src, cx, 0, argc, ns); return }
-                code.push(57)
-                pushU32(code, 13)
-                pushU32(code, 0)
+                stackOp(code, 57)
+                stackArg(code, 13)
+                stackArg(code, 0)
                 cx.expr_ty = -3
                 return
             }
-            emitPrint(src, bg, cx, code, fat, fb, args, which)
+            emitPrint(src, bg, cx, code, args, which)
             return
         }
     }
     if ck == 4 && hostBuiltinId(src, ns, nl) != 0 && findFunc(src, bg, ns, nl) < 0 {
         if consCount(bg, args) != 1 { fail(cx); return }
         let conversion = hostBuiltinId(src, ns, nl)
-        emitExpr(src, bg, cx, code, fat, fb, consFirst(bg, args))
+        emitExpr(src, bg, cx, code, consFirst(bg, args))
         if conversion >= 14 && cx.expr_ty != -3 { fail(cx); return }
-        code.push(57)
-        pushU32(code, conversion)
-        pushU32(code, 1)
+        stackOp(code, 57)
+        stackArg(code, conversion)
+        stackArg(code, 1)
         cx.expr_ty = match conversion {
             10 -> arrayOf(-7),
             12 -> -2,
@@ -187,10 +187,10 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
     // its root fallback (HostShim.moi), because `moil run-snbc` v0.3.0
     // refuses images that contain call 9 (ADR-0011).
     if ck == 4 && isWord(src, ns, nl, 8, 114, 101, 97, 100, 95, 100, 105, 114, 0, 0, 0, 0) && consCount(bg, args) == 1 && findFunc(src, bg, ns, nl) < 0 {
-        emitExpr(src, bg, cx, code, fat, fb, consFirst(bg, args))
-        code.push(57)
-        pushU32(code, 9)
-        pushU32(code, 1)
+        emitExpr(src, bg, cx, code, consFirst(bg, args))
+        stackOp(code, 57)
+        stackArg(code, 9)
+        stackArg(code, 1)
         cx.expr_ty = arrayOf(-7)
         return
     }
@@ -198,15 +198,15 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
         let argc = consCount(bg, args)
         if argc != 1 { arityFail(src, cx, 1, argc, ns); return }
         let path = consFirst(bg, args)
-        emitExpr(src, bg, cx, code, fat, fb, path)
+        emitExpr(src, bg, cx, code, path)
         if checkArgType(src, bg, cx, -3, cx.expr_ty, exprStart(bg, path)) != 0 { return }
-        code.push(47)
+        stackOp(code, 47)
         cx.expr_ty = arrayOf(-7)
         return
     }
     if ck == 4 && isWord(src, ns, nl, 11, 119, 114, 105, 116, 101, 95, 98, 121, 116, 101, 115, 0) && consCount(bg, args) == 2 {
-        emitForward(src, bg, cx, code, fat, fb, args, 0)
-        code.push(48)
+        emitForward(src, bg, cx, code, args, 0)
+        stackOp(code, 48)
         cx.expr_ty = -4
         return
     }
@@ -214,9 +214,9 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
         // Declared methods were resolved in scopeEmitCall. Diagnose an
         // unknown member even when its receiver has a prior analysis error.
         if scopeBuiltinName(src, ns, nl) == 0 { fail(cx); return }
-        emitExpr(src, bg, cx, code, fat, fb, bg.nb[callee])
+        emitExpr(src, bg, cx, code, bg.nb[callee])
         if cx.failed != 0 { return }
-        emitCollectionMethod(src, bg, cx, code, fat, fb, callee, args)
+        emitCollectionMethod(src, bg, cx, code, callee, args)
         return
     }
     var fn = -1
@@ -234,23 +234,23 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
         }
     }
     if fn >= 0 && genericFunctionParameters > 0 {
-        let instance = emitArgsAndInferGeneric(src, bg, cx, code, fat, fb, args, fn, tokenStart(bg, paren), bg.nd[callee])
+        let instance = emitArgsAndInferGeneric(src, bg, cx, code, args, fn, tokenStart(bg, paren), bg.nd[callee])
         if cx.failed != 0 { return }
-        code.push(33)
-        pushU32(code, irInstanceTarget(bg, cx, fn, 0, instance, tokenStart(bg, paren)))
-        pushU32(code, consCount(bg, args))
+        stackOp(code, 33)
+        stackArg(code, irInstanceTarget(bg, cx, fn, 0, instance, tokenStart(bg, paren)))
+        stackArg(code, consCount(bg, args))
         cx.expr_ty = substituteGenericType(bg, 0 - fn - 1, callResultType(bg, fn), instance)
         return
     }
     if fn >= 0 {
-        emitArgsChecked(src, bg, cx, code, fat, fb, args, fn, tokenStart(bg, paren), 0)
+        emitArgsChecked(src, bg, cx, code, args, fn, tokenStart(bg, paren), 0)
         if cx.failed != 0 { return }
-        code.push(33)
-        pushU32(code, fn)
-        pushU32(code, consCount(bg, args))
+        stackOp(code, 33)
+        stackArg(code, fn)
+        stackArg(code, consCount(bg, args))
         cx.expr_ty = callResultType(bg, fn)
     } else {
-        emitForward(src, bg, cx, code, fat, fb, args, 0)
+        emitForward(src, bg, cx, code, args, 0)
         if cx.failed != 0 { return }
         fail(cx)
         if ck == 4 && cx.analysisMode == 0 {
@@ -261,7 +261,7 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
     }
 }
 
-func emitStruct(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
+func emitStruct(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): unit {
     let ns = bg.na[nd]
     let nl = bg.nb[nd]
     let st = findStruct(src, bg, ns, nl)
@@ -295,7 +295,7 @@ func emitStruct(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
                         fail(cx)
                         return
                     } else {
-                        emitExpr(src, bg, cx, code, fat, fb, val)
+                        emitExpr(src, bg, cx, code, val)
                         if checkArgType(src, bg, cx, wanted, cx.expr_ty, exprStart(bg, val)) != 0 { return }
                     }
                 }
@@ -307,25 +307,25 @@ func emitStruct(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         i = i + 1
     }
     let si = internSpan(src, ns, nl, bg)
-    code.push(36)
-    pushU32(code, si)
-    pushU32(code, nfields)
+    stackOp(code, 36)
+    stackArg(code, si)
+    stackArg(code, nfields)
     cx.expr_ty = resultType
 }
 
-func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], lhs: int, rhs: int): unit {
+func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, lhs: int, rhs: int): unit {
     if lhs < 0 {
         fail(cx)
         return
     }
     if bg.nk[lhs] == 5 && bg.na[lhs] == 36 {
-        emitPointerAccess(src, bg, cx, code, fat, fb, lhs, rhs)
+        emitPointerAccess(src, bg, cx, code, lhs, rhs)
         return
     }
     if bg.nk[lhs] == 4 {
         let target = findLocal(src, bg, cx, bg.na[lhs], bg.nb[lhs])
         if target >= 0 { contextualConstructor(src, bg, rhs, localTypeOf(bg, cx, target)) }
-        emitExpr(src, bg, cx, code, fat, fb, rhs)
+        emitExpr(src, bg, cx, code, rhs)
         if cx.failed != 0 { return }
         let rhs_ty = cx.expr_ty
         let slot = findLocal(src, bg, cx, bg.na[lhs], bg.nb[lhs])
@@ -376,8 +376,8 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
             }
             return
         }
-        code.push(9)
-        pushU32(code, slot)
+        stackOp(code, 9)
+        stackArg(code, slot)
         if currentType == 0 {
             setLocalTy(bg, cx, slot, rhs_ty)
             cx.expr_ty = rhs_ty
@@ -385,9 +385,9 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         return
     }
     if bg.nk[lhs] == 10 {
-        emitExpr(src, bg, cx, code, fat, fb, rhs)
+        emitExpr(src, bg, cx, code, rhs)
         let rhs_ty = cx.expr_ty
-        emitExpr(src, bg, cx, code, fat, fb, bg.nb[lhs])
+        emitExpr(src, bg, cx, code, bg.nb[lhs])
         let ty = cx.expr_ty
         let st = genericTypeBase(bg, ty)
         checkFieldVisibility(src, bg, cx, st, bg.nc[lhs], bg.nd[lhs])
@@ -423,21 +423,21 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
             }
             return
         }
-        code.push(38)
-        pushU32(code, fi)
+        stackOp(code, 38)
+        stackArg(code, fi)
         cx.expr_ty = fieldType
         return
     }
     if bg.nk[lhs] == 9 {
-        emitExpr(src, bg, cx, code, fat, fb, bg.nb[lhs])
+        emitExpr(src, bg, cx, code, bg.nb[lhs])
         let arrayType = cx.expr_ty
-        emitExpr(src, bg, cx, code, fat, fb, bg.nc[lhs])
+        emitExpr(src, bg, cx, code, bg.nc[lhs])
         if cx.expr_ty != 0 && isIntType(cx.expr_ty) == false {
             typeFail(src, cx, 12, tokenStart(bg, bg.nd[lhs]))
             return
         }
         if isArrayType(arrayType) { contextualConstructor(src, bg, rhs, elementType(arrayType)) }
-        emitExpr(src, bg, cx, code, fat, fb, rhs)
+        emitExpr(src, bg, cx, code, rhs)
         let rhs_ty = cx.expr_ty
         if isArrayType(arrayType) {
             let element = elementType(arrayType)
@@ -451,7 +451,7 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
                 return
             }
         }
-        code.push(41)
+        stackOp(code, 41)
         cx.expr_ty = rhs_ty
         return
     }
@@ -472,12 +472,12 @@ func checkFieldVisibility(src: int[], bg: CompilerState, cx: CompilerContext, ow
     }
 }
 
-func emitMember(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int): unit {
+func emitMember(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): unit {
     if reflectedBinding(src, bg, bg.nb[nd]) {
         let field = bg.reflectedField
         if reflectionWord(src, bg.nc[nd], bg.nd[nd], "name") {
-            code.push(3)
-            pushU32(code, internSpan(src, bg.fd_ns[field], bg.fd_nl[field], bg))
+            stackOp(code, 3)
+            stackArg(code, internSpan(src, bg.fd_ns[field], bg.fd_nl[field], bg))
         } else if reflectionWord(src, bg.nc[nd], bg.nd[nd], "typeName") {
             let ty = substituteGenericType(bg, bg.fd_st[field], bg.fd_ty[field], bg.reflectedType)
             emitTextConstant(bg, code, textBytes(reflectionType(src, bg, ty, 0)))
@@ -485,7 +485,7 @@ func emitMember(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         cx.expr_ty = -3
         return
     }
-    emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
+    emitExpr(src, bg, cx, code, bg.nb[nd])
     let ty = cx.expr_ty
     let st = genericTypeBase(bg, ty)
     checkFieldVisibility(src, bg, cx, st, bg.nc[nd], bg.nd[nd])
@@ -495,8 +495,8 @@ func emitMember(src: int[], bg: CompilerState, cx: CompilerContext, code: int[],
         fail(cx)
         return
     }
-    code.push(37)
-    pushU32(code, fi)
+    stackOp(code, 37)
+    stackArg(code, fi)
     cx.expr_ty = substituteGenericType(bg, st, fieldTypeAt(src, bg, st, bg.nc[nd], bg.nd[nd]), ty)
 }
 
@@ -541,8 +541,8 @@ func pointerAccessMethod(src: int[], bg: CompilerState, owner: int, writing: boo
     return -1
 }
 
-func emitPointerAccess(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int, rhs: int): unit {
-    emitExpr(src, bg, cx, code, fat, fb, bg.nb[nd])
+func emitPointerAccess(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int, rhs: int): unit {
+    emitExpr(src, bg, cx, code, bg.nb[nd])
     if cx.failed != 0 { return }
     let ty = cx.expr_ty
     let start = tokenStart(bg, bg.nd[nd])
@@ -555,7 +555,7 @@ func emitPointerAccess(src: int[], bg: CompilerState, cx: CompilerContext, code:
     let result = substituteGenericType(bg, owner, callResultType(bg, target), ty)
     if rhs >= 0 {
         let expected = substituteGenericType(bg, owner, bg.par_ty[scopeParameterStart(bg, target)], ty)
-        emitExpr(src, bg, cx, code, fat, fb, rhs)
+        emitExpr(src, bg, cx, code, rhs)
         if cx.failed != 0 { return }
         if incompatibleTypes(src, bg, expected, cx.expr_ty) {
             typeFail(src, cx, 12, start)

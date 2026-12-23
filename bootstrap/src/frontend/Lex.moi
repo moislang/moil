@@ -359,3 +359,51 @@ func lexTokens(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCurs
     }
     return lx
 }
+
+// A runtime declaration that shadows a program type gets an internal name.
+// Redirect only identifier tokens in the appended unit. Strings, comments
+// and all user spans keep their original bytes.
+func isolateRuntimeTypes(src: int[], bg: CompilerState, boundary: int): unit {
+    if boundary <= 0 || boundary >= src.len() { return }
+    var first = 0
+    var declarations: int[] = []
+    while first < bg.tk.len() && bg.ts[first] < boundary {
+        let k = bg.tk[first]
+        if k == 8 || k == 50 || k == 51 || k == 52 || k == 65 {
+            if first + 1 < bg.tk.len() { declarations.push(first + 1) }
+        }
+        first = first + 1
+    }
+    var i = first
+    while i + 1 < bg.tk.len() {
+        if bg.tk[i] == 50 || bg.tk[i] == 8 {
+            let start = bg.ts[i + 1]
+            let size = bg.tn[i + 1]
+            var j = 0
+            while j < declarations.len() {
+                let token = declarations[j]
+                if spanEq(src, start, size, bg.ts[token], bg.tn[token]) {
+                    qualifyRuntimeName(src, bg, first, start, size)
+                    j = declarations.len()
+                }
+                j = j + 1
+            }
+        }
+        i = i + 1
+    }
+}
+
+func qualifyRuntimeName(src: int[], bg: CompilerState, first: int, start: int, size: int): unit {
+    let alias = src.len()
+    src.push(36)
+    var i = 0
+    while i < size { src.push(src[start + i]); i = i + 1 }
+    i = first
+    while i < bg.tk.len() {
+        if bg.tk[i] == 1 && spanEq(src, start, size, bg.ts[i], bg.tn[i]) {
+            bg.ts[i] = alias
+            bg.tn[i] = size + 1
+        }
+        i = i + 1
+    }
+}

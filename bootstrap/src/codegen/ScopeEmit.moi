@@ -38,23 +38,23 @@ func scopeLoopLeave(bg: CompilerState): unit {
     bg.lp_pos = ps
 }
 
-func scopePatchTagged(code: int[], fat: int[], fb: int[], at: int[], lv: int[], id: int): unit {
+func scopePatchTagged(code: StackPlan, at: int[], lv: int[], id: int): unit {
     var i = 0
     while i < lv.len() {
-        if lv[i] == id { patchAt(code, fat, fb, at[i]) }
+        if lv[i] == id { patchAt(code, at[i]) }
         i = i + 1
     }
 }
 
-func scopePatchBrk(code: int[], fat: int[], fb: int[], bg: CompilerState): unit {
-    scopePatchTagged(code, fat, fb, bg.brk_at, bg.brk_lv, scopeCur(bg, 0))
+func scopePatchBrk(code: StackPlan, bg: CompilerState): unit {
+    scopePatchTagged(code, bg.brk_at, bg.brk_lv, scopeCur(bg, 0))
 }
 
-func scopePatchCont(code: int[], fat: int[], fb: int[], bg: CompilerState): unit {
-    scopePatchTagged(code, fat, fb, bg.cont_at, bg.cont_lv, scopeCur(bg, 0))
+func scopePatchCont(code: StackPlan, bg: CompilerState): unit {
+    scopePatchTagged(code, bg.cont_at, bg.cont_lv, scopeCur(bg, 0))
 }
 
-func scopeEmitBreak(bg: CompilerState, cx: CompilerContext, code: int[]): unit {
+func scopeEmitBreak(bg: CompilerState, cx: CompilerContext, code: StackPlan): unit {
     if bg.lp_id.len() == 0 {
         fail(cx)
         return
@@ -64,16 +64,15 @@ func scopeEmitBreak(bg: CompilerState, cx: CompilerContext, code: int[]): unit {
     bg.brk_lv.push(scopeCur(bg, 0))
 }
 
-func scopeEmitContinue(bg: CompilerState, cx: CompilerContext, code: int[]): unit {
+func scopeEmitContinue(bg: CompilerState, cx: CompilerContext, code: StackPlan): unit {
     if bg.lp_id.len() == 0 {
         fail(cx)
         return
     }
     if scopeCur(bg, 1) == 1 {
-        code.push(30)
-        let at = code.len()
-        let off = scopeCur(bg, 2) - (at + 4)
-        pushU32(code, off)
+        stackOp(code, 30)
+        let off = scopeCur(bg, 2)
+        stackArg(code, off)
         return
     }
     let at = emitJump(code, 30)
@@ -119,31 +118,31 @@ func scopeFieldTy(src: int[], bg: CompilerState, st: int, s: int, n: int): int {
     return 0
 }
 
-func scopeEmitVariant(src: int[], bg: CompilerState, code: int[], s: int, n: int): unit {
+func scopeEmitVariant(src: int[], bg: CompilerState, code: StackPlan, s: int, n: int): unit {
     let si = internSpan(src, s, n, bg)
-    code.push(42)
-    pushU32(code, si)
-    pushU32(code, 0)
+    stackOp(code, 42)
+    stackArg(code, si)
+    stackArg(code, 0)
 }
 
-func scopeCallOp(bg: CompilerState, code: int[], fn: int, argc: int, launch: int): unit {
+func scopeCallOp(bg: CompilerState, code: StackPlan, fn: int, argc: int, launch: int): unit {
     if launch != 0 || bg.fn_pulsar[fn] != 0 {
-        code.push(54)
-        pushU32(code, fn)
-        pushU32(code, argc)
-        code.push(5)
+        stackOp(code, 54)
+        stackArg(code, fn)
+        stackArg(code, argc)
+        stackOp(code, 5)
         return
     }
     if bg.fn_async[fn] != 0 {
-        code.push(55)
+        stackOp(code, 55)
     } else {
-        code.push(33)
+        stackOp(code, 33)
     }
-    pushU32(code, fn)
-    pushU32(code, argc)
+    stackArg(code, fn)
+    stackArg(code, argc)
 }
 
-func specializedCall(bg: CompilerState, cx: CompilerContext, code: int[], fn: int, argc: int, launch: int, receiver: int, types: int, start: int): unit {
+func specializedCall(bg: CompilerState, cx: CompilerContext, code: StackPlan, fn: int, argc: int, launch: int, receiver: int, types: int, start: int): unit {
     if launch != 0 {
         let worker = irInstanceTarget(bg, cx, fn, receiver, types, start)
         scopeCallOp(bg, code, worker, argc, launch)
@@ -151,9 +150,9 @@ func specializedCall(bg: CompilerState, cx: CompilerContext, code: int[], fn: in
     }
     let target = irInstanceTarget(bg, cx, fn, receiver, types, start)
     if target == fn { scopeCallOp(bg, code, fn, argc, launch); return }
-    code.push(33)
-    pushU32(code, target)
-    pushU32(code, argc)
+    stackOp(code, 33)
+    stackArg(code, target)
+    stackArg(code, argc)
 }
 
 func scopeArgAt(bg: CompilerState, c: int, k: int): int {
@@ -167,7 +166,7 @@ func scopeArgAt(bg: CompilerState, c: int, k: int): int {
     return bg.nb[cur]
 }
 
-func scopeEmitCtor(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], st: int, requested: int, args: int, nameStart: int, parenStart: int): unit {
+func scopeEmitCtor(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, st: int, requested: int, args: int, nameStart: int, parenStart: int): unit {
     var resultType = requested
     if isGenericTypeCode(requested) && genericTypeArgCount(bg, requested) != bg.st_tp_count[st] {
         typeFail(src, cx, 46, nameStart)
@@ -208,7 +207,7 @@ func scopeEmitCtor(src: int[], bg: CompilerState, cx: CompilerContext, code: int
         }
         while index < count {
             let argument = scopeArgAt(bg, args, index)
-            emitExpr(src, bg, cx, code, fat, fb, argument)
+            emitExpr(src, bg, cx, code, argument)
             if cx.failed != 0 { return }
             var wanted = 0
             if ctor >= 0 { wanted = paramTypeAt(bg, ctor, index) }
@@ -220,9 +219,9 @@ func scopeEmitCtor(src: int[], bg: CompilerState, cx: CompilerContext, code: int
             if ctor >= 0 {
                 let slot = addLocalWith(bg, cx, 0, 0, cx.expr_ty, 0)
                 if cx.failed != 0 { return }
-                code.push(9)
-                pushU32(code, slot)
-                code.push(6)
+                stackOp(code, 9)
+                stackArg(code, slot)
+                stackOp(code, 6)
             }
             index = index + 1
         }
@@ -236,13 +235,13 @@ func scopeEmitCtor(src: int[], bg: CompilerState, cx: CompilerContext, code: int
                     let arg = scopeArgAt(bg, args, argi)
                     let wanted = substituteGenericType(bg, st, bg.fd_ty[i], resultType)
                     contextualConstructor(src, bg, arg, wanted)
-                    emitExpr(src, bg, cx, code, fat, fb, arg)
+                    emitExpr(src, bg, cx, code, arg)
                     if checkArgType(src, bg, cx, wanted, cx.expr_ty, exprStart(bg, arg)) != 0 { return }
                 }
                 argi = argi + 1
             } else {
                 if bg.fd_init[i] >= 0 {
-                    emitExpr(src, bg, cx, code, fat, fb, bg.fd_init[i])
+                    emitExpr(src, bg, cx, code, bg.fd_init[i])
                 } else {
                     emitDefault(bg, code, substituteGenericType(bg, st, bg.fd_ty[i], resultType))
                 }
@@ -256,27 +255,27 @@ func scopeEmitCtor(src: int[], bg: CompilerState, cx: CompilerContext, code: int
         return
     }
     let si = internSpan(src, bg.st_ns[st], bg.st_nl[st], bg)
-    code.push(36)
-    pushU32(code, si)
-    pushU32(code, nfields)
+    stackOp(code, 36)
+    stackArg(code, si)
+    stackArg(code, nfields)
     if ctor >= 0 {
         // DUP keeps the object below the receiver and arguments. Drop only
         // the unit result, leaving the initialized object on the stack.
-        code.push(7)
+        stackOp(code, 7)
         if infer {
             var slot = base
             while slot < cx.locals {
-                code.push(8)
-                pushU32(code, slot)
+                stackOp(code, 8)
+                stackArg(code, slot)
                 slot = slot + 1
             }
             cx.locals = base
         } else {
-            emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, ctor, parenStart, resultType, 0, 0)
+            emitArgsCheckedForInstance(src, bg, cx, code, args, ctor, parenStart, resultType, 0, 0)
         }
         if cx.failed != 0 { return }
         specializedCall(bg, cx, code, ctor, bg.fn_ar[ctor], 0, resultType, 0, parenStart)
-        code.push(6)
+        stackOp(code, 6)
     }
     cx.expr_ty = resultType
 }
@@ -311,7 +310,7 @@ func scopeBuiltinName(src: int[], s: int, n: int): int {
     return 0
 }
 
-func emitInstanceMethod(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int, launch: int, ty: int, st: int, m: int, onStack: bool): int {
+func emitInstanceMethod(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int, launch: int, ty: int, st: int, m: int, onStack: bool): int {
     let callee = bg.nb[nd]
     let args = bg.nc[nd]
     let parenStart = tokenStart(bg, bg.nd[nd])
@@ -343,22 +342,22 @@ func emitInstanceMethod(src: int[], bg: CompilerState, cx: CompilerContext, code
         if launch != 0 && bg.activeInstance < 0 && irClosedType(bg, ty, 0) == false &&
            flowLibraryType(src, bg, cx, st, "FlowBatch") && cx.owner >= 0 &&
            flowLibraryType(src, bg, cx, cx.owner, "Flow") {
-            code.push(52)
+            stackOp(code, 52)
             cx.expr_ty = -4
             return 1
         }
         checkTaskCapture(src, bg, cx, ty, rs, rn)
         if cx.failed != 0 { return 1 }
     }
-    if onStack == false { emitExpr(src, bg, cx, code, fat, fb, recv) }
-    let methodInstance = emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, m, parenStart, ty, launch, irActiveType(bg, bg.na[callee]))
+    if onStack == false { emitExpr(src, bg, cx, code, recv) }
+    let methodInstance = emitArgsCheckedForInstance(src, bg, cx, code, args, m, parenStart, ty, launch, irActiveType(bg, bg.na[callee]))
     if cx.failed != 0 { return 1 }
     // Interface (2) and trait (4) receivers dispatch dynamically by method name.
     if bg.st_kind[st] == 2 || bg.st_kind[st] == 4 {
-        if launch != 0 || bg.fn_pulsar[m] != 0 { code.push(60) } else { code.push(59) }
-        pushU32(code, internSpan(src, ns, nl, bg))
-        pushU32(code, consCount(bg, args) + 1)
-        if launch != 0 || bg.fn_pulsar[m] != 0 { code.push(5) }
+        if launch != 0 || bg.fn_pulsar[m] != 0 { stackOp(code, 60) } else { stackOp(code, 59) }
+        stackArg(code, internSpan(src, ns, nl, bg))
+        stackArg(code, consCount(bg, args) + 1)
+        if launch != 0 || bg.fn_pulsar[m] != 0 { stackOp(code, 5) }
         let result = substituteGenericType(bg, st, callResultType(bg, m), ty)
         cx.expr_ty = substituteGenericType(bg, 0 - m - 1, result, methodInstance)
         return 1
@@ -371,7 +370,13 @@ func emitInstanceMethod(src: int[], bg: CompilerState, cx: CompilerContext, code
     return 1
 }
 
-func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int, launch: int): int {
+func computedReceiver(kind: int): bool {
+    return match kind {
+        7 -> true, 9 -> true, 10 -> true, 11 -> true, 62 -> true, _ -> false
+    }
+}
+
+func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int, launch: int): int {
     let callee = bg.nb[nd]
     let args = bg.nc[nd]
     let parenStart = tokenStart(bg, bg.nd[nd])
@@ -381,7 +386,7 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
         if args < 0 && launch == 0 && bg.na[callee] == 0 && bg.nb[callee] >= 0 && bg.nk[bg.nb[callee]] == 7 &&
            (reflectionWord(src, bg.nc[callee], bg.nd[callee], "len") || reflectionWord(src, bg.nc[callee], bg.nd[callee], "length")) &&
            foldReflectionList(src, bg, cx, code, bg.nb[callee], -2) { return 1 }
-        if emitInstanceReflection(src, bg, cx, code, fat, fb, nd, launch) { return 1 }
+        if emitInstanceReflection(src, bg, cx, code, nd, launch) { return 1 }
         let ns = bg.nc[callee]
         let nl = bg.nd[callee]
         // A declared method such as Box.get() takes precedence over array
@@ -408,7 +413,7 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
                             return 1
                         }
                         if arityMismatch(src, bg, cx, m, consCount(bg, args), 0, ns) != 0 { return 1 }
-                        let methodInstance = emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, m, parenStart, st + 1, launch, irActiveType(bg, bg.na[callee]))
+                        let methodInstance = emitArgsCheckedForInstance(src, bg, cx, code, args, m, parenStart, st + 1, launch, irActiveType(bg, bg.na[callee]))
                         if cx.failed != 0 { return 1 }
                         specializedCall(bg, cx, code, m, consCount(bg, args), launch, 0, methodInstance, parenStart)
                         cx.expr_ty = substituteGenericType(bg, 0 - m - 1, callResultType(bg, m), methodInstance)
@@ -461,11 +466,11 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
                     }
                     if st >= 0 && st < bg.st_kind.len() {
                         let methodId = flowOverload(src, bg, cx, st, ns, nl, args, m)
-                        if emitIntegerFlow(src, bg, cx, code, fat, fb, nd, launch, ty, st, false) { return 1 }
-                        if methodId >= 0 { return emitInstanceMethod(src, bg, cx, code, fat, fb, nd, launch, ty, st, methodId, false) }
+                        if emitIntegerFlow(src, bg, cx, code, nd, launch, ty, st, false) { return 1 }
+                        if methodId >= 0 { return emitInstanceMethod(src, bg, cx, code, nd, launch, ty, st, methodId, false) }
                         let factory = flowFactory(src, bg, ty, ns, nl)
                         if factory >= 0 && args < 0 && launch == 0 {
-                            emitExpr(src, bg, cx, code, fat, fb, recv)
+                            emitExpr(src, bg, cx, code, recv)
                             emitFlowFactory(src, bg, cx, code, factory, ty, ns)
                             return 1
                         }
@@ -473,8 +478,8 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
                 }
             }
         }
-        if recv >= 0 && (bg.nk[recv] == 7 || bg.nk[recv] == 10 || bg.nk[recv] == 62) {
-            emitExpr(src, bg, cx, code, fat, fb, recv)
+        if recv >= 0 && computedReceiver(bg.nk[recv]) {
+            emitExpr(src, bg, cx, code, recv)
             if cx.failed != 0 { return 1 }
             let ty = cx.expr_ty
             let st = genericTypeBase(bg, ty)
@@ -482,8 +487,8 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
                 let m = scopeFindMethod(src, bg, st, ns, nl)
                 if st >= 0 && st < bg.st_kind.len() {
                     let methodId = flowOverload(src, bg, cx, st, ns, nl, args, m)
-                    if emitIntegerFlow(src, bg, cx, code, fat, fb, nd, launch, ty, st, true) { return 1 }
-                    if methodId >= 0 { return emitInstanceMethod(src, bg, cx, code, fat, fb, nd, launch, ty, st, methodId, true) }
+                    if emitIntegerFlow(src, bg, cx, code, nd, launch, ty, st, true) { return 1 }
+                    if methodId >= 0 { return emitInstanceMethod(src, bg, cx, code, nd, launch, ty, st, methodId, true) }
                     let factory = flowFactory(src, bg, ty, ns, nl)
                     if factory >= 0 && args < 0 && launch == 0 {
                         emitFlowFactory(src, bg, cx, code, factory, ty, ns)
@@ -493,7 +498,7 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
             }
             if bg.na[callee] != 0 { typeFail(src, cx, 46, ns); cx.error_end = parenStart; return 1 }
             if launch != 0 { fail(cx); return 1 }
-            emitCollectionMethod(src, bg, cx, code, fat, fb, callee, args)
+            emitCollectionMethod(src, bg, cx, code, callee, args)
             return 1
         }
         if reflectionReceiver(src, bg, cx, recv) { return 0 }
@@ -510,7 +515,7 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
             let fn = findFunc(src, bg, ns, nl)
             if fn < 0 { fail(cx); return 1 }
             if arityMismatch(src, bg, cx, fn, consCount(bg, args), 0, ns) != 0 { return 1 }
-            emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, fn, parenStart, 0, launch, instance)
+            emitArgsCheckedForInstance(src, bg, cx, code, args, fn, parenStart, 0, launch, instance)
             if cx.failed != 0 { return 1 }
             specializedCall(bg, cx, code, fn, consCount(bg, args), launch, 0, instance, parenStart)
             cx.expr_ty = substituteGenericType(bg, 0 - fn - 1, callResultType(bg, fn), instance)
@@ -519,7 +524,7 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
         if launch != 0 { fail(cx); return 1 }
         let st = genericBase
         if st >= bg.st_kind.len() || bg.st_kind[st] == 3 { fail(cx); return 1 }
-        scopeEmitCtor(src, bg, cx, code, fat, fb, st, instance, args, ns, parenStart)
+        scopeEmitCtor(src, bg, cx, code, st, instance, args, ns, parenStart)
         return 1
     }
     if ck != 4 { return 0 }
@@ -528,7 +533,7 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
     let callableSlot = findLocal(src, bg, cx, ns, nl)
     if callableSlot >= 0 && localTypeOf(bg, cx, callableSlot) >= 7000000 {
         if launch != 0 { fail(cx); return 1 }
-        emitInvocation(src, bg, cx, code, fat, fb, callableSlot, args, ns)
+        emitInvocation(src, bg, cx, code, callableSlot, args, ns)
         return 1
     }
     if scopeBuiltinName(src, ns, nl) != 0 { return 0 }
@@ -536,7 +541,7 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
     if fn >= 0 {
         if bg.fn_async[fn] == 0 && bg.fn_pulsar[fn] == 0 && launch == 0 { return 0 }
         if arityMismatch(src, bg, cx, fn, consCount(bg, args), 0, ns) != 0 { return 1 }
-        emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, fn, parenStart, 0, launch, 0)
+        emitArgsCheckedForInstance(src, bg, cx, code, args, fn, parenStart, 0, launch, 0)
         if cx.failed != 0 { return 1 }
         scopeCallOp(bg, code, fn, consCount(bg, args), launch)
         cx.expr_ty = callResultType(bg, fn)
@@ -547,7 +552,7 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
     if st >= 0 && bg.st_kind[st] != 3 {
         var resultType = st + 1
         if isGenericTypeCode(bg.nc[callee]) { resultType = bg.nc[callee] }
-        scopeEmitCtor(src, bg, cx, code, fat, fb, st, resultType, args, ns, parenStart)
+        scopeEmitCtor(src, bg, cx, code, st, resultType, args, ns, parenStart)
         return 1
     }
     if scopeVariantEn(src, bg, ns, nl) >= 0 && consCount(bg, args) == 0 {
@@ -559,7 +564,7 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
         let m = scopeFindMethod(src, bg, cx.owner, ns, nl)
         if m >= 0 && bg.fn_static[m] != 0 {
             if arityMismatch(src, bg, cx, m, consCount(bg, args), 0, ns) != 0 { return 1 }
-            let methodInstance = emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, m, parenStart, cx.owner + 1, launch, 0)
+            let methodInstance = emitArgsCheckedForInstance(src, bg, cx, code, args, m, parenStart, cx.owner + 1, launch, 0)
             if cx.failed != 0 { return 1 }
             specializedCall(bg, cx, code, m, consCount(bg, args), launch, 0, methodInstance, parenStart)
             cx.expr_ty = substituteGenericType(bg, 0 - m - 1, callResultType(bg, m), methodInstance)
@@ -567,14 +572,14 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
         }
         if m >= 0 {
             if arityMismatch(src, bg, cx, m, consCount(bg, args) + 1, 1, ns) != 0 { return 1 }
-            code.push(8)
-            pushU32(code, 0)
+            stackOp(code, 8)
+            stackArg(code, 0)
             if launch != 0 || bg.fn_pulsar[m] != 0 {
                 checkTaskCapture(src, bg, cx, cx.owner + 1, ns, nl)
                 if cx.failed != 0 { return 1 }
             }
             let selfType = localTypeOf(bg, cx, 0)
-            let types = emitArgsCheckedForInstance(src, bg, cx, code, fat, fb, args, m, parenStart, selfType, launch, 0)
+            let types = emitArgsCheckedForInstance(src, bg, cx, code, args, m, parenStart, selfType, launch, 0)
             if cx.failed != 0 { return 1 }
             specializedCall(bg, cx, code, m, consCount(bg, args) + 1, launch, selfType, types, parenStart)
             let outer = substituteGenericType(bg, cx.owner, callResultType(bg, m), selfType)
@@ -585,7 +590,7 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int
     return 0
 }
 
-func scopeEmitEnumMember(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], nd: int): int {
+func scopeEmitEnumMember(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): int {
     if bg.nk[nd] != 10 { return 0 }
     let lhs = bg.nb[nd]
     if lhs < 0 || bg.nk[lhs] != 4 { return 0 }
@@ -632,7 +637,7 @@ func releaseSource(src: int[], bg: CompilerState, cx: CompilerContext, nd: int):
 
 // Release in reverse declaration order. A transferred binding contains
 // unit. Preserve any return value already below the cleanup calls.
-func releaseBindings(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], first: int, returned: int): unit {
+func releaseBindings(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, first: int, returned: int): unit {
     if bg.impl_owner.len() == 0 { return }
     var slot = cx.locals
     while slot > first {
@@ -640,16 +645,16 @@ func releaseBindings(src: int[], bg: CompilerState, cx: CompilerContext, code: i
         if slot != returned {
             let target = releaseMethod(src, bg, localTypeOf(bg, cx, slot))
             if target >= 0 {
-                code.push(8)
-                pushU32(code, slot)
-                code.push(5)
-                code.push(25)
+                stackOp(code, 8)
+                stackArg(code, slot)
+                stackOp(code, 5)
+                stackOp(code, 25)
                 let skip = emitJump(code, 31)
-                code.push(8)
-                pushU32(code, slot)
+                stackOp(code, 8)
+                stackArg(code, slot)
                 scopeCallOp(bg, code, target, 1, 0)
-                code.push(6)
-                patchAt(code, fat, fb, skip)
+                stackOp(code, 6)
+                patchAt(code, skip)
             }
         }
     }
@@ -763,7 +768,7 @@ func flowOverload(src: int[], bg: CompilerState, cx: CompilerContext, st: int, n
     return original
 }
 
-func emitFlowFactory(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], factory: int, ty: int, ns: int): unit {
+func emitFlowFactory(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, factory: int, ty: int, ns: int): unit {
     let owner = 0 - factory - 1
     var keys: int[] = []
     var values: int[] = []
@@ -778,7 +783,7 @@ func emitFlowFactory(src: int[], bg: CompilerState, cx: CompilerContext, code: i
 }
 
 // Bridge the original nominal callbacks and numeric operations only on Flow<int>.
-func emitIntegerFlow(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], nd: int, launch: int, ty: int, st: int, onStack: bool): bool {
+func emitIntegerFlow(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int, launch: int, ty: int, st: int, onStack: bool): bool {
     if reflectionWord(src, bg.st_ns[st], bg.st_nl[st], "Flow") == false || genericTypeArg(bg, ty, 0) != -7 { return false }
     let callee = bg.nb[nd]
     let ns = bg.nc[callee]
@@ -806,9 +811,9 @@ func emitIntegerFlow(src: int[], bg: CompilerState, cx: CompilerContext, code: i
         if owner >= 0 && reflectionWord(src, bg.fn_ns[fn], bg.fn_nl[fn], "fromFlow") && reflectionWord(src, bg.st_ns[owner], bg.st_nl[owner], "IntFlow") && paramTypeAt(bg, fn, 0) == ty {
             let target = flowOverload(src, bg, cx, owner, ns, nl, args, scopeFindMethod(src, bg, owner, ns, nl))
             if target < 0 { return false }
-            if onStack == false { emitExpr(src, bg, cx, code, fat, fb, bg.nb[callee]) }
+            if onStack == false { emitExpr(src, bg, cx, code, bg.nb[callee]) }
             scopeCallOp(bg, code, fn, 1, 0)
-            emitInstanceMethod(src, bg, cx, code, fat, fb, nd, launch, callResultType(bg, fn), owner, target, true)
+            emitInstanceMethod(src, bg, cx, code, nd, launch, callResultType(bg, fn), owner, target, true)
             return true
         }
         fn = fn + 1

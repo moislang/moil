@@ -2,6 +2,7 @@ package mois.compiler.app
 import mois.compiler.analysis
 import mois.compiler.analysis.result
 import mois.compiler.core
+import mois.compiler.codegen
 import mois.compiler.ir
 
 // Reuse the empty compiler state to exercise malformed IR that cannot be
@@ -27,21 +28,46 @@ func verifyObjectFixtures(state: CompilerState): int {
     state.fieldSlots[2] = 1
     var stack: int[] = [-2, -7]
     var owners: int[] = [0, 0]
-    let create = TypedCfgOp(17, 0, 1, 0)
+    let create = TypedCfgOp(17, 0, 1, 0, -1)
     if cfgVerifyObject(state, 0, create, stack, owners, 1) >= 0 { return 22 }
     if cfgVerifyObject(state, 0, create, stack, owners, 2) != 1 { return 23 }
     if stack[0] != 1 || owners[0] != 1 { return 24 }
-    let wrongOwner = TypedCfgOp(18, 1, -7, 0)
+    let wrongOwner = TypedCfgOp(18, 1, -7, 0, -1)
     if cfgVerifyObject(state, 0, wrongOwner, stack, owners, 1) >= 0 { return 25 }
-    let read = TypedCfgOp(18, 2, -7, 0)
+    let read = TypedCfgOp(18, 2, -7, 0, -1)
     if cfgVerifyObject(state, 0, read, stack, owners, 1) != 1 { return 26 }
     if stack[0] != -7 || owners[0] != 0 { return 27 }
     stack[1] = 1
     owners[1] = 2
-    let write = TypedCfgOp(19, 0, -2, 0)
+    let write = TypedCfgOp(19, 0, -2, 0, -1)
     if cfgVerifyObject(state, 0, write, stack, owners, 2) >= 0 { return 28 }
     stack[0] = -2
     if cfgVerifyObject(state, 0, write, stack, owners, 2) != 1 { return 29 }
+    state.constructors.push(0)
+    state.fn_own[0] = 1
+    state.fn_ns.push(0)
+    state.fn_static.push(0)
+    state.fn_return_ty.push(-4)
+    state.fn_ar.push(2)
+    state.par_fn.push(0)
+    state.par_ty.push(-7)
+    state.fd_init.push(-1)
+    state.fd_init.push(-1)
+    state.fd_init.push(-1)
+    let transfer = TypedCfgOp(26, 1, -7, 0, 1)
+    if cfgVerifyTransfer(state, 0, transfer) == false { return 30 }
+    if cfgVerifyTransfer(state, 0, TypedCfgOp(26, 1, -7, 0, 2)) { return 31 }
+    if cfgVerifyTransfer(state, 0, TypedCfgOp(26, 2, -7, 0, 1)) { return 32 }
+    var bytes: int[] = [65]
+    let reserve = TypedCfgOp(23, 0, 2, 0, -1)
+    let finish = TypedCfgOp(24, 0, 2, 0, -1)
+    if cfgVerifyReference(bytes, state, reserve, stack, owners, 0) != 1 { return 33 }
+    if cfgSlotMatches(state, stack, owners, 0, 2) { return 34 }
+    if cfgVerifyReference(bytes, state, finish, stack, owners, 2) >= 0 { return 35 }
+    stack[1] = -7
+    owners[1] = 0
+    if cfgVerifyReference(bytes, state, finish, stack, owners, 2) != 1 { return 36 }
+    if cfgVerifyReference(bytes, state, finish, stack, owners, 2) >= 0 { return 37 }
     return 42
 }
 
@@ -86,7 +112,7 @@ func main(): int {
         par_ty: [], pool_b: [], pool_s: [], pool_n: [], allc: [],
         fn_own: [], fn_async: [], fn_pulsar: [], fn_static: [], constructors: [], fn_return_ty: [],
         st_kind: [], st_tp_count: [], typeApplications: [], ti_base: [], ti_arg_start: [], ti_arg_count: [],
-        emittedCfg: 0, emittedRestricted: 0, emittedDirect: 0, firstDirectStart: -1,
+        emittedCfg: 0, emittedRestricted: 0, emittedStack: 0, legacyDispatch: false, emittedDirect: 0, firstDirectStart: -1,
         ti_arg: [], impl_owner: [], impl_ns: [], impl_nl: [], fd_init: [], privateFields: [],
         va_ns: [], va_nl: [], va_en: [], lp_id: [], lp_known: [],
         lp_pos: [], loopLocals: [], brk_at: [], brk_lv: [], cont_at: [], cont_lv: [],
@@ -103,5 +129,36 @@ func main(): int {
     if independent.diagnosticCodes.len() != 2 { return 10 }
     if independent.diagnosticCodes[0] != 4001 || independent.diagnosticCodes[1] != 8001 { return 11 }
     if independent.diagnosticSeverities[0] != 1 || independent.diagnosticSeverities[1] != 2 { return 12 }
+    let checked = verifyStackFixtures(state, newStackPlan())
+    if checked != 42 { return checked }
     return verifyObjectFixtures(state)
+}
+
+func verifyStackFixtures(state: CompilerState, plan: StackPlan): int {
+    stackOp(plan, 4)
+    stackArg(plan, 1)
+    let branch = emitJump(plan, 31)
+    stackOp(plan, 1)
+    stackArg(plan, 42)
+    let done = emitJump(plan, 30)
+    patchAt(plan, branch)
+    stackOp(plan, 1)
+    stackArg(plan, 0)
+    patchAt(plan, done)
+    stackOp(plan, 35)
+    let valid = verifyStackPlan(state, plan, 0)
+    if !valid { return 38 }
+    plan.first[branch] = 5
+    if verifyStackPlan(state, plan, 0) { return 39 }
+    plan.first[branch] = 4
+    plan.kinds[4] = 4
+    if verifyStackPlan(state, plan, 0) { return 40 }
+    plan.kinds[4] = 1
+    plan.kinds[0] = 1
+    if verifyStackPlan(state, plan, 0) { return 41 }
+    plan.kinds[0] = 4
+    plan.first[branch] = 6
+    var image: int[] = []
+    if serializePlan(state, 0, plan, image) || image.len() != 0 { return 43 }
+    return 42
 }

@@ -188,30 +188,6 @@ func typesClash(want: int, got: int): bool {
     return true
 }
 
-func implementsContract(src: int[], bg: CompilerState, contractType: int, concreteType: int): bool {
-    if contractType <= 0 || concreteType <= 0 { return false }
-    let contract = genericTypeBase(bg, contractType)
-    let concrete = genericTypeBase(bg, concreteType)
-    if contract < 0 || concrete < 0 || contract >= bg.st_kind.len() || concrete >= bg.st_kind.len() { return false }
-    if bg.st_kind[concrete] != 1 || (bg.st_kind[contract] != 2 && bg.st_kind[contract] != 4) { return false }
-    var implementation = 0
-    while implementation < bg.impl_owner.len() {
-        if bg.impl_owner[implementation] == concrete {
-            let implemented = findStruct(src, bg, bg.impl_ns[implementation], bg.impl_nl[implementation])
-            if implemented == contract {
-                var argument = 0
-                while argument < genericTypeArgCount(bg, contractType) {
-                    if genericTypeArg(bg, contractType, argument) != genericTypeArg(bg, concreteType, argument) { return false }
-                    argument = argument + 1
-                }
-                return true
-            }
-        }
-        implementation = implementation + 1
-    }
-    return false
-}
-
 func incompatibleTypes(src: int[], bg: CompilerState, want: int, got: int): bool {
     if got >= 7000000 || want >= 7000000 {
         if want == got || want == 0 { return false }
@@ -359,14 +335,14 @@ func checkTaskArgument(src: int[], bg: CompilerState, cx: CompilerContext, argum
     checkTaskCapture(src, bg, cx, cx.expr_ty, exprStart(bg, argument), length)
 }
 
-func emitArgsChecked(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], args: int, fn: int, start: int, launch: int): unit {
+func emitArgsChecked(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, args: int, fn: int, start: int, launch: int): unit {
     let argc = consCount(bg, args)
     var i = 0
     while i < argc {
         let arg = scopeArgAt(bg, args, i)
         let wanted = paramTypeAt(bg, fn, i)
         contextualConstructor(src, bg, arg, wanted)
-        emitExpr(src, bg, cx, code, fat, fb, arg)
+        emitExpr(src, bg, cx, code, arg)
         if cx.failed != 0 { return }
         if checkArgType(src, bg, cx, wanted, cx.expr_ty, exprStart(bg, arg)) != 0 { return }
         if launch != 0 || bg.fn_pulsar[fn] != 0 {
@@ -377,7 +353,7 @@ func emitArgsChecked(src: int[], bg: CompilerState, cx: CompilerContext, code: i
     }
 }
 
-func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], args: int, fn: int, start: int, instance: int, launch: int, explicitTypes: int): int {
+func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, args: int, fn: int, start: int, instance: int, launch: int, explicitTypes: int): int {
     let argc = consCount(bg, args)
     let methodScope = 0 - fn - 1
     var genericCount = 0
@@ -408,7 +384,7 @@ func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerConte
         var wanted = substituteGenericType(bg, methodScope, classType, explicitTypes)
         if explicitTypes == 0 && wanted >= 7000000 { wanted = partialSignature(bg, methodScope, wanted, keys, inferredValues) }
         contextualConstructor(src, bg, arg, wanted)
-        emitExpr(src, bg, cx, code, fat, fb, arg)
+        emitExpr(src, bg, cx, code, arg)
         if cx.failed != 0 { return 0 }
         if genericCount > 0 && explicitTypes == 0 {
             if inferGenericType(src, bg, methodScope, wanted, cx.expr_ty, keys, inferredValues) == 0 {
@@ -425,63 +401,6 @@ func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerConte
     if explicitTypes != 0 { return explicitTypes }
     if genericCount == 0 { return 0 }
     return finishInference(src, bg, cx, methodScope, genericCount, keys, inferredValues, start)
-}
-
-func typeParameterIndex(bg: CompilerState, owner: int, ty: int): int {
-    var parameter = 0
-    var index = 0
-    while index < bg.tp_scope.len() {
-        if bg.tp_scope[index] == owner {
-            if bg.tp_ty[index] == ty { return parameter }
-            parameter = parameter + 1
-        }
-        index = index + 1
-    }
-    return -1
-}
-
-func genericTypeSatisfiesBound(src: int[], bg: CompilerState, bound: int, ty: int): bool {
-    if ty >= 1000000 && ty < 2000000 {
-        var parameter = 0
-        while parameter < bg.tp_ty.len() {
-            if bg.tp_ty[parameter] == ty {
-                if bg.tp_bound[parameter] == bound { return true }
-                var extra = 0
-                while extra < bg.tp_extra_param.len() {
-                    if bg.tp_extra_param[extra] == parameter && bg.tp_extra_bound[extra] == bound { return true }
-                    extra = extra + 1
-                }
-                return false
-            }
-            parameter = parameter + 1
-        }
-        return false
-    }
-    return implementsContract(src, bg, bound, ty)
-}
-
-func genericArgumentSatisfiesBounds(src: int[], bg: CompilerState, declaration: int, ty: int): bool {
-    let bound = bg.tp_bound[declaration]
-    if bound > 0 && genericTypeSatisfiesBound(src, bg, bound, ty) == false { return false }
-    var extra = 0
-    while extra < bg.tp_extra_param.len() {
-        if bg.tp_extra_param[extra] == declaration && genericTypeSatisfiesBound(src, bg, bg.tp_extra_bound[extra], ty) == false { return false }
-        extra = extra + 1
-    }
-    return true
-}
-
-func genericInstanceSatisfiesBounds(src: int[], bg: CompilerState, owner: int, instance: int): bool {
-    var parameter = 0
-    var declaration = 0
-    while declaration < bg.tp_scope.len() {
-        if bg.tp_scope[declaration] == owner {
-            if genericArgumentSatisfiesBounds(src, bg, declaration, genericTypeArg(bg, instance, parameter)) == false { return false }
-            parameter = parameter + 1
-        }
-        declaration = declaration + 1
-    }
-    return true
 }
 
 func inferGenericType(src: int[], bg: CompilerState, owner: int, want: int, got: int, keys: int[], values: int[]): int {
@@ -528,7 +447,7 @@ func inferGenericType(src: int[], bg: CompilerState, owner: int, want: int, got:
     return 1
 }
 
-func emitArgsAndInferGeneric(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], args: int, fn: int, start: int, expected: int): int {
+func emitArgsAndInferGeneric(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, args: int, fn: int, start: int, expected: int): int {
     let owner = 0 - fn - 1
     var parameterCount = 0
     var index = 0
@@ -545,7 +464,7 @@ func emitArgsAndInferGeneric(src: int[], bg: CompilerState, cx: CompilerContext,
         let arg = scopeArgAt(bg, args, index)
         let expectedArg = paramTypeAt(bg, fn, index)
         if expectedArg >= 7000000 { contextualConstructor(src, bg, arg, partialSignature(bg, owner, expectedArg, keys, inferredValues)) }
-        emitExpr(src, bg, cx, code, fat, fb, arg)
+        emitExpr(src, bg, cx, code, arg)
         if cx.failed != 0 { return 0 }
         if inferGenericType(src, bg, owner, paramTypeAt(bg, fn, index), cx.expr_ty, keys, inferredValues) == 0 {
             typeFail(src, cx, 10, start)

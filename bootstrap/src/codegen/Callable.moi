@@ -85,7 +85,7 @@ func captureAllowed(src: int[], bg: CompilerState, ty: int): bool {
     return true
 }
 
-func emitCallable(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], def: CallableBody): unit {
+func emitCallable(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, def: CallableBody): unit {
     let item = CallableBody(def.signature, def.body, def.named, def.names, def.first, def.end, emptyIndices(), emptyIndices(), emptyIndices(), 0)
     var p = 0
     while p < signatureParameters(bg.signatures[item.signature - 7000000]).len() {
@@ -114,8 +114,8 @@ func emitCallable(src: int[], bg: CompilerState, cx: CompilerContext, code: int[
                     if captureAllowed(src, bg, ty) == false { typeFail(src, cx, 53, bg.ts[i]); cx.error_end = bg.ts[i] + bg.tn[i]; return }
                     item.captures.push(i)
                     item.types.push(ty)
-                    code.push(8)
-                    pushU32(code, slot)
+                    stackOp(code, 8)
+                    stackArg(code, slot)
                 }
             }
         }
@@ -142,33 +142,33 @@ func emitCallable(src: int[], bg: CompilerState, cx: CompilerContext, code: int[
     cx.owner = savedOwner
     cx.decl_owner = savedDecl
     if cx.failed != 0 { return }
-    code.push(36)
-    pushU32(code, internBytes(textBytes(closureName(bg.closures.len())), bg))
-    pushU32(code, item.captures.len())
+    stackOp(code, 36)
+    stackArg(code, internBytes(textBytes(closureName(bg.closures.len())), bg))
+    stackArg(code, item.captures.len())
     bg.closures.push(item)
     cx.expr_ty = item.signature
 }
 
-func emitInvocation(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], slot: int, args: int, start: int): unit {
+func emitInvocation(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, slot: int, args: int, start: int): unit {
     let index = localTypeOf(bg, cx, slot) - 7000000
     let count = consCount(bg, args)
     if count != signatureParameters(bg.signatures[index]).len() {
         arityFail(src, cx, signatureParameters(bg.signatures[index]).len(), count, start)
         return
     }
-    code.push(8)
-    pushU32(code, slot)
+    stackOp(code, 8)
+    stackArg(code, slot)
     var i = 0
     while i < signatureParameters(bg.signatures[index]).len() {
         let arg = scopeArgAt(bg, args, i)
         contextualConstructor(src, bg, arg, signatureParameters(bg.signatures[index])[i])
-        emitExpr(src, bg, cx, code, fat, fb, arg)
+        emitExpr(src, bg, cx, code, arg)
         if cx.failed != 0 || checkArgType(src, bg, cx, signatureParameters(bg.signatures[index])[i], cx.expr_ty, exprStart(bg, arg)) != 0 { return }
         i = i + 1
     }
-    code.push(59)
-    pushU32(code, internBytes(textBytes(callableMethod(bg.signatures[index])), bg))
-    pushU32(code, i + 1)
+    stackOp(code, 59)
+    stackArg(code, internBytes(textBytes(callableMethod(bg.signatures[index])), bg))
+    stackArg(code, i + 1)
     cx.expr_ty = signatureResult(bg.signatures[index])
 }
 
@@ -179,16 +179,14 @@ func emitCallableBody(src: int[], bg: CompilerState, cx: CompilerContext, item: 
     cx.ret_ty = 0
     cx.owner = -1
     cx.decl_owner = -1
-    var code: int[] = []
-    var fat: int[] = []
-    var fb: int[] = []
+    let code: StackPlan = newStackPlan()
     addLocalWith(bg, cx, 0, 0, 0, 0)
     var i = 0
     while i < signatureParameters(bg.signatures[item.signature - 7000000]).len() {
         if item.named >= 0 {
             addLocalWith(bg, cx, 0, 0, signatureParameters(bg.signatures[item.signature - 7000000])[i], 0)
-            code.push(8)
-            pushU32(code, i + 1)
+            stackOp(code, 8)
+            stackArg(code, i + 1)
         } else {
             let p = item.names[i]
             addLocalWith(bg, cx, bg.ts[p], bg.tn[p], signatureParameters(bg.signatures[item.signature - 7000000])[i], 0)
@@ -196,38 +194,36 @@ func emitCallableBody(src: int[], bg: CompilerState, cx: CompilerContext, item: 
         i = i + 1
     }
     if item.named >= 0 {
-        code.push(33)
-        pushU32(code, item.named)
-        pushU32(code, i)
-        code.push(35)
+        stackOp(code, 33)
+        stackArg(code, item.named)
+        stackArg(code, i)
+        stackOp(code, 35)
     } else {
         i = 0
         while i < item.captures.len() {
             let p = item.captures[i]
             let slot = addLocalWith(bg, cx, bg.ts[p], bg.tn[p], item.types[i], 0)
-            code.push(8)
-            pushU32(code, 0)
-            code.push(37)
-            pushU32(code, i)
-            code.push(9)
-            pushU32(code, slot)
-            code.push(6)
+            stackOp(code, 8)
+            stackArg(code, 0)
+            stackOp(code, 37)
+            stackArg(code, i)
+            stackOp(code, 9)
+            stackArg(code, slot)
+            stackOp(code, 6)
             i = i + 1
         }
         cx.firstBinding = cx.locals
-        emitStmt(src, bg, cx, code, fat, fb, item.body)
+        emitStmt(src, bg, cx, code, item.body)
         if cx.ret_ty == 0 { cx.ret_ty = -4 }
         item.signature = callableType(bg, signatureParameters(bg.signatures[item.signature - 7000000]), cx.ret_ty)
     }
-    code.push(5)
-    code.push(35)
+    stackOp(code, 5)
+    stackOp(code, 35)
     item.locals = cx.water
 
-    var j = 0
-    while j < code.len() {
-        item.compiled.push(byteAt(code, fat, fb, j))
-        j = j + 1
-    }
+    if cx.failed != 0 { return }
+    item.locals = finalizePlan(src, bg, cx.water, code, item.compiled)
+    if item.locals < 0 { fail(cx) }
 }
 
 // Isolate nested locals and restore the caller even if emission failed.

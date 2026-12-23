@@ -1497,3 +1497,124 @@ the local compiler from the preceding scalar CFG entry.
   `e1ddb809115032fff4155d4194303944a48a2902a89515e04a88fc75342e2c35`.
   All three Darwin ARM64 assembly stages shared SHA-256
   `f98932d15d1c0d23baeab533d5208f6e8f6705cf677c88859e0b350527922354`.
+
+## 2026-12-23 — Generic layouts, reference fields, constructors and dispatch
+
+Working tree based on `moislang/moil@e78e4e2`, Darwin ARM64. Tracked in
+[#55](https://github.com/moislang/moil/issues/55),
+[#56](https://github.com/moislang/moil/issues/56),
+[#61](https://github.com/moislang/moil/issues/61) and
+[#62](https://github.com/moislang/moil/issues/62).
+
+- Compared the base and working compilers on 228 standalone inputs,
+  including the four new fixtures. The 134 rejections matched. Of the
+  94 accepted inputs, 92 produced identical bytecode. InterfaceDispatch
+  and TraitDispatch changed bytecode and returned 86 with both versions
+  in the self-hosted VM. Native dispatch also returned 86 in both cases.
+- On the original corpus, 38 files now avoid direct emission, up from 34.
+  TypedCfgReferences adds five verified bodies and TypedCfgGenericConstructor
+  adds four. Both return 42. Across the expanded corpus, 109 of 256 bodies
+  use CFG, nine use restricted IR and 138 use direct emission.
+  `bootstrap-ir-strict` still fails on 54 files.
+- The predecessor-hosted compiler matches the coverage snapshot except
+  for the existing InstanceReflection rejection (MOISL3001). Its legacy
+  bytecode runner cannot read the dispatch images from either compiler.
+  The generic constructor case also passes on that runner.
+- The reference gate checks MOISL4003 for a mismatched field write and
+  MOISL4007 for a missing implementation, including spans and absence of
+  an output image. Analysis recovery and identity checks passed. Compiler
+  architecture checks counted 83 root modules and 82 native modules.
+- `bootstrap-fixed-point` and `bootstrap-native-self` passed. Both SnBC
+  stages shared SHA-256
+  `134d7bfd39db2f65db42869b638398e7a8268c91c3846e4b6c9b22809679cc12`.
+  All three Darwin ARM64 assembly stages shared SHA-256
+  `0a6ca84afe6bf300985f3ce06a1adacfee0582596508f0c9fd122739d89429ac`.
+- VM differential checks covered 25 cases. Native differential checks
+  covered 42 distinct cases across two runs. The last example initially
+  collided with the runtime class `Value` during native source composition
+  (MOISL2001). After renaming the fixture class to `StoredNumber`, the
+  resumed run checked the generic constructor, host I/O and ownership.
+  Native name collisions remain unresolved. All 19 ownership cases
+  reported zero live blocks and bytes at exit. NativeMemory peaked at
+  1,088 bytes at both 20,000 and 160,000 iterations.
+
+## 2026-12-23 — Stack IR, indexed generic receivers and compatibility
+
+Working tree based on `moislang/moil@e78e4e2`, Darwin ARM64. Follow-up to
+the preceding entry under [#55](https://github.com/moislang/moil/issues/55),
+[#56](https://github.com/moislang/moil/issues/56),
+[#61](https://github.com/moislang/moil/issues/61),
+[#62](https://github.com/moislang/moil/issues/62),
+[#77](https://github.com/moislang/moil/issues/77) and
+[#113](https://github.com/moislang/moil/issues/113).
+
+- The previous 54 mixed or direct files now use verified plans for their
+  138 formerly direct bodies. The expanded sample has 96 accepted files
+  out of 231. The 274 bodies split into 115 CFG, nine restricted IR and
+  150 general stack IR bodies. The general verifier tracks known types and
+  stack effects. Unknown types and full ownership proofs remain open.
+- Compared with the preceding working compiler on the same sources. All
+  94 previously accepted inputs produced identical default bytecode and
+  all 134 prior rejections matched. The original `Value` spelling in
+  TypedCfgGenericConstructor was restored before comparing that input.
+- GenericIndexedReceiver previously failed at line 9 with MOISL3001. The
+  indexed method now returns its substituted type. The invalid receiver
+  argument test produces MOISL4007 at bytes 204..205 with no output image.
+- NativeRuntimeNames exercises user declarations of Value, Heap, Text
+  and Primitive, including a method with the same name as a native role.
+  It returned 42 with zero live blocks. InstanceReflection now compiles on
+  the predecessor host after switching intrinsic recognition to source
+  bytes. The host-specific snapshot exception was removed.
+- The standard image retains dynamic calls. The new `--legacy-mlbc`
+  option lowers declared instance dispatch for a standalone program.
+  InterfaceDispatch and TraitDispatch returned 86 and TypedCfgReferences,
+  BoundForward and MultiBound returned 42 on both the old runner and the
+  current VM. This does not change an already installed runner.
+- Portable projects, smoke, target CLI, library contracts in the VM,
+  Reflection and Flow passed. The target CLI compared assembly for Darwin
+  ARM64, Linux ARM64 and Linux x86-64. Linux execution was outside this run.
+- `bootstrap-ir-strict` passed with both compiler hosts. The diagnostic,
+  image, analysis recovery and identity suites passed. Synthetic malformed
+  plans covered a stack height mismatch, incompatible join types, a
+  non-boolean branch and an invalid destination before serialization.
+- VM differential checks passed for 26 cases, native differential checks
+  for 44 and generic VM/native checks for 16. All 21 ownership cases had
+  zero live blocks at exit. NativeMemory peaked at 1,088 bytes at both
+  iteration counts. The test compiler built with the previous native stage
+  and the compiler built by the predecessor produced identical assembly.
+- `bootstrap-fixed-point` passed with both SnBC stages at SHA-256
+  `188700b53e97ac82b5714a18de848d9d21d2e6ee20b6e7126fba629acaea382e`.
+  `bootstrap-native-self` passed with all three assembly stages at SHA-256
+  `1cc712ba6b039a14ed2c6888210d1b7ee2466a8fc1eac2a17c919d79404bd041`.
+
+## 2026-12-23 — Target selection on the predecessor host
+
+Local working tree based on `e78e4e2` for [#167](https://github.com/moislang/moil/issues/167),
+[#116](https://github.com/moislang/moil/issues/116) and
+[#151](https://github.com/moislang/moil/issues/151).
+[CI run 51407810179](https://github.com/moislang/moil/actions/runs/51407810179)
+failed in `bootstrap-target-cli` on Linux and Windows x86-64.
+
+- Reproduced the first failing invocation locally with the predecessor-built
+  compiler. The gate now reports `--target x86_64-unknown-linux-gnu` and
+  `unsupported target instruction` when run against that binary.
+- The predecessor host compared dynamically created instruction strings by
+  identity. The Moi backend now compares token bytes and renders text only
+  when needed. The bootstrap dependency and its patch are unchanged.
+- The predecessor-built and self-hosted compilers emitted byte-identical
+  x86-64 assembly for `Hello.moi` with SHA-256
+  `27850ca21e7eec92c1f00591c31fcdc14513ececbd7bca552991c135cf6836fc`.
+- On macOS ARM64 with the predecessor bootstrap path selected, the following
+  sequence passed, including 26 VM comparisons and all three CLI targets.
+  Both bytecode stages had SHA-256
+  `9895c2f8e60edbd3c85d2f1b8d9f2b66e4926eb69dbb4ebffd05a3502d0ada6c`.
+
+```sh
+bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point \
+  bootstrap-vm bootstrap-oop bootstrap-project bootstrap-target-cli BOOTSTRAP_TRIPLE=
+```
+
+The Linux x86-64 compiler ran under QEMU on Debian and passed
+`bootstrap-target-cli` for all three targets. GNU as and ld assembled and
+statically linked the emitted x86-64 program. It printed `mois bootstrap ok`
+under QEMU and exited with status 0. Windows and hosted CI reruns are pending.

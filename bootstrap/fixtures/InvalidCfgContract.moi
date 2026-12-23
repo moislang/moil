@@ -1,0 +1,7 @@
+package bootstrap.fixture
+
+interface Score { method score(): int }
+class Other { public method score(): int { return 42 } }
+
+func evaluate(input: Score): int { return input.score() }
+func main(): int { return evaluate(Other()) }

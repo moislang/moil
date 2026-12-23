@@ -26,6 +26,7 @@ class NativeTargetResolver {
     // 8 `--root-package`, 9 `-o` (SPEC-0003), 10 `analyze`, 11 `--schema-version`,
     // 12 `--emit-asm`, 13 `--ir-coverage`, 0 otherwise.
     public method optionKind(value: int[]): int {
+        if equalsAscii(value, [45, 45, 108, 101, 103, 97, 99, 121, 45, 109, 108, 98, 99]) { return 14 }
         if equalsAscii(value, [45, 45, 105, 114, 45, 99, 111, 118, 101, 114, 97, 103, 101]) { return 13 }
         if equalsAscii(value, [45, 45, 101, 109, 105, 116, 45, 97, 115, 109]) { return 12 }
         if equalsAscii(value, [110, 97, 116, 105, 118, 101]) { return 1 }

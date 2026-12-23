@@ -1,0 +1,11 @@
+package bootstrap.fixture
+
+class Cell<T> {
+    public var item: T
+}
+
+func main(): int {
+    let cell = Cell<int>(42)
+    cell.item = true
+    return cell.item
+}

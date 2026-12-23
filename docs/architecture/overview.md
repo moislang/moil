@@ -145,7 +145,9 @@ unhandled failure becomes status 1. A `match` over Result uses
 `Success(value)` and `Failure(error)` patterns; both cases are required unless
 the arms include a catch-all. The payload bindings retain `T` and `E`.
 
-Syntax and semantic facts still share mutable `CompilerState` arrays. `buildTypedIr` records integer literals, some integer arithmetic, resolved calls, object layouts, field operations and a restricted CFG. `emitUnit` uses those tables for the shapes it recognizes and otherwise lowers the AST to SnBC. [ADR-0013](../decisions/ADR-0013-typed-ir.md) proposes a backend-independent IR; that gate is not closed. [ADR-0012](../decisions/ADR-0012-modular-compiler-architecture.md) records the same direct-lowering gap.
+Parsing, semantic checks and IR verification share type substitution, bounds and implementation lookup through [TypeContracts.moi](../../bootstrap/src/core/TypeContracts.moi). Syntax and semantic facts still share mutable `CompilerState` arrays. `buildTypedIr` records integer literals, some integer arithmetic, resolved calls, object layouts, field operations and a restricted CFG. `emitUnit` lowers those tables or the remaining checked expressions into [StackPlan](../../bootstrap/src/codegen/StackPlan.moi). Only the serializer assigns byte offsets. Native code generation still reads SnBC, so [ADR-0013](../decisions/ADR-0013-typed-ir.md) remains open.
+
+The frontend qualifies colliding runtime type tokens after lexing, leaving program declarations unchanged. The image writer marks runtime method owners with an internal dollar prefix. Only marked owners can supply [native runtime roles](../../bootstrap/src/backend/native/NativeRoles.moi).
 
 `ProjectCommand.selfBuild` and the native Makefile target consume the manifest. Makefile staging discovers compiler sources recursively instead of naming each file. `source/SourceJoin.moi` reads the runtime manifest for the native CLI; it is not the self-build path.
 

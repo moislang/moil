@@ -87,18 +87,34 @@ native byte offsets. Each field operation retains its source byte position.
 
 | Operation | Checked contract |
 |---|---|
-| Allocate | A concrete class or struct with all supported scalar fields supplied. Named initializers are evaluated in declaration order. Positional arguments keep source order. |
+| Allocate | Supply all supported fields or call a checked constructor. Named initializers are evaluated in declaration order. Positional arguments keep source order. |
 | Read | The declaring type must match the receiver, with private access restricted to the declaring type. A local shadows an implicit field. |
 | Write | Evaluate the value before the receiver. Verify the field type and preserve the assigned value until the statement discards it. |
 | Call | A resolved instance method has a receiver in local slot zero. A static method receives only its explicit arguments. The verifier checks arity, receiver type and parameter types. |
 
-The pass supports non-generic concrete receivers, synchronous methods with
-supported scalar results and explicit or implicit field access. Calls through
-interfaces or traits, custom construction, omitted initializers and
-reference-valued fields still use the existing lowering paths. Object locals
-with explicit trait implementations stay on the general cleanup path so
-release hooks are preserved. The VM and native backend share the existing
-SnBC instructions.
+Explicit generic instances share their declaration's slot map. Each access
+substitutes the receiver's type arguments, so the same slot can hold an
+integer in `Box<int>` and a reference in `Box<Pair>`. The verifier tracks
+owned and borrowed references for objects, strings, integer arrays and
+supported contracts. Locals with `Releasable` retain the general cleanup path.
+
+A custom constructor reserves a receiver before evaluating arguments.
+Only a matching constructor call can finish the pending receiver. For
+`this.item = item` with an open type parameter, the verifier checks the
+source parameter slot, declaring type and symbolic field type before
+specialization. Constructors with explicit field initializers, omitted
+arguments and more complex generic bodies use the general stack plan.
+
+Conversion to a non-generic interface or trait requires a declared
+implementation and preserves object identity. The verifier checks the
+contract method signature. The VM and native backend select the method by
+name and arity using SnBC opcode 59. The typed route covers synchronous
+dispatch with scalar results. Generic contracts, asynchronous calls and
+reference results remain outside this route.
+
+`make bootstrap-cfg-references` checks both reference and generic constructor
+examples for exclusive CFG coverage and exit 42. It also checks rejection of
+a mismatched generic write and an undeclared implementation.
 
 `make bootstrap-cfg-objects` checks all five bodies in TypedCfgObjects,
 the result 42 and the private-field diagnostic. The analysis recovery
@@ -120,7 +136,7 @@ nested call that mutates an array and rejection of an integer returned as
 The restricted typed CFG supports signed integer unary negation, verifies its
 operand type and emits the corresponding SnBC instruction. The
 `bootstrap-typed-cfg-unary-negation` gate compares VM, reference and native
-execution. Other accepted expressions can still use direct emission.
+execution. Other accepted expressions pass through the checked stack plan.
 
 `scripts/bootstrap-clean-git.py` compares bootstrap artifacts from two clean
 Git clones of one commit on one host. Its report records provenance and marks
@@ -300,3 +316,35 @@ implementing type. An unrelated package receives MOISL4032.
 
 For collection imports and executable examples, see
 [`genericCollections`](../../bootstrap/fixtures/projects/genericCollections/Main.moi).
+
+## General stack IR and older executors
+
+The general lowering path preserves expression types and source offsets.
+Jumps use instruction indices until the serializer computes byte offsets.
+It verifies the operand count, branch targets, local slots, stack effects,
+joins and known operand types before writing a function. The same checks
+apply to closures and generated property accessors. A zero type still
+denotes an unavailable fact. Some semantic checks run during lowering.
+
+Generic methods may be called on indexed receivers. In
+`GenericIndexedReceiver`, indexing `Cell<T>[]` yields `Cell<T>` and the
+method returns `T`. The test combines this with inferred constructors,
+nested `Cell<Cell<int>>` and a method with its own type parameter.
+A mismatched argument in `InvalidGenericIndexedReceiver` fails with MOISL4007.
+
+For a standalone source targeting the predecessor runner, compile a separate
+image with the current compiler.
+
+```sh
+moil --legacy-mlbc bootstrap/fixtures/InterfaceDispatch.moi interface.mlbc
+"$PREDECESSOR" run-mlbc interface.mlbc
+```
+
+The expected exit status is 86. The compatibility pass reserves field zero
+for the concrete type, shifts field operations and evaluates arguments once
+before selecting a matching method by type, name and arity. It remaps jump
+targets and verifies the expanded plan again. The normal image keeps
+opcodes 59 and 60. Existing images need recompilation for the old runner.
+The adapter targets declared instance methods in a closed program. It does
+not backport newer host APIs, array pop, or dynamic closure dispatch.
+Temporary slots count toward the 256-local limit.

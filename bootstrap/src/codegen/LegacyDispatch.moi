@@ -1,0 +1,126 @@
+package mois.compiler.codegen
+import mois.compiler.core
+
+// The predecessor has no invoke instruction. Legacy images prepend a type
+// discriminator to each object. Spill once to preserve argument evaluation.
+func legacySpill(plan: StackPlan, base: int, count: int): unit {
+    var i = count
+    while i > 0 {
+        i = i - 1
+        stackOp(plan, 9)
+        stackArg(plan, base + i)
+        stackOp(plan, 6)
+    }
+}
+
+func legacyReload(plan: StackPlan, base: int, count: int): unit {
+    var i = 0
+    while i < count {
+        stackOp(plan, 8)
+        stackArg(plan, base + i)
+        i = i + 1
+    }
+}
+
+func legacyMatches(src: int[], bg: CompilerState, fn: int, name: int, argc: int): bool {
+    if bg.fn_own[fn] < 0 || bg.fn_static[fn] != 0 || bg.fn_body[fn] < 0 { return false }
+    if bg.fn_ar[fn] != argc || bg.fn_nl[fn] != bg.pool_n[name] { return false }
+    var i = 0
+    while i < bg.fn_nl[fn] {
+        if src[bg.fn_ns[fn] + i] != bg.pool_b[bg.pool_s[name] + i] { return false }
+        i = i + 1
+    }
+    return true
+}
+
+func legacyDispatchCall(src: int[], bg: CompilerState, plan: StackPlan, base: int, name: int, argc: int, launch: bool): bool {
+    legacySpill(plan, base, argc)
+    var exits: int[] = []
+    var fn = 0
+    while fn < bg.fn_ar.len() {
+        if legacyMatches(src, bg, fn, name, argc) {
+            let owner = bg.fn_own[fn]
+            stackOp(plan, 8)
+            stackArg(plan, base)
+            stackOp(plan, 37)
+            stackArg(plan, 0)
+            stackOp(plan, 1)
+            stackArg(plan, internSpan(src, bg.st_ns[owner], bg.st_nl[owner], bg))
+            stackOp(plan, 24)
+            let miss = emitJump(plan, 31)
+            legacyReload(plan, base, argc)
+            if launch { stackOp(plan, 54) } else { stackOp(plan, 33) }
+            stackArg(plan, fn)
+            stackArg(plan, argc)
+            exits.push(emitJump(plan, 30))
+            patchAt(plan, miss)
+        }
+        fn = fn + 1
+    }
+    stackOp(plan, 52)
+    var i = 0
+    while i < exits.len() { patchAt(plan, exits[i]); i = i + 1 }
+    return exits.len() > 0
+}
+
+func lowerLegacy(src: int[], bg: CompilerState, input: StackPlan, plan: StackPlan, locals: int): int {
+    var labels: int[] = []
+    var branches: int[] = []
+    var extra = 0
+    var i = 0
+    while i < input.kinds.len() {
+        labels.push(plan.kinds.len())
+        plan.origin = input.origins[i]
+        let op = input.kinds[i]
+        let a = input.first[i]
+        let b = input.second[i]
+        if op == 36 || op == 59 || op == 60 {
+            if b > extra { extra = b }
+            if locals + extra > 256 { return -1 }
+        }
+        if op == 36 {
+            legacySpill(plan, locals, b)
+            stackOp(plan, 1)
+            stackArg(plan, a)
+            legacyReload(plan, locals, b)
+            stackOp(plan, 36)
+            stackArg(plan, a)
+            stackArg(plan, b + 1)
+        } else if op == 37 || op == 38 {
+            stackOp(plan, op)
+            stackArg(plan, a + 1)
+        } else if op == 59 || op == 60 {
+            let found = legacyDispatchCall(src, bg, plan, locals, a, b, op == 60)
+            if !found { return -1 }
+        } else {
+            if op == 58 { return -1 }
+            if op >= 30 && op <= 32 { branches.push(plan.kinds.len()) }
+            stackOp(plan, op)
+            if input.arities[i] > 0 { stackArg(plan, a) }
+            if input.arities[i] == 2 { stackArg(plan, b) }
+        }
+        i = i + 1
+    }
+    i = 0
+    while i < branches.len() {
+        let at = branches[i]
+        plan.first[at] = labels[plan.first[at]]
+        i = i + 1
+    }
+    return locals + extra
+}
+
+func finalizePlan(src: int[], bg: CompilerState, locals: int, plan: StackPlan, output: int[]): int {
+    let legacy = bg.legacyDispatch
+    if !legacy {
+        if serializePlan(bg, locals, plan, output) { return locals }
+        return -1
+    }
+    let valid = verifyStackPlan(bg, plan, locals)
+    if !valid { return -1 }
+    let lowered = newStackPlan()
+    let count = lowerLegacy(src, bg, plan, lowered, locals)
+    if count < 0 { return -1 }
+    if serializePlan(bg, count, lowered, output) { return count }
+    return -1
+}

@@ -1,0 +1,15 @@
+package bootstrap.fixture
+
+class Cell<T> {
+    public var item: T
+    public constructor(item: T) { this.item = item }
+    public method read(): T { return item }
+    public method replace<U>(value: U): Cell<U> { return Cell<U>(value) }
+}
+func first<T>(items: Cell<T>[]): T { return items[0].read() }
+func unwrap<T>(pair: Cell<Cell<T>>): T { return pair.read().read() }
+func main(): int {
+    let original = Cell(Cell(20))
+    let other = original.replace(22)
+    return unwrap(original) + first([other])
+}

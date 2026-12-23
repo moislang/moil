@@ -106,6 +106,7 @@ class TypedCfgOp {
     public var operand: int
     public var ty: int
     public var start: int
+    public var sourceSlot: int
 }
 
 class TypedCfgBlock {
@@ -308,6 +309,8 @@ struct CompilerState {
     public var typeApplications: int[]
     public var emittedCfg: int
     public var emittedRestricted: int
+    public var emittedStack: int
+    public var legacyDispatch: bool
     public var emittedDirect: int
     public var firstDirectStart: int
     public var ti_base: int[]
@@ -607,3 +610,14 @@ func instanceReceiver(item: TypedIrInstance): int { return item.receiver }
 func instanceResult(item: TypedIrInstance): int { return item.result }
 func signatureParameters(item: CallableSignature): int[] { return item.parameters }
 func signatureResult(item: CallableSignature): int { return item.result }
+
+// One instruction per index. Branches refer to instruction IDs, never bytes.
+class StackPlan {
+    public var kinds: int[]
+    public var first: int[]
+    public var second: int[]
+    public var arities: int[]
+    public var results: int[]
+    public var origins: int[]
+    public var origin: int
+}

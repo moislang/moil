@@ -2,54 +2,6 @@ package mois.compiler.codegen
 import mois.compiler.core
 import mois.compiler.frontend
 
-func pushU32(code: int[], n: int): unit {
-    var x = n
-    var i = 0
-    while i < 4 {
-        code.push(x & 255)
-        x = x >> 8
-        i = i + 1
-    }
-}
-
-func pushI64(code: int[], n: int): unit {
-    var x = n
-    var i = 0
-    while i < 8 {
-        code.push(x & 255)
-        x = x >> 8
-        i = i + 1
-    }
-}
-
-func emitJump(code: int[], op: int): int {
-    code.push(op)
-    let at = code.len()
-    pushU32(code, 0)
-    return at
-}
-
-func patchAt(code: int[], fat: int[], fb: int[], at: int): unit {
-    let off = code.len() - (at + 4)
-    var x = off
-    var i = 0
-    while i < 4 {
-        fat.push(at + i)
-        fb.push(x & 255)
-        x = x >> 8
-        i = i + 1
-    }
-}
-
-func byteAt(code: int[], fat: int[], fb: int[], i: int): int {
-    var j = fat.len() - 1
-    while j >= 0 {
-        if fat[j] == i { return fb[j] }
-        j = j - 1
-    }
-    return code[i]
-}
-
 func poolEq(bg: CompilerState, idx: int, bytes: int[]): bool {
     if bg.pool_n[idx] != bytes.len() { return false }
     let s = bg.pool_s[idx]
@@ -235,52 +187,52 @@ func fieldTypeAt(src: int[], bg: CompilerState, st: int, ns: int, nl: int): int 
     return 0
 }
 
-func emitForward(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], c: int, as_stmt: int): unit {
+func emitForward(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, c: int, as_stmt: int): unit {
     if cx.failed != 0 { return }
     if c < 0 { return }
-    emitForward(src, bg, cx, code, fat, fb, bg.nc[c], as_stmt)
+    emitForward(src, bg, cx, code, bg.nc[c], as_stmt)
     if as_stmt == 1 {
-        emitStmt(src, bg, cx, code, fat, fb, bg.nb[c])
+        emitStmt(src, bg, cx, code, bg.nb[c])
     } else {
-        emitExpr(src, bg, cx, code, fat, fb, bg.nb[c])
+        emitExpr(src, bg, cx, code, bg.nb[c])
     }
 }
 
-func emitAnd(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], lhs: int, rhs: int, start: int): unit {
-    emitExpr(src, bg, cx, code, fat, fb, lhs)
+func emitAnd(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, lhs: int, rhs: int, start: int): unit {
+    emitExpr(src, bg, cx, code, lhs)
     let leftType = cx.expr_ty
     let j1 = emitJump(code, 31)
-    emitExpr(src, bg, cx, code, fat, fb, rhs)
+    emitExpr(src, bg, cx, code, rhs)
     let rightType = cx.expr_ty
     if checkBinaryTypes(src, cx, 43, leftType, rightType, start) != 0 { return }
     let j2 = emitJump(code, 31)
-    code.push(4)
-    code.push(1)
+    stackOp(code, 4)
+    stackArg(code, 1)
     let j3 = emitJump(code, 30)
-    patchAt(code, fat, fb, j1)
-    patchAt(code, fat, fb, j2)
-    code.push(4)
-    code.push(0)
-    patchAt(code, fat, fb, j3)
+    patchAt(code, j1)
+    patchAt(code, j2)
+    stackOp(code, 4)
+    stackArg(code, 0)
+    patchAt(code, j3)
     cx.expr_ty = -2
 }
 
-func emitOr(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], lhs: int, rhs: int, start: int): unit {
-    emitExpr(src, bg, cx, code, fat, fb, lhs)
+func emitOr(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, lhs: int, rhs: int, start: int): unit {
+    emitExpr(src, bg, cx, code, lhs)
     let leftType = cx.expr_ty
     let j1 = emitJump(code, 32)
-    emitExpr(src, bg, cx, code, fat, fb, rhs)
+    emitExpr(src, bg, cx, code, rhs)
     let rightType = cx.expr_ty
     if checkBinaryTypes(src, cx, 44, leftType, rightType, start) != 0 { return }
     let j2 = emitJump(code, 32)
-    code.push(4)
-    code.push(0)
+    stackOp(code, 4)
+    stackArg(code, 0)
     let j3 = emitJump(code, 30)
-    patchAt(code, fat, fb, j1)
-    patchAt(code, fat, fb, j2)
-    code.push(4)
-    code.push(1)
-    patchAt(code, fat, fb, j3)
+    patchAt(code, j1)
+    patchAt(code, j2)
+    stackOp(code, 4)
+    stackArg(code, 1)
+    patchAt(code, j3)
     cx.expr_ty = -2
 }
 
@@ -304,21 +256,21 @@ func binOp(op: int): int {
     return -1
 }
 
-func emitDefault(bg: CompilerState, code: int[], ty: int): unit {
+func emitDefault(bg: CompilerState, code: StackPlan, ty: int): unit {
     if ty == -2 {
-        code.push(4)
-        code.push(0)
+        stackOp(code, 4)
+        stackArg(code, 0)
         return
     }
     if ty == -3 {
         var empty: int[] = []
         let si = internBytes(empty, bg)
-        code.push(3)
-        pushU32(code, si)
+        stackOp(code, 3)
+        stackArg(code, si)
         return
     }
-    code.push(1)
-    pushI64(code, 0)
+    stackOp(code, 1)
+    stackArg(code, 0)
 }
 
 func fieldValue(src: int[], bg: CompilerState, cons: int, ns: int, nl: int): int {
@@ -361,54 +313,54 @@ func namePrint(src: int[], s: int, n: int): int {
     return 0
 }
 
-func emitPrint(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], args: int, which: int): unit {
+func emitPrint(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, args: int, which: int): unit {
     if consCount(bg, args) == 0 {
         var empty: int[] = []
         let si = internBytes(empty, bg)
-        code.push(3)
-        pushU32(code, si)
+        stackOp(code, 3)
+        stackArg(code, si)
     } else {
-        emitExpr(src, bg, cx, code, fat, fb, consFirst(bg, args))
+        emitExpr(src, bg, cx, code, consFirst(bg, args))
     }
-    code.push(45)
+    stackOp(code, 45)
     if which == 2 {
-        code.push(0)
+        stackArg(code, 0)
     } else {
-        code.push(1)
+        stackArg(code, 1)
     }
-    code.push(5)
+    stackOp(code, 5)
     cx.expr_ty = 0
 }
 
 
-func emitTextConstant(bg: CompilerState, code: int[], bytes: int[]): unit {
-    code.push(3)
-    pushU32(code, internBytes(bytes, bg))
+func emitTextConstant(bg: CompilerState, code: StackPlan, bytes: int[]): unit {
+    stackOp(code, 3)
+    stackArg(code, internBytes(bytes, bg))
 }
 
-func emitBooleanText(bg: CompilerState, code: int[], fat: int[], fb: int[]): unit {
+func emitBooleanText(bg: CompilerState, code: StackPlan): unit {
     let otherwise = emitJump(code, 31)
     emitTextConstant(bg, code, [116, 114, 117, 101])
     let done = emitJump(code, 30)
-    patchAt(code, fat, fb, otherwise)
+    patchAt(code, otherwise)
     emitTextConstant(bg, code, [102, 97, 108, 115, 101])
-    patchAt(code, fat, fb, done)
+    patchAt(code, done)
 }
 
-func emitTempStore(code: int[], slot: int): unit {
-    code.push(9)
-    pushU32(code, slot)
-    code.push(6)
+func emitTempStore(code: StackPlan, slot: int): unit {
+    stackOp(code, 9)
+    stackArg(code, slot)
+    stackOp(code, 6)
 }
 
-func emitTempLoad(code: int[], slot: int): unit {
-    code.push(8)
-    pushU32(code, slot)
+func emitTempLoad(code: StackPlan, slot: int): unit {
+    stackOp(code, 8)
+    stackArg(code, slot)
 }
 
 // Use ordinary image operations so the seed VM and both backends agree.
 // Scratch slots live only for this conversion, after operand evaluation.
-func emitDecimalText(bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[]): unit {
+func emitDecimalText(bg: CompilerState, cx: CompilerContext, code: StackPlan): unit {
     let value = cx.locals
     let negative = value + 1
     let digits = value + 2
@@ -418,58 +370,58 @@ func emitDecimalText(bg: CompilerState, cx: CompilerContext, code: int[], fat: i
     emitTempStore(code, value)
     emitTempLoad(code, value)
     emitDefault(bg, code, -1)
-    code.push(26)
+    stackOp(code, 26)
     emitTempStore(code, negative)
 
     // Work in the negative half of the range to include the minimum int.
     emitTempLoad(code, negative)
-    code.push(18)
+    stackOp(code, 18)
     let ready = emitJump(code, 31)
     emitTempLoad(code, value)
-    code.push(17)
+    stackOp(code, 17)
     emitTempStore(code, value)
-    patchAt(code, fat, fb, ready)
+    patchAt(code, ready)
     var digit = 0
     while digit < 10 {
         emitTextConstant(bg, code, [48 + digit])
         digit = digit + 1
     }
-    code.push(39)
-    pushU32(code, 10)
+    stackOp(code, 39)
+    stackArg(code, 10)
     emitTempStore(code, digits)
     emitDefault(bg, code, -3)
     emitTempStore(code, result)
 
     // Prepend digits[-(value % 10)] at least once, including for zero.
-    let loopStart = code.len()
+    let loopStart = code.kinds.len()
     emitTempLoad(code, digits)
     emitTempLoad(code, value)
-    code.push(1)
-    pushI64(code, 10)
-    code.push(16)
-    code.push(17)
-    code.push(40)
+    stackOp(code, 1)
+    stackArg(code, 10)
+    stackOp(code, 16)
+    stackOp(code, 17)
+    stackOp(code, 40)
     emitTempLoad(code, result)
-    code.push(12)
+    stackOp(code, 12)
     emitTempStore(code, result)
     emitTempLoad(code, value)
-    code.push(1)
-    pushI64(code, 10)
-    code.push(15)
+    stackOp(code, 1)
+    stackArg(code, 10)
+    stackOp(code, 15)
     emitTempStore(code, value)
     emitTempLoad(code, value)
     emitDefault(bg, code, -1)
-    code.push(24)
-    code.push(31)
-    pushU32(code, loopStart - (code.len() + 4))
+    stackOp(code, 24)
+    stackOp(code, 31)
+    stackArg(code, loopStart)
 
     emitTempLoad(code, negative)
     let positive = emitJump(code, 31)
     emitTextConstant(bg, code, [45])
     emitTempLoad(code, result)
-    code.push(12)
+    stackOp(code, 12)
     emitTempStore(code, result)
-    patchAt(code, fat, fb, positive)
+    patchAt(code, positive)
     emitTempLoad(code, result)
     // Drop owned temporaries before the next expression reuses the slots.
     emitDefault(bg, code, -1)
