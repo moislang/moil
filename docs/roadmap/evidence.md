@@ -1618,3 +1618,17 @@ The Linux x86-64 compiler ran under QEMU on Debian and passed
 `bootstrap-target-cli` for all three targets. GNU as and ld assembled and
 statically linked the emitted x86-64 program. It printed `mois bootstrap ok`
 under QEMU and exited with status 0. Windows and hosted CI reruns are pending.
+
+## 2026-12-23 — Independent platform checks
+
+At [`b525982`](https://github.com/moislang/moil/commit/b525982),
+[run 51421092565](https://github.com/moislang/moil/actions/runs/51421092565)
+passed Windows x86-64 and Linux x86-64, including all three assembly selection
+forms. The hosted macOS ARM64 runner was unavailable on both attempts.
+The matrix dependency skipped Linux ARM64 despite successful Linux emission.
+
+For [#116](https://github.com/moislang/moil/issues/116), the Linux ARM64 job
+now waits only for the Linux x86-64 producer. A producer failure still blocks
+consumption. Windows and macOS retain their own required tests. The macOS
+job requests the ARM64 macOS 26 image. Local validation used actionlint
+1.7.12 and checked the shared steps and artifact dependency.
