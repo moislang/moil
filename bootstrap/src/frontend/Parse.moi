@@ -276,7 +276,9 @@ func parsePrimary(src: int[], bg: CompilerState, cx: CompilerContext): int {
         let opToken = cx.pos
         let op = k
         bump(cx)
-        let inner = parsePrimary(src, bg, cx)
+        var inner = parsePrimary(src, bg, cx)
+        // Negate the result of the complete postfix chain, as in !file.isFile().
+        if op == 42 { inner = parsePostfix(src, bg, cx, inner) }
         return node(bg, 5, op, inner, -1, opToken)
     }
     if k == 21 {

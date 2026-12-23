@@ -1,0 +1,167 @@
+package mois.compiler.backend.native
+
+// A loop dispatches basic blocks. Stack values live in i32 locals so that
+// a branch can carry values to either arm of a short-circuit expression.
+class WasmFunction {
+    public var depths: int[]
+    public var leaders: int[]
+    public var pending: int[]
+    public var maximum: int
+
+    private method merge(at: int, depth: int): bool {
+        if at < 0 || at >= depths.len() || depth < 0 { return false }
+        if depths[at] >= 0 { return depths[at] == depth }
+        depths[at] = depth
+        pending.push(at)
+        if depth > maximum { maximum = depth }
+        return true
+    }
+
+    private method binary(op: int): int {
+        if op >= 12 && op <= 15 { return op + 94 }
+        if op == 16 { return 111 }
+        if op >= 19 && op <= 23 { return op + 94 }
+        if op >= 24 && op <= 26 { return op + 46 }
+        if op == 27 { return 76 }
+        if op == 28 { return 74 }
+        if op == 29 { return 78 }
+        return 0
+    }
+
+    private method analyze(image: NativeImage, start: int, size: int): int {
+        while depths.len() < size { depths.push(-1); leaders.push(0) }
+        if size == 0 { return 255 }
+        leaders[0] = 1
+        merge(0,0)
+        var i = 0
+        while i < pending.len() {
+            let at = pending[i]
+            let op = image.byteAt(start+at)
+            let arg = start+at+1
+            let next = at + 1 + image.operandWidth(op)
+            var depth = depths[at]
+            if op == 1 {
+                let low = image.signed32(arg)
+                if image.signed32(arg+4) != (low >> 31) { return op }
+            }
+            if op == 1 || op == 4 || op == 5 || op == 8 {
+                depth = depth + 1
+            } else {
+                if op == 33 {
+                    let argc = image.u32(arg+4)
+                    if depth < argc { return op }
+                    depth = depth - argc + 1
+                } else {
+                    if op != 30 && depth < 1 { return op }
+                    if binary(op) != 0 && depth < 2 { return op }
+                    if op == 6 || op == 31 || op == 32 || binary(op) != 0 { depth = depth - 1 }
+                    else {
+                        if op == 7 { depth = depth + 1 }
+                        else {
+                            if op != 9 && op != 17 && op != 18 && op != 30 && op != 35 { return op }
+                        }
+                    }
+                }
+            }
+            if op >= 30 && op <= 32 {
+                let target = next + image.signed32(arg)
+                if merge(target,depth) { leaders[target] = 1 } else { return op }
+            }
+            if op != 30 && op != 35 {
+                if merge(next,depth) {
+                    if op == 31 || op == 32 { leaders[next] = 1 }
+                } else { return op }
+            }
+            i = i + 1
+        }
+        return 0
+    }
+
+    private method instruction(image: NativeImage, writer: WasmWriter, out: int[], op: int, arg: int, top: int, pc: int, next: int): unit {
+        if op == 6 { return }
+        if op == 35 { writer.local(out,32,top); out.push(15); return }
+        if op == 9 { writer.local(out,32,top); writer.local(out,33,image.u32(arg)); return }
+        if op >= 30 && op <= 32 {
+            let target = next + image.signed32(arg)
+            writer.constant(out,target)
+            if op != 30 {
+                writer.constant(out,next)
+                writer.local(out,32,top)
+                if op == 31 { out.push(69) }
+                out.push(27)
+            }
+            writer.local(out,33,pc)
+            out.push(12)
+            out.push(1)
+            return
+        }
+        var slot = top + 1
+        if op == 1 { writer.constant(out,image.signed32(arg)) }
+        if op == 4 { writer.constant(out,image.byteAt(arg)) }
+        if op == 5 { writer.constant(out,0) }
+        if op == 7 { writer.local(out,32,top) }
+        if op == 8 { writer.local(out,32,image.u32(arg)) }
+        if op == 17 || op == 18 {
+            slot = top
+            if op == 17 { writer.constant(out,0) }
+            writer.local(out,32,top)
+            if op == 17 { out.push(107) } else { out.push(69) }
+        }
+        if binary(op) != 0 {
+            slot = top - 1
+            writer.local(out,32,slot)
+            writer.local(out,32,top)
+            out.push(binary(op))
+        }
+        if op == 33 {
+            slot = top + 1 - image.u32(arg+4)
+            var index = slot
+            while index <= top { writer.local(out,32,index); index = index + 1 }
+            out.push(16)
+            writer.unsigned(out,image.u32(arg))
+        }
+        writer.local(out,33,slot)
+    }
+
+    public method emit(image: NativeImage, writer: WasmWriter, code: int[], header: int): int {
+        let pc = image.u32(header+4)
+        let size = image.u32(header+8)
+        let start = header + 12
+        let error = analyze(image,start,size)
+        if error != 0 { return error }
+        var out: int[] = []
+        out.push(1)
+        writer.unsigned(out,pc - image.u32(header) + maximum + 1)
+        out.push(127)
+        out.push(3)
+        out.push(64)
+        var at = 0
+        while at < size {
+            let op = image.byteAt(start+at)
+            let next = at + 1 + image.operandWidth(op)
+            if depths[at] >= 0 {
+                if leaders[at] != 0 {
+                    if at != 0 { out.push(11) }
+                    writer.local(out,32,pc)
+                    writer.constant(out,at)
+                    out.push(70)
+                    out.push(4)
+                    out.push(64)
+                }
+                instruction(image,writer,out,op,start+at+1,pc+depths[at],pc,next)
+                if op != 35 && (op < 30 || op > 32) && next < size && leaders[next] != 0 {
+                    writer.constant(out,next)
+                    writer.local(out,33,pc)
+                }
+            }
+            at = next
+        }
+        out.push(11)
+        out.push(0)
+        out.push(11)
+        out.push(0)
+        out.push(11)
+        writer.vector(code,out)
+        return 0
+    }
+}

@@ -1,0 +1,20 @@
+package moilang.library.runtime.files
+
+/// Snapshot of the target of a path. Times are relative to the Unix epoch.
+class FileMetadata {
+    private var mode: int
+    public var sizeBytes: int64
+    public var modifiedSeconds: int64
+    public var modifiedNanoseconds: int
+
+    public constructor(bits: int, size: int64, seconds: int64, nanos: int) {
+        mode = bits
+        sizeBytes = size
+        modifiedSeconds = seconds
+        modifiedNanoseconds = nanos
+    }
+
+    public method isFile(): bool { return (mode & 61440) == 32768 }
+    public method isDirectory(): bool { return (mode & 61440) == 16384 }
+    public method permissions(): int { return mode & 511 }
+}

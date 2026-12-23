@@ -283,6 +283,15 @@ func scopeEmitCtor(src: int[], bg: CompilerState, cx: CompilerContext, code: int
 
 // Host conversions use one borrowed argument and return an owned copy.
 func hostBuiltinId(src: int[], s: int, n: int): int {
+    if isWord(src, s, n, 9, 101, 110, 118, 67, 104, 97, 110, 103, 101, 0, 0, 0) { return 21 }
+    if isWord(src, s, n, 10, 114, 117, 110, 80, 114, 111, 103, 114, 97, 109, 0, 0) { return 22 }
+    if isWord(src, s, n, 10, 101, 110, 118, 67, 104, 101, 99, 107, 101, 100, 0, 0) { return 17 }
+    if isWord(src, s, n, 12, 115, 116, 100, 105, 110, 67, 104, 101, 99, 107, 101, 100) { return 18 }
+    if isWord(src, s, n, 11, 115, 116, 100, 111, 117, 116, 87, 114, 105, 116, 101, 0) { return 19 }
+    if isWord(src, s, n, 11, 115, 116, 100, 101, 114, 114, 87, 114, 105, 116, 101, 0) { return 20 }
+    if isWord(src, s, n, 8, 102, 105, 108, 101, 83, 116, 97, 116, 0, 0, 0, 0) { return 16 }
+    if isWord(src, s, n, 11, 114, 101, 97, 100, 67, 104, 101, 99, 107, 101, 100, 0) { return 15 }
+    if isWord(src, s, n, 10, 114, 101, 103, 105, 115, 116, 114, 121, 73, 79, 0, 0) { return 14 }
     if isWord(src, s, n, 9, 116, 101, 120, 116, 66, 121, 116, 101, 115, 0, 0, 0) { return 10 }
     if isWord(src, s, n, 9, 98, 121, 116, 101, 115, 84, 101, 120, 116, 0, 0, 0) { return 11 }
     if isWord(src, s, n, 9, 116, 97, 115, 107, 69, 114, 114, 111, 114, 0, 0, 0) { return 12 }

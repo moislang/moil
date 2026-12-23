@@ -2,6 +2,48 @@ package mois.compiler.app
 import mois.compiler.analysis
 import mois.compiler.analysis.result
 import mois.compiler.core
+import mois.compiler.ir
+
+// Reuse the empty compiler state to exercise malformed IR that cannot be
+// expressed as a valid source program.
+func verifyObjectFixtures(state: CompilerState): int {
+    state.st_ns.push(0)
+    state.st_ns.push(1)
+    state.st_kind.push(0)
+    state.st_kind.push(1)
+    state.st_tp_count.push(0)
+    state.st_tp_count.push(0)
+    state.fn_own.push(-1)
+    state.fd_st.push(0)
+    state.fd_st.push(1)
+    state.fd_st.push(0)
+    state.fd_ty.push(-2)
+    state.fd_ty.push(-7)
+    state.fd_ty.push(-7)
+    if cfgBuildLayouts(state) == false { return 19 }
+    if state.fieldSlots[1] != 0 || state.fieldSlots[2] != 1 { return 20 }
+    state.fieldSlots[2] = 0
+    if cfgVerifyLayouts(state) { return 21 }
+    state.fieldSlots[2] = 1
+    var stack: int[] = [-2, -7]
+    var owners: int[] = [0, 0]
+    let create = TypedCfgOp(17, 0, 1, 0)
+    if cfgVerifyObject(state, 0, create, stack, owners, 1) >= 0 { return 22 }
+    if cfgVerifyObject(state, 0, create, stack, owners, 2) != 1 { return 23 }
+    if stack[0] != 1 || owners[0] != 1 { return 24 }
+    let wrongOwner = TypedCfgOp(18, 1, -7, 0)
+    if cfgVerifyObject(state, 0, wrongOwner, stack, owners, 1) >= 0 { return 25 }
+    let read = TypedCfgOp(18, 2, -7, 0)
+    if cfgVerifyObject(state, 0, read, stack, owners, 1) != 1 { return 26 }
+    if stack[0] != -7 || owners[0] != 0 { return 27 }
+    stack[1] = 1
+    owners[1] = 2
+    let write = TypedCfgOp(19, 0, -2, 0)
+    if cfgVerifyObject(state, 0, write, stack, owners, 2) >= 0 { return 28 }
+    stack[0] = -2
+    if cfgVerifyObject(state, 0, write, stack, owners, 2) != 1 { return 29 }
+    return 42
+}
 
 func main(): int {
     let api = AnalysisApi()
@@ -17,6 +59,13 @@ func main(): int {
     let borrowed = readBytes("bootstrap/fixtures/AnalysisBorrowIndependentSource.moi")
     if api.analyzeAtPathWithLimit(borrowed, "borrowed.moi", 1, independent) != 1 { return 8 }
     if independent.diagnosticCodes.len() != 1 || independent.diagnosticCodes[0] != 4001 { return 9 }
+    let bounds = readBytes("bootstrap/fixtures/InvalidRepeatedBounds.moi")
+    if api.analyzeAtPathWithLimit(bounds, "bounds.moi", 1, independent) != 1 { return 13 }
+    if independent.diagnosticCodes.len() != 1 || independent.diagnosticCodes[0] != 4016 { return 14 }
+    if independent.diagnosticStarts[0] != 147 || independent.diagnosticEnds[0] != 154 { return 15 }
+    if api.analyzeAtPathWithLimit(bounds, "bounds.moi", 2, independent) != 1 { return 16 }
+    if independent.diagnosticCodes.len() != 2 || independent.diagnosticCodes[1] != 4016 { return 17 }
+    if independent.diagnosticStarts[1] != 166 || independent.diagnosticEnds[1] != 173 { return 18 }
     // Warning 8001 has no source producer today. Verify transport without
     // reverting incompatible comparisons from errors to warnings.
     let state = CompilerState {
@@ -26,6 +75,7 @@ func main(): int {
         nc: [], nd: [], ir_integers: [], ir_integer_index: [], ir_integer_binaries: [],
         ir_integer_binary_index: [], irExpressionTypes: [], irInstances: [], activeInstance: -1, ir_direct_calls: [], ir_direct_call_index: [], ir_return_blocks: [], ir_return_block_index: [],
         ir_local_return_blocks: [], ir_local_return_block_index: [], ir_if_return_blocks: [], ir_if_return_block_index: [], ir_while_return_blocks: [],
+        objectLayouts: [], fieldSlots: [],
         ir_while_return_block_index: [], cfg_ops: [], cfg_blocks: [], cfg_functions: [], cfg_function_index: [],
         loc_slot: [], loc_ns: [], loc_nl: [], loc_ty: [], loc_mut: [],
         nline: [], fd_st: [], fd_ns: [], fd_nl: [], fd_ty: [],
@@ -36,6 +86,7 @@ func main(): int {
         par_ty: [], pool_b: [], pool_s: [], pool_n: [], allc: [],
         fn_own: [], fn_async: [], fn_pulsar: [], fn_static: [], constructors: [], fn_return_ty: [],
         st_kind: [], st_tp_count: [], typeApplications: [], ti_base: [], ti_arg_start: [], ti_arg_count: [],
+        emittedCfg: 0, emittedRestricted: 0, emittedDirect: 0, firstDirectStart: -1,
         ti_arg: [], impl_owner: [], impl_ns: [], impl_nl: [], fd_init: [], privateFields: [],
         va_ns: [], va_nl: [], va_en: [], lp_id: [], lp_known: [],
         lp_pos: [], loopLocals: [], brk_at: [], brk_lv: [], cont_at: [], cont_lv: [],
@@ -52,5 +103,5 @@ func main(): int {
     if independent.diagnosticCodes.len() != 2 { return 10 }
     if independent.diagnosticCodes[0] != 4001 || independent.diagnosticCodes[1] != 8001 { return 11 }
     if independent.diagnosticSeverities[0] != 1 || independent.diagnosticSeverities[1] != 2 { return 12 }
-    return 42
+    return verifyObjectFixtures(state)
 }

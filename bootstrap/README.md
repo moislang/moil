@@ -49,7 +49,7 @@ through ownership. `make bootstrap-native` assembles and links Darwin with the
 system `as`/`ld`. `make bootstrap-cli-linux-aarch64` builds and tests inside
 the pinned ARM64 Docker image, including the CLI/VM gates and native ELF
 differential fixtures. `make bootstrap-cli-linux-x86_64` tests the CLI/VM on
-Linux x86_64; its native emitter is not implemented. The Linux ARM64 gate
+Linux x86_64. The preview native target uses GNU as and ld with the Linux syscall ABI. The Linux ARM64 gate
 checks stdout and exit status against the Mois executor, zero
 live blocks at exit (`MOIS_MEMORY_REPORT=1`), constant peak memory in a loop
 and the rejection of strong cycles. Unsupported opcodes fail with

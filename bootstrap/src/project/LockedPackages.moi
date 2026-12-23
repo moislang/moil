@@ -1,0 +1,49 @@
+package mois.compiler.project
+
+import moilang.library.runtime.Runtime
+import mois.compiler.runtime
+
+// Translate verified mpkg cache entries into compiler roots. Compilation
+// never writes dependency files, downloads packages or executes mpkg.
+class LockedPackages {
+    private method contents(path: string): string {
+        if Runtime.fileExists(path) { return bytesText(readBytes(path)) }
+        return ""
+    }
+    public method loadLocked(model: Project, directory: int[], text: ProjectText, report: ProjectReport): unit {
+        if directory.len() == 0 { return }
+        let manifest = text.joinPath(directory,textBytes("mod.deps"))
+        if text.negate(text.fileExists(manifest)) { return }
+        let lock = text.joinPath(directory,textBytes("mod.lock"))
+        let catalog = PackageCatalog()
+        let direct = bytesText(text.readFile(manifest))
+        if text.negate(catalog.requirements(catalog.split(direct,32),0)) {
+            report.fail(6019,manifest,0,0,0)
+            return
+        }
+        let pinned = contents(bytesText(lock))
+        let rows = catalog.split(pinned,10)
+        var index = 0
+        while index < rows.len() {
+            if text.negate(catalog.validRow(rows[index])) { report.fail(6019,lock,index + 1,0,0); return }
+            let fields = catalog.split(rows[index],32)
+            let root = PackageName(textBytes(fields[0]))
+            if model.findRoot(root,text) >= 0 { report.fail(6012,lock,index + 1,0,0); return }
+            let store = PackageLock()
+            let symbols = catalog.split(fields[2],44)
+            let hashes = catalog.split(fields[3],44)
+            var file = 0
+            while file < symbols.len() {
+                let path = text.joinPath(directory,textBytes(store.blob(symbols[file],hashes[file])))
+                if text.negate(store.verified(bytesText(path),hashes[file])) { report.fail(6020,path,0,0,0); return }
+                model.addRoot(root,ProjectPath(path),2)
+                file = file + 1
+            }
+            index = index + 1
+        }
+        let contract = PackageLock()
+        if text.negate(contract.matches(rows,direct,pinned)) {
+            report.fail(6019,lock,0,0,0)
+        }
+    }
+}

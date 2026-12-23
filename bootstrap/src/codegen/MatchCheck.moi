@@ -484,23 +484,6 @@ func genericInstanceSatisfiesBounds(src: int[], bg: CompilerState, owner: int, i
     return true
 }
 
-// A signature, field or nested type can violate a bound even when its
-// constructor is never called. Direct calls keep their own diagnostics.
-func checkTypeApplications(src: int[], bg: CompilerState, cx: CompilerContext): unit {
-    var i = 0
-    while i < bg.typeApplications.len() {
-        let instance = bg.typeApplications[i]
-        let owner = genericTypeBase(bg, instance)
-        if genericInstanceSatisfiesBounds(src, bg, owner, instance) == false {
-            let start = bg.typeApplications[i + 1]
-            typeFail(src, cx, 17, start)
-            cx.error_end = start + bg.st_nl[owner]
-            return
-        }
-        i = i + 2
-    }
-}
-
 func inferGenericType(src: int[], bg: CompilerState, owner: int, want: int, got: int, keys: int[], values: int[]): int {
     if want == 0 || got == 0 { return 0 }
     let parameter = typeParameterIndex(bg, owner, want)

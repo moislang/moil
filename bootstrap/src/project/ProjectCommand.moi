@@ -26,7 +26,8 @@ class ProjectCommand {
         let root = text.bytesOf("mois.compiler")
         let output = text.bytesOf(Runtime.environment("SNL_OUTPUT"))
         var image: int[] = []
-        return execute(6, entry, root, output, 0, text, AssemblyRequest(0, "", image))
+        var wasmRoles: int[] = []
+        return execute(6, entry, root, output, 0, text, AssemblyRequest(0, "", image, wasmRoles))
     }
 
     // Exit status of a project command, or -1 when argument 0 does not name
@@ -45,14 +46,20 @@ class ProjectCommand {
         var output: int[] = []
         var index = 2
         var reading = true
-        while reading && index + 1 < argc {
-            let option = resolver.optionKind(textBytes(Runtime.argument(index)))
-            if option == 8 && rootFlag.len() == 0 {
+        while reading && index < argc {
+            let arg = textBytes(Runtime.argument(index))
+            let option = resolver.optionKind(arg)
+            if command == 6 && assembly.targetKind == 0 && text.same(arg,textBytes("--wasm")) {
+                assembly.targetKind = -1
+                index = index + 1
+            } else if index + 1 >= argc {
+                reading = false
+            } else if option == 8 && rootFlag.len() == 0 {
                 rootFlag = text.bytesOf(Runtime.argument(index + 1))
                 index = index + 2
             } else if option == 12 && command == 6 && assembly.targetKind == 0 {
                 let target = resolver.status(textBytes(Runtime.argument(index + 1)))
-                if target == 0 || target == 2 { Console.printline(resolver.diagnostic(target)); return 1 }
+                if target == 0 { Console.printline(resolver.diagnostic(target)); return 1 }
                 assembly.targetKind = target
                 index = index + 2
             } else if option == 9 && command == 6 && output.len() == 0 {
@@ -135,7 +142,7 @@ class ProjectCommand {
         var storage: int[] = []
         let scope = closure.compilerScope(model, text, storage)
         let userEnd = storage.len()
-        if assembly.targetKind != 0 {
+        if assembly.targetKind > 0 {
             let files = runtimeFiles()
             var runtime: int[] = []
             if appendNativeRuntime(runtime, files, false) == false { return 1 }
@@ -147,7 +154,7 @@ class ProjectCommand {
         }
         var failure: int[] = []
         let analysis = AnalysisResult()
-        if compileScopedSource(storage, assembly.image, userEnd, failure, 0, analysis, scope) != 0 {
+        if compileForTarget(storage, assembly.image, userEnd, failure, 0, analysis, scope, assembly.targetKind < 0, assembly.wasmRoles) != 0 {
             printLocation(model, failure, text)
             return 1
         }
@@ -157,6 +164,10 @@ class ProjectCommand {
         }
         if assembly.targetKind != 0 {
             if text.same(entry, output) { Console.printline("refusing to overwrite source"); return 1 }
+            if assembly.targetKind < 0 && text.endsWith(output,text.moiSuffix()) {
+                Console.printline("refusing to overwrite source")
+                return 1
+            }
             assembly.destination = text.text(output)
             return 0
         }
@@ -205,6 +216,6 @@ class ProjectCommand {
     }
 
     private method printCommandUsage(): unit {
-        Console.printline("usage: moil run <entry> [--root-package <package>] [args...] | moil build <entry> [--root-package <package>] [--native | --emit-asm <triple>] [-o <path>] | moil index <entry> [--root-package <package>]")
+        Console.printline("usage: moil run <entry> [--root-package <package>] [args...] | moil build <entry> [--root-package <package>] [--native | --emit-asm <triple> | --wasm] [-o <path>] | moil index <entry> [--root-package <package>]")
     }
 }

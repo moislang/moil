@@ -163,12 +163,23 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], f
         if consCount(bg, args) != 1 { fail(cx); return }
         let conversion = hostBuiltinId(src, ns, nl)
         emitExpr(src, bg, cx, code, fat, fb, consFirst(bg, args))
+        if conversion >= 14 && cx.expr_ty != -3 { fail(cx); return }
         code.push(57)
         pushU32(code, conversion)
         pushU32(code, 1)
-        cx.expr_ty = -3
-        if conversion == 10 { cx.expr_ty = arrayOf(-7) }
-        if conversion == 12 { cx.expr_ty = -2 }
+        cx.expr_ty = match conversion {
+            10 -> arrayOf(-7),
+            12 -> -2,
+            15 -> arrayOf(-7),
+            16 -> arrayOf(-7),
+            17 -> arrayOf(-7),
+            18 -> arrayOf(-7),
+            19 -> arrayOf(-7),
+            20 -> arrayOf(-7),
+            21 -> arrayOf(-7),
+            22 -> arrayOf(-7),
+            _ -> -3
+        }
         return
     }
     // read_dir(path): RUNTIME_CALL 9, the host directory listing (SPEC-0003).

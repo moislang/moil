@@ -11,6 +11,13 @@ cd "$work"
 "$cli" --help >help
 "$cli" build --help >build-help
 cmp help build-help
+# Package commands belong exclusively to mpkg, even when it is on PATH.
+mkdir package-bin
+printf '#!/bin/sh\ntouch invoked-mpkg\n' >package-bin/mpkg
+chmod +x package-bin/mpkg
+if PATH="$work/package-bin:$PATH" "$cli" pkg --help >pkg.log 2>&1; then exit 1; fi
+test ! -e invoked-mpkg
+if grep -w pkg help >/dev/null; then exit 1; fi
 for word in --native --emit-asm --root-package --schema-version .mlbc; do
     grep -F -e "$word" help >/dev/null
 done

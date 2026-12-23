@@ -1,0 +1,24 @@
+package moilang.library.runtime.variables
+
+import moilang.library.runtime.Runtime
+
+/// Read-only host variables. Empty and absent both yield an empty string
+/// in the current host ABI. Do not substitute a default for secrets.
+class EnvironmentVariables {
+    public static method get(name: string): string {
+        let bytes = textBytes(name)
+        var index = 0
+        while index < bytes.len() {
+            if bytes[index] == 0 || bytes[index] == 61 { return "" }
+            index = index + 1
+        }
+        if bytes.len() == 0 { return "" }
+        return Runtime.environment(name)
+    }
+
+    public static method getOrDefault(name: string, fallback: string): string {
+        let value = EnvironmentVariables.get(name)
+        if value == "" { return fallback }
+        return value
+    }
+}

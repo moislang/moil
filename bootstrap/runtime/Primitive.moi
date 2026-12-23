@@ -15,7 +15,8 @@ package mois.runtime
 //   104 peak live bytes, 112 display lock, 116 completion flag,
 //   120 worker result (-1 active,
 //   0 root or success, positive = detail * 256 + error code),
-//   128..223 free-list heads, 224 children, 232 sibling, 240 thread handle,
+//   128..223 free-list heads, 224 children, 232 sibling (original envp
+//   on the root while the environment is owned), 240 thread handle,
 //   248 chunks. Worker packets reuse entry slot 256 for the saved frame.
 class Primitive {
     // Address of the state block.

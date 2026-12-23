@@ -429,7 +429,7 @@ func cfgPatchTarget(fat: int[], fb: int[], at: int, target: int): unit {
 
 // CFG blocks are already typed and verified. Emit operations, then resolve
 // both forward and backward edges from block IDs to byte offsets.
-func emitTypedCfg(bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], fi: int): unit {
+func emitTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext, code: int[], fat: int[], fb: int[], fi: int): unit {
     let index = typedCfgFunctionAt(bg, fi)
     if index < 0 { fail(cx); return }
     let first = cfgFunctionFirst(bg.cfg_functions[index])
@@ -465,7 +465,7 @@ func emitTypedCfg(bg: CompilerState, cx: CompilerContext, code: int[], fat: int[
                 let opcode = binOp(operand)
                 if opcode < 0 { fail(cx); return }
                 code.push(opcode)
-            } else if kind == 6 || kind == 16 {
+            } else if kind == 6 || kind == 16 || kind == 20 {
                 code.push(33)
                 pushU32(code, operand)
                 pushU32(code, bg.fn_ar[operand])
@@ -493,6 +493,14 @@ func emitTypedCfg(bg: CompilerState, cx: CompilerContext, code: int[], fat: int[
                 pushU32(code, operand)
             } else if kind == 15 {
                 code.push(17)
+            } else if kind == 17 {
+                let name = internSpan(src, bg.st_ns[operand], bg.st_nl[operand], bg)
+                code.push(36)
+                pushU32(code, name)
+                pushU32(code, cfgLayoutSize(bg.objectLayouts[operand]))
+            } else if kind == 18 || kind == 19 {
+                if kind == 18 { code.push(37) } else { code.push(38) }
+                pushU32(code, bg.fieldSlots[operand])
             } else {
                 fail(cx)
                 return
@@ -570,11 +578,14 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
         // Visit every source statement, including ones omitted by optimized IR.
         if bg.fn_body[fi] >= 0 { emitStmt(src, bg, cx, code, fat, fb, bg.fn_body[fi]) }
     } else if typedCfgFunctionAt(bg, fi) >= 0 {
-        emitTypedCfg(bg, cx, code, fat, fb, fi)
+        bg.emittedCfg = bg.emittedCfg + 1
+        emitTypedCfg(src, bg, cx, code, fat, fb, fi)
     } else if returnBlock >= 0 {
+        bg.emittedRestricted = bg.emittedRestricted + 1
         emitTypedIrIntegerExpression(bg, cx, code, irReturnExpression(bg.ir_return_blocks[returnBlock]))
         if cx.failed == 0 { code.push(35) }
     } else if localReturnBlock >= 0 {
+        bg.emittedRestricted = bg.emittedRestricted + 1
         let binding = irLocalBinding(bg.ir_local_return_blocks[localReturnBlock])
         emitTypedIrIntegerExpression(bg, cx, code, irLocalInitializer(bg.ir_local_return_blocks[localReturnBlock]))
         if cx.failed == 0 {
@@ -587,6 +598,7 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
             code.push(35)
         }
     } else if ifReturnBlock >= 0 {
+        bg.emittedRestricted = bg.emittedRestricted + 1
         code.push(4)
         code.push(irIfValue(bg.ir_if_return_blocks[ifReturnBlock]))
         let binding = irIfBinding(bg.ir_if_return_blocks[ifReturnBlock])
@@ -607,6 +619,7 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
         if cx.failed == 0 { code.push(35) }
         patchAt(code, fat, fb, jend)
     } else if whileReturnBlock >= 0 {
+        bg.emittedRestricted = bg.emittedRestricted + 1
         let start = code.len()
         code.push(4)
         code.push(irWhileValue(bg.ir_while_return_blocks[whileReturnBlock]))
@@ -623,6 +636,8 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
         if bg.fn_body[fi] < 0 {
             code.push(52)
         } else {
+            if bg.emittedDirect == 0 { bg.firstDirectStart = bg.fn_ns[fi] }
+            bg.emittedDirect = bg.emittedDirect + 1
             emitStmt(src, bg, cx, code, fat, fb, bg.fn_body[fi])
         }
     }

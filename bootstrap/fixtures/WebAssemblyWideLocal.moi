@@ -1,0 +1,7 @@
+package example
+
+// A wide local cannot be silently lowered to an i32 in a Wasm build.
+func main(): int {
+    let wide: int64 = 42
+    return 0
+}

@@ -1,0 +1,19 @@
+package example
+
+func negate(value: int): int { return -value }
+
+public func sum(limit: int): int {
+    var total = 0
+    var i = 0
+    while i < limit {
+        i = i + 1
+        if i % 2 == 0 || i == 1 { total = total + i }
+    }
+    return total
+}
+
+func main(): int {
+    if sum(10) != 31 || negate(64) != -64 { return 1 }
+    if (512 >> 2) != 128 || (5 & 3) != 1 { return 2 }
+    return 42
+}

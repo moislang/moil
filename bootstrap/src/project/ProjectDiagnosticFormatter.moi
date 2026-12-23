@@ -23,6 +23,8 @@ func projectDiagnosticMessage(code: int): string {
     if code == 6016 { return "source folder cannot be listed" }
     if code == 6017 { return "library dependency nesting exceeds 16 levels" }
     if code == 6018 { return "duplicate qualified type declaration" }
+    if code == 6019 { return "invalid dependencies or stale mod.lock. Run mpkg update" }
+    if code == 6020 { return "missing or corrupt package source. Run mpkg fetch" }
     return "project error"
 }
 

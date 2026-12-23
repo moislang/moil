@@ -64,13 +64,58 @@ There are no format specifiers or implicit object conversions.
 Decimal conversion uses four temporary local slots within the existing
 256-slot limit. The compiler emits existing image operations.
 
+## Boolean negation
+
+Prefix `!` applies to the result of a postfix chain before binary operators.
+For example, `!snapshot.isFile() || snapshot.isDirectory()` negates only
+the first method's result. The same rule applies to `!flag.enabled` and
+`!flags[index]`. A known non-boolean operand produces `MOISL4009` at the
+prefix operator. Postfix `!` still propagates failures from a result.
+
 ## Experimental pointer contracts
 
 The [Pointer trait subset](../architecture/pointer-trait.md) is available
 through the self-hosted project CLI and tested by `make bootstrap-pointers`.
 The reference compiler does not participate in these library tests.
 
+## Concrete objects in typed control flow
+
+The [object lowering pass](../../bootstrap/src/ir/ObjectIr.moi) builds a
+declaration-order list of field IDs per type and a reverse map from each
+field ID to its slot. A slot is an index in the SnBC object, independent of
+native byte offsets. Each field operation retains its source byte position.
+
+| Operation | Checked contract |
+|---|---|
+| Allocate | A concrete class or struct with all supported scalar fields supplied. Named initializers are evaluated in declaration order. Positional arguments keep source order. |
+| Read | The declaring type must match the receiver, with private access restricted to the declaring type. A local shadows an implicit field. |
+| Write | Evaluate the value before the receiver. Verify the field type and preserve the assigned value until the statement discards it. |
+| Call | A resolved instance method has a receiver in local slot zero. A static method receives only its explicit arguments. The verifier checks arity, receiver type and parameter types. |
+
+The pass supports non-generic concrete receivers, synchronous methods with
+supported scalar results and explicit or implicit field access. Calls through
+interfaces or traits, custom construction, omitted initializers and
+reference-valued fields still use the existing lowering paths. Object locals
+with explicit trait implementations stay on the general cleanup path so
+release hooks are preserved. The VM and native backend share the existing
+SnBC instructions.
+
+`make bootstrap-cfg-objects` checks all five bodies in TypedCfgObjects,
+the result 42 and the private-field diagnostic. The analysis recovery
+target also tests malformed layouts, field ownership and write types with
+a synthetic compiler state.
+
 ## Implementation rule
+
+The [scalar CFG lowering pass](https://github.com/moislang/moil/issues/55)
+keeps fully lowered functions even when they have a single block. It accepts
+synchronous free functions with supported integer or boolean returns.
+Every reachable exit must return the declared type. The verifier checks
+the operand stack, locals, call signatures and array ownership before emission.
+Asynchronous bodies and unsupported operations retain other routes.
+`make bootstrap-cfg-straight-line` checks the selected route, the result of a
+nested call that mutates an array and rejection of an integer returned as
+`bool`. See the [coverage matrix](maturity.md#typed-ir-coverage).
 
 The restricted typed CFG supports signed integer unary negation, verifies its
 operand type and emits the corresponding SnBC instruction. The

@@ -1,6 +1,7 @@
 bootstrap/src/core/Unit.moi|root|native
 bootstrap/src/core/SymbolResolve.moi|root|native
 bootstrap/src/ir/TypedIr.moi|root|native
+bootstrap/src/ir/ObjectIr.moi|root|native
 bootstrap/src/analysis/result/AnalysisSyntax.moi|root|native
 bootstrap/src/analysis/result/AnalysisNames.moi|root|native
 bootstrap/src/analysis/result/AnalysisTypes.moi|root|native
@@ -41,6 +42,7 @@ bootstrap/src/backend/native/NativeValueEmitter.moi|root|native
 bootstrap/src/backend/native/NativeInstructionEmitter.moi|root|native
 bootstrap/src/backend/NativeTargetResolver.moi|root|native
 bootstrap/src/backend/native/NativeBoundary.moi|root|native
+bootstrap/src/backend/native/LinuxX64.moi|root|native
 bootstrap/src/backend/native/NativeBackend.moi|root|native
 bootstrap/src/source/SourceJoin.moi|root|native
 bootstrap/src/pipeline/CompilationPipeline.moi|root|native
@@ -54,6 +56,7 @@ bootstrap/src/codegen/ScopeMatch.moi|root|native
 bootstrap/src/codegen/MatchCheck.moi|root|native
 bootstrap/src/semantic/BorrowCheck.moi|root|native
 bootstrap/src/semantic/ErrorInference.moi|root|native
+bootstrap/src/semantic/TypeApplications.moi|root|native
 bootstrap/src/project/ProjectText.moi|root|native
 bootstrap/src/project/SourceHeader.moi|root|native
 bootstrap/src/project/PackageName.moi|root|native
@@ -68,3 +71,12 @@ bootstrap/src/project/ProjectSourceUnit.moi|root|native
 bootstrap/src/project/ProjectResolver.moi|root|native
 bootstrap/src/project/ProjectIndexer.moi|root|native
 bootstrap/src/project/ProjectCommand.moi|root|native
+bootstrap/src/project/PackageDigest.moi|root|native
+bootstrap/src/project/PackageCatalog.moi|root|native
+bootstrap/src/project/PackageLock.moi|root|native
+bootstrap/src/project/LockedPackages.moi|root|native
+bootstrap/src/pipeline/WasmContract.moi|root|native
+bootstrap/src/backend/native/WasmWriter.moi|root|native
+bootstrap/src/backend/native/WasmFunction.moi|root|native
+bootstrap/src/backend/native/WasmBackend.moi|root|native
+bootstrap/src/app/WasmBuild.moi|root|native

@@ -1,0 +1,224 @@
+package mois.compiler.ir
+import mois.compiler.core
+
+// Declaration IDs are global to the unit. Field offsets are local to a layout.
+func cfgBuildLayouts(bg: CompilerState): bool {
+    var owner = 0
+    while owner < bg.st_ns.len() {
+        var fields: int[] = []
+        bg.objectLayouts.push(TypedObjectLayout(owner, fields))
+        owner = owner + 1
+    }
+    var field = 0
+    while field < bg.fd_st.len() {
+        let st = bg.fd_st[field]
+        if st < 0 || st >= bg.objectLayouts.len() { return false }
+        bg.fieldSlots.push(cfgLayoutSize(bg.objectLayouts[st]))
+        cfgAppendField(bg.objectLayouts[st], field)
+        field = field + 1
+    }
+    return cfgVerifyLayouts(bg)
+}
+
+func cfgVerifyLayouts(bg: CompilerState): bool {
+    if bg.objectLayouts.len() != bg.st_ns.len() || bg.fieldSlots.len() != bg.fd_st.len() { return false }
+    var owner = 0
+    var count = 0
+    while owner < bg.objectLayouts.len() {
+        if cfgLayoutOwner(bg.objectLayouts[owner]) != owner { return false }
+        var slot = 0
+        var previous = -1
+        while slot < cfgLayoutSize(bg.objectLayouts[owner]) {
+            let field = cfgLayoutField(bg.objectLayouts[owner], slot)
+            if field <= previous || field >= bg.fd_st.len() { return false }
+            if bg.fd_st[field] != owner || bg.fieldSlots[field] != slot { return false }
+            previous = field
+            slot = slot + 1
+            count = count + 1
+        }
+        owner = owner + 1
+    }
+    return count == bg.fd_st.len()
+}
+
+func cfgObjectType(bg: CompilerState, ty: int): bool {
+    if ty <= 0 || ty > bg.objectLayouts.len() { return false }
+    let st = ty - 1
+    if bg.st_kind[st] != 0 && bg.st_kind[st] != 1 { return false }
+    return bg.st_tp_count[st] == 0
+}
+
+func cfgReceiver(bg: CompilerState, fi: int): int {
+    if bg.fn_static[fi] != 0 { return 0 }
+    return bg.fn_own[fi] + 1
+}
+
+func cfgField(src: int[], bg: CompilerState, ty: int, start: int, length: int): int {
+    if cfgObjectType(bg, ty) == false { return -1 }
+    var slot = 0
+    while slot < cfgLayoutSize(bg.objectLayouts[ty - 1]) {
+        let field = cfgLayoutField(bg.objectLayouts[ty - 1], slot)
+        if spanEq(src, start, length, bg.fd_ns[field], bg.fd_nl[field]) { return field }
+        slot = slot + 1
+    }
+    return -1
+}
+
+func cfgFieldAccess(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, node: int, valueType: int): int {
+    var ty = env.receiver
+    var start = bg.na[node]
+    var length = bg.nb[node]
+    if bg.nk[node] == 10 {
+        start = bg.nc[node]
+        length = bg.nd[node]
+        ty = cfgLowerExpr(src, bg, env, block, bg.nb[node])
+    } else {
+        if ty == 0 { env.failed = 1; return 0 }
+        cfgAddOp(bg, block, 14, 0, ty, start)
+    }
+    let field = cfgField(src, bg, ty, start, length)
+    if field < 0 || cfgScalarType(bg.fd_ty[field]) == false { env.failed = 1; return 0 }
+    if ty != env.declType && hasInt(bg.privateFields, field) { env.failed = 1; return 0 }
+    if valueType == 0 {
+        cfgAddOp(bg, block, 18, field, bg.fd_ty[field], start)
+    } else {
+        if valueType != bg.fd_ty[field] { env.failed = 1; return 0 }
+        cfgAddOp(bg, block, 19, field, valueType, start)
+        cfgAddOp(bg, block, 12, 0, valueType, start)
+    }
+    return bg.fd_ty[field]
+}
+
+// Evaluate positional arguments in source order and named fields in layout
+// order, matching the existing object ABI. Defaults use the general emitter.
+func cfgNewObject(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, node: int): int {
+    var name = node
+    let named = bg.nk[node] == 11
+    if !named { name = bg.nb[node] }
+    let owner = findStruct(src, bg, bg.na[name], bg.nb[name])
+    if cfgObjectType(bg, owner + 1) == false || classConstructor(bg, owner) >= 0 { env.failed = 1; return 0 }
+    let args = bg.nc[node]
+    if cfgArgumentCount(bg, args) != cfgLayoutSize(bg.objectLayouts[owner]) { env.failed = 1; return 0 }
+    var slot = 0
+    while slot < cfgLayoutSize(bg.objectLayouts[owner]) {
+        let field = cfgLayoutField(bg.objectLayouts[owner], slot)
+        if cfgScalarType(bg.fd_ty[field]) == false { env.failed = 1; return 0 }
+        var arg = args
+        var value = -1
+        var position = cfgLayoutSize(bg.objectLayouts[owner])
+        while arg >= 0 {
+            position = position - 1
+            let item = bg.nb[arg]
+            if named {
+                if item < 0 || bg.nk[item] != 14 { env.failed = 1; return 0 }
+                if spanEq(src, bg.na[item], bg.nb[item], bg.fd_ns[field], bg.fd_nl[field]) { value = bg.nc[item] }
+            } else if position == slot { value = item }
+            arg = bg.nc[arg]
+        }
+        if value < 0 || cfgLowerExpr(src, bg, env, block, value) != bg.fd_ty[field] { env.failed = 1; return 0 }
+        slot = slot + 1
+    }
+    cfgAddOp(bg, block, 17, owner, owner + 1, bg.na[name])
+    return owner + 1
+}
+
+func cfgMethodTarget(src: int[], bg: CompilerState, ty: int, start: int, length: int): int {
+    if cfgObjectType(bg, ty) == false { return -1 }
+    var target = -1
+    var fi = 0
+    while fi < bg.fn_own.len() {
+        if bg.fn_own[fi] == ty - 1 && spanEq(src, start, length, bg.fn_ns[fi], bg.fn_nl[fi]) {
+            if target >= 0 { return -1 }
+            target = fi
+        }
+        fi = fi + 1
+    }
+    return target
+}
+
+func cfgMethodAllowed(bg: CompilerState, callerType: int, target: int, start: int, userEnd: int): bool {
+    if target < 0 || target >= bg.fn_ns.len() { return false }
+    if cfgEligibleFunction(bg, target) == false || bg.fn_own[target] < 0 { return false }
+    if hasInt(bg.constructors, target) { return false }
+    if callerType != bg.fn_own[target] + 1 && hasInt(bg.privateMethods, target) { return false }
+    if start < userEnd && bg.fn_ns[target] >= userEnd { return false }
+    var p = 0
+    while p < bg.tp_scope.len() {
+        if bg.tp_scope[p] == 0 - target - 1 { return false }
+        p = p + 1
+    }
+    return true
+}
+
+func cfgMethodCall(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, node: int): int {
+    let callee = bg.nb[node]
+    var start = bg.na[callee]
+    var length = bg.nb[callee]
+    var ty = env.receiver
+    var staticCall = false
+    let implicit = bg.nk[callee] == 4
+    if !implicit {
+        let recv = bg.nb[callee]
+        if recv < 0 || bg.na[callee] != 0 { env.failed = 1; return 0 }
+        start = bg.nc[callee]
+        length = bg.nd[callee]
+        if bg.nk[recv] == 4 && cfgFindLocal(src, env, bg.na[recv], bg.nb[recv]) < 0 {
+            ty = findStruct(src, bg, bg.na[recv], bg.nb[recv]) + 1
+            staticCall = true
+        } else {
+            if bg.nk[recv] != 4 && bg.nk[recv] != 7 { env.failed = 1; return 0 }
+            ty = cfgLowerExpr(src, bg, env, block, recv)
+        }
+    }
+    let target = cfgMethodTarget(src, bg, ty, start, length)
+    if cfgMethodAllowed(bg, env.declType, target, start, env.userEnd) == false { env.failed = 1; return 0 }
+    var receiverCount = 0
+    if cfgReceiver(bg, target) != 0 {
+        if staticCall { env.failed = 1; return 0 }
+        if implicit { cfgAddOp(bg, block, 14, 0, ty, start) }
+        receiverCount = 1
+    } else if !implicit && !staticCall { env.failed = 1; return 0 }
+    let count = cfgLowerArgs(src, bg, env, block, bg.nc[node], target)
+    if env.failed != 0 || count + receiverCount != bg.fn_ar[target] { env.failed = 1; return 0 }
+    cfgAddOp(bg, block, 20, target, bg.fn_return_ty[target], start)
+    return bg.fn_return_ty[target]
+}
+
+// NEW replaces the initializer values with an owned object. GET consumes
+// the receiver. SET consumes the receiver above the value and leaves the
+// assigned value for the following discard.
+func cfgVerifyObject(bg: CompilerState, fi: int, op: TypedCfgOp, stack: int[], owners: int[], depth: int): int {
+    if op.kind == 17 {
+        if cfgObjectType(bg, op.ty) == false || op.operand != op.ty - 1 { return -1 }
+        if classConstructor(bg, op.operand) >= 0 { return -1 }
+        let base = depth - cfgLayoutSize(bg.objectLayouts[op.operand])
+        if base < 0 { return -1 }
+        var slot = 0
+        while slot < cfgLayoutSize(bg.objectLayouts[op.operand]) {
+            let ty = bg.fd_ty[cfgLayoutField(bg.objectLayouts[op.operand], slot)]
+            if cfgScalarType(ty) == false || stack[base + slot] != ty || owners[base + slot] != 0 { return -1 }
+            slot = slot + 1
+        }
+        if base == stack.len() { stack.push(op.ty); owners.push(1) }
+        else { stack[base] = op.ty; owners[base] = 1 }
+        return base + 1
+    }
+    let field = op.operand
+    if field < 0 || field >= bg.fd_st.len() || depth < 1 { return -1 }
+    let owner = bg.fd_st[field]
+    if stack[depth - 1] != owner + 1 || owners[depth - 1] == 0 { return -1 }
+    if bg.fn_own[fi] != owner && hasInt(bg.privateFields, field) { return -1 }
+    if cfgScalarType(op.ty) == false || op.ty != bg.fd_ty[field] { return -1 }
+    if op.kind == 19 {
+        if depth < 2 || stack[depth - 2] != op.ty || owners[depth - 2] != 0 { return -1 }
+        return depth - 1
+    }
+    stack[depth - 1] = op.ty
+    owners[depth - 1] = 0
+    return depth
+}
+
+func cfgLayoutSize(layout: TypedObjectLayout): int { return layout.fields.len() }
+func cfgLayoutOwner(layout: TypedObjectLayout): int { return layout.owner }
+func cfgLayoutField(layout: TypedObjectLayout, slot: int): int { return layout.fields[slot] }
+func cfgAppendField(layout: TypedObjectLayout, field: int): unit { layout.fields.push(field) }

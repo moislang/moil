@@ -1104,3 +1104,396 @@ establishes a local bytecode fixed point for the self-hosted executor.
 The pinned predecessor path remains blocked. The installed distribution
 passed `make library-all`, including reflection, generic task capture and
 partition policy, with 119 library source files.
+
+### 2026-12-22 • Source registry preview (#165, #93)
+
+Local working tree based on `moislang/moil@92d7456`, macOS ARM64.
+`make bootstrap-check MOIL="$MOIL_PREDECESSOR" BUILD_DIR=build/pkgfinal`
+passed using a compatible build of `moislang/moi-toolchain`. A different
+predecessor failed the capability probe with status 4. The exact revision
+of the compatible cached toolchain was unavailable. This is local evidence.
+
+Reproduce the package contract checks with an authorized predecessor build.
+
+```sh
+make bootstrap-root-project BUILD_DIR=build/pkgtest
+cp bootstrap/fixtures/PackageContracts.moi build/pkgtest/root-project/Main.moi
+"$MOIL_PREDECESSOR" build --project build/pkgtest/root-project -o build/pkgtest/check
+result=0
+TEMP="$PWD/build/pkgtest" build/pkgtest/check || result=$?
+test "$result" -eq 42
+```
+
+The fixture returned 42 for three SHA-256 vectors, numeric ordering,
+backtracking, incompatible constraints, a cycle and malformed input.
+The installed native preview passed `sh scripts/test-projects.sh portable
+"$CLI" build/pkg/portable` and `sh scripts/test-native-cli.sh "$CLI"`.
+The package guide example was extended with a second library importing
+the first. Publish, search, add, update and locked offline fetch succeeded.
+The consumer returned 42 under run, compiled bytecode and native execution.
+A clean consumer with a copied lock fetched the same sources after yank.
+Both bytecode files had SHA-256
+`c6afc4aa648157ca888cb2ff72bf20097002cc91b161ea3442ca0c221898df31`.
+Duplicate publish, fresh resolution after withdrawal, offline cache miss,
+altered cache (MOISL6020), stale lock (MOISL6019), corrupt remote bytes and
+malformed registry metadata all failed as expected. No HTTP, multi-writer,
+Linux, Windows or full stable-release qualification was performed.
+
+Re-emitting the same joined native compiler input with the resulting
+compiler produced byte-identical assembly (`cmp`, SHA-256
+`3be59b6c12f58961b7894db6d0e9d2710c2d860aef38fa6874a732625e44e7e4`).
+
+### 2026-12-23 • Registry HTTP, bucket and multi-file preview (#165, #143)
+
+Working changes based on `moislang/moil@92d7456`. The HTTP client and CGI
+server are in Moi. The native boundary runs the OS curl executable for TLS
+and SigV4. The Linux service runs behind Apache. SnBC guest execution and
+the predecessor shim return an unavailable result for host call 14.
+
+- `make bootstrap-check` and predecessor project compilation passed.
+  `PackageContracts.moi` returned 42, including paired names and digests,
+  malformed paths, duplicate exports and invalid hex. The installed Darwin
+  ARM64 driver passed the portable project and native CLI gates. An earlier
+  single-source lock still ran offline with status 42.
+- Built Darwin and Linux ARM64 assembly from the same joined compiler input.
+  SHA-256 values were
+  `456fac702a6d278b5af5fd2724ffc4d9574d7958894d05246cf80f071da66a50`
+  and `6e01f5a0722a7c08cddd536430e81770ae6ed347fec43d13d29a4ae8c8abf1fd`.
+  This follow-up did not repeat the full clean bootstrap or fixed-point gates.
+- Ran the Linux ARM64 server image with a read-only root and disposable
+  registry volume. The guide's two-source package published via authenticated
+  HTTP, downloaded anonymously and returned 42 offline. Anonymous writes
+  returned 401. Wrong tokens and grants for another root failed. Six
+  simultaneous publishers targeting four different versions produced four
+  releases and two duplicate rejections. Withdrawal removed one search result.
+- Ran the same six-publisher scenario against an isolated RustFS S3 endpoint
+  with `MOIL_BKTREGISTRY_ENDPOINT`, `MOIL_BKTREGISTRY_ACCESS_KEY_ID` and
+  `MOIL_BKTREGISTRY_SECRET_ACCESS_KEY`. Four versions survived concurrent
+  updates, two duplicates failed, and withdrawal succeeded.
+- Provisioned the dedicated Cloudflare bucket and initialized an empty
+  `v1/index`. HTTPS GET returned 200 and `moil pkg search` exited 0 on the
+  managed development domain. No project source was uploaded. Signed writes
+  against Cloudflare itself remain unverified without scoped S3 credentials.
+
+### 2026-12-23 • WebAssembly and runtime modules (#166, #142)
+
+Working changes based on `moislang/moil@92d7456`, Darwin ARM64.
+`make bootstrap-check`, `make bootstrap-analysis-identity`, predecessor
+project compilation and `make library-architecture` passed. The installed
+driver passed `scripts/test-native-cli.sh`, the portable project gate and
+`sh scripts/test-web-runtime.sh "$CLI"` outside the source tree.
+
+- The seed-built and self-hosted native compilers produced identical
+  713-byte focus planner modules, SHA-256
+  `9c89721dd9a1a254ab6e106ad4ba2f426a668886a29eff70c48dc3b65095fc92`.
+  Node validated and executed the module. Chrome headless loaded the local
+  HTML and exercised decrement and increment through both limits, checking
+  counts, minutes, UTF-8 labels, disabled buttons and the hidden message.
+- The scalar module returned 42 with loops, short-circuit control flow and
+  direct calls. Only the public handler and main were exported as functions.
+  Console output and a wide local produced MOISL7001. A missing template
+  failed before output.
+- VM and native runtime fixtures returned 42 with named and positional
+  arguments, UTF-8 environment, missing variables, invalid names, missing
+  paths and text/binary round trips. Permission errors, partial writes,
+  handle lifetime under stress and other hosts remain unqualified in #142.
+- `make bootstrap-fixed-point bootstrap-native-self` passed. Both MlBC
+  stages matched (SHA-256
+  `aebf567f2ba77cd9e24ab3bc07f3b0b3ad1d8dc1f1158896be1672a629d9ad08`).
+  All three native assembly stages matched (SHA-256
+  `33d747d6591fe4ce51fbbe0a8998f547624ababc725032f1a919976eccde639e`).
+  The native stage 2 compiler reproduced the tested HTML byte for byte.
+
+### 2026-12-23 • Standalone WebAssembly only (#166)
+
+This revision supersedes the browser preview above. Based on
+`moislang/moil@92d7456` on Darwin ARM64, the compiler now emits only standalone
+Wasm for this target. The installed driver rejected the retired HTML option.
+The seed-built and self-hosted compilers produced identical 757-byte modules
+for WebAssemblyScalar.moi (SHA-256
+`6e5eefe191cb0388411b9b09ac9843413076911ac49a97ca1b15bd13e41e9ebd`).
+Node validated the module, found zero imports and exactly two exports,
+and returned 42 from main and 7 from sum(4).
+
+`make bootstrap-check`, seed project compilation, `make library-architecture`,
+`sh scripts/test-wasm-runtime.sh "$CLI"`, portable projects, native CLI
+and `git diff --check` passed. The earlier fixed-point results apply only
+to the previous revision.
+
+### 2026-12-23 • Package management in moislang/mpkg (#165, moislang/mpkg#1)
+
+Working changes based on `moislang/moil@92d7456` and
+`moislang/mpkg@4ce6125`. This intermediate driver forwarded package commands
+to the separate mpkg executable. Only read-only lock validation, project root
+integration and host primitives remain in the compiler. The resolver, lock
+and digest snapshot is content-pinned in `bootstrap/mpkg.sha256`.
+
+- On Darwin ARM64, `make mpkg-sync`, `make mpkg-check`, bootstrap-check,
+  seed project compilation, analysis identity, portable projects, native CLI
+  and Wasm/runtime checks passed. The resulting self-hosted compiler built
+  the separate mpkg binary. Both repositories passed `git diff --check`.
+- In mpkg, `make test` passed VM and native contracts and local integration.
+  Tested both CLI spellings, multi-file and transitive publication, a
+  duplicate rejection, locked fetch after withdrawal and byte-identical
+  clean builds. The application returned 42 on VM and native. A damaged
+  cache and stale lock produced MOISL6020 and MOISL6019 respectively.
+- CGI invocation returned 200 for index reads and 401 for anonymous writes.
+  Linux ARM64 assembly emission passed. No new deployment, live bucket
+  writes or Linux execution was performed for this extraction.
+
+### 2026-12-23 • Standalone mpkg CLI (#165, moislang/mpkg#1)
+
+Removed forwarding from the Moil driver. The native CLI test passed with
+mpkg installed beside moil. A separate driver with mpkg available only on
+PATH also rejected the retired command. Direct `mpkg --help` and the mpkg
+`make test` suite passed, including offline consumption in the VM and a
+native build. The compiler's read-only lock integration is unchanged.
+
+### 2026-12-23 • Checked file operations (#142)
+
+Working changes on `moislang/moil@92d7456`. The self-hosted VM and native
+runtime recognize host call 15 with one string operand. It returns an owned
+integer array with a trailing status word, zero on success. A failed read
+returns only the status. CheckedFiles removes this word and returns a typed
+Result. The transitional seed VM returned code 5 (unavailable) in a separate
+probe. Packages using checked reads need a matching executor.
+
+- `sh scripts/test-checked-files.sh "$CLI"` passed on Darwin ARM64 in the
+  VM and natively. The fixture exercised missing, denied, invalid and empty
+  paths or files, directory reads, UTF-8 failures, embedded zero bytes,
+  invalid octets and a 65,539-byte round trip. Both executions produced
+  identical bytes. Eighty success and failure iterations ran with a limit of
+  48 descriptors. The native report ended with zero live blocks and bytes.
+- The same fixture assembled and linked with GNU binutils in a Debian
+  ARM64 container and exited 42 as an unprivileged user, including a mode-000
+  input and the /dev/full write failure. The memory report again ended with
+  zero live blocks and bytes. Only the native fixture ran on Linux.
+- Fixture SHA-256 values were
+  `f39455fef2d9ab36f68c9c62ffee41a8d6d8e2beaedf0d38b1c73559930ba446`
+  for MlBC and
+  `44c00cd5dbc8d99b1e5aa61ebdc730ca04b3e809fa7e4ead737843b37d45badf`
+  for Linux assembly.
+- Bootstrap checks, analysis identity, library architecture, portable
+  projects, native CLI, Wasm/runtime regression and mpkg integration passed.
+  Forced short transfers, delayed write errors, metadata and the remaining
+  host qualification matrix are still open under #142.
+- `make bootstrap-fixed-point bootstrap-native-self` reproduced identical
+  bytecode in two stages and identical assembly in three. SHA-256 values
+  were `4cdbbb0e6979612f146f324f74910835ec8cbdac67c699ce664170b558490a12`
+  and `b0f8ae163e3dae3a08df37c26254996763530eafd4fd3aa8fcece8af97876da5`.
+  `make test-native-cli` also passed with the stage 2 native compiler.
+
+### 2026-12-23 • File metadata and boolean method results (#142, #46, #80)
+
+- Tested the working tree based on `moislang/moil@92d7456`. The installed
+  CLI ran `scripts/test-checked-files.sh` on macOS ARM64 in the VM and
+  natively. Both returned 42 under a 48-descriptor limit. The tests cover
+  symbolic links, a dangling target, permission bits, UTC modification time,
+  a 4,294,967,297-byte sparse file and a snapshot retained across truncation.
+- The Linux ARM64 assembly from `moil build` with
+  `--emit-asm aarch64-unknown-linux-gnu` ran in Debian as an unprivileged
+  user with the same limit, a mode-000 file and `/dev/full`. It returned
+  42 and reported zero live blocks. Assembly SHA-256 was
+  `5f655cde431de558fd81c65cdd0fe972b0c1ed18d0937d74af014b179d26158a`.
+- The isolated transfer probe limited reads to three bytes and writes to
+  two, failed a read after one byte and simulated a failed close after a
+  complete write. The native fixture and an experimental VM linked to the
+  probe runtime returned 42 with zero live blocks. The VM probe ran before
+  the parser change. No durability guarantee or host qualification beyond
+  the tested configurations is implied. Process and environment contracts
+  and the remaining target matrix are open under #142.
+- Before the parser fix, negating a boolean method call could produce
+  `MOISL3001`. `UnaryMethod.moi` returned 42 in the VM and natively.
+  `InvalidUnaryMethod.moi` reports `MOISL4009` at byte range 144..145.
+  `make bootstrap-diagnostics` passed using the rebuilt compiler after
+  correcting the stale expected range for `InvalidMatchStatement.moi`.
+  Both compiler versions reported 144..149, the actual bytes of `match`.
+- `make bootstrap-check`, `make bootstrap-analysis-identity`, the portable
+  project gate, native CLI and standalone WebAssembly/runtime tests passed.
+- The `moislang/mpkg` integration gate passed. On the final parser and
+  runtime sources, `make bootstrap-fixed-point bootstrap-native-self`
+  reproduced byte-identical MlBC in two stages and assembly in three.
+  Their respective SHA-256 values were
+  `d71f91bc15981abe48993cafacca7af04a0d4036f7589d029cc0a76a7c203251`
+  and `5774b56e6b70753239ab25e4cbd77432d6798478942f0ff08167e1133ebb2db1`.
+
+### 2026-12-23 • Checked current-process APIs and host matrix (#142)
+
+- Working tree based on `moislang/moil@92d7456`. The public preview
+  [contract](../runtime-modules.md) covers read-only environment lookup,
+  positional arguments, standard streams and validation of return codes.
+  It does not expose process creation, environment mutation or handles.
+- `make test-native-cli` with the rebuilt compiler passed on macOS ARM64.
+  `scripts/test-checked-process.sh` verified exact stdout, stderr, empty
+  and missing values, invalid UTF-8, EOF, closed descriptors and statuses
+  0, 23 and 42. With a 48-descriptor limit the VM and native memory reports
+  showed zero live blocks on success, failed input, failed output and
+  nonzero exit. The file tests also reported zero live blocks on both.
+- Cross-compiled the compiler and both fixtures for
+  `aarch64-unknown-linux-gnu`. Assembled and statically linked with GNU
+  binutils in Debian Bookworm ARM64. Ran the process script with `--vm`
+  and `--executable` and the file script with `--artifacts` as an
+  unprivileged user. All passed, including `/dev/full` and file permission
+  denial. Both systems ran the same process MlBC, SHA-256
+  `d52946ce82f5d37d7e820ecadd59a80406431bfedc215797194f53cff0a6612d`.
+  Process and VM Linux assembly SHA-256 values respectively were
+  `153de08342fe71442b22f9ca8b8f0edd3e4658500dd25f26529d7459853df40d`
+  and `71e45aa19f8b414fbffff3e5e45cc57f65a20b7202a1e0d78ecba53f8b1347f4`.
+- The predecessor's direct bytecode runner rejected the new process
+  image. The transitional compiler executor returned unavailable (5) for
+  checked lookup, stdin and stdout. Use a matching VM for calls 17–20.
+  Linux x86-64 remains recognized without a native backend. Standalone
+  WebAssembly has no host imports. No additional platform is qualified.
+- Architecture, bootstrap check, analysis identity, console input, portable
+  projects, standalone WebAssembly/runtime and mpkg integration passed.
+- `make bootstrap-fixed-point bootstrap-native-self` produced identical
+  bytecode across two stages and identical native assembly across three.
+  SHA-256 values respectively were
+  `6f58e0429fff659e675023c3cd13c5eeef3307a7123b5ec0be0111f02e4927d3`
+  and `9d937abf0cf969583a8053117b09738c07b33cfc1b921cb3206957c33c28d73d`.
+
+### 2026-12-23 • Child programs, bundled VM and Linux AMD64 (#142, #77, #167)
+
+- Working tree based on `moislang/moil@92d7456`. The installed CLI and
+  the macOS ARM64 VM and native binary passed `make test-native-cli`.
+  The child program test exercised inherited and removed variables,
+  Unicode, empty arguments, literal wildcards, an actual exit 127,
+  invalid arguments and 18 missing programs under a 32-descriptor limit.
+  The Linux ARM64 child executable returned 42 with zero live blocks in
+  Debian. The mutation API updates the private Moi process environment.
+  The native host does not mutate its caller or an external libc environ.
+- `moil bundle` validates and copies the image and includes the host VM
+  and a POSIX launcher. The relocated bundle passed the same child test
+  with byte-identical input. Invalid images and existing destinations
+  were rejected. The distribution is OS/architecture-specific. It avoids
+  an installed VM dependency without extending old standalone decoders.
+- Generated Linux x86-64 assembly for the compiler, Hello, UnaryMethod,
+  checked files, checked process and child process. GNU as and ld produced
+  static ELF executables. `scripts/test-linux-x64.sh --assembly DIR`
+  passed as an unprivileged user on Debian AMD64 under Docker emulation.
+  Closed stdin gave code 6 there, while QEMU reported EBADF and code 4
+  on the same binary. The Docker run used `MOIL_LOADER_REUSES_STDIN=1`
+  and verified EBADF using write-only fd 0. QEMU passed both stdin cases.
+- The x86-64 VM executed the child fixture, and QEMU compared file output
+  and checked zero live blocks in both VM and native execution. The AMD64
+  process VM suite had one exit 139 in Docker. Its isolated reproducer,
+  three subsequent full runs and QEMU passed. Cause undetermined. This
+  target remains preview pending hardware and full differential testing.
+  Under QEMU the AMD64 compiler itself emitted InterfaceDispatch assembly.
+  The linked program returned 86 with zero live blocks.
+- SHA-256 for AMD64 compiler assembly was
+  `aab208b9febb587f06843429b7e075d0d3b183f7318c8e4d296ee79ad58b72a5`.
+  Child assembly was
+  `99f5aa09861b7eba8ae67e133a10cb4fe02eaa7b9b7e368c5b18bea45e7b6f52`.
+- Bootstrap checks, architecture, analysis identity, target CLI,
+  diagnostics, portable projects, WebAssembly/runtime and mpkg passed.
+  On Darwin ARM64 `make bootstrap-fixed-point bootstrap-native-self`
+  reproduced bytecode in two stages and assembly in three. Respective
+  SHA-256 values were
+  `c33ee4f0142a5dc05662513d3322ebed89488467762448d82ee40f7d94327415`
+  and `6cb3d5e3ac6be2cabbdcf464c8696248513fa4b88f0e1f480eed8ad5b5f6070d`.
+- In the Debian AMD64 container the installed POSIX driver and AMD64
+  core compiled Hello with `--native` and printed `mois bootstrap ok`.
+  A bundle assembled there ran the child fixture without an installed VM
+  on the search path.
+
+## 2026-12-23 — Generic bounds and emission coverage
+
+Working tree based on `moislang/moil@92d7456` on Darwin ARM64, including
+local changes. Related work is tracked in [#49](https://github.com/moislang/moil/issues/49),
+[#41](https://github.com/moislang/moil/issues/41) and
+[#51](https://github.com/moislang/moil/issues/51).
+
+- The previous compiler returned one MOISL4016 for InvalidRepeatedBounds.
+  `make bootstrap-type-applications` verified the first span 147..154 on
+  line 6 for a raw build, project location and native emission. No bytecode
+  or assembly was produced for the rejected input. Analysis schemas 2 and 3
+  returned both 147..154 and 166..173. The API tests checked limits 1 and 2.
+- `make bootstrap-check bootstrap-analysis-identity bootstrap-analysis-recovery`
+  passed. Compiler architecture counted 81 root and 80 native modules.
+  `make library-architecture` counted 131 files across 23 domains.
+- `make bootstrap-ir-coverage` scanned 220 standalone inputs. The native
+  compiler accepted 90 and reproduced the [reviewed matrix](../../bootstrap/fixtures/expected/ir-coverage.txt).
+  Of 238 body emissions, 18 used CFG, 43 restricted IR and 177 direct lowering.
+  `make bootstrap-ir-strict` failed on 66 files as expected. The predecessor
+  host accepted 89. InstanceReflection failed there with MOISL3001 at line 9,
+  function #2. The native compiler emitted eight direct bodies for that file.
+  No target runtime parity follows from a successful image validation.
+- An intermediate comparison spanned a source edit to recordFailure.
+  Its second image matched the first image of the clean rerun byte for byte.
+- On the final sources, `make bootstrap-diagnostics bootstrap-generics
+  bootstrap-smoke` passed with the rebuilt compiler. The final
+  `make bootstrap-fixed-point bootstrap-native-self` run reproduced both
+  SnBC images and all three Darwin ARM64 assembly stages byte for byte.
+  SnBC SHA-256 was
+  `c36dba9f1237a872983ab198ae27aaaa48aa26c2b2b0ee3ee4ed726388ea5504`.
+  Assembly SHA-256 was
+  `01446a979db65fec28458d890921436a113ea1ac878f0efc0ffe5e0c68098f9b`.
+
+## 2026-12-23 — Scalar functions in verified CFG
+
+[Issue #55](https://github.com/moislang/moil/issues/55), working tree based
+on `moislang/moil@92d7456`, Darwin ARM64. The previous local compiler is
+the one recorded in the preceding entry. Both compilers processed the same
+222 standalone inputs in separate output directories. The 91 accepted images
+were byte-identical. The 131 rejected inputs had identical diagnostics and
+exit status 1. This comparison covers raw standalone compilation.
+
+- On the original corpus of 90 accepted inputs, 30 now use only typed
+  routes, up from 24. Direct emission fell from 177 to 162 bodies.
+  Of the 238 original bodies, 48 use CFG and 28 use restricted IR.
+- The new TypedCfgStraightLine case adds four CFG bodies. The previous
+  compiler used one CFG body and three direct bodies for the same source.
+  The new case exercises mutation through an array argument, nested calls
+  and boolean returns. InvalidCfgBooleanReturn still reports MOISL4011 at
+  line 4, bytes 64..65, and produces no bytecode.
+- `make bootstrap-cfg-straight-line bootstrap-ir-coverage` passed on
+  predecessor and native hosts. The strict check still rejects 60 files
+  containing direct emission. The InstanceReflection host difference remains.
+- `make bootstrap-check bootstrap-analysis-identity bootstrap-analysis-recovery`
+  passed. The VM matched reference output and exit status for all 22
+  differential cases. Unary negation returned 42 in all three executors.
+- `make bootstrap-diagnostics bootstrap-vm bootstrap-typed-cfg-unary-negation
+  bootstrap-native` passed, including 38 native differential cases.
+  The ownership suite reported zero live blocks at exit. NativeMemory
+  peaked at 1,088 bytes for both 20,000 and 160,000 iterations.
+- `make bootstrap-fixed-point bootstrap-native-self` passed. Both SnBC stages
+  had SHA-256 `f5f5c3fc1183fde737c5464d7d4ff70bd443f341d756aef767b85f18edfe1ffb`.
+  All three ARM64 assembly stages had SHA-256
+  `157f002548aba872724e4a77f184b4e3c5734a7c36bd65a142248083a9de0917`.
+
+## 2026-12-23 — Concrete object layouts and method calls
+
+Working tree based on `moislang/moil@92d7456`, Darwin ARM64. Scope and
+remaining work are tracked in [#55](https://github.com/moislang/moil/issues/55)
+and [#56](https://github.com/moislang/moil/issues/56). The comparison used
+the local compiler from the preceding scalar CFG entry.
+
+- Compared raw builds of 224 standalone inputs with separate output trees.
+  All 91 previously accepted programs produced identical bytecode. The 132
+  rejected inputs, including the new private-field case, had matching exit
+  codes and diagnostics. The new TypedCfgObjects case went from four direct
+  bodies and one restricted body to five verified CFG bodies. Four explicit
+  jumps across CFG blocks increased this image from 449 to 469 bytes. Both
+  images returned 42. A separate project probe with the model in an imported
+  package and an explicit module manifest also returned 42 on both compilers.
+- `make bootstrap-cfg-objects bootstrap-ir-coverage` passed with both
+  bootstrap hosts. Of the 242 original bodies, CFG now accounts for 79,
+  restricted IR for 10 and direct emission for 153. With TypedCfgObjects
+  included, the native matrix contains 84 CFG bodies. The strict gate still
+  fails on 58 files. FieldAssignment and AnalysisTypesSource now use typed
+  routes exclusively. Generic layouts and dynamic dispatch remain open.
+- `make bootstrap-analysis-identity bootstrap-analysis-recovery` passed.
+  Synthetic checks exercised interleaved declarations, a corrupted slot,
+  a missing initializer, the wrong field owner and a mismatched write.
+  The editor and CLI reported MOISL4023 at bytes 180..185 of line 10 in
+  InvalidCfgPrivateField. `make bootstrap-check` and the architecture check
+  passed with 82 root and 81 native modules.
+- `make bootstrap-diagnostics bootstrap-vm bootstrap-generics bootstrap-native`
+  passed with 24 VM and 40 native differential cases. The ownership suite,
+  including both object cases, reported zero live blocks at exit.
+- `make bootstrap-fixed-point bootstrap-native-self` passed. The two SnBC
+  stages shared SHA-256
+  `e1ddb809115032fff4155d4194303944a48a2902a89515e04a88fc75342e2c35`.
+  All three Darwin ARM64 assembly stages shared SHA-256
+  `f98932d15d1c0d23baeab533d5208f6e8f6705cf677c88859e0b350527922354`.

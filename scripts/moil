@@ -5,6 +5,7 @@ set -eu
 bindir=${0%/*}
 home=$(CDPATH= cd -P "$bindir/../libexec/moil" && pwd)
 core="$home/moil-core"
+export MOIL_LIBRARY_ROOT="${MOIL_LIBRARY_ROOT:-$home/bootstrap/library}"
 export MOIL_MEMORY_ROOT="${MOIL_MEMORY_ROOT:-$home/bootstrap/library/memory}"
 export MOIL_FLOW_ROOT="${MOIL_FLOW_ROOT:-$home/bootstrap/library/flow}"
 export MOIL_REFLECTION_ROOT="${MOIL_REFLECTION_ROOT:-$home/bootstrap/library/reflection}"
@@ -14,6 +15,24 @@ if [ ! -x "$core" ]; then
     exit 1
 fi
 # Raw assembly builds may stage a custom runtime (e.g. streaming stdin).
+if [ "${1-}" = bundle ]; then
+    if [ "$#" != 4 ] || [ "$3" != -o ] || [ -z "$4" ]; then
+        echo "usage: moil bundle <file.mlbc> -o <directory>" >&2
+        exit 2
+    fi
+    case "$4" in /*) output=$4 ;; *) output="./$4" ;; esac
+    if [ -e "$output" ] || [ -L "$output" ]; then
+        echo "moil: bundle destination already exists" >&2
+        exit 1
+    fi
+    stage=$(mktemp -d "$(dirname "$output")/.moil-bundle.XXXXXXXX")
+    trap 'rm -rf "$stage"' EXIT
+    "$core" --stage-bundle "$2" "$stage"
+    cp "$core" "$stage/vm"
+    chmod 755 "$stage/run"
+    mv "$stage" "$output"
+    exit 0
+fi
 if [ "${1-}" = build ] || [ ! -f bootstrap/runtime-modules.list ]; then
     export MOIL_RUNTIME_ROOT="${MOIL_RUNTIME_ROOT:-$home}"
 fi
@@ -66,6 +85,7 @@ fi
 host=$(uname -s)-$(uname -m)
 case "$host" in
     Darwin-arm64) target=aarch64-apple-darwin; tools=clang ;;
+    Linux-x86_64) target=x86_64-unknown-linux-gnu; tools='as ld' ;;
     Linux-aarch64|Linux-arm64) target=aarch64-unknown-linux-gnu; tools='as ld' ;;
     *) echo "moil: native linking unavailable on $host. Use --emit-asm for cross-compilation." >&2; exit 1 ;;
 esac
@@ -82,7 +102,7 @@ if [ -n "$root" ]; then set -- "$@" --root-package "$root"; fi
 "$core" "$@"
 case "$target" in
     aarch64-apple-darwin) clang -arch arm64 "$stage/main.s" -o "$stage/program" ;;
-    aarch64-unknown-linux-gnu)
+    aarch64-unknown-linux-gnu|x86_64-unknown-linux-gnu)
         as "$stage/main.s" -o "$stage/main.o"
         ld -e _start "$stage/main.o" -o "$stage/program" ;;
 esac

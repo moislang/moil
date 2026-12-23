@@ -63,6 +63,14 @@ class ProjectResolver {
                 return
             }
             if sourceImport(name, text) {
+                if (text.same(name,textBytes("moilang.library.io.FileSystem")) || text.underPackage(name,textBytes("moilang.library.runtime")) ||
+                    text.underPackage(name,textBytes("moilang.library.core")) || text.underPackage(name,textBytes("moilang.library.binary")) ||
+                    text.same(name,textBytes("moilang.library.text.Utf8"))) && model.longestRoot(name,text) < 0 {
+                    var directory = Runtime.environment("MOIL_LIBRARY_ROOT")
+                    if directory == "" { directory = "bootstrap/library" }
+                    let domain = text.segment(name,2)
+                    model.addRoot(PackageName(text.dottedJoin(textBytes("moilang.library"),domain)),ProjectPath(text.joinPath(textBytes(directory),domain)),1)
+                }
                 if text.underPackage(name, text.bytesOf("moilang.library.memory")) && model.longestRoot(name, text) < 0 {
                     var directory = Runtime.environment("MOIL_MEMORY_ROOT")
                     if directory == "" { directory = "bootstrap/library/memory" }
@@ -115,7 +123,21 @@ class ProjectResolver {
             return denied
         }
         let root = model.longestRoot(name, text)
-        if root < 0 {
+        if root >= 0 && model.isLockedSource(root) {
+            let base = model.rootPackage(root)
+            let relative = text.relativeName(name, base.bytes())
+            var part = root
+            while part < model.rootCount() && model.isLockedSource(part) {
+                let current = model.rootPackage(part)
+                if text.negate(text.same(current.bytes(),base.bytes())) { break }
+                let path = model.rootDirectory(part)
+                if relative.len() == 0 || text.endsWith(path.bytes(), textBytes("-" + bytesText(relative) + ".moipkg")) {
+                    files.push(model.addFile(path, base, text))
+                }
+                part = part + 1
+            }
+            if files.len() == 0 { report.fail(6009, importer, line, start, spanEnd) }
+        } else if root < 0 {
             report.fail(6009, importer, line, start, spanEnd)
         } else {
             let typeFile = typeImport(model, root, name, text)

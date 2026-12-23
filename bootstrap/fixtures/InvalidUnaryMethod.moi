@@ -1,0 +1,11 @@
+package bootstrap.fixture
+
+class Counter {
+    public method count(): int { return 1 }
+}
+
+func main(): int {
+    let counter = Counter()
+    if !counter.count() { return 1 }
+    return 0
+}

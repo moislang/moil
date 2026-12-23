@@ -1,0 +1,42 @@
+package mois.compiler.backend.native
+
+class WasmWriter {
+    public method copy(out: int[], data: int[], start: int, count: int): unit {
+        var i = 0
+        while i < count { out.push(data[start+i]); i = i + 1 }
+    }
+
+    public method unsigned(out: int[], value: int): unit {
+        var n = value
+        while n >= 128 {
+            out.push(128 + n % 128)
+            n = n / 128
+        }
+        out.push(n)
+    }
+
+    public method constant(out: int[], value: int): unit {
+        out.push(65)
+        var n = value
+        while n < -64 || n > 63 {
+            out.push(128 + (n & 127))
+            n = n >> 7
+        }
+        out.push(n & 127)
+    }
+
+    public method vector(out: int[], data: int[]): unit {
+        unsigned(out,data.len())
+        copy(out,data,0,data.len())
+    }
+
+    public method section(out: int[], kind: int, data: int[]): unit {
+        out.push(kind)
+        vector(out,data)
+    }
+
+    public method local(out: int[], op: int, index: int): unit {
+        out.push(op)
+        unsigned(out,index)
+    }
+}

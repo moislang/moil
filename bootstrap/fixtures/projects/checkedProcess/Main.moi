@@ -1,0 +1,71 @@
+package example
+
+import moilang.library.runtime.process.CheckedProcess
+import moilang.library.runtime.process.ProcessError
+import moilang.library.runtime.process.ProcessArguments
+import moilang.library.core.Success
+import moilang.library.core.Failure
+
+func main(): int {
+    let process = CheckedProcess()
+    let mode = ProcessArguments.at(0)
+    if mode == "failure" { return process.exitStatus(23)! }
+    if mode == "success" { return process.exitStatus(0)! }
+    if mode == "environment" {
+        return match process.variable("MOIL_PROCESS_TEXT") {
+            Success(value) -> 0,
+            Failure(reason) -> reason.code()
+        }
+    }
+    if mode == "read" {
+        return match process.readLine() {
+            Success(value) -> 0,
+            Failure(reason) -> reason.code()
+        }
+    }
+    if mode == "write" {
+        return match process.writeOut("x") {
+            Success(count) -> 0,
+            Failure(reason) -> reason.code()
+        }
+    }
+    if ProcessArguments.count() != 3 { return 1 }
+    if process.argument(1)! != "" { return 2 }
+    if process.argument(2)! != "ação" { return 3 }
+    if process.argument(-1).isSuccess() { return 4 }
+    if process.argument(3).isSuccess() { return 5 }
+    if process.variable("MOIL_PROCESS_EMPTY")! != "" { return 6 }
+    if process.variable("MOIL_PROCESS_TEXT")! != "Olá" { return 7 }
+    if process.variable("").isSuccess() { return 8 }
+    if process.variable("BAD=NAME").isSuccess() { return 9 }
+    if process.variable("A" + bytesText([0])).isSuccess() { return 10 }
+    if process.variable(bytesText([255])).isSuccess() { return 11 }
+    var index = 0
+    while index < 80 {
+        let absent = match process.variable("MOIL_PROCESS_ABSENT") {
+            Success(value) -> false,
+            Failure(reason) -> reason.missing()
+        }
+        if !absent { return 12 }
+        if process.variable("MOIL_PROCESS_TEXT")! != "Olá" { return 13 }
+        index = index + 1
+    }
+    if process.readLine()! != "" { return 14 }
+    if process.readLine()! != "Olá" { return 15 }
+    let line = process.readLine()!
+    if textBytes(line).len() != 257 { return 16 }
+    if process.readLine()! != "fim" { return 17 }
+    let ended = match process.readLine() {
+        Success(value) -> false,
+        Failure(reason) -> reason.endOfInput()
+    }
+    if !ended { return 18 }
+    if process.writeOut(bytesText([255])).isSuccess() { return 19 }
+    if process.writeOut("")! != 0 { return 26 }
+    if process.writeOut("ação")! != 6 { return 20 }
+    if process.writeError("aviso")! != 5 { return 21 }
+    if process.exitStatus(-1).isSuccess() { return 22 }
+    if process.exitStatus(256).isSuccess() { return 24 }
+    if process.exitStatus(255)! != 255 { return 25 }
+    return process.exitStatus(42)!
+}

@@ -1,0 +1,37 @@
+package moilang.library.runtime.files
+
+import moilang.library.core.Error
+
+/// Stable library codes. Offset is a zero-based byte index or -1.
+class FileError {
+    public var path: string
+    public var offset: int
+    private var kind: int
+
+    public constructor(name: string, position: int, reason: int) {
+        path = name
+        offset = position
+        kind = reason
+    }
+
+    public method missing(): bool { return kind == 2 }
+    public method denied(): bool { return kind == 3 }
+}
+
+impl Error for FileError {
+    public method code(): int { return kind }
+    public method message(): string {
+        return match kind {
+            1 -> "invalid file path",
+            2 -> "file not found",
+            3 -> "access denied",
+            4 -> "file read failed",
+            5 -> "file operation unavailable on this host",
+            6 -> "invalid UTF-8",
+            7 -> "byte out of range",
+            8 -> "file write failed",
+            9 -> "file metadata lookup failed",
+            _ -> "unknown file error"
+        }
+    }
+}

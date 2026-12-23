@@ -2,9 +2,21 @@
 
 This repository develops a Moislang compiler written in Mois. The compiler is the only public piece of the project; the source of the compiler and of its runtime stays in `.moi` and evolves through bootstrap stages.
 
+See [Using mpkg with Moil](docs/package-registry.md) for the preview registry, dependency lock and offline builds.
+
+## Precompile to WebAssembly
+
+```sh
+moil build bootstrap/fixtures/WebAssemblyScalar.moi --wasm -o scalar.wasm
+```
+
+See [standalone WebAssembly](docs/webassembly.md) for the supported Moi subset
+and [runtime modules](docs/runtime-modules.md) for environment, process
+arguments and file access on the VM and native host.
+
 ## Build a native executable
 
-With the self-hosted ARM64 CLI installed, run these commands from your project.
+With the self-hosted native CLI installed, run these commands from your project.
 
 ```sh
 moil build Main.moi --native -o app
@@ -17,11 +29,16 @@ in a temporary directory beside the output. A failed build preserves the
 previous executable. The resulting program runs without Moil or its source tree.
 
 - On Apple Silicon, install the Xcode command line tools for `clang`.
-- On Linux AArch64, install GNU binutils for `as` and `ld`.
+- On Linux AArch64 and x86-64 (preview), install GNU binutils for `as` and `ld`.
 - For cross-target assembly, use
   `moil build Main.moi --emit-asm aarch64-unknown-linux-gnu -o app.s`.
 - For portable bytecode, use `moil build Main.moi -o app.mlbc` and
   `moil app.mlbc run`. See `moil --help` for entry forms and options.
+- To ship an existing image with the matching VM, run
+  `moil bundle app.mlbc -o app-dist` and copy the entire directory.
+  Start it with `./app-dist/run`. The destination needs the same OS and
+  CPU architecture as the bundled VM and a POSIX shell. No installed
+  Moil is needed. Older standalone VMs still reject unknown host calls.
 
 To install this driver from a native compiler build, run
 `make install-native-cli PREFIX="$HOME/.local"`. It installs the POSIX driver,
@@ -42,6 +59,7 @@ test a staged installation. The bootstrap VM archives have a separate build.
 8. Claude Code subagents in `.claude/agents/`
 9. [Current compiler subset](docs/roadmap/subset.md)
 10. [Feature specifications](docs/specs/README.md)
+11. [Maturity goals and measured IR coverage](docs/roadmap/maturity.md)
 
 ## Principles
 
@@ -61,7 +79,7 @@ Executable sources must declare exactly one top-level, zero-argument `func main`
 - `<input.moi> <output.mlbc>` to compile;
 - `<image.mlbc>` to validate an image's structure;
 - `<image.mlbc> run [args...]` to execute an image on the SnBC executor written in Mois;
-- `<input.moi> <output.s> --target <triple>` (or the older `native [<triple>]`, also `native --target <triple>`) to generate native assembly for the program and Mois runtime. The triple selects the executable format: `aarch64-apple-darwin` emits Mach-O (the default when no triple is given) and `aarch64-unknown-linux-gnu` emits ELF with a Linux syscall runtime. `x86_64-unknown-linux-gnu` is recognized but its native emitter is not implemented, so it fails with a diagnostic; there is no Windows native format. A malformed command line exits with status 2 and the usage text.
+- `<input.moi> <output.s> --target <triple>` (or the older `native [<triple>]`, also `native --target <triple>`) to generate native assembly for the program and Mois runtime. The triple selects the executable format: `aarch64-apple-darwin` emits Mach-O (the default when no triple is given) and `aarch64-unknown-linux-gnu` emits ELF with a Linux syscall runtime. `x86_64-unknown-linux-gnu` emits static Linux ELF assembly in preview. There is no Windows native format. A malformed command line exits with status 2 and the usage text.
 - In `make`, `NATIVE_TARGET=<triple>` selects the native build: `make bootstrap-native-target NATIVE_TARGET=aarch64-unknown-linux-gnu` builds and runs the native fixtures and builds the compiler itself as a native executable for that target (`build/bootstrap/native-<triple>/snl`, checked by a stage 2 = stage 3 assembly fixed point). It needs the target's `as`/`ld`, so run it on a matching host or through `make bootstrap-cli-linux-aarch64`, which emits on the host and assembles and runs in a Linux ARM64 container that has no `moil`. `make bootstrap-target-cli` checks every command-line form and format marker without assembling, so it runs on any host. In CI, `gh workflow run platform-cli.yml -f native_target=<triple|all|none>` chooses which native builds run.
 
 Tagged releases publish `moil` CLI archives for Linux x86_64, macOS x86_64 and ARM64, and Windows x86_64 and ARM64. Download the matching archive from GitHub Releases; each includes the CLI, license, supported subset and known limitations. These packages use the bootstrap VM and do not imply native-backend support for every target. Windows x86_64 also gets an MSI, prepared for winget as `Moislang.Compiler` ([ADR-0010](docs/decisions/ADR-0010-windows-msi-and-winget.md), proposed). Once a release is published and accepted by winget, install it with `winget install Moislang.Compiler`; the MSI installs `moil.exe` in `%ProgramFiles%\Moislang\Compiler\bin` and adds it to `PATH`. `.github/workflows/release-windows.yml` builds, installs, runs and uninstalls the MSI on every packaging change; a `vX.Y.Z[-pre]` tag attaches it to the release and submits it to winget only when the `WINGET_TOKEN` secret is configured.

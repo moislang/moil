@@ -114,7 +114,7 @@ def main() -> None:
         imports = set(re.findall(r"^import (mois\.compiler(?:\.[\w]+)*)$", content, re.MULTILINE))
         unexpected = imports - ALLOWED_IMPORTS.get(package, set())
         # Without HostShim the portable image would emit native-only byte conversions.
-        if package in {"mois.compiler.core", "mois.compiler.codegen", "mois.compiler.source"}:
+        if package in {"mois.compiler.core", "mois.compiler.codegen", "mois.compiler.source"} or source.name == "LinuxX64.moi":
             if re.search(r"\b(?:textBytes|bytesText|readBytes)\(", content):
                 if "mois.compiler.runtime" not in imports:
                     fail(f"{source.name} must import mois.compiler.runtime for portable byte I/O")

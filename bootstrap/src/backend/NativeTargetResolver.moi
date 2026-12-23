@@ -2,9 +2,11 @@ package mois.compiler.backend
 
 // Project resolution supplies a validated image to the application driver.
 class AssemblyRequest {
+    // Positive values select native targets. -1 emits standalone Wasm.
     public var targetKind: int
     public var destination: string
     public var image: int[]
+    public var wasmRoles: int[]
 }
 
 // The driver converts each argument once, before matching command words.
@@ -22,8 +24,9 @@ class NativeTargetResolver {
     // Command-line words: 1 for `native`, 2 for `--target`, 3 for the
     // internal self-build command, 4 for help, 5 `run`, 6 `build`, 7 `index`,
     // 8 `--root-package`, 9 `-o` (SPEC-0003), 10 `analyze`, 11 `--schema-version`,
-    // 12 `--emit-asm`, 0 otherwise.
+    // 12 `--emit-asm`, 13 `--ir-coverage`, 0 otherwise.
     public method optionKind(value: int[]): int {
+        if equalsAscii(value, [45, 45, 105, 114, 45, 99, 111, 118, 101, 114, 97, 103, 101]) { return 13 }
         if equalsAscii(value, [45, 45, 101, 109, 105, 116, 45, 97, 115, 109]) { return 12 }
         if equalsAscii(value, [110, 97, 116, 105, 118, 101]) { return 1 }
         if equalsAscii(value, [45, 45, 116, 97, 114, 103, 101, 116]) { return 2 }
@@ -48,7 +51,7 @@ class NativeTargetResolver {
         return 0
     }
 
-    // Returns 1 for AArch64 Darwin, 2 for pending x86-64 Linux, 3 for
+    // Returns 1 for AArch64 Darwin, 2 for x86-64 Linux, 3 for
     // AArch64 Linux, and 0 for an unknown triple. Host strings in the seed are
     // identity-equal, so compare their bytes at this boundary (O(n)).
     public method status(target: int[]): int {
@@ -59,7 +62,7 @@ class NativeTargetResolver {
     }
 
     public method diagnostic(targetKind: int): string {
-        if targetKind == 2 { return "native target recognized but Linux x86-64 backend is not implemented" }
+        if targetKind == 2 { return "native target is Linux x86-64" }
         if targetKind == 3 { return "native target is Linux AArch64" }
         return "native target is unknown or unsupported"
     }

@@ -1,0 +1,26 @@
+package mois.compiler.project
+import mois.compiler.runtime
+import moilang.library.runtime.Runtime
+
+// Shared read-only contract for consumers of a project-local lock.
+class PackageLock {
+    public method blob(symbol: string, digest: string): string {
+        return ".moil-" + digest + "-" + symbol + ".moipkg"
+    }
+
+    public method verified(path: string, expected: string): bool {
+        let hash = PackageDigest()
+        let catalog = PackageCatalog()
+        return Runtime.fileExists(path) && catalog.sameString(hash.digest(readBytes(path)),expected)
+    }
+
+    public method matches(rows: string[], direct: string, pinned: string): bool {
+        let catalog = PackageCatalog()
+        let requirements = catalog.split(direct,32)
+        if catalog.requirements(requirements,0) {
+            if requirements.len() > 0 && catalog.sameString(pinned,"") { return false }
+            return catalog.sameString(catalog.resolve(rows,direct),pinned)
+        }
+        return false
+    }
+}

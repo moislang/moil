@@ -159,7 +159,7 @@ implemented yet. Add it after interface dispatch has a working typed call path:
 |---|---|---|---|
 | Current | `aarch64-apple-darwin` | Implemented and locally qualified | Existing native differential, ownership, smoke, and N3 fixed-point gates |
 | T1 | `aarch64-unknown-linux-gnu` | ELF entry, AAPCS64 Linux syscalls, file flags, sections, symbols, relocations and GNU link path implemented; Docker differential covers 13 fixtures. Linux native self-host fixed point is not qualified | Keep ARM64 Docker CLI and native differential gates; resolve the Linux self-host mismatch before release qualification |
-| T2 | `x86_64-unknown-linux-gnu` | Docker CLI/VM build tested; SysV AMD64 emitter, ELF entry/runtime and native link path are not implemented | Linux x86-64 runner; full native fixture differential, memory report, smoke, and self-compilation fixed point |
+| T2 | `x86_64-unknown-linux-gnu` | Preview AMD64 emitter, Linux syscall boundary and static ELF link path. Internal calls use Moi slots | Linux x86-64 runner; full native fixture differential, memory report, smoke, and self-compilation fixed point |
 | T3 | `x86_64-pc-windows-gnu` | Not implemented in this backend; previously pending validation in `moisc` | Windows x86-64 runner; executable, ABI, I/O, ownership, and fixed-point gates |
 | T4 | `x86_64-apple-darwin`, FreeBSD x86-64/AArch64 | Not implemented and unqualified | A runner and OS-specific ABI/link contract for each target; full native gates |
 | T5 | `riscv64-unknown-linux-gnu` | Not implemented and unqualified | RISC-V 64 ISA and Linux ABI gates on a native runner or trusted emulator |
@@ -203,3 +203,27 @@ generation or successful linking alone is insufficient.
   before then.
 - Removing all external assembler/linker dependencies remains a separate
   milestone and is not required to qualify the first additional targets.
+
+### Linux AMD64 preview implementation (2026-12-23, #167)
+
+The target `x86_64-unknown-linux-gnu` emits GNU assembly for a static
+ELF executable with an `_start` entry. Build on Linux AMD64 with
+`moil build Main.moi --native -o app` or cross-emit using
+`moil build Main.moi --emit-asm x86_64-unknown-linux-gnu -o app.s`.
+Use `as --64 app.s -o app.o` and `ld -m elf_x86_64 -static -e _start app.o -o app`
+on the target.
+
+The preview reuses the existing emitter's 16-byte value slots, ownership
+operations and control flow. `LinuxX64` translates the emitter's internal
+ARM64 instruction spellings to AMD64. An unknown mnemonic rejects emission.
+The backend reserves r15 for a thread-local register bank, uses rsp for
+the slot stack and emits RIP-relative references. The private calling
+convention does not expose a C ABI. Linux syscalls use rax for the number
+and rdi, rsi, rdx, r10, r8 and r9 for arguments. The translation accounts
+for the AMD64 stat layout and clone argument order.
+
+Changes to the shared emitter's instruction forms require corresponding
+tests on AMD64. Run `sh scripts/test-linux-x64.sh /path/to/moil` on that
+host or pass `--assembly DIR` with the five cross-generated fixtures.
+A full native hardware differential, worker stress suite and self-hosted
+AMD64 fixed point are still required for stable qualification.

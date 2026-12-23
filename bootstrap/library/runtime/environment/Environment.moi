@@ -1,0 +1,22 @@
+package moilang.library.runtime.environment
+
+import moilang.library.runtime.variables.EnvironmentVariables
+import moilang.library.runtime.process.ProcessArguments
+
+/// Convenience access to process configuration. Specific modules can be
+/// imported independently when the full environment is unnecessary.
+class Environment {
+    public static method variable(name: string): string {
+        return EnvironmentVariables.get(name)
+    }
+
+    public static method arguments(): string[] {
+        return ProcessArguments.all()
+    }
+
+    public static method option(name: string, variable: string, fallback: string): string {
+        let value = ProcessArguments.named(name)
+        if value != "" { return value }
+        return EnvironmentVariables.getOrDefault(variable, fallback)
+    }
+}

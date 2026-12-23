@@ -1,0 +1,22 @@
+package bootstrap.fixture
+
+func increment(values: int[], index: int): int {
+    values[index] = values[index] + 1
+    return values[index]
+}
+
+func matches(value: int, expected: int): bool {
+    return !(value != expected)
+}
+
+func check(values: int[]): bool {
+    return matches(increment(values, 0), 42)
+}
+
+func main(): int {
+    let values = [41, 0]
+    if check(values) {
+        return values[0]
+    }
+    return 0
+}

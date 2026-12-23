@@ -1,0 +1,18 @@
+package bootstrap.fixture
+
+class Flag {
+    public var enabled: bool
+
+    public constructor(value: bool) { enabled = value }
+    public method active(): bool { return enabled }
+}
+
+func main(): int {
+    let flag = Flag(true)
+    if !flag.active() || !flag.enabled { return 1 }
+    let flags = [false, true]
+    if !flags[1] { return 2 }
+    if !!flags[0] { return 3 }
+    if !Flag(false).active() && flag.active() { return 42 }
+    return 4
+}

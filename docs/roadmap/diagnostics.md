@@ -39,7 +39,7 @@ needs a recorded regression probe.
 | `MOISL4010` | `if`/`while` condition of a known non-`bool` type | `MOISL0135` | Start of the condition expression | `invalidIfCondition`, `invalidWhileCondition` |
 | `MOISL4011` | Returned type does not match the function's declared return type (including a value returned from `unit`, or a bare `return` from a non-`unit` function) | `MOISL0136` | `return` keyword (or the expression of a function shorthand) | `InvalidReturnType`, `InvalidReturnInUnit`, `InvalidBareReturn`, `InvalidMethodReturnType` |
 | `MOISL4015` | Binding has neither an explicit type nor an initializer | `MOISL0100` | Binding name | `InvalidUninitializedBinding` |
-| `MOISL4016` | Inferred or explicit type argument does not satisfy a declared trait bound, including an additional bound | No reference differential: the pinned `moil` rejects the generic declaration | Opening `(` of the call or the type name in an annotation | `InvalidGenericTraitBound`, `InvalidGenericExplicitBound`, `InvalidGenericMultiBound`, `InvalidGenericMultiBoundForward` |
+| `MOISL4016` | Inferred or explicit type argument does not satisfy a declared trait bound, including an additional bound | No reference differential: the pinned `moil` rejects the generic declaration | Opening `(` of the call or the type name in an annotation | `InvalidGenericTraitBound`, `InvalidGenericExplicitBound`, `InvalidGenericMultiBound`, `InvalidGenericMultiBoundForward`, `InvalidRepeatedBounds` |
 | `MOISL4030` | Wrong number of explicit type arguments in a call | Self-hosted | Call site | `InvalidGenericCallArity` |
 | `MOISL4031` | Type arguments cannot be determined from inputs | Self-hosted | Opening `(` of the call | `InvalidGenericMissingType` |
 | `MOISL4017` | Method call through a generic type parameter without a trait bound | No reference differential: the pinned `moil` rejects the generic declaration | Method name | `InvalidGenericUnboundMethod` |
@@ -62,6 +62,9 @@ needs a recorded regression probe.
 | `MOISL4014` | Reserved for a duplicate top-level function. Not emitted: phase 16 prints `MOISL3001` | `MOISL0120` | Duplicate name | none |
 | `MOISL6017` | Nested library dependencies exceed the 16-level limit | No reference diagnostic | Project properties path | nested library graph |
 | `MOISL6018` | Duplicate type export with the same package-qualified name | No reference differential for the project index | Type name in the later file | `homonyms/Duplicate.moi` |
+| `MOISL6019` | Invalid mod.deps or stale mod.lock | Preview package resolver | Manifest or lock | Run `mpkg update` |
+| `MOISL6020` | Missing or corrupt locked source | Preview package cache | Cached file | Run `mpkg fetch` |
+| `MOISL7001` | Unsupported WebAssembly signature or instruction | Preview Wasm target | Function name and optional bytecode opcode | Use the [Wasm subset](../webassembly.md) |
 | `MOISW0001` | (unused) Was a warning for `==`/`!=` between known, different types; those cases are now `MOISL4008` | `MOISL0133` rejects them as errors | — | — |
 
 In native mode the Mois runtime is appended to the user source. Line

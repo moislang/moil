@@ -1,0 +1,24 @@
+package example
+
+import moilang.library.runtime.files.CheckedFiles
+import moilang.library.runtime.files.FileError
+import moilang.library.core.Success
+import moilang.library.core.Failure
+
+func main(): int {
+    let files = CheckedFiles()
+    let delayed = match files.writeText("output","olá, arquivos") {
+        Success(count) -> 0,
+        Failure(reason) -> reason.code()
+    }
+    if delayed != 8 { return 1 }
+    // All bytes reached the file before the synthetic close error.
+    let contents = files.readText("output")!
+    if contents != "olá, arquivos" { return 2 }
+    let interrupted = match files.readBytes("one") {
+        Success(bytes) -> 0,
+        Failure(reason) -> reason.code()
+    }
+    if interrupted != 4 { return 3 }
+    return 42
+}

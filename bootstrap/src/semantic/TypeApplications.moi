@@ -1,0 +1,24 @@
+package mois.compiler.semantic
+import mois.compiler.core
+import mois.compiler.frontend
+import mois.compiler.codegen
+
+// A signature, field or nested type can violate a bound even when its
+// constructor is never called. Direct calls keep their own diagnostics.
+func checkTypeApplications(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+    var i = 0
+    while i < bg.typeApplications.len() {
+        let instance = bg.typeApplications[i]
+        let owner = genericTypeBase(bg, instance)
+        let valid = genericInstanceSatisfiesBounds(src, bg, owner, instance)
+        if !valid {
+            let start = bg.typeApplications[i + 1]
+            typeFail(src, cx, 17, start)
+            cx.error_end = start + bg.st_nl[owner]
+            if cx.analysisMode == 0 { return }
+            recordAnalysisError(cx)
+            clearAnalysisError(cx)
+        }
+        i = i + 2
+    }
+}

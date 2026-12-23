@@ -1,27 +1,94 @@
-# Compiler maturity assessment
+# Moi maturity and release criteria
 
-This assessment summarizes bootstrap evidence recorded through 2026-11-22 and
-architecture evidence reviewed on 2026-12-09. The current checkout is newer
-than the bootstrap evidence, so source and gate changes must be revalidated
-before they can update a bootstrap maturity claim. “Self-hosted”
-refers to the measured bootstrap cycle, not to full language compatibility,
-release readiness, or an independent chain of trust. See
-[`evidence.md`](evidence.md) for the commands and limits of each recorded gate.
+Assessment updated 2026-12-23. Moi can compile itself on Darwin ARM64.
+A fixed point demonstrates repeatability within that chain. Independent
+bootstrap trust, language stability and platform qualification each need
+separate evidence. See the [evidence log](evidence.md) and the
+[implemented subset](subset.md).
 
-## Current maturity
+## Ordered implementation gates
 
-| Area | Current state | Work required for a mature compiler |
+| Order | Current evidence | Exit criterion |
 |---|---|---|
-| Bootstrap | The restricted compiler source compiles itself to SnBC; its Mois executor reproduces that image. The native AArch64 Darwin compiler also reaches repeated assembly equality from the transitional `moil` root. `make bootstrap-reproducible` automates two builds from the same frozen source tree into separate clean output trees and writes source, toolchain and artifact hashes; this new gate still needs a complete run before it is evidence. | Record the run, preserve its outputs/logs, and establish an independent DDC root. The current gate compares SnBC and assembly, not signed Mach-O executables or different machines. |
-| Frontend | Lexer, parser and lowering are split into source modules, but core data is held in parallel integer arrays and mutable `CompilerState`/`CompilerContext`. The self-build resolves imports through `ProjectResolver`; a manifest supplies module listings on the SnBC host, and a reversed manifest passes the self-build fixed point. Resolved files still form one joined compilation unit. Project errors map back to file-local spans. `SymbolResolve` resolves same-named types and top-level functions by local package and explicit imports; ambiguous imported function calls fail before emission with `MOISL4021`. Type-file imports do not yet expose every declaration in that file. Analysis exposes symbol identity from path, kind, owner name, symbol name and arity, independent of table order and byte offset. | Introduce typed tokens, AST nodes and phase-owned results; make every symbol category package-aware, complete import visibility, remove the joined compilation unit and replace temporary parallel scope arrays. |
-| Semantics | A small subset checks known local and field types and reports a few diagnostics; unknown expression types often pass through. | Build explicit name resolution and type checking with complete type compatibility, scopes, visibility, generics, traits, `impl` conformance and stable semantic diagnostics. |
-| Object model | Class interfaces and `trait`/`impl Trait for Type` are parsed; `MOISL4012` checks required method names, arity, parameter types and return types. SnBC interface/trait values dispatch through an O(log F) index; native values store concrete type ids and dispatch through O(1) tables. `make bootstrap-oop` and `make bootstrap-oop-native` cover dispatch and invalid contracts. | Add inheritance and inherited member resolution, generic traits, full type variance/coercion and compile-time generic dispatch. |
-| Intermediate representation | A validated typed IR emits SnBC for a restricted set of expressions and calls. A typed CFG with checked block edges, stack/local types and terminators emits SnBC for selected assignments, scalar parameters, comparisons, boolean negation, direct calls with scalar arguments, `if` joins and `while` loops. It also covers owned `int[]` allocation, local borrowing and indexed reads/writes in a fixture that ends with zero live native blocks. Other constructs still emit SnBC directly, and the native backend still decodes SnBC. | Extend verified CFG lowering to all accepted constructs with layouts and ownership effects, then make both backends consume the IR. |
-| Backend architecture | Target metadata contracts now describe AArch64/Darwin and x86-64/Linux. The backend uses a target-kind selector for AArch64 symbols/sections, the driver emits `aarch64-apple-darwin` by default and `aarch64-unknown-linux-gnu` when asked; `x86_64-unknown-linux-gnu` is recognized and is not emitted; the seed compares strings by identity and cannot lower virtual interface calls to SnBC. | Add content-based target parsing and a typed target context after seed support exists; then implement x86-64 instructions, SysV ABI, ELF/Linux entry/runtime, GNU toolchain selection and per-target qualification. |
-| Generics and traits | Partial generic support includes `identity<T>`, a `T[]` function parameter, a `Box<T>` field and `<T: Trait>` bounds on functions and classes checked against an explicit `impl`. Multiple bounds such as `<T: A + B>` are checked for concrete arguments and bound forwarding; calls to methods supplied by either bound run in SnBC and AArch64 native, while a method name shared by both bounds is rejected as ambiguous. Class and struct constructors infer parameters from fields, constructor arguments, a binding or a declared return type. Functions and methods accept explicit type arguments, including calls to later functions. Bounds are checked on nested annotations and unused signatures. See the generic validation notes below. A blanket `impl Trait for Box<T>` is accepted for the class's own type parameter; concrete specialization is rejected. Duplicate `impl` for the same type/trait pair is rejected. General coherence, a general typed collection model and a reliable specialization strategy remain open. | Specify complete inference, bounds, coherence, specialization or dictionary dispatch, diagnostics and ABI rules; add accepted/rejected cases at seed, SnBC and native levels. |
-| Runtime and safety | The native runtime has explicit ownership and detects strong cycles, The frontend borrow pass rejects use-after-move (`MOISL5001`) and a move out of a field or element (`MOISL5002`). It does not check aliasing. Weak references are absent. | Add a language-level ownership/borrowing model, aliasing checks, weak references or a documented cycle policy, and runtime conformance across targets. |
-| Compatibility and diagnostics | Existing evidence covers a limited subset; full `moisc` corpus differentials and precise lowering spans are absent. | Version the language subset, build a categorized differential corpus, stabilize diagnostic codes/spans, and publish unsupported behavior explicitly. |
-| Delivery | The current build depends on installed `moil`, Apple assembler/linker and SDK. Multi-target qualification, clean-environment reproducibility and independent DDC are not shown. | Add pinned toolchain/bootstrap automation, CI gates per target, release packaging, artifact provenance and maintenance/versioning policy. |
+| 1 · P0 [Modules](https://github.com/moislang/moil/issues/145) | ProjectResolver supplies file identities, imports and lexical boundaries. The parser respects file boundaries. Spelling still uses shared byte storage and several tables use parallel arrays. | Resolve every declaration through file and package identity. Test reordered files, conflicting imports, missing imports and file-local UTF-8 spans. |
+| 2 · P0 [Semantics](https://github.com/moislang/moil/issues/146) | Bounds on recorded type applications now run before borrowing and IR. Several expression and call checks still depend on emission. | Give every expression a checked type or a recoverable error. Reject invalid programs before emission and preserve identical first diagnostics in build, VM and native modes. |
+| 3 · P0 [Typed IR](https://github.com/moislang/moil/issues/147) | The sample below contains 153 direct body emissions. Native generation still translates SnBC. | Cover each accepted construct, verify types, control flow, layouts and ownership, reach zero direct emissions and feed each backend from verified IR. Run differential and fixed-point tests after each migration. |
+| 4 · P0/P1 [Language contracts](https://github.com/moislang/moil/issues/148) | Generic specialization has limits. Move checks and runtime ownership cover part of the memory model. Numeric support excludes the upper half of uint64 and native 128-bit integers. | Specify aliasing, cycles, task isolation and cancellation first. Define overflow, conversions, trait coherence, inference, exhaustiveness and guarded/range patterns. Pair each rule with positive and negative tests across targets. |
+| 5 · P2/P3 [Library and tooling](https://github.com/moislang/moil/issues/149) | 131 library files in 23 domains. Runtime modules include synchronous subprocesses and environment changes. Analysis offers bounded recovery. | Version public APIs and test real projects, including embedded use. Qualify incremental analysis, formatting, navigation, rename, debugging and profiling. Keep dependency resolution, publication permissions, lockfiles and offline installs in [mpkg](https://github.com/moislang/mpkg). |
+| 6 · Continuous [Qualification](https://github.com/moislang/moil/issues/150) | Self-hosting and a small differential corpus provide a baseline. | Pin compiler, VM and bytecode compatibility, compare clean builds, run diverse double compilation with an independent root, publish provenance and define support and deprecation windows. |
+
+Start platform qualification alongside steps 2 and 3. Exercise Darwin and
+Linux ARM64 separately. Linux x86-64 currently translates ARM64 instructions
+and needs hardware runs, full bootstrap and investigation of the intermittent
+emulator failure recorded in the evidence log. Keep WebAssembly scoped to
+standalone precompilation of the supported scalar subset.
+
+Proposed release targets, pending calibration on pinned runners, are 1,000
+conformance cases, 30 representative applications, complete agreement across
+eligible backends, zero unexpected crashes or retained allocations in the
+ownership suite, editor p95 below 100 ms for incremental edits and at most
+5% regression on repeatable benchmarks. Record corpus versions, machine,
+sample size and variance. Track unsupported cases separately.
+
+## Generic bounds and diagnostic recovery
+
+[Semantic checks](https://github.com/moislang/moil/issues/49) and
+[analysis recovery](https://github.com/moislang/moil/issues/41) share
+`checkTypeApplications`. A normal build stops on the first invalid recorded
+application. The editor records each independent violation within its
+diagnostic budget. The bound predicate still lives in MatchCheck, and
+constructor inference and direct calls retain their own checks.
+
+Run `make bootstrap-type-applications`. The UTF-8 fixture checks a rejection
+without an image and both schema 2 and 3 diagnostics. In InvalidGenericClassBound
+the earlier annotation now wins over the later constructor call.
+
+## Typed IR coverage
+
+[Coverage work](https://github.com/moislang/moil/issues/51) measures the
+route taken by emitFunc for each emitted body, including repeated specialized
+bodies. Bodyless declarations and editor traversal are excluded. The
+[snapshot](../../bootstrap/fixtures/expected/ir-coverage.txt) includes every
+accepted standalone input in `bootstrap/fixtures/*.moi`. On Darwin ARM64, 92 of 224 files
+compile independently. Of those, 34 use only typed routes and 58 contain
+direct emission. Of 247 emitted bodies, 84 use typed CFG, 10 restricted IR
+and 153 direct emission. The 132 excluded files include intentional failures
+and sources requiring a project context. This measures the selected route
+for a whole body. A mixed file can have a typed method and an untyped caller.
+
+The predecessor-hosted compiler accepts 91 inputs. It reports MOISL3001
+on InstanceReflection at line 9. The self-hosted compiler accepts that
+input with eight direct bodies. The Makefile tracks this difference
+explicitly and checks for a changed rejection on predecessor-only hosts.
+
+| Construct and examples | Observed route | Verification and remaining work |
+|---|---|---|
+| Integer literals, local returns, simple calls · TypedIrReturn, TypedIrLocalReturn, TypedIrCall | Single-block CFG | Check operand types, local slots, argument count and return stack. |
+| Arithmetic, comparisons, branches, while, bindings · NumericFlow, TypedCfgFlow | CFG | cfgVerifyFunction checks stack types, slots, source offsets and block bounds. |
+| Calls, parameters and negation · TypedCfgCallArgs, TypedCfgParameters, TypedCfgUnaryNegation | CFG | Verify argument types and unary operands in both callers and callees. |
+| Boolean results and array mutation · TypedCfgStraightLine | CFG | Verify the returned value against the declared result and track array ownership across calls. |
+| Integer arrays, indexing, mutation · TypedCfgArrayOwnership, TypedCfgArrayCall | CFG | Track element types and ownership on the operation stack. Extend to general elements and moves. |
+| Concrete layouts, fields and resolved methods · TypedCfgObjects, FieldAssignment, AnalysisTypesSource | CFG | Verify field slots, declaring types, receiver and arguments. StaticMethods still has a direct caller. |
+| Variants, enum and match · VmVariantValue, VmEnumMatch, MatchExhaustive | Direct | Verify discriminants, payloads, arm joins and exhaustiveness. |
+| Generic instances and traits · GenericCalls, ClassBound, TraitDispatch | Direct or mixed | Verify substituted receiver, parameter, result and witness types. |
+| Moves and tasks · MoveSemantics, Pulsar | Direct | Verify transfer, isolation and cleanup on all exits. |
+| Text, interpolation, equality and host I/O · StringInterpolation, VmEquality, NativeHostIo | Direct | Model ownership, effects and host signatures. |
+
+All three routes produce SnBC here. Image validation alone cannot qualify
+native ABI behavior or WebAssembly support. Imports, annotation semantics, pointer
+contracts and multi-file resolution need additional coverage.
+
+- `moil --ir-coverage bootstrap/fixtures/TypedCfgFlow.moi` compiles one
+  standalone input in memory. Exit 0 means no direct body, 1 means direct
+  emission, 2 means invalid invocation, compilation or image validation.
+  firstDirectStart is the zero-based source byte offset of the first direct
+  function name in emission order, or -1.
+- `make bootstrap-ir-coverage` compares accepted inputs, routes and statuses with the
+  reviewed snapshot and checks a rejected input. Review source offsets and
+  route changes before updating the snapshot.
+- `make bootstrap-ir-strict` also fails on any direct body. It is a release
+  criterion and currently fails. Run `make bootstrap-diagnostics` for the
+  regression checks during migration.
 
 ## Complexity changes and limits
 
@@ -69,27 +136,6 @@ and output types; do not erase types into `any` or use dynamic dispatch where
 the concrete type is known. Keep each declaration in its own PascalCase source
 file where this improves locality, and keep file names aligned with their
 primary declaration.
-
-## Ordered implementation gates
-
-1. Complete interface and trait dispatch across the reference contract,
-   SnBC executor and native backend; preserve concrete type identity.
-2. Add inheritance and generic constraints to the language, seed, SnBC
-   executor and diagnostics before using them in core compiler code.
-3. Replace source joining and parallel frontend arrays with typed source,
-   syntax and semantic contracts in small bootstrap-compatible slices.
-4. Insert and verify typed IR before adding backend abstraction; keep the
-   current Darwin backend as the first implementation behind those contracts.
-5. Extend seed string equality and interface-call lowering so the driver can
-   parse an explicit target triple and dispatch through target contracts.
-   Verify the same fixture on SnBC and native output before enabling
-   Linux/x86-64 emission.
-6. Close the differential, clean-bootstrap, reproducibility and provenance
-   gates before claiming general maturity or independent trust.
-
-These gates extend [`stages.md`](stages.md), [`subset.md`](subset.md) and
-[`ADR-0008`](../decisions/ADR-0008-multi-target-backend.md); they do not claim
-that the proposed language features or targets already work.
 
 ## Generic validation and remaining work (C4)
 

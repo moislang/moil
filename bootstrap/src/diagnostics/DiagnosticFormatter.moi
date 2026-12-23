@@ -174,7 +174,7 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         Console.print(", span ")
         Console.print(cx.error_start)
         Console.print("..")
-        Console.print(cx.error_start + 1)
+        Console.print(cx.error_end)
         Console.printline("")
         return
     }

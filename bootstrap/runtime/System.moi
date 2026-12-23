@@ -13,7 +13,7 @@ class System {
     @Native
     public static method read(descriptor: int, address: int, length: int): int
 
-    // _open(path, flags, mode) -> descriptor or -1; mode goes on the stack
+    // _open(path, flags, mode) -> descriptor or -errno. Mode goes on the stack
     // because open is variadic on Darwin arm64
     @Native
     public static method open(pathAddress: int, flags: int, mode: int): int
@@ -40,4 +40,14 @@ class System {
     // until its listing is implemented (ADR-0011).
     @Native
     public static method entries(descriptor: int, address: int, length: int): int
+
+    // Optional role 32. Returns zero or a negative host error.
+    public static method metadata(path: int, result: int): int {
+        return -38
+    }
+
+    // Optional role 31. Earlier bootstrap stages keep this unavailable body.
+    public static method registry(operation: int, first: int, second: int, third: int): int {
+        return -38
+    }
 }

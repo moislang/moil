@@ -1,0 +1,62 @@
+package mois.compiler.pipeline
+import mois.compiler.core
+import mois.compiler.runtime
+
+func wasmMatches(data: int[], start: int, count: int, name: string): bool {
+    let expected = textBytes(name)
+    if count != expected.len() { return false }
+    var i = 0
+    while i < count {
+        if data[start+i] != expected[i] { return false }
+        i = i + 1
+    }
+    return true
+}
+
+
+func wasmPublic(src: int[], bg: CompilerState, start: int): bool {
+    var token = 2
+    while token < bg.ts.len() {
+        if bg.ts[token] == start && wasmMatches(src,bg.ts[token-1],bg.tn[token-1],"func") {
+            return wasmMatches(src,bg.ts[token-2],bg.tn[token-2],"public")
+        }
+        token = token + 1
+    }
+    return false
+}
+
+func wasmRole(src: int[], bg: CompilerState, entry: int, fn: int): int {
+    if fn >= bg.fn_ns.len() || bg.fn_async[fn] != 0 || bg.fn_pulsar[fn] != 0 { return -1 }
+    let result = bg.fn_return_ty[fn]
+    if result != -7 && result != -2 && result != -4 && result != 0 { return -1 }
+    if bg.fn_body[fn] < 0 || bg.fn_own[fn] >= 0 { return -1 }
+    var i = 0
+    while i < bg.par_fn.len() {
+        if bg.par_fn[i] == fn && bg.par_ty[i] != -7 && bg.par_ty[i] != -2 { return -1 }
+        i = i + 1
+    }
+    if fn == entry { return 1 }
+    let start = bg.fn_ns[fn]
+    if scopeModuleAt(bg,start) == scopeModuleAt(bg,bg.fn_ns[entry]) && wasmPublic(src,bg,start) { return 1 }
+    return 0
+}
+
+func collectWasmRoles(src: int[], bg: CompilerState, cx: CompilerContext, roles: int[]): unit {
+    var i = 0
+    while i < bg.fn_loc.len() {
+        roles.push(wasmRole(src,bg,cx.main_idx,i))
+        i = i + 1
+    }
+    // Local type information is erased in the image. Reject wider locals
+    // here, before an otherwise valid integer opcode could truncate them.
+    i = 0
+    while i < bg.loc_ty.len() {
+        let ty = bg.loc_ty[i]
+        if ty != 0 && ty != -7 && ty != -2 && ty != -4 {
+            var fn = bg.fn_ns.len() - 1
+            while fn >= 0 && bg.fn_ns[fn] > bg.loc_ns[i] { fn = fn - 1 }
+            if fn >= 0 && fn < roles.len() { roles[fn] = -1 }
+        }
+        i = i + 1
+    }
+}

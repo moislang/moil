@@ -115,6 +115,7 @@ class Runtime {
         let state = Primitive.state()
         let failure = Primitive.load(state + 120)
         if failure > 0 { Runtime.fail(failure % 256, failure / 256) }
+        Host.restoreEnvironment()
         let liveBlocks = Primitive.load(state + 48)
         let liveBytes = Primitive.load(state + 56)
         let peakBytes = Primitive.load(state + 104)

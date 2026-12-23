@@ -108,14 +108,24 @@ func recordFailure(src: int[], bg: CompilerState, cx: CompilerContext, failure: 
         failure.push(start + bg.tn[cx.error_token])
         return
     }
-    if cx.error_phase == 3 || cx.error_phase == 19 || cx.error_phase == 30 || cx.error_phase == 31 || cx.error_phase == 32 || cx.error_phase == 33 || cx.error_phase == 34 || cx.error_phase == 35 || cx.error_phase == 36 || cx.error_phase == 37 || cx.error_phase == 38 || cx.error_phase == 39 || cx.error_phase == 40 || cx.error_phase == 41 || cx.error_phase == 42 || cx.error_phase == 43 || cx.error_phase == 44 || cx.error_phase == 45 || cx.error_phase == 46 || cx.error_phase == 47 || cx.error_phase == 48 || cx.error_phase == 49 || cx.error_phase == 50 || cx.error_phase == 51 || cx.error_phase == 52 || cx.error_phase == 53 || cx.error_phase == 54 || cx.error_phase == 55 || cx.error_phase == 56 || cx.error_phase == 57 || cx.error_phase == 58 { failure.push(cx.error_end); return }
+    let hasSpan = match cx.error_phase {
+        3 -> true,
+        17 -> true,
+        19 -> true,
+        _ -> cx.error_phase >= 30 && cx.error_phase <= 58
+    }
+    if hasSpan { failure.push(cx.error_end); return }
     failure.push(start + 1)
 }
 
-// Returns 0 and fills `image`, or 1 after printing a diagnostic; `failure`
-// then receives the failing line of `src`. Analysis mode captures the same
-// compiler result without printing or writing an image.
-func compileSource(src: int[], image: int[], userEnd: int, failure: int[], analysisMode: int, analysis: AnalysisResult): int {
+class EmissionCoverage {
+    public var cfg: int
+    public var restricted: int
+    public var direct: int
+    public var firstDirectStart: int
+}
+
+func emptyCompilerScope(): CompilerScope {
     var bytes: int[] = []
     var moduleStarts: int[] = []
     var packageStarts: int[] = []
@@ -124,17 +134,38 @@ func compileSource(src: int[], image: int[], userEnd: int, failure: int[], analy
     var importStarts: int[] = []
     var importCounts: int[] = []
     var files: CompilerFile[] = []
-    let scope = CompilerScope(files, bytes, moduleStarts, packageStarts, packageCounts, importFiles, importStarts, importCounts)
-    return compileScopedSource(src, image, userEnd, failure, analysisMode, analysis, scope)
+    return CompilerScope(files, bytes, moduleStarts, packageStarts, packageCounts, importFiles, importStarts, importCounts)
+}
+
+// Build mode fills the image or reports the first failure. Analysis mode
+// captures diagnostics without writing an image.
+func compileSource(src: int[], image: int[], userEnd: int, failure: int[], analysisMode: int, analysis: AnalysisResult): int {
+    return compileScopedSource(src, image, userEnd, failure, analysisMode, analysis, emptyCompilerScope())
+}
+
+func measureEmission(src: int[], image: int[], coverage: EmissionCoverage): int {
+    var failure: int[] = []
+    var roles: int[] = []
+    return compileMeasured(src, image, src.len(), failure, 0, AnalysisResult(), emptyCompilerScope(), false, roles, coverage)
 }
 
 func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[], analysisMode: int, analysis: AnalysisResult, scope: CompilerScope): int {
+    var roles: int[] = []
+    return compileForTarget(src,image,userEnd,failure,analysisMode,analysis,scope,false,roles)
+}
+
+func compileForTarget(src: int[], image: int[], userEnd: int, failure: int[], analysisMode: int, analysis: AnalysisResult, scope: CompilerScope, wasm: bool, roles: int[]): int {
+    return compileMeasured(src, image, userEnd, failure, analysisMode, analysis, scope, wasm, roles, EmissionCoverage(0, 0, 0, -1))
+}
+
+func compileMeasured(src: int[], image: int[], userEnd: int, failure: int[], analysisMode: int, analysis: AnalysisResult, scope: CompilerScope, wasm: bool, roles: int[], coverage: EmissionCoverage): int {
     var bg: CompilerState = CompilerState {
         scopeBytes: scope.bytes, scopeModuleStarts: scope.moduleStarts,
         scopePackageStarts: scope.packageStarts, scopePackageCounts: scope.packageCounts,
         scopeImportFiles: scope.importFiles, scopeImportStarts: scope.importStarts,
         scopeImportCounts: scope.importCounts,
         tk: [], ts: [], tn: [], tv: [], tl: [],
+        objectLayouts: [], fieldSlots: [],
         nk: [], na: [], nb: [], nc: [], nd: [], ir_integers: [], ir_integer_index: [], ir_integer_binaries: [], ir_integer_binary_index: [], irExpressionTypes: [], signatures: [], lambdas: [], closures: [], taskProofs: [], hasFlowTasks: false, emittingClosure: false, irInstances: [], activeInstance: -1, ir_direct_calls: [], ir_direct_call_index: [], ir_return_blocks: [], ir_return_block_index: [], ir_local_return_blocks: [], ir_local_return_block_index: [], ir_if_return_blocks: [], ir_if_return_block_index: [], ir_while_return_blocks: [], ir_while_return_block_index: [], cfg_ops: [], cfg_blocks: [], cfg_functions: [], cfg_function_index: [],
         loc_slot: [], loc_ns: [], loc_nl: [], loc_ty: [], loc_mut: [], nline: [], parse_line: 0,
         fd_st: [], fd_ns: [], fd_nl: [], fd_ty: [],
@@ -147,6 +178,7 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
         allc: [],
         fn_own: [], fn_async: [], fn_pulsar: [], fn_static: [], constructors: [],
         fn_return_ty: [], errorEffectFunction: [], errorEffectType: [], errorCallFrom: [], errorCallTo: [], st_kind: [], st_tp_count: [], typeApplications: [], ti_base: [], ti_arg_start: [], ti_arg_count: [], ti_arg: [], impl_owner: [], inlineContract: [], impl_ns: [], impl_nl: [], fd_init: [], privateFields: [], privateMethods: [],
+        emittedCfg: 0, emittedRestricted: 0, emittedDirect: 0, firstDirectStart: -1,
         annotationTokens: [], annotationStarts: [], annotationLengths: [],
         reflectedField: -1, hasFieldLoops: false, reflectedBinding: -1, reflectedType: 0,
         va_ns: [], va_nl: [], va_en: [],
@@ -163,7 +195,13 @@ func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[],
         analysisErrorPhases: [], analysisErrorTokens: [], analysisErrorStarts: [], analysisErrorEnds: [], analysisErrorLines: [], analysisErrorExpected: [],
         analysisInvalidNodes: [], analysisErrorCount: 0
     }
-    return compileUnit(src, image, failure, analysisMode, analysis, scope, bg, cx)
+    let status = compileUnit(src, image, failure, analysisMode, analysis, scope, bg, cx)
+    coverage.cfg = bg.emittedCfg
+    coverage.restricted = bg.emittedRestricted
+    coverage.direct = bg.emittedDirect
+    coverage.firstDirectStart = bg.firstDirectStart
+    if status == 0 && wasm { collectWasmRoles(src,bg,cx,roles) }
+    return status
 }
 
 func compileUnit(src: int[], image: int[], failure: int[], analysisMode: int, analysis: AnalysisResult, scope: CompilerScope, bg: CompilerState, cx: CompilerContext): int {
@@ -220,6 +258,12 @@ func compileUnit(src: int[], image: int[], failure: int[], analysisMode: int, an
         recordFailure(src, bg, cx, failure)
         return 1
     }
+    checkTypeApplications(src, bg, cx)
+    if cx.failed != 0 {
+        reportFailure(src, bg, cx)
+        recordFailure(src, bg, cx, failure)
+        return 1
+    }
     let borrowStatus = borrowCheck(src, bg, cx)
     if borrowStatus != 0 && analysisMode == 0 {
         reportFailure(src, bg, cx)
@@ -240,7 +284,6 @@ func compileUnit(src: int[], image: int[], failure: int[], analysisMode: int, an
     }
     cx.phase = 3
     emitUnit(src, bg, cx)
-    if cx.failed == 0 { checkTypeApplications(src, bg, cx) }
     if analysisMode != 0 && cx.analysisErrorPhases.len() > 0 {
         analysis.capture(src, bg, cx, lexerCursor, 1)
         return 1

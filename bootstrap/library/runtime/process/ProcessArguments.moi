@@ -1,0 +1,27 @@
+package moilang.library.runtime.process
+
+import moilang.library.runtime.Runtime
+
+/// Program arguments exclude the executable and the compiler's run options.
+class ProcessArguments {
+    public static method count(): int { return Runtime.argumentCount() }
+
+    public static method at(index: int): string {
+        if index < 0 || index >= Runtime.argumentCount() { return "" }
+        return Runtime.argument(index)
+    }
+
+    public static method named(name: string): string {
+        return Runtime.argument(name)
+    }
+
+    public static method all(): string[] {
+        var result: string[] = []
+        var index = 0
+        while index < Runtime.argumentCount() {
+            result.push(Runtime.argument(index))
+            index = index + 1
+        }
+        return result
+    }
+}

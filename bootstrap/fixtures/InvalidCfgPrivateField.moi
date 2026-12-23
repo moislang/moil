@@ -1,0 +1,11 @@
+package bootstrap.fixture
+
+class Meter {
+    private var total: int
+    public method read(): int { return total }
+}
+
+func main(): int {
+    let meter = Meter(42)
+    return meter.total
+}

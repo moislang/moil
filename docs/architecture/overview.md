@@ -112,9 +112,9 @@ these mechanisms. See the [maturity assessment](../roadmap/maturity.md) and
 | Directory | Package | Responsibility |
 |---|---|---|
 | `bootstrap/src/core` | `mois.compiler.core` | `CompilerState`, `CompilerContext`, token arrays, and the statement/expression node arrays |
-| `bootstrap/src/ir` | `mois.compiler.ir` | Partial typed-IR and CFG tables built before emission |
+| `bootstrap/src/ir` | `mois.compiler.ir` | Typed expressions, object layouts and control-flow verification before emission |
 | `bootstrap/src/frontend` | `mois.compiler.frontend` | `lexAll`, `parseFile`, and the ambiguous-call check. This directory does not emit SnBC |
-| `bootstrap/src/semantic` | `mois.compiler.semantic` | `borrowCheck`, plus the uninitialized-binding, condition, and missing-return checks in that pass |
+| `bootstrap/src/semantic` | `mois.compiler.semantic` | `checkTypeApplications` validates recorded bounds before IR. `borrowCheck` covers moves, plus the uninitialized-binding, condition, and missing-return checks in that pass |
 | `bootstrap/src/codegen` | `mois.compiler.codegen` | `emitUnit` writes SnBC. Match exhaustiveness and many type checks run during emission. `ScopeMatch.moi`, `ScopeEmit.moi`, and `MatchCheck.moi` live here |
 | `bootstrap/src/diagnostics` | `mois.compiler.diagnostics` | Build diagnostic text |
 | `bootstrap/src/pipeline` | `mois.compiler.pipeline` | `compileScopedSource` and SnBC image bytes |
@@ -128,7 +128,7 @@ these mechanisms. See the [maturity assessment](../roadmap/maturity.md) and
 | `bootstrap/src/backend/native` | `mois.compiler.backend.native` | AArch64 assembly text, including the ABI stubs |
 | `bootstrap/src/app` | `mois.compiler.app` | CLI dispatch |
 
-`compileScopedSource` in `pipeline/CompilationPipeline.moi` runs `lexAll`, `parseFile`, `checkAmbiguousCalls`, `borrowCheck`, `buildTypedIr`, `emitUnit`, then `writeImage`. Analysis mode fills the analysis tables and returns before `writeImage`.
+`compileScopedSource` in `pipeline/CompilationPipeline.moi` runs `lexAll`, `parseFile`, `checkAmbiguousCalls`, `checkTypeApplications`, `borrowCheck`, `buildTypedIr`, `inferFunctionErrorEffects`, `emitUnit`, then `writeImage`. Analysis mode fills the analysis tables and returns before `writeImage`.
 
 Recoverable library failures use `Result<T, E>` with `E: Error`; errors carry a
 numeric code and a human-readable message and remain ordinary values until a
@@ -145,7 +145,7 @@ unhandled failure becomes status 1. A `match` over Result uses
 `Success(value)` and `Failure(error)` patterns; both cases are required unless
 the arms include a catch-all. The payload bindings retain `T` and `E`.
 
-Syntax and semantic facts still share mutable `CompilerState` arrays. `buildTypedIr` records integer literals, some integer arithmetic, some direct calls, a few return shapes, and a restricted CFG. `emitUnit` uses those tables for the shapes it recognizes and otherwise lowers the AST to SnBC. [ADR-0013](../decisions/ADR-0013-typed-ir.md) proposes a backend-independent IR; that gate is not closed. [ADR-0012](../decisions/ADR-0012-modular-compiler-architecture.md) records the same direct-lowering gap.
+Syntax and semantic facts still share mutable `CompilerState` arrays. `buildTypedIr` records integer literals, some integer arithmetic, resolved calls, object layouts, field operations and a restricted CFG. `emitUnit` uses those tables for the shapes it recognizes and otherwise lowers the AST to SnBC. [ADR-0013](../decisions/ADR-0013-typed-ir.md) proposes a backend-independent IR; that gate is not closed. [ADR-0012](../decisions/ADR-0012-modular-compiler-architecture.md) records the same direct-lowering gap.
 
 `ProjectCommand.selfBuild` and the native Makefile target consume the manifest. Makefile staging discovers compiler sources recursively instead of naming each file. `source/SourceJoin.moi` reads the runtime manifest for the native CLI; it is not the self-build path.
 

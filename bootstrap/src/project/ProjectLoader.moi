@@ -149,6 +149,11 @@ class ProjectLoader {
     // Library roots from library.paths, depth-first, at most 16 levels. A
     // root package seen before is the same library reached again.
     private method loadLibraries(model: Project, props: ProjectProperties, text: ProjectText, report: ProjectReport, depth: int): unit {
+        if depth == 0 && props.isFound() {
+            let packages = LockedPackages()
+            packages.loadLocked(model, props.directory, text, report)
+            if report.failed() { return }
+        }
         var which = 0
         while which < props.libraryCount() && report.passing() {
             let folder = props.libraryFolder(which, text)
@@ -167,7 +172,7 @@ class ProjectLoader {
                 return
             }
             let known = model.findRoot(PackageName(library.rootPackage), text)
-            if known == 0 {
+            if known == 0 || (known > 0 && model.isLockedSource(known)) {
                 report.fail(6012, folder, 0, 0, 0)
                 return
             }

@@ -22,12 +22,14 @@ func isImageBytes(data: int[]): bool {
 func printUsage(): unit {
     Console.printline("usage: moil --help | -h")
     Console.printline("       moil <command> <entry> [options]")
+    Console.printline("       moil --ir-coverage <single-file.moi>")
     Console.printline("")
     Console.printline("Projects")
     Console.printline("  run <entry> [--root-package <name>] [args...]")
     Console.printline("      Compile and run in the VM. Remaining arguments go to the program.")
     Console.printline("  build <entry> [--root-package <name>] [-o <path>]")
     Console.printline("      Write bytecode (.mlbc) beside the entry unless -o is given.")
+    Console.printline("  build <entry> --wasm -o <module.wasm>")
     Console.printline("  build <entry> --native [--root-package <name>] [-o <path>]")
     Console.printline("      Link a host executable with the installed ARM64 CLI driver.")
     Console.printline("      Default output: the entry name without .moi in the current directory.")
@@ -46,10 +48,11 @@ func printUsage(): unit {
     Console.printline("  moil <file.moi> <file.mlbc>                  Compile one source file")
     Console.printline("  moil <file.mlbc>                             Validate bytecode")
     Console.printline("  moil <file.mlbc> run [args...]               Execute bytecode")
+    Console.printline("  moil bundle <file.mlbc> -o <directory>       Include this host's VM")
     Console.printline("  moil <file.moi> <file.s> native [<triple>]   Emit assembly (default Darwin)")
     Console.printline("  moil <file.moi> <file.s> [native] --target <triple>")
     Console.printline("  targets: aarch64-apple-darwin (Mach-O), aarch64-unknown-linux-gnu (ELF)")
-    Console.printline("  x86_64-unknown-linux-gnu is recognized but not implemented.")
+    Console.printline("  x86_64-unknown-linux-gnu (ELF, preview)")
     Console.printline("")
     Console.printline("Examples")
     Console.printline("  moil run Main.moi --name Ana")
@@ -79,9 +82,55 @@ func nativeTargetIndex(resolver: NativeTargetResolver, argc: int): int {
     return -2
 }
 
+// The installed launcher provides a private staging directory and copies
+// its own executable. Only a validated image can become a runnable bundle.
+func stageBundle(path: string, directory: string): int {
+    let image = readSource(path)
+    if validateImage(image) == 0 {
+        Console.printline("invalid or unsupported bytecode for this VM")
+        return 1
+    }
+    let target = directory + "/program.mlbc"
+    writeImageFile(target, image)
+    let copy = readSource(target)
+    if copy.len() != image.len() { return 1 }
+    var index = 0
+    while index < image.len() {
+        if copy[index] != image[index] { return 1 }
+        index = index + 1
+    }
+    let launcher = "#!/bin/sh\nset -eu\nbase=$(CDPATH= cd -P \"$(dirname \"$0\")\" && pwd)\nexec \"$base/vm\" \"$base/program.mlbc\" run \"$@\"\n"
+    if Runtime.writeText(directory + "/run", launcher) { return 0 }
+    return 1
+}
+
+func reportIrCoverage(path: string): int {
+    var image: int[] = []
+    let coverage = EmissionCoverage(0, 0, 0, -1)
+    if measureEmission(readSource(path), image, coverage) != 0 { return 2 }
+    if validateImage(image) == 0 { return 2 }
+    Console.print("cfg=")
+    Console.print(coverage.cfg)
+    Console.print(" restricted=")
+    Console.print(coverage.restricted)
+    Console.print(" direct=")
+    Console.print(coverage.direct)
+    Console.print(" firstDirectStart=")
+    Console.printline(coverage.firstDirectStart)
+    if coverage.direct > 0 { return 1 }
+    return 0
+}
+
 func compilerMain(): int {
     let argc = cliArgumentCount()
     let resolver = NativeTargetResolver()
+    if argc > 0 && resolver.optionKind(textBytes(Runtime.argument(0))) == 13 {
+        if argc != 2 { printUsage(); return 2 }
+        return reportIrCoverage(Runtime.argument(1))
+    }
+    if argc == 3 && Runtime.argument(0) == "--stage-bundle" {
+        return stageBundle(Runtime.argument(1), Runtime.argument(2))
+    }
     if argc == 0 && Runtime.environment("MOIL_SELF_BUILD") == "" {
         printUsage()
         return 2
@@ -106,8 +155,13 @@ func compilerMain(): int {
     }
     let project = ProjectCommand()
     var nativeImage: int[] = []
-    let assembly = AssemblyRequest(0, "", nativeImage)
+    var wasmRoles: int[] = []
+    let assembly = AssemblyRequest(0, "", nativeImage, wasmRoles)
     let projectStatus = project.dispatch(resolver, argc, assembly)
+    if projectStatus == 0 && assembly.targetKind < 0 {
+        let wasm = WasmBuild()
+        return wasm.write(assembly)
+    }
     if projectStatus == 0 && assembly.targetKind != 0 {
         return emitAssembly(assembly.image, assembly.destination, assembly.targetKind)
     }
@@ -161,10 +215,6 @@ func compilerMain(): int {
                 Console.printline(resolver.diagnostic(targetKind))
                 return 1
             }
-            if targetKind == 2 {
-                Console.printline(resolver.diagnostic(targetKind))
-                return 1
-            }
         }
         return emitAssembly(image, imagePath(), targetKind)
     }
@@ -175,6 +225,7 @@ func compilerMain(): int {
 func emitAssembly(image: int[], destination: string, targetKind: int): int {
     let backend = NativeBackend()
     let unsupported = backend.emit(image, destination, targetKind)
+    if unsupported == -2 { Console.printline("unsupported target instruction"); return 1 }
     if unsupported == -3 { Console.printline("cannot write assembly: " + destination); return 1 }
     if unsupported < 0 {
         Console.printline("native runtime missing from image")

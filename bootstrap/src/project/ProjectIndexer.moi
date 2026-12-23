@@ -92,7 +92,15 @@ class ProjectIndexer {
             let projectPath = model.rootDirectory(root)
             let rootName = packageName.bytes()
             let rootPath = projectPath.bytes()
-            walk(rootName, rootPath, true, text, report, exports)
+            if model.isLockedSource(root) {
+                checkFile(rootName, rootPath, text, report)
+                if report.passing() {
+                    Console.printline("package " + text.text(rootName))
+                    collectFileExports(rootName, rootPath, text, report, exports)
+                }
+            } else {
+                walk(rootName, rootPath, true, text, report, exports)
+            }
             root = root + 1
         }
     }

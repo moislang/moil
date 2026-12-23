@@ -1,0 +1,72 @@
+package mois.compiler.backend.native
+
+class WasmBackend {
+    public var roles: int[]
+    public var failedName: int
+    public var failedOpcode: int
+
+    private method name(image: NativeImage, writer: WasmWriter, out: int[], offset: int): unit {
+        let size = image.u32(offset)
+        writer.unsigned(out,size)
+        writer.copy(out,image.bytes,offset+4,size)
+    }
+
+    private method signature(writer: WasmWriter, types: int[], arity: int): unit {
+        types.push(96)
+        writer.unsigned(types,arity)
+        var i = 0
+        while i < arity { types.push(127); i = i + 1 }
+        types.push(1)
+        types.push(127)
+    }
+
+
+    public method emit(image: NativeImage, writer: WasmWriter, out: int[]): bool {
+        image.indexPool()
+        let table = image.functionTable()
+        let count = image.u32(table)
+        if count != roles.len() { return false }
+        var exported = 0
+        var i = 0
+        while i < count {
+            if roles[i] == 1 { exported = exported + 1 }
+            i = i + 1
+        }
+        var types: int[] = []
+        var functions: int[] = []
+        var exports: int[] = []
+        var code: int[] = []
+        writer.unsigned(types,count)
+        writer.unsigned(functions,count)
+        writer.unsigned(exports,exported)
+        writer.unsigned(code,count)
+        var offset = table + 4
+        i = 0
+        while i < count {
+            failedName = offset
+            if roles[i] < 0 { return false }
+            let header = offset + 4 + image.u32(offset)
+            signature(writer,types,image.u32(header))
+            writer.unsigned(functions,i)
+            if roles[i] == 1 {
+                name(image,writer,exports,offset)
+                exports.push(0)
+                writer.unsigned(exports,i)
+            }
+            var depths: int[] = []
+            var leaders: int[] = []
+            var pending: int[] = []
+            let body = WasmFunction(depths,leaders,pending,0)
+            failedOpcode = body.emit(image,writer,code,header)
+            if failedOpcode != 0 { return false }
+            offset = header + 12 + image.u32(header+8)
+            i = i + 1
+        }
+        writer.copy(out,[0,97,115,109,1,0,0,0],0,8)
+        writer.section(out,1,types)
+        writer.section(out,3,functions)
+        writer.section(out,7,exports)
+        writer.section(out,10,code)
+        return true
+    }
+}

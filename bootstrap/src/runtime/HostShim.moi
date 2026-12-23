@@ -14,6 +14,23 @@ public func read_dir(path: string): int[] {
     return [2]
 }
 
+// The transitional executor cannot distinguish read errors from EOF.
+public func readChecked(path: string): int[] {
+    return [5]
+}
+
+public func fileStat(path: string): int[] {
+    return [5]
+}
+
+// The predecessor cannot distinguish absence, EOF or failed output.
+public func envChecked(value: string): int[] { return [5] }
+public func stdinChecked(value: string): int[] { return [5] }
+public func stdoutWrite(value: string): int[] { return [5] }
+public func stderrWrite(value: string): int[] { return [5] }
+public func envChange(value: string): int[] { return [5] }
+public func runProgram(value: string): int[] { return [5] }
+
 // Only the transitional executor lacks byte conversion. The bootstrap
 // launcher supplies a private scratch directory for this invocation.
 func seedTextPath(): string {

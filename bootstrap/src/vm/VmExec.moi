@@ -134,6 +134,26 @@ func vmRuntimeCall(vm: VmState, callId: int): unit {
         if vm.failed == 0 { vmPush(vm, 3, vmNewStringFrom(vm, bytesText(bytes), bytes, 0, bytes.len())) }
         return
     }
+    if callId >= 15 && callId <= 22 && argumentTag == 3 {
+        let input = vm.strings[argumentValue]
+        let result = match callId {
+            15 -> readChecked(input),
+            16 -> fileStat(input),
+            17 -> envChecked(input),
+            18 -> stdinChecked(input),
+            19 -> stdoutWrite(input),
+            20 -> stderrWrite(input),
+            21 -> envChange(input),
+            _ -> runProgram(input)
+        }
+        vmPush(vm, 4, vmBytesArray(vm, result))
+        return
+    }
+    if callId == 14 && argumentTag == 3 {
+        var unavailable: int[] = []
+        vmPush(vm, 3, vmNewStringFrom(vm, "", unavailable, 0, 0))
+        return
+    }
     if callId == 9 && argumentTag == 3 {
         vmPush(vm, 4, vmBytesArray(vm, read_dir(vm.strings[argumentValue])))
         return

@@ -1,0 +1,33 @@
+package moilang.library.runtime.process
+
+import moilang.library.core.Error
+
+/// Errors never include argument contents or environment values.
+class ProcessError {
+    private var kind: int
+
+    public constructor(reason: int) { kind = reason }
+    public method missing(): bool { return kind == 2 }
+    public method endOfInput(): bool { return kind == 3 }
+}
+
+impl Error for ProcessError {
+    public method code(): int { return kind }
+    public method message(): string {
+        return match kind {
+            1 -> "invalid environment variable name",
+            2 -> "argument or environment variable absent",
+            3 -> "end of standard input",
+            4 -> "standard input read failed",
+            5 -> "operation unavailable on this host",
+            6 -> "invalid UTF-8",
+            7 -> "standard stream write failed",
+            8 -> "exit status outside 0 through 255",
+            9 -> "environment is shared with workers",
+            10 -> "invalid program path or argument list",
+            11 -> "cannot launch or wait for program",
+            12 -> "program terminated by signal",
+            _ -> "unknown process error"
+        }
+    }
+}

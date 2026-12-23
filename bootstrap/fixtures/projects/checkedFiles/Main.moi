@@ -1,0 +1,119 @@
+package example
+
+import moilang.library.runtime.files.CheckedFiles
+import moilang.library.runtime.files.FileError
+import moilang.library.runtime.files.FileMetadata
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.runtime.process.ProcessArguments
+
+func main(): int {
+    let files = CheckedFiles()
+    let name = "ação.bin"
+    let missing = match files.readText(name) {
+        Success(value) -> false,
+        Failure(reason) -> reason.missing() && reason.path == name
+    }
+    if !missing { return 1 }
+    let absent = match files.metadata(name) {
+        Success(info) -> false,
+        Failure(reason) -> reason.missing()
+    }
+    if !absent || files.metadata("").isSuccess() { return 23 }
+    let directory = files.metadata(".")!
+    if !directory.isDirectory() || directory.isFile() { return 24 }
+    if ProcessArguments.named("metadata") == "yes" {
+        let known = files.metadata("linked")!
+        if known.sizeBytes != 3 || known.permissions() != 416 { return 25 }
+        if known.modifiedSeconds != 1577934245 || known.modifiedNanoseconds != 0 { return 26 }
+        if files.metadata("dangling").isSuccess() { return 27 }
+    }
+    if ProcessArguments.named("sparse") == "yes" {
+        let sparse = files.metadata("sparse")!
+        if sparse.sizeBytes != 4294967297 { return 28 }
+    }
+    let written = files.writeText(name,"Olá")!
+    if written != 4 { return 2 }
+    let snapshot = files.metadata(name)!
+    if !snapshot.isFile() || snapshot.isDirectory() { return 29 }
+    if snapshot.sizeBytes != 4 { return 29 }
+    let text = files.readText(name)!
+    if text != "Olá" { return 3 }
+    let expected = [0,255,42,0]
+    let binary = files.writeBytes(name,expected)!
+    if binary != 4 { return 4 }
+    let invalid = match files.readText(name) {
+        Success(value) -> -1,
+        Failure(reason) -> reason.offset
+    }
+    if invalid != 1 { return 5 }
+    let bytes = files.readBytes(name)!
+    if bytes.len() != expected.len() { return 6 }
+    var index = 0
+    while index < expected.len() {
+        if bytes[index] != expected[index] { return 6 }
+        index = index + 1
+    }
+    if files.writeBytes(name,[0,256]).isSuccess() { return 7 }
+    if files.writeText(name + bytesText([0,1]),"bad").isSuccess() { return 8 }
+    let kept = files.readBytes(name)!
+    if kept.len() != 4 { return 9 }
+    let empty = files.writeText(name,"")!
+    if empty != 0 { return 10 }
+    let truncated = files.metadata(name)!
+    if truncated.sizeBytes != 0 || snapshot.sizeBytes != 4 { return 30 }
+    let result = files.readText(name)!
+    if result != "" { return 11 }
+    if files.readText("").isSuccess() || files.writeText(".","bad").isSuccess() { return 12 }
+    let badRead = match files.readBytes(".") {
+        Success(value) -> 0,
+        Failure(reason) -> reason.code()
+    }
+    if badRead != 4 { return 13 }
+    if ProcessArguments.named("denied") != "" {
+        let denied = match files.readBytes(ProcessArguments.named("denied")) {
+            Success(value) -> false,
+            Failure(reason) -> reason.denied()
+        }
+        if !denied { return 14 }
+        let restricted = files.metadata(ProcessArguments.named("denied"))!
+        if restricted.permissions() != 0 { return 31 }
+    }
+    var i = 0
+    while i < 80 {
+        if !files.readText(name).isSuccess() { return 15 }
+        if files.readBytes(".").isSuccess() { return 16 }
+        if !files.metadata(name).isSuccess() { return 32 }
+        if files.metadata("missing").isSuccess() { return 32 }
+        i = i + 1
+    }
+    var large: int[] = []
+    i = 0
+    while i < 65539 {
+        large.push(i % 256)
+        i = i + 1
+    }
+    let count = files.writeBytes(name,large)!
+    let copy = files.readBytes(name)!
+    if count != 65539 || copy.len() != count { return 17 }
+    i = 0
+    while i < count {
+        if copy[i] != large[i] { return 18 }
+        i = i + 1
+    }
+    if files.writeText(name,bytesText([226,130])).isSuccess() { return 19 }
+    if files.writeBytes(name,[-1]).isSuccess() { return 20 }
+    let pathFailure = match files.readText(bytesText([255])) {
+        Success(value) -> 0,
+        Failure(reason) -> reason.code()
+    }
+    if pathFailure != 1 { return 21 }
+    if ProcessArguments.named("full") == "yes" {
+        let failedWrite = match files.writeBytes("/dev/full",[0,255]) {
+            Success(value) -> 0,
+            Failure(reason) -> reason.code()
+        }
+        if failedWrite != 8 { return 22 }
+    }
+    return 42
+}

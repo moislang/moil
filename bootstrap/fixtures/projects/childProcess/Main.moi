@@ -1,0 +1,36 @@
+package example
+import moilang.library.runtime.process.CheckedProcess
+import moilang.library.runtime.process.ProcessError
+import moilang.library.runtime.variables.EnvironmentVariables
+import moilang.library.core.Success
+import moilang.library.core.Failure
+
+func main(): int {
+    let process = CheckedProcess()
+    let key = "MOIL_CHILD_VALUE"
+    if process.setVariable("bad=name","no").isSuccess() { return 31 }
+    if process.setVariable(key,bytesText([0])).isSuccess() { return 2 }
+    if !process.setVariable(key,"")! { return 3 }
+    if process.variable(key)! != "" { return 4 }
+    if !process.setVariable(key,"Olá=a")! { return 5 }
+    if EnvironmentVariables.get(key) != "Olá=a" { return 6 }
+    let args = ["-c","test \"$MOIL_CHILD_VALUE\" = 'Olá=a' && test \"$1\" = 'a * b' && test \"$2\" = '' && exit 127; exit 3","test","a * b",""]
+    if process.run("/bin/sh",args).valueOr(95) != 127 { return 7 }
+    if !process.removeVariable(key)! { return 8 }
+    if process.variable(key).isSuccess() { return 9 }
+    let absent = ["-c","test -z \"$" + "{MOIL_CHILD_VALUE+x}\""]
+    if process.run("/bin/sh",absent).valueOr(96) != 0 { return 10 }
+    var none: string[] = []
+    if process.run("relative",none).isSuccess() { return 11 }
+    var i = 0
+    while i < 18 {
+        let failed = match process.run("/no/such/moil/program",none) {
+            Success(value) -> 0,
+            Failure(reason) -> reason.code()
+        }
+        if failed != 11 { return 12 }
+        i = i + 1
+    }
+    if process.run("/usr/bin/false",none).valueOr(97) != 1 { return 13 }
+    return 42
+}

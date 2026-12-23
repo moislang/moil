@@ -1,0 +1,21 @@
+package mois.runtime
+
+// Only linked into the fixture's private runtime. Keep real descriptors and
+// force short transfers. The one-byte file fails after the first read.
+class TransferProbe {
+    public static method read(descriptor: int, address: int, length: int): int {
+        if length == 65535 { return -1 }
+        if length > 3 { return System.read(descriptor, address, 3) }
+        return System.read(descriptor, address, length)
+    }
+
+    public static method write(descriptor: int, address: int, length: int): int {
+        if descriptor > 2 && length > 2 { return System.write(descriptor, address, 2) }
+        return System.write(descriptor, address, length)
+    }
+
+    public static method close(descriptor: int): int {
+        System.close(descriptor)
+        return -1
+    }
+}

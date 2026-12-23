@@ -4,6 +4,198 @@ package mois.runtime
 // through System; loops, buffers and the environment lookup are Mois.
 // File, text and host-call operands are borrowed; results are new owners.
 class Host {
+    // RUNTIME_CALL 14. Lock ownership is scoped to the single-command process.
+    // An empty result denotes an unavailable operation or I/O failure.
+    private static method registry(request: int): int {
+        let length = Text.byteCount(request)
+        if length < 2 { return Text.empty() }
+        let kind = Primitive.loadByte(request + 8)
+        if kind == 71 || kind == 80 || kind == 83 || kind == 85 { return Host.transfer(request, kind) }
+        if kind == 66 {
+            var count = 0
+            var index = 1
+            while index < length {
+                let digit = Primitive.loadByte(request + 8 + index) - 48
+                if digit < 0 || digit > 9 { return Text.empty() }
+                count = count * 10 + digit
+                if count > 1048576 { return Text.empty() }
+                index = index + 1
+            }
+            return Host.readBounded(0, count, true)
+        }
+        let name = Text.create(length - 1)
+        Heap.copyBytes(name + 8, request + 9, length - 1)
+        var status = -1
+        if kind == 76 {
+            let fd = Host.openPath(name, 1537, 384)
+            if fd >= 0 {
+                status = System.registry(1, fd, 2, 0)
+                if status != 0 { System.close(fd) }
+            }
+        }
+        if kind == 82 {
+            let temp = Text.concat(name, Runtime.address(".next"))
+            let before = Text.toC(temp)
+            let after = Text.toC(name)
+            status = System.registry(2, before, after, 0)
+            Heap.free(before)
+            Heap.free(after)
+            Heap.free(temp)
+        }
+        Heap.free(name)
+        if status != 0 { return Text.empty() }
+        let ok = Text.create(1)
+        Primitive.storeByte(ok + 8, 49)
+        return ok
+    }
+
+    private static method readBounded(fd: int, limit: int, exact: bool): int {
+        let data = Text.create(limit)
+        var total = 0
+        while total < limit {
+            let got = System.read(fd, data + 8 + total, limit - total)
+            if got < 0 { Heap.free(data); return Text.empty() }
+            if got == 0 { break }
+            total = total + got
+        }
+        if (exact && total != limit) || (exact == false && total == limit) {
+            Heap.free(data)
+            return Text.empty()
+        }
+        Primitive.store(data, total)
+        return data
+    }
+
+    private static method option(vector: int, index: int, value: string): unit {
+        Primitive.store(vector + index * 8, Text.toC(Runtime.address(value)))
+    }
+
+    // Use the OS curl binary without a shell or curlrc. Only the child expands
+    // the token from its environment. Neither tokens nor bodies appear in argv.
+    private static method transfer(request: int, kind: int): int {
+        let post = kind == 80 || kind == 85
+        let length = Text.byteCount(request)
+        var end = 1
+        while end < length && Primitive.loadByte(request + 8 + end) != 10 {
+            let ch = Primitive.loadByte(request + 8 + end)
+            if ch < 33 || ch > 126 { return Text.empty() }
+            end = end + 1
+        }
+        if end <= 1 || end > 2049 || (post && end >= length) { return Text.empty() }
+        let urlEnd = end
+        if kind == 85 {
+            end = end + 1
+            while end < length && Primitive.loadByte(request + 8 + end) != 10 {
+                let byte = Primitive.loadByte(request + 8 + end)
+                if byte < 32 || byte > 126 { return Text.empty() }
+                end = end + 1
+            }
+            if end >= length || end <= urlEnd + 1 || end - urlEnd > 128 || Primitive.loadByte(request + 9 + urlEnd) != 73 { return Text.empty() }
+        }
+        let url = Text.create(urlEnd - 1)
+        Heap.copyBytes(url + 8, request + 9, urlEnd - 1)
+        let args = Heap.allocate(272)
+        Host.option(args, 0, "/usr/bin/curl")
+        Host.option(args, 1, "-q")
+        Host.option(args, 2, "--silent")
+        Host.option(args, 3, "--globoff")
+        Host.option(args, 4, "--proto")
+        Host.option(args, 5, "=https,http")
+        Host.option(args, 6, "--max-time")
+        Host.option(args, 7, "30")
+        Host.option(args, 8, "--max-filesize")
+        Host.option(args, 9, "2097152")
+        Host.option(args, 10, "--write-out")
+        if kind == 83 { Host.option(args, 11, "\n%header{etag}\n%{http_code}") }
+        else { Host.option(args, 11, "%{http_code}") }
+        Host.option(args, 12, "--url")
+        Primitive.store(args + 104, Text.toC(url))
+        Heap.free(url)
+        var count = 14
+        if kind == 83 || kind == 85 {
+            Host.option(args, 14, "--variable")
+            Host.option(args, 15, "%MOIL_BKTREGISTRY_ACCESS_KEY_ID")
+            Host.option(args, 16, "--variable")
+            Host.option(args, 17, "%MOIL_BKTREGISTRY_SECRET_ACCESS_KEY")
+            Host.option(args, 18, "--expand-user")
+            Host.option(args, 19, "{{MOIL_BKTREGISTRY_ACCESS_KEY_ID}}:{{MOIL_BKTREGISTRY_SECRET_ACCESS_KEY}}")
+            Host.option(args, 20, "--aws-sigv4")
+            Host.option(args, 21, "aws:amz:auto:s3")
+            count = 22
+            if kind == 85 {
+                Host.option(args, 22, "--request")
+                Host.option(args, 23, "PUT")
+                Host.option(args, 24, "--data-binary")
+                Host.option(args, 25, "@-")
+                Host.option(args, 26, "--header")
+                Host.option(args, 27, "Content-Type: application/octet-stream")
+                Host.option(args, 28, "--header")
+                let condition = Text.create(end - urlEnd - 1)
+                Heap.copyBytes(condition + 8, request + 9 + urlEnd, end - urlEnd - 1)
+                Primitive.store(args + 232, Text.toC(condition))
+                Heap.free(condition)
+                count = 30
+            }
+        } else if post {
+            Host.option(args, 14, "--variable")
+            Host.option(args, 15, "%MOIL_REGISTRY_TOKEN")
+            Host.option(args, 16, "--expand-header")
+            Host.option(args, 17, "Authorization: Bearer {{MOIL_REGISTRY_TOKEN}}")
+            Host.option(args, 18, "--data-binary")
+            Host.option(args, 19, "@-")
+            Host.option(args, 20, "--header")
+            Host.option(args, 21, "Content-Type: application/octet-stream")
+            count = 22
+        }
+        Primitive.store(args + count * 8, 0)
+        let pipes = Heap.allocate(24)
+        var answer = Text.empty()
+        if System.registry(3, pipes, 0, 0) == 0 {
+            let input = Primitive.load(pipes)
+            let reader = input & ((1 << 32) - 1)
+            let writer = input >> 32
+            if System.registry(3, pipes + 8, 0, 0) == 0 {
+                let output = Primitive.load(pipes + 8)
+                let response = output & ((1 << 32) - 1)
+                let sender = output >> 32
+                let child = System.registry(4, 0, 0, 0)
+                if child == 0 {
+                    System.close(writer)
+                    System.close(response)
+                    if System.registry(5, reader, 0, 0) < 0 || System.registry(5, sender, 1, 0) < 0 { System.exit(127) }
+                    System.close(reader)
+                    System.close(sender)
+                    System.registry(6, Primitive.load(args), args, Primitive.load(Primitive.state() + 16))
+                    System.exit(127)
+                }
+                System.close(reader)
+                System.close(sender)
+                if child > 0 && post { Runtime.output(writer, request + 9 + end, length - end - 1) }
+                System.close(writer)
+                if child > 0 {
+                    let body = Host.readBounded(response, 2097408, false)
+                    Primitive.store(pipes + 16, 0)
+                    if System.registry(7, child, pipes + 16, 0) == child && Primitive.load(pipes + 16) == 0 {
+                        Heap.free(answer)
+                        answer = body
+                    } else { Heap.free(body) }
+                }
+                System.close(response)
+            } else {
+                System.close(reader)
+                System.close(writer)
+            }
+        }
+        Heap.free(pipes)
+        var index = 0
+        while index < count {
+            Heap.free(Primitive.load(args + index * 8))
+            index = index + 1
+        }
+        Heap.free(args)
+        return answer
+    }
+
     private static method openPath(path: int, flags: int, mode: int): int {
         let cPath = Text.toC(path)
         let descriptor = System.open(cPath, flags, mode)
@@ -11,10 +203,15 @@ class Host {
         return descriptor
     }
 
-    // Reads the whole file into a runtime string; 0 when it cannot be opened.
+    // Read the whole file into a runtime string. Never expose partial data.
     public static method readFile(path: int): int {
         let descriptor = Host.openPath(path, 0, 0)
         if descriptor < 0 { return 0 }
+        return Host.readOpened(descriptor)
+    }
+
+    // Takes ownership of the descriptor, including on read failure.
+    private static method readOpened(descriptor: int): int {
         var capacity = 65536
         var buffer = Text.create(capacity)
         var length = 0
@@ -28,17 +225,88 @@ class Host {
                 capacity = 2 * capacity
             }
             let count = System.read(descriptor, buffer + 8 + length, capacity - length)
-            if count <= 0 {
+            if count < 0 {
+                System.close(descriptor)
+                Heap.free(buffer)
+                return 0
+            }
+            if count == 0 {
                 reading = false
             } else {
                 length = length + count
             }
         }
-        System.close(descriptor)
+        if System.close(descriptor) < 0 {
+            Heap.free(buffer)
+            return 0
+        }
         let text = Text.create(length)
         Heap.copyBytes(text + 8, buffer + 8, length)
         Heap.free(buffer)
         return text
+    }
+
+    private static method fileError(result: int, fallback: int): int {
+        return match (0 - result) {
+            1 -> 3,
+            2 -> 2,
+            13 -> 3,
+            38 -> 5,
+            _ -> fallback
+        }
+    }
+
+    // Call 15 returns bytes followed by one status word. A failure carries
+    // only the status. The library can pop it without shifting the payload.
+    private static method checkedRead(path: int): int {
+        let length = Text.byteCount(path)
+        var at = 0
+        while at < length && Primitive.loadByte(path + 8 + at) != 0 { at = at + 1 }
+        var status = 1
+        if length > 0 && at == length {
+            let descriptor = Host.openPath(path, 0, 0)
+            status = 4
+            if descriptor < 0 { status = Host.fileError(descriptor,4) }
+            if descriptor >= 0 {
+                let text = Host.readOpened(descriptor)
+                if text != 0 {
+                    let data = Host.copyBytes(text)
+                    Heap.free(text)
+                    Container.append(data, 1, 0)
+                    return data
+                }
+            }
+        }
+        let failure = Container.newArray(1)
+        Container.append(failure, 1, status)
+        return failure
+    }
+
+    // Call 16 follows symbolic links. Metadata never needs a file descriptor.
+    private static method metadata(path: int): int {
+        let data = Container.newArray(5)
+        let length = Text.byteCount(path)
+        var i = 0
+        while i < length && Primitive.loadByte(path + 8 + i) != 0 { i = i + 1 }
+        if length == 0 || i != length {
+            Container.append(data, 1, 1)
+            return data
+        }
+        let name = Text.toC(path)
+        let fields = Heap.allocate(32)
+        let result = System.metadata(name, fields)
+        Heap.free(name)
+        var status = 0
+        if result == 0 {
+            i = 0
+            while i < 4 {
+                Container.append(data, 1, Primitive.load(fields + 8 * i))
+                i = i + 1
+            }
+        } else { status = Host.fileError(result,9) }
+        Heap.free(fields)
+        Container.append(data, 1, status)
+        return data
     }
 
     // Darwin O_WRONLY | O_CREAT | O_TRUNC, mode 0644.
@@ -46,8 +314,10 @@ class Host {
         let descriptor = Host.openPath(path, 1537, 420)
         if descriptor < 0 { return false }
         let written = Runtime.output(descriptor, address, length)
-        System.close(descriptor)
-        return written
+        // A delayed I/O error can surface on close. Always close once,
+        // even after a failed write. Retrying could close a reused fd.
+        let closed = System.close(descriptor)
+        return written && closed == 0
     }
 
     // READ_BYTES (47): array of integers 0..255; empty when the file cannot
@@ -144,12 +414,20 @@ class Host {
 
     // Looks up "NAME=" in envp; empty string when the variable is missing.
     public static method environment(name: int): int {
+        let value = Host.findVariable(name)
+        if value == 0 { return Text.empty() }
+        return value
+    }
+
+    private static method findVariable(name: int): int {
         let nameLength = Text.byteCount(name)
         var entryAt = Primitive.load(Primitive.state() + 16)
+        if entryAt == 0 { return 0 }
         while Primitive.load(entryAt) != 0 {
             let entry = Primitive.load(entryAt)
             var index = 0
-            while index < nameLength && Primitive.loadByte(entry + index) == Primitive.loadByte(name + 8 + index) {
+            while index < nameLength && Primitive.loadByte(entry + index) != 0 {
+                if Primitive.loadByte(entry + index) != Primitive.loadByte(name + 8 + index) { break }
                 index = index + 1
             }
             if index == nameLength && Primitive.loadByte(entry + index) == 61 {
@@ -157,7 +435,7 @@ class Host {
             }
             entryAt = entryAt + 8
         }
-        return Text.empty()
+        return 0
     }
 
     public static method fileExists(path: int): bool {
@@ -226,7 +504,7 @@ class Host {
 
     // Read exactly one line from borrowed stdin. Never consume a byte
     // from the next line, even when a pipe delivers multiple lines at once.
-    private static method readLine(): int {
+    private static method readLine(checked: bool): int {
         var capacity = 128
         var buffer = Text.create(capacity)
         var length = 0
@@ -238,7 +516,15 @@ class Host {
                 Heap.free(buffer)
                 buffer = grown
             }
-            if System.read(0, buffer + 8 + length, 1) != 1 { break }
+            let count = System.read(0, buffer + 8 + length, 1)
+            if count != 1 {
+                if checked && (count < 0 || length == 0) {
+                    Heap.free(buffer)
+                    if count < 0 { return -4 }
+                    return -3
+                }
+                break
+            }
             if Primitive.loadByte(buffer + 8 + length) == 10 {
                 if length > 0 && Primitive.loadByte(buffer + 7 + length) == 13 { length = length - 1 }
                 break
@@ -249,11 +535,206 @@ class Host {
         return buffer
     }
 
-    // RUNTIME_CALL (57): 13 readln (no operand), 2 fileExists, 3 readText,
-    // 5 environment, 7 argument, 9 read_dir. Wrong types fail as in the SnBC
-    // executor.
+    // Checked host calls return owned bytes followed by one status word.
+    private static method statusResult(status: int): int {
+        let data = Container.newArray(1)
+        Container.append(data, 1, status)
+        return Primitive.tagged(4, data)
+    }
+
+    private static method checkedText(value: int): int {
+        if value == 0 { return Host.statusResult(2) }
+        if value < 0 { return Host.statusResult(0 - value) }
+        let data = Host.copyBytes(value)
+        Heap.free(value)
+        Container.append(data, 1, 0)
+        return Primitive.tagged(4, data)
+    }
+
+    private static method writeStream(descriptor: int, text: int): int {
+        let written = Runtime.output(descriptor, text + 8, Text.byteCount(text))
+        if written { return Host.statusResult(0) }
+        return Host.statusResult(7)
+    }
+
+    // Worker packets borrow envp. Mutate only on the root before spawning
+    // workers. Keep the inherited vector intact for shutdown diagnostics.
+    private static method releaseEnvironment(vector: int): unit {
+        var cursor = vector
+        while Primitive.load(cursor) != 0 {
+            Heap.free(Primitive.load(cursor))
+            cursor = cursor + 8
+        }
+        Heap.free(vector)
+    }
+
+    public static method restoreEnvironment(): unit {
+        let state = Primitive.state()
+        let inherited = Primitive.load(state + 232)
+        if inherited == 0 { return }
+        Host.releaseEnvironment(Primitive.load(state + 16))
+        Primitive.store(state + 16, inherited)
+        Primitive.store(state + 232, 0)
+    }
+
+    private static method matchesKey(entry: int, key: int, size: int): bool {
+        var i = 0
+        while i < size {
+            if Primitive.loadByte(entry + i) != Primitive.loadByte(key + i) { return false }
+            i = i + 1
+        }
+        return Primitive.loadByte(entry + size) == 61
+    }
+
+    // NAME removes all matches. NAME=value replaces them with one entry.
+    private static method changeVariable(request: int): int {
+        let state = Primitive.state()
+        if Primitive.load(state + 120) != 0 || Primitive.load(state + 224) != 0 { return Host.statusResult(9) }
+        let old = Primitive.load(state + 16)
+        if old == 0 { return Host.statusResult(5) }
+        let size = Text.byteCount(request)
+        var key = size
+        var i = 0
+        while i < size {
+            let byte = Primitive.loadByte(request + 8 + i)
+            if byte == 0 { return Host.statusResult(1) }
+            if byte == 61 && key == size { key = i }
+            i = i + 1
+        }
+        if key == 0 { return Host.statusResult(1) }
+        var count = 0
+        while Primitive.load(old + count * 8) != 0 { count = count + 1 }
+        let next = Heap.allocate((count + 2) * 8)
+        var cursor = next
+        i = 0
+        while i < count {
+            let entry = Primitive.load(old + i * 8)
+            if Host.matchesKey(entry, request + 8, key) == false {
+                let text = Text.fromC(entry, 0)
+                Primitive.store(cursor, Text.toC(text))
+                Heap.free(text)
+                cursor = cursor + 8
+            }
+            i = i + 1
+        }
+        if key < size {
+            Primitive.store(cursor, Text.toC(request))
+            cursor = cursor + 8
+        }
+        Primitive.store(cursor, 0)
+        if Primitive.load(state + 232) == 0 { Primitive.store(state + 232, old) }
+        else { Host.releaseEnvironment(old) }
+        Primitive.store(state + 16, next)
+        return Host.statusResult(0)
+    }
+
+    // The close-on-exec pipe distinguishes exec failure from a real exit 127.
+    private static method waitProgram(argv: int, scratch: int): int {
+        if System.registry(3, scratch, 0, 0) != 0 { return -11 }
+        let pair = Primitive.load(scratch)
+        let reader = pair & ((1 << 32) - 1)
+        let writer = pair >> 32
+        var child = -1
+        if System.registry(8, writer, 2, 1) == 0 {
+            child = System.registry(4, 0, 0, 0)
+        }
+        if child == 0 {
+            System.close(reader)
+            System.registry(6, Primitive.load(argv), argv, Primitive.load(Primitive.state() + 16))
+            System.write(writer, scratch, 1)
+            System.exit(127)
+        }
+        System.close(writer)
+        var result = -11
+        if child > 0 {
+            Primitive.store(scratch, 0)
+            var waited = System.registry(7, child, scratch, 0)
+            while waited == -4 { waited = System.registry(7, child, scratch, 0) }
+            if waited == child {
+                let status = Primitive.load(scratch)
+                let count = System.read(reader, scratch, 1)
+                if count == 0 {
+                    result = (status >> 8) & 255
+                    if (status & 127) != 0 { result = -12 }
+                }
+            }
+        }
+        System.close(reader)
+        return result
+    }
+
+    private static method runProgram(request: int): int {
+        let length = Text.byteCount(request)
+        if length == 0 || Primitive.loadByte(request + 8) != 47 { return Host.statusResult(10) }
+        if length > 1048576 { return Host.statusResult(10) }
+        let raw = Text.toC(request)
+        var count = 1
+        var i = 0
+        while i < length {
+            if Primitive.loadByte(raw + i) == 0 { count = count + 1 }
+            i = i + 1
+        }
+        let args = Heap.allocate((count + 2) * 8)
+        Primitive.store(args, raw)
+        var cursor = args + 8
+        i = 0
+        while i < length {
+            if Primitive.loadByte(raw + i) == 0 {
+                Primitive.store(cursor, raw + i + 1)
+                cursor = cursor + 8
+            }
+            i = i + 1
+        }
+        Primitive.store(cursor, 0)
+        let status = Host.waitProgram(args, cursor + 8)
+        Heap.free(args)
+        Heap.free(raw)
+        if status < 0 { return Host.statusResult(0 - status) }
+        let data = Container.newArray(2)
+        Container.append(data, 1, status)
+        Container.append(data, 1, 0)
+        return Primitive.tagged(4, data)
+    }
+
+    private static method existsResult(path: int): int {
+        if Host.fileExists(path) { return Primitive.tagged(2, 1) }
+        return Primitive.tagged(2, 0)
+    }
+
+    private static method textResult(path: int): int {
+        var text = Host.readFile(path)
+        if text == 0 { text = Text.empty() }
+        return Primitive.tagged(3, text)
+    }
+
+    private static method invalidCall(): int {
+        Runtime.fail(2, 57)
+        return 0
+    }
+
+    // RUNTIME_CALL (57). Only readln has no operand.
     public static method call(callId: int, tag: int, payload: int): int {
-        if callId == 13 { return Primitive.tagged(3, Host.readLine()) }
+        if callId == 13 { return Primitive.tagged(3, Host.readLine(false)) }
+        if tag == 3 {
+            return match callId {
+                2 -> Host.existsResult(payload),
+                3 -> Host.textResult(payload),
+                5 -> Primitive.tagged(3, Host.environment(payload)),
+                7 -> Primitive.tagged(3, Host.namedArgument(payload)),
+                9 -> Primitive.tagged(4, Host.readDirectory(payload)),
+                10 -> Primitive.tagged(4, Host.copyBytes(payload)),
+                14 -> Primitive.tagged(3, Host.registry(payload)),
+                15 -> Primitive.tagged(4, Host.checkedRead(payload)),
+                16 -> Primitive.tagged(4, Host.metadata(payload)),
+                17 -> Host.checkedText(Host.findVariable(payload)),
+                18 -> Host.checkedText(Host.readLine(true)),
+                19 -> Host.writeStream(1, payload),
+                20 -> Host.writeStream(2, payload),
+                21 -> Host.changeVariable(payload),
+                22 -> Host.runProgram(payload),
+                _ -> Host.invalidCall()
+            }
+        }
         if callId == 12 && tag == 1 && payload > 0 && payload % 256 > 0 {
             // VM codes 12 and 13 overlap native ownership diagnostics.
             var code = payload % 256
@@ -264,22 +745,8 @@ class Host {
             Primitive.store(state + 120, payload - payload % 256 + code)
             return Primitive.tagged(2, 1)
         }
-        if callId == 10 && tag == 3 { return Primitive.tagged(4, Host.copyBytes(payload)) }
         if callId == 11 && tag == 4 { return Primitive.tagged(3, Host.copyText(payload)) }
-        if callId == 9 && tag == 3 { return Primitive.tagged(4, Host.readDirectory(payload)) }
-        if callId == 5 && tag == 3 { return Primitive.tagged(3, Host.environment(payload)) }
-        if callId == 7 && tag == 3 { return Primitive.tagged(3, Host.namedArgument(payload)) }
         if callId == 7 && tag == 1 { return Primitive.tagged(3, Host.argument(payload)) }
-        if callId == 2 && tag == 3 {
-            if Host.fileExists(payload) { return Primitive.tagged(2, 1) }
-            return Primitive.tagged(2, 0)
-        }
-        if callId == 3 && tag == 3 {
-            var text = Host.readFile(payload)
-            if text == 0 { text = Text.empty() }
-            return Primitive.tagged(3, text)
-        }
-        Runtime.fail(2, 57)
-        return 0
+        return Host.invalidCall()
     }
 }

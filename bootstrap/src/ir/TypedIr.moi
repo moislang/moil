@@ -502,12 +502,14 @@ func buildTypedIr(src: int[], bg: CompilerState, cx: CompilerContext): int {
 }
 
 class CfgBuildEnv {
+    public var receiver: int
+    public var declType: int
+    public var userEnd: int
     public var names: int[]
     public var lengths: int[]
     public var types: int[]
     public var mutable: int[]
     public var failed: int
-    public var hasControl: int
     public var returnType: int
 }
 
@@ -555,6 +557,7 @@ func cfgFindLocal(src: int[], env: CfgBuildEnv, start: int, length: int): int {
         if spanEq(src, env.names[index], env.lengths[index], start, length) { return index }
         index = index - 1
     }
+    if env.receiver > 0 && isWord(src, start, length, 4, 116, 104, 105, 115, 0, 0, 0, 0, 0, 0, 0, 0) { return 0 }
     return -1
 }
 
@@ -563,7 +566,8 @@ func cfgScalarType(ty: int): bool {
 }
 
 func cfgArrayType(ty: int): bool { return ty == -27 }
-func cfgValueType(ty: int): bool { return cfgScalarType(ty) || cfgArrayType(ty) }
+func cfgReferenceType(bg: CompilerState, ty: int): bool { return cfgArrayType(ty) || cfgObjectType(bg, ty) }
+func cfgValueType(bg: CompilerState, ty: int): bool { return cfgScalarType(ty) || cfgReferenceType(bg, ty) }
 
 func cfgLowerArrayItems(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, head: int): int {
     if head < 0 { return 0 }
@@ -638,7 +642,8 @@ func cfgLowerArgs(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, h
 // 5 integer arithmetic, 6 direct call, 7 comparison,
 // 8 boolean negation, 9 owned int[] allocation, 10 indexed read,
 // 11 indexed write, 12 discard, 13 array owner store, 14 array borrow load,
-// 15 signed integer negation, 16 direct call with owned or borrowed arrays.
+// 15 signed integer negation, 16 direct call with owned or borrowed arrays,
+// 17 allocation, 18 field read, 19 field write, 20 resolved method call.
 func cfgLowerExpr(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, nd: int): int {
     if nd < 0 || env.failed != 0 { env.failed = 1; return 0 }
     let kind = bg.nk[nd]
@@ -653,12 +658,14 @@ func cfgLowerExpr(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, n
     }
     if kind == 4 {
         let slot = cfgFindLocal(src, env, bg.na[nd], bg.nb[nd])
-        if slot < 0 { env.failed = 1; return 0 }
+        if slot < 0 { return cfgFieldAccess(src, bg, env, block, nd, 0) }
         var loadKind = 3
-        if cfgArrayType(env.types[slot]) { loadKind = 14 }
+        if cfgReferenceType(bg, env.types[slot]) { loadKind = 14 }
         cfgAddOp(bg, block, loadKind, slot, env.types[slot], bg.na[nd])
         return env.types[slot]
     }
+    if kind == 10 { return cfgFieldAccess(src, bg, env, block, nd, 0) }
+    if kind == 11 && bg.nd[nd] < 0 { return cfgNewObject(src, bg, env, block, nd) }
     if kind == 8 {
         let count = cfgLowerArrayItems(src, bg, env, block, bg.nc[nd])
         if env.failed != 0 || count == 0 { env.failed = 1; return 0 }
@@ -707,7 +714,17 @@ func cfgLowerExpr(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, n
         return -2
     }
     if kind == 7 {
+        let callee = bg.nb[nd]
+        if callee >= 0 && bg.nk[callee] == 10 { return cfgMethodCall(src, bg, env, block, nd) }
         let target = cfgDirectCallTarget(src, bg, nd)
+        if target < 0 && callee >= 0 && bg.nk[callee] == 4 && bg.nc[callee] < 0 {
+            let start = bg.na[callee]
+            let length = bg.nb[callee]
+            if findFunc(src, bg, start, length) < 0 {
+                if findStruct(src, bg, start, length) >= 0 { return cfgNewObject(src, bg, env, block, nd) }
+                if env.receiver > 0 { return cfgMethodCall(src, bg, env, block, nd) }
+            }
+        }
         if target < 0 { env.failed = 1; return 0 }
         let count = cfgLowerArgs(src, bg, env, block, bg.nc[nd], target)
         if env.failed != 0 || count != bg.fn_ar[target] { env.failed = 1; return 0 }
@@ -729,18 +746,20 @@ func cfgLowerStmt(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, n
     if kind == 21 || kind == 36 {
         if nested != 0 || bg.nc[nd] < 0 { env.failed = 1; return -1 }
         let ty = cfgLowerExpr(src, bg, env, block, bg.nc[nd])
-        if env.failed != 0 || cfgValueType(ty) == false ||
+        if env.failed != 0 || cfgValueType(bg, ty) == false ||
            (bg.nd[nd] != 0 && bg.nd[nd] != ty) {
             env.failed = 1
             return -1
         }
+        // Preserve user-defined release hooks on the general cleanup path.
+        if ty > 0 && hasInt(bg.impl_owner, ty - 1) { env.failed = 1; return -1 }
         let slot = env.names.len()
         env.names.push(bg.na[nd])
         env.lengths.push(bg.nb[nd])
         env.types.push(ty)
         if kind == 21 { env.mutable.push(1) } else { env.mutable.push(0) }
         var storeKind = 4
-        if cfgArrayType(ty) { storeKind = 13 }
+        if cfgReferenceType(bg, ty) { storeKind = 13 }
         cfgAddOp(bg, block, storeKind, slot, ty, bg.na[nd])
         return block
     }
@@ -761,13 +780,19 @@ func cfgLowerStmt(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, n
             cfgAddOp(bg, block, 12, 0, -7, bg.na[lhs])
             return block
         }
+        if bg.nk[lhs] == 10 || (bg.nk[lhs] == 4 && cfgFindLocal(src, env, bg.na[lhs], bg.nb[lhs]) < 0) {
+            let value = cfgLowerExpr(src, bg, env, block, bg.nc[expr])
+            if env.failed != 0 { return -1 }
+            cfgFieldAccess(src, bg, env, block, lhs, value)
+            return block
+        }
         if bg.nk[lhs] != 4 { env.failed = 1; return -1 }
         let slot = cfgFindLocal(src, env, bg.na[lhs], bg.nb[lhs])
         if slot < 0 || env.mutable[slot] == 0 { env.failed = 1; return -1 }
         let ty = cfgLowerExpr(src, bg, env, block, bg.nc[expr])
         if env.failed != 0 || ty != env.types[slot] { env.failed = 1; return -1 }
         var storeKind = 4
-        if cfgArrayType(ty) { storeKind = 13 }
+        if cfgReferenceType(bg, ty) { storeKind = 13 }
         cfgAddOp(bg, block, storeKind, slot, ty, bg.na[lhs])
         return block
     }
@@ -778,7 +803,6 @@ func cfgLowerStmt(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, n
         return -1
     }
     if kind == 24 {
-        env.hasControl = 1
         let ty = cfgLowerExpr(src, bg, env, block, bg.nb[nd])
         if env.failed != 0 || ty != -2 { env.failed = 1; return -1 }
         let thenBlock = cfgNewBlock(bg)
@@ -799,7 +823,6 @@ func cfgLowerStmt(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, n
         return joinBlock
     }
     if kind == 25 {
-        env.hasControl = 1
         let conditionBlock = cfgNewBlock(bg)
         let bodyBlock = cfgNewBlock(bg)
         let exitBlock = cfgNewBlock(bg)
@@ -823,25 +846,38 @@ func cfgLowerList(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, h
     return cfgLowerStmt(src, bg, env, before, bg.nb[head], nested)
 }
 
+// A scalar return is a complete terminator even in a single-block function.
+func cfgEligibleFunction(bg: CompilerState, fi: int): bool {
+    if bg.fn_body[fi] < 0 { return false }
+    if bg.fn_own[fi] >= 0 && cfgObjectType(bg, bg.fn_own[fi] + 1) == false { return false }
+    if bg.fn_async[fi] != 0 || bg.fn_pulsar[fi] != 0 { return false }
+    if fi >= bg.fn_return_ty.len() { return false }
+    return cfgScalarType(bg.fn_return_ty[fi])
+}
+
 func buildTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext): int {
+    if cfgBuildLayouts(bg) == false { cx.phase = 3; fail(cx); return 1 }
     var fi = 0
     while fi < bg.fn_ns.len() {
         var index = -1
-        if bg.fn_own[fi] < 0 &&
-           fi < bg.fn_return_ty.len() &&
-           (bg.fn_return_ty[fi] == -7 || bg.fn_return_ty[fi] == -1) &&
-           bg.fn_body[fi] >= 0 {
+        if cfgEligibleFunction(bg, fi) {
             let first = bg.cfg_blocks.len()
             let entry = cfgNewBlock(bg)
             var names: int[] = []
             var lengths: int[] = []
             var types: int[] = []
             var mutable: int[] = []
-            let env = CfgBuildEnv(names, lengths, types, mutable, 0, 0, bg.fn_return_ty[fi])
+            let env = CfgBuildEnv(cfgReceiver(bg, fi), bg.fn_own[fi] + 1, cx.user_end, names, lengths, types, mutable, 0, bg.fn_return_ty[fi])
+            if env.receiver > 0 {
+                env.names.push(0)
+                env.lengths.push(0)
+                env.types.push(env.receiver)
+                env.mutable.push(0)
+            }
             var parameter = 0
             while parameter < bg.par_fn.len() {
                 if bg.par_fn[parameter] == fi {
-                    if cfgValueType(bg.par_ty[parameter]) == false { env.failed = 1 }
+                    if cfgValueType(bg, bg.par_ty[parameter]) == false { env.failed = 1 }
                     env.names.push(bg.par_ns[parameter])
                     env.lengths.push(bg.par_nl[parameter])
                     env.types.push(bg.par_ty[parameter])
@@ -852,7 +888,7 @@ func buildTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext): int {
             if env.names.len() != bg.fn_ar[fi] { env.failed = 1 }
             let end = cfgLowerStmt(src, bg, env, entry, bg.fn_body[fi], 0)
             if end >= 0 { env.failed = 1 }
-            if env.failed == 0 && env.hasControl != 0 {
+            if env.failed == 0 {
                 index = bg.cfg_functions.len()
                 bg.cfg_functions.push(TypedCfgFunction(fi, first, bg.cfg_blocks.len() - first, env.names.len()))
             }
@@ -864,7 +900,7 @@ func buildTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext): int {
     fi = 0
     while fi < bg.fn_ns.len() {
         let index = bg.cfg_function_index[fi]
-        if index >= 0 && cfgVerifyFunction(src, bg, fi, index) == false {
+        if index >= 0 && cfgVerifyFunction(src, bg, fi, index, cx.user_end) == false {
             cx.phase = 3
             fail(cx)
             return 1
@@ -879,7 +915,7 @@ func typedCfgFunctionAt(bg: CompilerState, fi: int): int {
     return bg.cfg_function_index[fi]
 }
 
-func cfgVerifyFunction(src: int[], bg: CompilerState, fi: int, index: int): bool {
+func cfgVerifyFunction(src: int[], bg: CompilerState, fi: int, index: int, userEnd: int): bool {
     if index >= bg.cfg_functions.len() || cfgFunctionIndex(bg.cfg_functions[index]) != fi { return false }
     let first = cfgFunctionFirst(bg.cfg_functions[index])
     let count = cfgFunctionCount(bg.cfg_functions[index])
@@ -893,9 +929,14 @@ func cfgVerifyFunction(src: int[], bg: CompilerState, fi: int, index: int): bool
     }
     var parameter = 0
     var slot = 0
+    if cfgReceiver(bg, fi) > 0 {
+        if locals < 1 { return false }
+        localTypes[0] = cfgReceiver(bg, fi)
+        slot = 1
+    }
     while parameter < bg.par_fn.len() {
         if bg.par_fn[parameter] == fi {
-            if slot >= locals || cfgValueType(bg.par_ty[parameter]) == false { return false }
+            if slot >= locals || cfgValueType(bg, bg.par_ty[parameter]) == false { return false }
             localTypes[slot] = bg.par_ty[parameter]
             slot = slot + 1
         }
@@ -909,7 +950,7 @@ func cfgVerifyFunction(src: int[], bg: CompilerState, fi: int, index: int): bool
         if opCount > 0 && (start < 0 || start + opCount > bg.cfg_ops.len()) { return false }
         var depth = 0
         var stack: int[] = []
-        // 0 is a scalar, 1 owns an array, 2 borrows an array local.
+        // 0 is a scalar, 1 owns a reference, 2 borrows a local.
         var owners: int[] = []
         var offset = 0
         while offset < opCount {
@@ -917,12 +958,15 @@ func cfgVerifyFunction(src: int[], bg: CompilerState, fi: int, index: int): bool
             let kind = cfgOpKind(bg.cfg_ops[opIndex])
             let ty = cfgOpType(bg.cfg_ops[opIndex])
             let origin = cfgOpStart(bg.cfg_ops[opIndex])
-            if kind < 1 || kind > 16 || cfgValueType(ty) == false ||
+            if kind < 1 || kind > 20 || cfgValueType(bg, ty) == false ||
                origin < 0 || origin >= src.len() { return false }
             if kind == 3 || kind == 4 || kind == 13 || kind == 14 {
                 if cfgOpOperand(bg.cfg_ops[opIndex]) < 0 || cfgOpOperand(bg.cfg_ops[opIndex]) >= locals { return false }
             }
-            if kind == 5 {
+            if kind >= 17 && kind <= 19 {
+                depth = cfgVerifyObject(bg, fi, bg.cfg_ops[opIndex], stack, owners, depth)
+                if depth < 0 { return false }
+            } else if kind == 5 {
                 if typedIrArithmeticOperator(cfgOpOperand(bg.cfg_ops[opIndex])) == false || depth < 2 ||
                    typedIrIntegerType(stack[depth - 2], stack[depth - 1]) != ty { return false }
                 depth = depth - 1
@@ -969,20 +1013,20 @@ func cfgVerifyFunction(src: int[], bg: CompilerState, fi: int, index: int): bool
                 stack[depth - 1] = -7
                 owners[depth - 1] = 0
             } else if kind == 12 {
-                if depth < 1 || stack[depth - 1] != ty || ty != -7 { return false }
+                if depth < 1 || stack[depth - 1] != ty || cfgScalarType(ty) == false { return false }
                 depth = depth - 1
             } else if kind == 4 || kind == 13 {
                 let target = cfgOpOperand(bg.cfg_ops[opIndex])
                 if depth < 1 || stack[depth - 1] != ty { return false }
                 if kind == 4 && cfgScalarType(ty) == false { return false }
-                if kind == 13 && (ty != -27 || owners[depth - 1] == 0) { return false }
+                if kind == 13 && (cfgReferenceType(bg, ty) == false || owners[depth - 1] == 0) { return false }
                 if localTypes[target] != 0 && localTypes[target] != ty { return false }
                 localTypes[target] = ty
                 depth = depth - 1
             } else if kind == 3 || kind == 14 {
                 if localTypes[cfgOpOperand(bg.cfg_ops[opIndex])] != ty { return false }
                 if kind == 3 && cfgScalarType(ty) == false { return false }
-                if kind == 14 && ty != -27 { return false }
+                if kind == 14 && cfgReferenceType(bg, ty) == false { return false }
                 if depth == stack.len() {
                     stack.push(ty)
                     if kind == 14 { owners.push(2) } else { owners.push(0) }
@@ -991,12 +1035,18 @@ func cfgVerifyFunction(src: int[], bg: CompilerState, fi: int, index: int): bool
                     if kind == 14 { owners[depth] = 2 } else { owners[depth] = 0 }
                 }
                 depth = depth + 1
-            } else if kind == 6 || kind == 16 {
+            } else if kind == 6 || kind == 16 || kind == 20 {
                 let target = cfgOpOperand(bg.cfg_ops[opIndex])
                 if target < 0 || target >= bg.fn_return_ty.len() ||
-                   bg.fn_own[target] >= 0 || bg.fn_async[target] != 0 ||
+                   bg.fn_async[target] != 0 || bg.fn_pulsar[target] != 0 ||
                    bg.fn_ar[target] > depth || bg.fn_return_ty[target] != ty { return false }
-                if cfgCallHasArrayParameter(bg, target) != (kind == 16) { return false }
+                var receiverCount = 0
+                if kind == 20 {
+                    if cfgMethodAllowed(bg, bg.fn_own[fi] + 1, target, origin, userEnd) == false { return false }
+                    if cfgReceiver(bg, target) > 0 { receiverCount = 1 }
+                } else {
+                    if bg.fn_own[target] >= 0 || cfgCallHasArrayParameter(bg, target) != (kind == 16) { return false }
+                }
                 var typeParameter = 0
                 while typeParameter < bg.tp_scope.len() {
                     if bg.tp_scope[typeParameter] == 0 - target - 1 { return false }
@@ -1005,9 +1055,10 @@ func cfgVerifyFunction(src: int[], bg: CompilerState, fi: int, index: int): bool
                 var argument = 0
                 while argument < bg.fn_ar[target] {
                     let stackIndex = depth - bg.fn_ar[target] + argument
-                    let parameterType = cfgParameterType(bg, target, argument)
+                    var parameterType = cfgReceiver(bg, target)
+                    if argument >= receiverCount { parameterType = cfgParameterType(bg, target, argument - receiverCount) }
                     if stack[stackIndex] != parameterType { return false }
-                    if cfgArrayType(parameterType) && owners[stackIndex] == 0 { return false }
+                    if cfgReferenceType(bg, parameterType) && owners[stackIndex] == 0 { return false }
                     argument = argument + 1
                 }
                 depth = depth - bg.fn_ar[target]

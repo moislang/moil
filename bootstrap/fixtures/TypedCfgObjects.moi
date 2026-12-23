@@ -1,0 +1,36 @@
+package bootstrap.fixture
+
+struct Offset {
+    public var amount: int
+}
+
+class Meter {
+    public var enabled: bool
+    private var total: int
+
+    public static method initial(): int { return 19 }
+    public method read(): int { return this.total }
+    public method increase(amount: int): int {
+        total = total + amount
+        return read()
+    }
+}
+
+func adjust(meter: Meter, delta: Offset): int {
+    meter.enabled = true
+    if meter.enabled {
+        return meter.increase(delta.amount)
+    }
+    return 0
+}
+
+func main(): int {
+    let delta = Offset(22)
+    let meter = Meter { total: Meter.initial(), enabled: false }
+    delta.amount = delta.amount + 1
+    let result = adjust(meter, delta)
+    if result == meter.read() {
+        return result
+    }
+    return 0
+}

@@ -18,7 +18,7 @@ class NativeBackend {
     // native runtime is missing from the image.
     public method emit(bytes: int[], outputPath: string, targetKind: int): int {
         let resolver = NativeTargetResolver()
-        if resolver.instructionSet(targetKind) != "AArch64" { return -2 }
+        if targetKind < 1 || targetKind > 3 { return -2 }
         var roleFunction: int[] = []
         var functionRole: int[] = []
         var runtimeFunction: int[] = []
@@ -41,13 +41,16 @@ class NativeBackend {
         output.useRoles(roles)
         let failed = translate(image, roles, output, stack, values, boundary, targetKind)
         if failed != 0 { return failed }
+        if targetKind == 2 {
+            let linux = LinuxX64()
+            if linux.lower(output) == false { return -2 }
+        }
         if Runtime.writeText(outputPath, output.text()) == false { return -3 }
         return 0
     }
 
     private method translate(image: NativeImage, roles: NativeRoles, output: NativeAssembly, stack: NativeOwnership, values: NativeValueEmitter, boundary: NativeBoundary, targetKind: int): int {
         let resolver = NativeTargetResolver()
-        if resolver.instructionSet(targetKind) != "AArch64" { return -2 }
         let symbolPrefix = resolver.symbolPrefix(targetKind)
         boundary.entry(output, image.mainFunction(), symbolPrefix, resolver.textSection(targetKind), targetKind)
         var offset = image.functionTable()
@@ -61,7 +64,7 @@ class NativeBackend {
             let codeLength = image.u32(offset + 8)
             let codeStart = offset + 12
             let role = roles.roleOf(functionIndex)
-            if role >= 0 && role <= roles.lastNative() {
+            if roles.needsStub(role) {
                 boundary.nativeStub(output, functionIndex, role, symbolPrefix, targetKind)
             } else {
                 let instructions = NativeInstructionEmitter(functionIndex, localCount, roles.isRuntime(functionIndex))

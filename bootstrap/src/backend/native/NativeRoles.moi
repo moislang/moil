@@ -18,7 +18,13 @@ class NativeRoles {
     public var runtimeFunction: int[]
 
     public method count(): int { return 31 }
-    public method lastNative(): int { return 13 }
+    public method needsStub(role: int): bool {
+        return match role {
+            31 -> true,
+            32 -> true,
+            _ -> role >= 0 && role <= 13
+        }
+    }
 
     public method addName(names: int[], bytes: int[]): unit {
         var index = 0
@@ -94,6 +100,10 @@ class NativeRoles {
         addName(names, [79, 119, 110, 101, 114, 115, 104, 105, 112, 46, 115, 116, 111, 114, 101, 73, 110, 100, 101, 120])
         // 30: Ownership.taskCopy
         addName(names, [79, 119, 110, 101, 114, 115, 104, 105, 112, 46, 116, 97, 115, 107, 67, 111, 112, 121])
+        // 31: System.registry (optional for older runtime snapshots)
+        addName(names, [83,121,115,116,101,109,46,114,101,103,105,115,116,114,121])
+        // 32: System.metadata (optional on older runtime snapshots)
+        addName(names, [83,121,115,116,101,109,46,109,101,116,97,100,97,116,97])
         return names
     }
 

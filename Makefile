@@ -8,12 +8,12 @@ WINDOWS_HOST := $(filter Windows_NT MINGW% MSYS% CYGWIN% CLANGARM64%,$(OS) $(HOS
 EXE_SUFFIX := $(if $(WINDOWS_HOST),.exe)
 COMPILER_BUNDLE := $(BUILD_DIR)/mois-bootstrap$(EXE_SUFFIX)
 VM_STAGE_IMAGE := $(BUILD_DIR)/vm-stage.mlbc
-VM_DIFF_FIXTURES := StringInterpolation NumericVm NumericFlow Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership StaticMethods VmEnumMatch
+VM_DIFF_FIXTURES := StringInterpolation NumericVm NumericFlow Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership StaticMethods VmEnumMatch TypedCfgStraightLine TypedLet VmArraySet TypedCfgObjects FieldAssignment
 NATIVE_FIXTURES := NumericVm NumericFlow NativeCalls
-NATIVE_RUNTIME_FIXTURES := StringInterpolation Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm Pulsar PulsarAlias VmUtf8 VmUtf8RoundTrip PulsarFailure PulsarNestedFailure PulsarMainFailure
+NATIVE_RUNTIME_FIXTURES := StringInterpolation Hello VmCalls VmComposite Identity TypedIrReturn TypedIrLocalReturn TypedIrCall TypedIrIfReturn TypedIrWhileReturn TypedIrIfLocal TypedCfgFlow TypedCfgParameters TypedCfgCallArgs TypedCfgArrayOwnership VmEquality VmStackOverflow NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmArraySet VmEnumMatch VmVariantValue VmMatchNoArm Pulsar PulsarAlias VmUtf8 VmUtf8RoundTrip PulsarFailure PulsarNestedFailure PulsarMainFailure TypedCfgStraightLine TypedLet TypedCfgObjects FieldAssignment
 GENERIC_FIXTURES := Array Box GenericCalls GenericContext GenericFieldCall TraitBound BoundDispatch ClassBound BoundForward MethodBound StaticMethodBound DistinctMethods TwoTraitsOneClass MultiBound
 # Programs that end normally must free every block before exit.
-NATIVE_OWNERSHIP_FIXTURES := Hello VmCalls VmComposite VmArraySet VmEquality TypedCfgArrayOwnership NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmEnumMatch VmVariantValue VmUtf8RoundTrip
+NATIVE_OWNERSHIP_FIXTURES := Hello VmCalls VmComposite VmArraySet VmEquality TypedCfgArrayOwnership NativeHostIo NativeMemory StaticMethods VmArrayPop VmArrayPopString VmEnumMatch VmVariantValue VmUtf8RoundTrip TypedCfgStraightLine TypedCfgObjects FieldAssignment
 SDK_PATH = $(shell xcrun --show-sdk-path)
 SDK_VERSION = $(shell xcrun --show-sdk-version)
 STAGE1_IMAGE := $(BUILD_DIR)/stage1.mlbc
@@ -54,6 +54,7 @@ RESULT_PROJECTS := applications jsonReader resultMatch
 	bootstrap-check bootstrap-build bootstrap-self-host bootstrap-fixed-point \
 	bootstrap-seed-stage bootstrap-seed-fixed-point bootstrap-seed-refresh \
 	bootstrap-smoke bootstrap-diagnostics bootstrap-generics bootstrap-oop bootstrap-oop-native \
+	bootstrap-type-applications bootstrap-ir-coverage bootstrap-ir-strict bootstrap-cfg-straight-line bootstrap-cfg-objects \
 	bootstrap-analysis-identity bootstrap-analysis-recovery bootstrap-analysis-syntax \
 	bootstrap-analysis-names bootstrap-analysis-visible-at bootstrap-analysis-types \
 	bootstrap-analysis-type-at bootstrap-analysis-index bootstrap-decimal-scale \
@@ -83,7 +84,25 @@ toolchain-native-types: toolchain-check
 	$(MOIL_TOOLCHAIN) build bootstrap/fixtures/ToolchainNativeTypes.moi -o $(BUILD_DIR)/toolchain-native-types$(EXE_SUFFIX)
 	@status=0; $(BUILD_DIR)/toolchain-native-types$(EXE_SUFFIX) || status=$$?; test "$$status" -eq 42
 
-bootstrap-architecture:
+# Only the read-only lock contract from moislang/mpkg belongs in bootstrap.
+# Hash the adapted files so an offline check also covers the seed headers.
+MPKG_MODULES := PackageCatalog.moi PackageDigest.moi PackageLock.moi
+MPKG_PINS := $(abspath bootstrap/mpkg.sha256)
+.PHONY: mpkg-check mpkg-sync
+mpkg-check:
+	@cd bootstrap/src/project && $(SHA256) -c "$(MPKG_PINS)"
+
+mpkg-sync:
+	@test -n "$(MPKG_REPO)" || { echo "Set MPKG_REPO to a checkout of moislang/mpkg" >&2; exit 1; }
+	@set -e; stage=$$(mktemp -d); trap 'rm -rf "$$stage"' EXIT; \
+		for file in $(MPKG_MODULES); do \
+			sed -f bootstrap/mpkg-adapt.sed "$(MPKG_REPO)/$$file" > "$$stage/$$file"; \
+		done; \
+		(cd "$$stage" && $(SHA256) -c "$(MPKG_PINS)"); \
+		for file in $(MPKG_MODULES); do cp "$$stage/$$file" "bootstrap/src/project/$$file"; done
+	@$(MAKE) mpkg-check
+
+bootstrap-architecture: mpkg-check
 	python3 scripts/check-compiler-architecture.py
 
 bootstrap-root-project:
@@ -291,7 +310,73 @@ bootstrap-oop-native: bootstrap-build
 		echo "native oop dispatch ok: $$fixture (exit $$status)"; \
 	done
 
-bootstrap-diagnostics: bootstrap-build
+bootstrap-type-applications: bootstrap-build
+	@set -e; fixture=bootstrap/fixtures/InvalidRepeatedBounds.moi; \
+	dir=$$(mktemp -d "$(BUILD_DIR)/bounds.XXXXXX"); \
+	status=0; $(COMPILER_BUNDLE) $$fixture $$dir/result.mlbc > $$dir/error || status=$$?; \
+	test "$$status" = 1 && test ! -e $$dir/result.mlbc || exit 1; \
+	grep -Fx 'error[MOISL4016]: type argument does not satisfy trait bound at line 6, span 147..154' $$dir/error; \
+	status=0; $(COMPILER_BUNDLE) build $$fixture -o $$dir/project.mlbc > $$dir/project || status=$$?; \
+	test "$$status" = 1 && test ! -e $$dir/project.mlbc || exit 1; \
+	grep -F 'note: source span 147..154 in ' $$dir/project; \
+	status=0; $(COMPILER_BUNDLE) $$fixture $$dir/result.s native > $$dir/native || status=$$?; \
+	test "$$status" = 1 && test ! -e $$dir/result.s || exit 1; \
+	grep -F 'error[MOISL4016]: type argument does not satisfy trait bound at line 6, span 147..154' $$dir/native; \
+	for schema in 2 3; do \
+		status=0; $(COMPILER_BUNDLE) analyze $$fixture --schema-version $$schema > $$dir/analysis.json || status=$$?; \
+		test "$$status" = 1; \
+		grep -Fq '"diagnostics":[{"code":4016,"severity":1,"message":"type argument does not satisfy trait bound","start":147,"end":154,"line":6},{"code":4016,"severity":1,"message":"type argument does not satisfy trait bound","start":166,"end":173,"line":6}]' $$dir/analysis.json; \
+	done
+
+# Measure every accepted standalone fixture, including new files.
+bootstrap-ir-coverage: bootstrap-build
+	@set -e; for source in bootstrap/fixtures/*.moi; do \
+		status=0; result=$$($(COMPILER_BUNDLE) --ir-coverage "$$source") || status=$$?; \
+		case "$$status" in \
+			0|1) printf '%s %s %s\n' "$$(basename "$$source" .moi)" "$$status" "$$result" ;; \
+			2) continue ;; \
+			*) echo "unexpected exit $$status for $$source" >&2; exit 1 ;; \
+		esac; \
+	done > $(BUILD_DIR)/ir-coverage.raw
+	LC_ALL=C sort $(BUILD_DIR)/ir-coverage.raw > $(BUILD_DIR)/ir-coverage.txt
+ifdef BOOTSTRAP_TRIPLE
+	diff -u bootstrap/fixtures/expected/ir-coverage.txt $(BUILD_DIR)/ir-coverage.txt
+else
+	@# The predecessor-hosted compiler rejects instance reflection during lowering.
+	grep -v '^InstanceReflection ' bootstrap/fixtures/expected/ir-coverage.txt > $(BUILD_DIR)/ir-seed-expected.txt
+	diff -u $(BUILD_DIR)/ir-seed-expected.txt $(BUILD_DIR)/ir-coverage.txt
+	@status=0; $(COMPILER_BUNDLE) --ir-coverage bootstrap/fixtures/InstanceReflection.moi > $(BUILD_DIR)/ir-reflection.txt || status=$$?; test "$$status" = 2
+	grep -F 'error[MOISL3001]' $(BUILD_DIR)/ir-reflection.txt
+endif
+	@status=0; $(COMPILER_BUNDLE) --ir-coverage bootstrap/fixtures/InvalidRepeatedBounds.moi > $(BUILD_DIR)/ir-rejected.txt || status=$$?; test "$$status" = 2
+	grep -F 'error[MOISL4016]' $(BUILD_DIR)/ir-rejected.txt
+
+bootstrap-ir-strict: bootstrap-ir-coverage
+	@awk '$$2 != 0 || $$5 != "direct=0" { print; failed = 1 } END { exit failed }' $(BUILD_DIR)/ir-coverage.txt
+
+bootstrap-cfg-straight-line: bootstrap-build
+	@set -e; dir=$$(mktemp -d "$(BUILD_DIR)/linear.XXXXXX"); \
+	source=bootstrap/fixtures/TypedCfgStraightLine.moi; \
+	coverage=$$($(COMPILER_BUNDLE) --ir-coverage $$source); \
+	test "$$coverage" = "cfg=4 restricted=0 direct=0 firstDirectStart=-1"; \
+	$(COMPILER_BUNDLE) $$source $$dir/program.mlbc; \
+	status=0; $(COMPILER_BUNDLE) $$dir/program.mlbc run || status=$$?; test "$$status" = 42; \
+	status=0; $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidCfgBooleanReturn.moi $$dir/bad.mlbc > $$dir/error || status=$$?; \
+	test "$$status" = 1 && test ! -e $$dir/bad.mlbc || exit 1; \
+	grep -Fqx "error[MOISL4011]: returned type does not match the function's declared return type at line 4, span 64..65" $$dir/error
+
+bootstrap-cfg-objects: bootstrap-build
+	@set -e; dir=$$(mktemp -d "$(BUILD_DIR)/objects.XXXXXX"); \
+	source=bootstrap/fixtures/TypedCfgObjects.moi; \
+	coverage=$$($(COMPILER_BUNDLE) --ir-coverage $$source); \
+	test "$$coverage" = "cfg=5 restricted=0 direct=0 firstDirectStart=-1"; \
+	$(COMPILER_BUNDLE) $$source $$dir/program.mlbc; \
+	status=0; $(COMPILER_BUNDLE) $$dir/program.mlbc run || status=$$?; test "$$status" = 42; \
+	status=0; $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidCfgPrivateField.moi $$dir/bad.mlbc > $$dir/error || status=$$?; \
+	test "$$status" = 1 && test ! -e $$dir/bad.mlbc || exit 1; \
+	grep -Fqx 'error[MOISL4023]: field is private to its declaring type at line 10, span 180..185' $$dir/error
+
+bootstrap-diagnostics: bootstrap-build bootstrap-type-applications bootstrap-ir-coverage bootstrap-cfg-straight-line bootstrap-cfg-objects
 	@for invalid in Empty Unclosed Type; do \
 		source=bootstrap/fixtures/InvalidInterpolation$$invalid.moi; \
 		status=0; $(COMPILER_BUNDLE) "$$source" $(BUILD_DIR)/invalid.mlbc > $(BUILD_DIR)/invalid$$invalid.txt || status=$$?; \
@@ -331,7 +416,7 @@ bootstrap-diagnostics: bootstrap-build
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMatchExpression.moi $(BUILD_DIR)/invalidMatchExpression.mlbc > $(BUILD_DIR)/match-expression-error.txt; then echo "expected non-exhaustive match"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/match-expression-error.txt | grep -Fqx 'error[MOISL4004]: non-exhaustive match on `Signal`: missing variant `Wait` at line 11, span 130..135'
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMatchStatement.moi $(BUILD_DIR)/invalidMatchStatement.mlbc > $(BUILD_DIR)/match-statement-error.txt; then echo "expected non-exhaustive match"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/match-statement-error.txt | grep -Fqx 'error[MOISL4004]: non-exhaustive match on `Signal`: missing variant `Go` at line 12, span 136..141'
+	tr '\r' '\n' < $(BUILD_DIR)/match-statement-error.txt | grep -Fqx 'error[MOISL4004]: non-exhaustive match on `Signal`: missing variant `Go` at line 12, span 144..149'
 	$(COMPILER_BUNDLE) bootstrap/fixtures/ImmutableBindings.moi $(BUILD_DIR)/immutableBindings.mlbc
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/immutableBindings.mlbc run; test "$$?" -eq 42
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidImmutableLet.moi $(BUILD_DIR)/invalidImmutableLet.mlbc > $(BUILD_DIR)/immutable-let-error.txt; then echo "expected immutable binding failure"; exit 1; fi
@@ -374,6 +459,10 @@ bootstrap-diagnostics: bootstrap-build
 	tr '\r' '\n' < $(BUILD_DIR)/unary-neg-error.txt | grep -Fqx "error[MOISL4009]: invalid operand type for unary operator at line 5, span 81..82"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidUnaryNot.moi $(BUILD_DIR)/invalidUnaryNot.mlbc > $(BUILD_DIR)/unary-not-error.txt; then echo "expected unary type failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/unary-not-error.txt | grep -Fqx "error[MOISL4009]: invalid operand type for unary operator at line 5, span 72..73"
+	$(COMPILER_BUNDLE) bootstrap/fixtures/UnaryMethod.moi $(BUILD_DIR)/unaryMethod.mlbc
+	@$(COMPILER_BUNDLE) $(BUILD_DIR)/unaryMethod.mlbc run; test "$$?" -eq 42
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidUnaryMethod.moi $(BUILD_DIR)/invalidUnaryMethod.mlbc > $(BUILD_DIR)/unary-method-error.txt; then echo "expected method result type failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/unary-method-error.txt | grep -Fqx "error[MOISL4009]: invalid operand type for unary operator at line 9, span 144..145"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidIndexType.moi $(BUILD_DIR)/invalidIndexType.mlbc > $(BUILD_DIR)/index-type-error.txt; then echo "expected index type failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/index-type-error.txt | grep -Fqx "error[MOISL4009]: index must be an integer type at line 5, span 79..80"
 	$(COMPILER_BUNDLE) bootstrap/fixtures/BoolConditions.moi $(BUILD_DIR)/boolConditions.mlbc
@@ -527,7 +616,7 @@ bootstrap-generics: bootstrap-build
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericUnboundMethod.moi $(BUILD_DIR)/invalidGenericUnboundMethod.mlbc > $(BUILD_DIR)/generic-unbound-method-error.txt; then echo "expected unbound method failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/generic-unbound-method-error.txt | grep -Fqx "error[MOISL4017]: method on generic type parameter requires a trait bound at line 5, span 189..190"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidGenericClassBound.moi $(BUILD_DIR)/invalidGenericClassBound.mlbc > $(BUILD_DIR)/generic-class-bound-error.txt; then echo "expected generic class bound failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/generic-class-bound-error.txt | grep -Fqx "error[MOISL4016]: type argument does not satisfy trait bound at line 15, span 185..186"
+	tr '\r' '\n' < $(BUILD_DIR)/generic-class-bound-error.txt | grep -Fqx "error[MOISL4016]: type argument does not satisfy trait bound at line 15, span 162..165"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidDuplicateImpl.moi $(BUILD_DIR)/invalidDuplicateImpl.mlbc > $(BUILD_DIR)/duplicate-impl-error.txt; then echo "expected duplicate impl failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/duplicate-impl-error.txt | grep -Fqx "error[MOISL4018]: duplicate implementation for type and trait at line 10, span 156..163"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMixedImpl.moi $(BUILD_DIR)/invalidMixedImpl.mlbc > $(BUILD_DIR)/mixed-impl-error.txt; then echo "expected mixed impl failure"; exit 1; fi
@@ -688,6 +777,9 @@ NATIVE_TARGET_DIR := $(BUILD_DIR)/native-$(NATIVE_TARGET)
 ifeq ($(NATIVE_TARGET),aarch64-apple-darwin)
 native_assemble = as -arch arm64 $(1) -o $(2)
 native_link = ld -arch arm64 -platform_version macos $(SDK_VERSION) $(SDK_VERSION) -syslibroot $(SDK_PATH) -lSystem -e _main $(1) -o $(2)
+else ifeq ($(NATIVE_TARGET),x86_64-unknown-linux-gnu)
+native_assemble = as --64 $(1) -o $(2)
+native_link = ld -m elf_x86_64 -static -e _start $(1) -o $(2)
 else ifeq ($(NATIVE_TARGET),aarch64-unknown-linux-gnu)
 native_assemble = as $(1) -o $(2)
 native_link = ld -static -e _start $(1) -o $(2)
@@ -712,7 +804,7 @@ bootstrap-target-cli: bootstrap-build
 	$(COMPILER_BUNDLE) > $$dir/no-args.txt; status=$$?; \
 	test "$$status" -eq 2 || { echo "no-argument exit $$status, expected 2"; exit 1; }; \
 	tr -d '\r' < $$dir/no-args.txt | grep -Fq 'usage: moil --help' || exit 1; \
-	for target in aarch64-apple-darwin aarch64-unknown-linux-gnu; do \
+	for target in $(NATIVE_TARGETS); do \
 		$(COMPILER_BUNDLE) $(SMOKE_SOURCE) $$dir/$$target-flag.s --target $$target > /dev/null || exit 1; \
 		$(COMPILER_BUNDLE) $(SMOKE_SOURCE) $$dir/$$target-native-flag.s native --target $$target > /dev/null || exit 1; \
 		$(COMPILER_BUNDLE) $(SMOKE_SOURCE) $$dir/$$target-positional.s native $$target > /dev/null || exit 1; \
@@ -726,8 +818,8 @@ bootstrap-target-cli: bootstrap-build
 	grep -q '^ *\.section \.text$$' $$dir/aarch64-unknown-linux-gnu-flag.s || { echo "ELF text section missing"; exit 1; }; \
 	grep -q ':lo12:' $$dir/aarch64-unknown-linux-gnu-flag.s || { echo "ELF relocations missing"; exit 1; }; \
 	if grep -q '@PAGE\|__TEXT' $$dir/aarch64-unknown-linux-gnu-flag.s; then echo "Mach-O syntax in ELF output"; exit 1; fi; \
-	if $(COMPILER_BUNDLE) $(SMOKE_SOURCE) $$dir/x86.s --target x86_64-unknown-linux-gnu > $$dir/x86.txt; then echo "expected pending x86-64 backend"; exit 1; fi; \
-	tr -d '\r' < $$dir/x86.txt | grep -Fqx "native target recognized but Linux x86-64 backend is not implemented" || exit 1; \
+	grep -q 'syscall' $$dir/x86_64-unknown-linux-gnu-flag.s || exit 1; \
+	grep -q '%rip' $$dir/x86_64-unknown-linux-gnu-flag.s || exit 1; \
 	if $(COMPILER_BUNDLE) $(SMOKE_SOURCE) $$dir/unknown.s --target sparc-sun-solaris > $$dir/unknown.txt; then echo "expected unknown target failure"; exit 1; fi; \
 	tr -d '\r' < $$dir/unknown.txt | grep -Fqx "native target is unknown or unsupported" || exit 1; \
 	for args in "--target" "native --target" "bogus" "--target a b"; do \
@@ -968,7 +1060,8 @@ install-native-cli:
 		target="$(abspath $(DESTDIR)$(PREFIX))/libexec/moil/bootstrap/library/$$file"; \
 		install -d "$${target%/*}" && install -m 644 "$$file" "$$target" || exit 1; \
 	done
-	# Retire the four legacy descriptor modules on upgrades as well.
+	# Retire the browser adapter and legacy descriptor modules on upgrades.
+	$(RM) "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/library/webassembly/WebAssembly.moi"
 	@for old in KClass KProperty0 KProperty1 KProperty2; do \
 		$(RM) "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/library/reflection/$$old.moi" || exit 1; \
 	done
@@ -977,6 +1070,9 @@ install-native-cli:
 test-native-cli:
 	$(MAKE) install-native-cli PREFIX="$(CURDIR)/$(BUILD_DIR)/native-cli-test" DESTDIR=
 	sh scripts/test-native-cli.sh "$(BUILD_DIR)/native-cli-test/bin/moil"
+	sh scripts/test-checked-files.sh "$(BUILD_DIR)/native-cli-test/bin/moil"
+	sh scripts/test-checked-process.sh "$(BUILD_DIR)/native-cli-test/bin/moil"
+	sh scripts/test-child-process.sh "$(BUILD_DIR)/native-cli-test/bin/moil"
 
 test-reflection-flow:
 	python3 scripts/test-reflection-flow.py "$(MOIL)" $(if $(filter Darwin-arm64,$(shell uname -s)-$(shell uname -m)),--native)

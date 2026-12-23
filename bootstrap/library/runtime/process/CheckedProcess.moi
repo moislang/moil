@@ -1,0 +1,138 @@
+package moilang.library.runtime.process
+
+import moilang.library.runtime.process.ProcessError
+import moilang.library.runtime.process.ProcessArguments
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.text.Utf8
+
+/// Access to the current process. Standard streams remain owned by the host.
+class CheckedProcess {
+    private method decode(data: int[]): Result<string, ProcessError> {
+        var bytes = data
+        let status = bytes.pop()
+        if status != 0 { return Failure<string, ProcessError>(ProcessError(status)) }
+        let utf8 = Utf8()
+        if utf8.errorOffset(bytes) >= 0 { return Failure<string, ProcessError>(ProcessError(6)) }
+        return Success<string, ProcessError>(bytesText(bytes))
+    }
+
+    private method validKey(name: string): bool {
+        let key = textBytes(name)
+        if key.len() == 0 { return false }
+        let utf8 = Utf8()
+        if utf8.errorOffset(key) >= 0 { return false }
+        var index = 0
+        while index < key.len() {
+            if key[index] == 0 || key[index] == 61 {
+                return false
+            }
+            index = index + 1
+        }
+        return true
+    }
+
+    public method variable(name: string): Result<string, ProcessError> {
+        if !validKey(name) { return Failure<string, ProcessError>(ProcessError(1)) }
+        return decode(envChecked(name))
+    }
+
+    private method validText(value: string): bool {
+        let bytes = textBytes(value)
+        let utf8 = Utf8()
+        if utf8.errorOffset(bytes) >= 0 { return false }
+        var i = 0
+        while i < bytes.len() {
+            if bytes[i] == 0 { return false }
+            i = i + 1
+        }
+        return true
+    }
+
+    private method change(entry: string): Result<bool, ProcessError> {
+        var data = envChange(entry)
+        let status = data.pop()
+        if status != 0 { return Failure<bool, ProcessError>(ProcessError(status)) }
+        return Success<bool, ProcessError>(true)
+    }
+
+    public method setVariable(name: string, value: string): Result<bool, ProcessError> {
+        if !validKey(name) { return Failure<bool, ProcessError>(ProcessError(1)) }
+        if !validText(value) { return Failure<bool, ProcessError>(ProcessError(6)) }
+        return change(name + "=" + value)
+    }
+
+    public method removeVariable(name: string): Result<bool, ProcessError> {
+        if !validKey(name) { return Failure<bool, ProcessError>(ProcessError(1)) }
+        return change(name)
+    }
+
+    /// Wait for a program without shell expansion. Nonzero exits are results.
+    public method run(path: string, arguments: string[]): Result<int, ProcessError> {
+        var request = textBytes(path)
+        if request.len() == 0 || request[0] != 47 { return Failure<int, ProcessError>(ProcessError(10)) }
+        if !validText(path) { return Failure<int, ProcessError>(ProcessError(10)) }
+        var index = 0
+        while index < arguments.len() {
+            let value = arguments[index]
+            if !validText(value) { return Failure<int, ProcessError>(ProcessError(10)) }
+            let bytes = textBytes(value)
+            if request.len() + bytes.len() >= 1048576 { return Failure<int, ProcessError>(ProcessError(10)) }
+            request.push(0)
+            var i = 0
+            while i < bytes.len() {
+                request.push(bytes[i])
+                i = i + 1
+            }
+            index = index + 1
+        }
+        var result = runProgram(bytesText(request))
+        let status = result.pop()
+        if status != 0 { return Failure<int, ProcessError>(ProcessError(status)) }
+        return Success<int, ProcessError>(result.pop())
+    }
+
+    public method argument(index: int): Result<string, ProcessError> {
+        if index < 0 || index >= ProcessArguments.count() {
+            return Failure<string, ProcessError>(ProcessError(2))
+        }
+        let value = ProcessArguments.at(index)
+        let utf8 = Utf8()
+        if utf8.errorOffset(textBytes(value)) >= 0 {
+            return Failure<string, ProcessError>(ProcessError(6))
+        }
+        return Success<string, ProcessError>(value)
+    }
+
+    public method readLine(): Result<string, ProcessError> {
+        return decode(stdinChecked(""))
+    }
+
+    private method write(value: string, descriptor: int): Result<int, ProcessError> {
+        let bytes = textBytes(value)
+        let utf8 = Utf8()
+        if utf8.errorOffset(bytes) >= 0 { return Failure<int, ProcessError>(ProcessError(6)) }
+        var result = match descriptor {
+            2 -> stderrWrite(value),
+            _ -> stdoutWrite(value)
+        }
+        let status = result.pop()
+        if status != 0 { return Failure<int, ProcessError>(ProcessError(status)) }
+        return Success<int, ProcessError>(bytes.len())
+    }
+
+    public method writeOut(value: string): Result<int, ProcessError> {
+        return write(value, 1)
+    }
+
+    public method writeError(value: string): Result<int, ProcessError> {
+        return write(value, 2)
+    }
+
+    /// Validate the value returned by main without exiting the caller.
+    public method exitStatus(value: int): Result<int, ProcessError> {
+        if value < 0 || value > 255 { return Failure<int, ProcessError>(ProcessError(8)) }
+        return Success<int, ProcessError>(value)
+    }
+}
