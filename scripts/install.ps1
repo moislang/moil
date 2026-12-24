@@ -1,27 +1,35 @@
 $ErrorActionPreference = 'Stop'
 
 $Repository = 'moislang/moil'
-$Version = $env:MOIL_VERSION
-if ([string]::IsNullOrWhiteSpace($Version)) {
-    $Releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repository/releases?per_page=100"
-    $LatestVersion = $Releases | Where-Object { $_.tag_name -match '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?$' } | Select-Object -First 1
-    if ($null -ne $LatestVersion) {
-        $Version = $LatestVersion.tag_name -replace '^v', ''
-    }
-}
-if ([string]::IsNullOrWhiteSpace($Version)) {
-    throw 'No Moil CLI release is available. Wait for a release or set $env:MOIL_VERSION to an existing version.'
-}
-$Version = $Version -replace '^v', ''
-if ($Version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?$') {
-    throw "Invalid Moil version: $Version"
-}
-
 $Architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
 $Platform = switch ($Architecture) {
     'X64' { 'windows-x86_64' }
     'Arm64' { 'windows-aarch64' }
     default { throw "No Moil CLI package for Windows $Architecture." }
+}
+
+$Version = $env:MOIL_VERSION
+$VersionPattern = '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?$'
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    $Releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repository/releases?per_page=100"
+    foreach ($Release in $Releases) {
+        if ($Release.draft -ne $false -or $Release.tag_name -cnotlike 'v*') { continue }
+        $Candidate = $Release.tag_name.Substring(1)
+        if ($Candidate -notmatch $VersionPattern) { continue }
+        $File = "moil-$Candidate-$Platform.zip"
+        $Uploaded = @($Release.assets | Where-Object { $_.state -ceq 'uploaded' } | ForEach-Object { $_.name })
+        if ($Uploaded -ccontains $File -and $Uploaded -ccontains "$File.sha256") {
+            $Version = $Candidate
+            break
+        }
+    }
+}
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    throw "No published Moil archive and checksum for $Platform."
+}
+$Version = $Version -replace '^v', ''
+if ($Version -notmatch $VersionPattern) {
+    throw "Invalid Moil version: $Version"
 }
 
 $Archive = "moil-$Version-$Platform.zip"

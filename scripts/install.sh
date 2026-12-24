@@ -6,23 +6,6 @@ api="https://api.github.com/repos/$repo/releases?per_page=100"
 version="${MOIL_VERSION:-}"
 install_dir="${MOIL_INSTALL_DIR:-$HOME/.local/bin}"
 
-if [ -z "$version" ]; then
-    version=$(curl -fsSL "$api" \
-        | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
-        | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$' \
-        | sed 's/^v//' \
-        | head -n 1)
-fi
-if [ -z "$version" ]; then
-    echo "No Moil CLI release is available. Wait for a release or set MOIL_VERSION to an existing version." >&2
-    exit 1
-fi
-version=${version#v}
-if ! printf '%s' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'; then
-    echo "Invalid Moil version: $version" >&2
-    exit 1
-fi
-
 os=$(uname -s)
 arch=$(uname -m)
 case "$os:$arch" in
@@ -35,10 +18,65 @@ case "$os:$arch" in
         ;;
 esac
 
-archive="moil-$version-$platform.tar.gz"
-base="https://github.com/$repo/releases/download/v$version/$archive"
 tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT HUP INT TERM
+pattern='^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
+if [ -z "$version" ]; then
+    # The MSI can be published before the CLI archives. Keep each pair
+    # scoped to one release. Tokenize strings intact, including release notes
+    # with escaped quotes, so compact and pretty GitHub responses both work.
+    curl -fsSL "$api" -o "$tmp_dir/releases.json"
+    version=$(LC_ALL=C awk -v platform="$platform" -v pattern="$pattern" '
+        function finish(    version, file) {
+            version = substr(tag, 2)
+            file = "moil-" version "-" platform ".tar.gz"
+            if (published && substr(tag, 1, 1) == "v" && version ~ pattern &&
+                (file in uploaded) && ((file ".sha256") in uploaded)) {
+                print version
+                exit
+            }
+            for (file in uploaded) delete uploaded[file]
+            published = 0
+            tag = ""
+        }
+        {
+            while (match($0, /"([^"\\]|\\.)*"|[][{}:]|true|false|null|[0-9]+/)) {
+                token = substr($0, RSTART, RLENGTH)
+                $0 = substr($0, RSTART + RLENGTH)
+                if (token == ":") { key = last; continue }
+                if (token == "[" || token == "{") {
+                    depth++
+                    if (depth == 3) assets = (key == "\"assets\"")
+                    if (depth == 4) name = state = ""
+                } else if (token == "]" || token == "}") {
+                    if (depth == 4 && assets && state == "uploaded") uploaded[name] = 1
+                    if (depth == 2) finish()
+                    depth--
+                } else {
+                    value = substr(token, 2, length(token) - 2)
+                    if (depth == 2 && key == "\"tag_name\"") tag = value
+                    if (depth == 2 && key == "\"draft\"") published = (token == "false")
+                    if (depth == 4 && key == "\"name\"") name = value
+                    if (depth == 4 && key == "\"state\"") state = value
+                }
+                last = token
+                key = ""
+            }
+        }' "$tmp_dir/releases.json")
+    if [ -z "$version" ]; then
+        echo "No published Moil archive and checksum for $platform." >&2
+        exit 1
+    fi
+else
+    version=${version#v}
+    if ! printf '%s' "$version" | grep -Eq "$pattern"; then
+        echo "Invalid Moil version: $version" >&2
+        exit 1
+    fi
+fi
+
+archive="moil-$version-$platform.tar.gz"
+base="https://github.com/$repo/releases/download/v$version/$archive"
 curl -fsSL "$base" -o "$tmp_dir/$archive"
 curl -fsSL "$base.sha256" -o "$tmp_dir/$archive.sha256"
 expected=$(awk '{print $1}' "$tmp_dir/$archive.sha256")

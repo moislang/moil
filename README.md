@@ -84,7 +84,7 @@ Executable sources must declare exactly one top-level, zero-argument `func main`
 
 Tagged releases publish `moil` CLI archives for Linux x86_64, macOS x86_64 and ARM64, and Windows x86_64 and ARM64. Download the matching archive from GitHub Releases; each includes the CLI, license, supported subset and known limitations. These packages use the bootstrap VM and do not imply native-backend support for every target. Windows x86_64 also gets an MSI, prepared for winget as `Moislang.Compiler` ([ADR-0010](docs/decisions/ADR-0010-windows-msi-and-winget.md), proposed). Once a release is published and accepted by winget, install it with `winget install Moislang.Compiler`; the MSI installs `moil.exe` in `%ProgramFiles%\Moislang\Compiler\bin` and adds it to `PATH`. `.github/workflows/release-windows.yml` builds, installs, runs and uninstalls the MSI on every packaging change; a `vX.Y.Z[-pre]` tag attaches it to the release and submits it to winget only when the `WINGET_TOKEN` secret is configured.
 
-For a shell install, the scripts select the newest GitHub release, verify the SHA-256 archive checksum and install `moil` for the current OS and architecture:
+The installers select the newest published GitHub release with both the CLI archive and its SHA-256 file for your OS and architecture. They skip incomplete uploads, including releases with only an MSI. An explicit `MOIL_VERSION` pin always requests that exact version. A checksum mismatch stops installation.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/moislang/moil/master/scripts/install.sh | sh
