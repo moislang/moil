@@ -1,0 +1,17 @@
+package moilang.library.runtime.process
+
+enum ProcessErrorKind {
+    InvalidName,
+    Missing,
+    EndOfInput,
+    ReadFailure,
+    Unavailable,
+    InvalidUtf8,
+    WriteFailure,
+    InvalidExitStatus,
+    SharedEnvironment,
+    InvalidCommand,
+    LaunchFailure,
+    Signalled,
+    Unknown
+}

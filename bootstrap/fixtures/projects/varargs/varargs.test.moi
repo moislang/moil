@@ -1,0 +1,110 @@
+package example
+import moilang.library.collections.array.Array
+import moilang.library.io.Console
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+
+func collect<T>(values: T...): T[] { return values }
+
+func digits(prefix: int, values: int...): int {
+    var result = prefix
+    for value in values { result = result * 10 + value }
+    return result
+}
+
+interface Sequence<T> {
+    method combine(prefix: T, values: T...): T
+}
+
+class Numbers : Sequence<int> {
+    public method combine(prefix: int, values: int...): int {
+        return digits(prefix, values...)
+    }
+}
+
+class Group<T> {
+    public var items: T[]
+    public constructor(values: T...) { items = values }
+    public static method size<U>(values: U...): int { return values.len() }
+}
+
+class Cell {
+    public var value: int
+}
+
+func directCalls(checks: Assertions): void {
+    checks.assertEqual(4, digits(4))
+    checks.assertEqual(42, digits(4, 2))
+    checks.assertEqual(1234, digits(1, 2, 3, 4))
+    checks.assertEqual(1234, digits(1, []..., [2, 3]..., 4))
+    let empty: int[] = collect()
+    checks.assertEqual(0, empty.len())
+    checks.assertEqual(0, collect<string>().len())
+    let words = collect("first", "last")
+    checks.assertEqual("last", words[1])
+}
+
+func dispatch(checks: Assertions): void {
+    let concrete = Numbers()
+    let sequence: Sequence<int> = concrete
+    checks.assertEqual(4, sequence.combine(4))
+    checks.assertEqual(42, concrete.combine(4, 2))
+    checks.assertEqual(1234, sequence.combine(1, 2, 3, 4))
+    let group = Group(1, 2, 3)
+    checks.assertEqual(3, group.items[2])
+    checks.assertEqual(0, Group<int>().items.len())
+    checks.assertEqual(2, Group.size("a", "b"))
+}
+
+func mixedSpreads(checks: Assertions): void {
+    var raw: int[] = [2, 3]
+    let wrapped = Array<int>()
+    wrapped.append(5)
+    wrapped.append(6)
+    var empty: int[] = []
+    checks.assertEqual(1234567, digits(1, raw..., 4, empty..., wrapped..., 7))
+    let values = collect(raw..., wrapped...)
+    checks.assertEqual(4, values.len())
+    values[0] = 9
+    values[2] = 8
+    checks.assertEqual(2, raw[0])
+    checks.assertEqual(5, wrapped.at(0, -1))
+    let original = Cell(7)
+    let cells = [original]
+    let copy = collect(cells...)
+    original.value = 42
+    checks.assertEqual(42, copy[0].value)
+    copy[0] = Cell(0)
+    checks.assertEqual(42, cells[0].value)
+}
+
+func mark(events: int[], value: int): int {
+    events.push(value)
+    return value
+}
+
+func change(events: int[], source: int[]): int[] {
+    events.push(2)
+    source[0] = 2
+    return source
+}
+
+func order(checks: Assertions): void {
+    var events: int[] = []
+    var source: int[] = [7]
+    let result = digits(mark(events, 1), source..., change(events, source)..., mark(events, 3))
+    checks.assertEqual(1723, result)
+    checks.assertEqual(123, digits(0, events...))
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("zero, one and many extras", directCalls)
+    suite.add("concrete and interface dispatch", dispatch)
+    suite.add("mixed spreads copy elements", mixedSpreads)
+    suite.add("evaluate and copy in source order", order)
+    let report = suite.run()
+    for index in report.failureCount() { Console.printline(report.failureAt(index)) }
+    if !report.isSuccessful() || report.testCount() != 4 { return 1 }
+    return 42
+}

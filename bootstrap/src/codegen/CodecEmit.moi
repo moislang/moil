@@ -3,7 +3,6 @@ import mois.compiler.core
 import mois.compiler.runtime
 import mois.compiler.core.arrayOf
 import mois.compiler.core.findStruct
-import mois.compiler.core.scopeModuleAt
 import mois.compiler.core.classConstructor
 import mois.compiler.core.containsValue
 import mois.compiler.core.elementType
@@ -258,9 +257,9 @@ func emitCodecIntrinsic(src: int[], bg: CompilerState, cx: CompilerContext, code
             stackOp(code,6)
             stackOp(code,5)
         }
-    } else if codecLibrary(src,bg,ty,"moilang.library.collections.array","Array") {
+    } else if libraryTypeNamed(src,bg,ty,"moilang.library.collections.array","Array") {
         codecCollection(src,bg,cx,code,ty,read,false,start)
-    } else if codecLibrary(src,bg,ty,"moilang.library.collections.map","LinearMap") {
+    } else if libraryTypeNamed(src,bg,ty,"moilang.library.collections.map","LinearMap") {
         codecCollection(src,bg,cx,code,ty,read,true,start)
     } else { codecObject(src,bg,cx,code,ty,read,start) }
     if read { cx.expr_ty = ty } else { cx.expr_ty = -4 }
@@ -283,7 +282,7 @@ func codecWireCall(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
     if ty == -3 { name = "sendText" }
     else if isArrayType(ty) && elementType(ty) == -7 { name = "sendBytes" }
     else {
-        if codecLibrary(src,bg,ty,"moilang.library.binary","ByteBuffer") { name = "sendBuffer" }
+        if libraryTypeNamed(src,bg,ty,"moilang.library.binary","ByteBuffer") { name = "sendBuffer" }
     }
     var i = 0
     while i < bg.fn_ns.len() {
@@ -300,13 +299,6 @@ func codecWireCall(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
     typeFail(src,cx,63,start)
 }
 
-func codecLibrary(src: int[], bg: CompilerState, ty: int, packageName: string, name: string): bool {
-    let owner = genericTypeBase(bg,ty)
-    if owner < 0 || owner >= bg.st_ns.len() || sourceWord(src,bg.st_ns[owner],bg.st_nl[owner],name) == false { return false }
-    let file = scopeModuleAt(bg,bg.st_ns[owner])
-    return file < bg.scopePackageStarts.len() && sourceWord(bg.scopeBytes,bg.scopePackageStarts[file],bg.scopePackageCounts[file],packageName)
-}
-
 func codecField(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, ty: int, field: int, read: bool): void {
     let use = macroAt(src,bg,field,"Use")
     if use < 0 { codecChild(bg,cx,code,ty,field); return }
@@ -316,7 +308,7 @@ func codecField(src: int[], bg: CompilerState, cx: CompilerContext, code: StackP
     if read { methodName = "decode" }
     let methodId = methodNamed(src,bg,owner,methodName)
     if owner < 0 || methodId < 0 || containsValue(bg.privateMethods,methodId) || bg.fn_static[methodId] == 0 ||
-       bg.fn_pulsar[methodId] != 0 || bg.fn_async[methodId] != 0 ||
+       bg.fn_pulsar[methodId] != 0 ||
        paramTypeAt(bg,methodId,0) != instanceParameters(bg.irInstances[bg.activeInstance])[0] ||
        (read && (bg.fn_ar[methodId] != 1 || bg.fn_return_ty[methodId] != ty)) ||
        (read == false && (bg.fn_ar[methodId] != 2 || paramTypeAt(bg,methodId,1) != ty || bg.fn_return_ty[methodId] != -4)) {

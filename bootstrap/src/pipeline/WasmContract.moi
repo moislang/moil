@@ -28,7 +28,7 @@ func wasmPublic(src: int[], bg: CompilerState, start: int): bool {
 }
 
 func wasmRole(src: int[], bg: CompilerState, entry: int, fn: int): int {
-    if fn >= bg.fn_ns.len() || bg.fn_async[fn] != 0 || bg.fn_pulsar[fn] != 0 { return -1 }
+    if fn >= bg.fn_ns.len() || bg.fn_pulsar[fn] != 0 { return -1 }
     let result = bg.fn_return_ty[fn]
     if result != -7 && result != -2 && result != -4 && result != 0 { return -1 }
     if bg.fn_body[fn] < 0 || bg.fn_own[fn] >= 0 { return -1 }

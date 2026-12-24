@@ -14,7 +14,7 @@ PointerSignature MOISL4012 72..76
 PointerWrongType MOISL4009 126..127
 SoloPointerMoved MOISL5001 156..157
 SoloPointerTypedMove MOISL5001 174..175
-CorePointerNull MOISL4007 116..117
+CorePointerNull MOISL1003 117..121
 RegionPointerRestore 42 -
 OrbitPointerLocal 42 -
 OrbitPointerCapture MOISL5003 192..197

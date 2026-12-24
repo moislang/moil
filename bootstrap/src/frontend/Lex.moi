@@ -1,6 +1,7 @@
 package mois.compiler.frontend
 import mois.compiler.core
 import mois.compiler.core.fail
+import mois.compiler.core.lexicalPhase
 import mois.compiler.core.isDigit
 import mois.compiler.core.isIdentCont
 import mois.compiler.core.isIdentStart
@@ -142,7 +143,7 @@ func lexNumber(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCurs
     }
 }
 
-func lexIdent(src: int[], bg: CompilerState, lx: LexerCursor): void {
+func lexIdent(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor): void {
     let start = lx.i
     let line = lx.line
     lx.i = lx.i + 1
@@ -159,7 +160,16 @@ func lexIdent(src: int[], bg: CompilerState, lx: LexerCursor): void {
         }
     }
     let n = lx.i - start
-    pushTok(bg, classify(src, start, n), lx.firstByte + start, n, 0, line)
+    let kind = classify(src, start, n)
+    if kind == reservedIdentifier() {
+        fail(cx)
+        cx.error_phase = lexicalPhase(LexicalDiagnostic.ReservedWord)
+        cx.error_start = lx.firstByte + start
+        cx.error_end = cx.error_start + n
+        cx.error_line = line
+        return
+    }
+    pushTok(bg, kind, lx.firstByte + start, n, 0, line)
 }
 
 func lexLineComment(src: int[], lx: LexerCursor): void {
@@ -275,7 +285,7 @@ func lexOne(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor)
             bg.macroDefinitions.push(lx.firstByte + lx.i)
             return
         }
-        lexIdent(src, bg, lx)
+        lexIdent(src, bg, cx, lx)
         return
     }
     if c == 64 && lx.i + 1 < src.len() && isIdentStart(src[lx.i + 1]) {

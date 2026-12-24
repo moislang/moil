@@ -13,7 +13,7 @@ codec applications resultMatch telemetry collectionIteration forIteration
 foundation streamBlocks textFoundation binaryEncoding integerMath
 cancellationContext structuredLogging calendar databaseContracts jsonNavigation
 hashContracts tarContracts inference dequeContracts errorContracts libraryErrors
-streamErrors dateTimeNow'
+streamErrors dateTimeNow optionContracts varargs'
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --library) library=$2; shift ;;
@@ -135,13 +135,23 @@ if [ -d "$dir" ]; then
             'import moilang.library.core.Success' 'import moilang.library.core.Failure' \
             'import moilang.library.encoding.HexError' "$declaration" "$main"
     done <<'CASES'
-4007|func f(): Result<void, HexError> { return Failure<HexError>(null) }
+1003|func f(): Result<void, HexError> { return Failure<HexError>(null) }
+1003|async func f(): void {}
+1003|func f(): void { await work() }
+1003|func f(): void { let mut x = 42 }
+1003|func async(): void {}
+1003|func f(await: int): void {}
+1003|class Example { public var null: int }
+1003|func f(): void { let mut = 42 }
 4007|func f(): Result<void, HexError> { return Success<void>(42) }
 4011|func f(): Result<int, HexError> { return Success<void>() }
 4011|func f(): Result<int, HexError> { return Success() }
 4016|func f(): Result<int, HexError> { return Failure(1) }
 3001|func f(): void { Success(42).ifError(e -> {}) }
 4007|func f(r: Result<int, HexError>): void { r.ifError((e: int) -> {}) }
+4037|interface Exclusive {} class Example : Exclusive { private var n: int = 0 public method watch(r: Result<int, HexError>): void { r.ifError(e -> { n = n + 1 }) } }
+4007|func send(value: Error): void {} func probe<T>(value: T): void { send(value) }
+4007|func send(value: Error): void {} func probe<T: Error, U>(value: U): void { send(value) }
 4016|func f(): Result<void, HexError> { return Failure<void>() }
 4011|func f(): Result<int, void> { return Failure<HexError>(HexError(1,0,"")) }
 4016|func f(): Result<int, HexError> { return Failure<int>(1) }
@@ -155,9 +165,9 @@ if [ -d "$dir" ]; then
 4011|func f(): Result<int, HexError> { return Failure<Error>(HexError(1,0,"")) }
 4011|func f(): void { return 7 }
 4027|func f(): unit { return }
-4011|func f(): void { return null }
+1003|func f(): void { return null }
 4040|func f(status: Result<void, Error>): Result<int, HexError> { status! return Success<int>(1) }
-4011|func f(): Result<int, HexError> { return null }
+1003|func f(): Result<int, HexError> { return null }
 4007|func f(): Result<void, HexError> { return Failure<HexError>(1) }
 4006|func f(): Result<int, HexError> { return Success<int>() }
 4006|func f(): Result<void, HexError> { return Failure<HexError>() }
@@ -193,5 +203,55 @@ if [ -d "$dir" ]; then
         'func write(source: Map<int, int>): void { source.put(1, 2) }' "$main"
     reject 3001 3 'import moilang.library.collections.list.List' \
         'func write(source: List<int>): void { source.add(1) }' "$main"
+fi
+dir="$work/varargs"
+if [ -d "$dir" ]; then
+    reject 2001 2 'func f(a: int..., b: int): void {}' "$main"
+    reject 2001 2 'func f(a: int..., b: int...): void {}' "$main"
+    reject 2001 2 'func f(a: ...): void {}' "$main"
+    reject 2001 2 'func f(a: void...): void {}' "$main"
+    reject 2001 2 'func f(a: int[]...): void {}' "$main"
+    reject 4012 3 'interface I { method f(a: int...): void }' \
+        'class C : I { public method f(a: int[]): void {} }' "$main"
+    reject 4006 3 'func f(a: int, b: int...): void {}' 'func main(): int { f() return 0 }'
+    reject 4007 3 'func f(a: int[]): void {}' 'func main(): int { f([1]...) return 0 }'
+    reject 4031 3 'func f<T>(a: T...): void {}' 'func main(): int { f() return 0 }'
+    reject 4007 3 'func f<T>(a: T...): void {}' 'func main(): int { f([1, "bad"]...) return 0 }'
+    reject 4007 3 'func f<T>(a: T...): void {}' 'func main(): int { f(1, "bad") return 0 }'
+    reject 4007 4 'interface Exclusive {}' 'class Item : Exclusive {} func f(a: Item...): void {}' \
+        'func main(): int { let items: Item[] = [Item()] f(items...) return 0 }'
+    for call in 'f(1, "bad")' 'f(1...)' 'f(["bad"]...)' 'f(Array<string>()...)'; do
+        reject 4007 4 "$array" 'func f(a: int...): void {}' "func main(): int { $call return 0 }"
+    done
+fi
+dir="$work/optionContracts"
+if [ -d "$dir" ]; then
+    while IFS='|' read -r code declaration; do
+        reject "$code" 5 'import moilang.library.core.Option' 'import moilang.library.core.Some' \
+            'import moilang.library.core.None' "$declaration" "$main"
+    done <<'CASES'
+4031|func f(): void { let x = None() }
+4001|func f(): void { let x: int? = 42 }
+4001|func f(): void { let x: int = Some(42) }
+4001|func f(): void { let x: int? = Some("bad") }
+4001|func f(): void { let x: int? = None<string>() }
+4011|func f(): int? { return 42 }
+4006|func f(): void { let x = Some<int>() }
+4006|func f(): void { let x = None<int>(42) }
+4016|func f(): void { let x = Option.owned(42) }
+4007|func f(x: int?): void { x.ifSome((s: string) -> {}) }
+4007|func f(x: int?): void { x.ifNone((n: int) -> {}) }
+4007|func f(x: int?): void { x.valueOr("bad") }
+4007|func f(x: int?): void { x.map<string>(n -> n) }
+4007|func f(x: int?): void { x.flatMap<int>(n -> n) }
+4041|func f(x: int?): int { return match x { Some(n) -> n } }
+4041|func f(x: int?): int { return match x { None() -> 0 } }
+4042|func f(x: int?): int { return match x { Some() -> 1, None() -> 0 } }
+4042|func f(x: int?): int { return match x { Some(n) -> n, None(n) -> 0 } }
+4042|func f(x: int?): int { return match x { Success(n) -> n, Failure(_) -> 0 } }
+4042|func f(x: int): int { return match x { Some(n) -> n, None() -> 0 } }
+2001|func f(x: void?): void {}
+4039|func f(x: int?): int { return x! }
+CASES
 fi
 if [ "$rejections" -gt 0 ]; then echo "$rejections compiler rejection checks passed"; fi

@@ -3,7 +3,7 @@ package moilang.library.memory.pointer
 import moilang.library.memory.contract.LocalOnly
 import moilang.library.memory.contract.Pointer
 import moilang.library.memory.contract.Readable
-import moilang.library.memory.contract.Releasable
+import moilang.library.core.Releasable
 import moilang.library.memory.pointer.EchoPointer
 
 // One shared payload slot, one local pair of counts and a per-handle flag.

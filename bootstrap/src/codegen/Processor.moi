@@ -1,5 +1,6 @@
 package mois.compiler.codegen
 import mois.compiler.core
+import mois.compiler.core.declarationTokenId
 import mois.compiler.core.containsValue
 import mois.compiler.core.node
 import mois.compiler.core.scopeModuleAt
@@ -63,13 +64,13 @@ func processorArgument(src: int[], bg: CompilerState, use: int, token: int, ty: 
             let kind = bg.macroBindings[i + 3]
             let end = macroLiteral(src,value,src.len(),kind)
             if end <= value { return -1 }
-            if kind == 1 && ty == -3 { return node(bg,3,value,end - value,-1,-1) }
-            if kind == 3 && ty == -2 {
+            if kind == macroLiteralId(MacroLiteral.Text) && ty == -3 { return node(bg,3,value,end - value,-1,-1) }
+            if kind == macroLiteralId(MacroLiteral.Boolean) && ty == -2 {
                 var flag = 0
                 if sourceWord(src,value,end - value,"true") { flag = 1 }
                 return node(bg,2,flag,value,-1,-1)
             }
-            if kind == 2 && ty == -7 {
+            if kind == macroLiteralId(MacroLiteral.Integer) && ty == -7 {
                 var number = 0
                 var p = value
                 if src[p] == 45 { p = p + 1 }
@@ -110,7 +111,6 @@ func processorMethod(src: int[], bg: CompilerState, owner: int, token: int, ty: 
     bg.fn_own.push(owner)
     bg.fn_static.push(0)
     bg.fn_pulsar.push(0)
-    bg.fn_async.push(0)
     bg.fn_ar.push(1)
     bg.fn_return_ty.push(ty)
     bg.fn_body.push(body)
@@ -154,7 +154,7 @@ func runProcessor(src: int[], bg: CompilerState, range: int, owner: int, use: in
         } else {
             if processorWord(src,bg,t + 2,"generate") == false || processorWord(src,bg,t + 4,"template") == false || bg.tk[t + 5] != 19 { return false }
             t = t + 6
-            if t + 9 >= end || bg.tk[t] != 10 || bg.tk[t + 1] != 60 || bg.tk[t + 2] != 1 ||
+            if t + 9 >= end || bg.tk[t] != declarationTokenId(DeclarationToken.Public) || bg.tk[t + 1] != 60 || bg.tk[t + 2] != 1 ||
                bg.tk[t + 3] != 17 || bg.tk[t + 4] != 18 || bg.tk[t + 5] != 23 || bg.tk[t + 7] != 19 || bg.tk[t + 8] != 13 { return false }
             let methodName = t + 2
             var ty = 0

@@ -95,15 +95,23 @@ def inspect(path, text):
         yield current, subject, role, "".join(value.split()), line
 
 
+def numeric_kind_comparison(subject, role):
+    return subject == "kind" and role.removeprefix("left") in {"==", "!=", "<", ">", "<=", ">="}
+
+
 def inventory(root):
     entries = defaultdict(list)
-    for tree in ("src", "runtime"):
+    for tree in ("src", "runtime", "library"):
+        if tree == "library" and not (root / tree).exists():
+            continue
         files = sorted((root / tree).rglob("*.moi"))
         if not files:
             raise ValueError(f"no Moi sources under {root / tree}")
         for source in files:
             path = source.relative_to(root).as_posix()
             for routine, subject, role, value, line in inspect(path, source.read_text(encoding="utf-8")):
+                if tree == "library" and not numeric_kind_comparison(subject, role):
+                    continue
                 entries[path, routine, subject, role, value].append(line)
     return entries
 
@@ -157,6 +165,13 @@ func example() {
             current = Counter({k: len(v) for k, v in inventory(root).items()})
             if sum((current - allowed).values()) != expected:
                 raise AssertionError(f"incorrect baseline comparison: {change}")
+        (root / "library").mkdir()
+        (root / "library/Example.moi").write_text(
+            "func example() { if kind == 10 || 61 != item.kind { return } }"
+        )
+        hits = [k[-1] for k in inventory(root) if k[0].startswith("library/")]
+        if sorted(hits) != ["10", "61"]:
+            raise AssertionError(f"missed numeric kind comparison: {hits}")
 
 
 def main():
@@ -181,7 +196,7 @@ def main():
         totals[path.rsplit("/", 1)[0]] += len(lines)
         for i, line in enumerate(lines):
             detail = f"{path}:{line}: {routine} {subject} {role} {value}"
-            if i >= allowed[key]:
+            if numeric_kind_comparison(subject, role) or i >= allowed[key]:
                 print(f"new numeric category: {detail}", file=sys.stderr)
                 added += 1
             elif args.inventory:

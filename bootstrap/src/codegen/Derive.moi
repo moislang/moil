@@ -172,7 +172,7 @@ public func validateDerivations(src: int[], bg: CompilerState, cx: CompilerConte
         let name = bg.fn_ns[fn]
         let automatic = macroAt(src,bg,name,"Implicit") >= 0
         if macroAt(src,bg,name,"Convert") >= 0 {
-            if bg.fn_own[fn] < 0 || bg.fn_static[fn] == 0 || bg.fn_async[fn] != 0 || bg.fn_pulsar[fn] != 0 ||
+            if bg.fn_own[fn] < 0 || bg.fn_static[fn] == 0 || bg.fn_pulsar[fn] != 0 ||
                containsValue(bg.privateMethods,fn) || bg.fn_ar[fn] != 1 || bg.fn_return_ty[fn] == -4 ||
                (automatic && (pureWrapper(src,bg,fn) == false || macroAt(src,bg,bg.st_ns[bg.fn_own[fn]],"From") >= 0)) {
                 typeFail(src,cx,64,name)

@@ -7,8 +7,10 @@ import moilang.library.core.Failure
 import moilang.library.core.Result
 import moilang.library.archive.tar.TarError
 import moilang.library.concurrency.channel.ChannelError
+import moilang.library.concurrency.channel.ChannelErrorKind
 import moilang.library.concurrency.context.ContextError
 import moilang.library.concurrency.pulsar.PulsarError
+import moilang.library.concurrency.pulsar.PulsarErrorKind
 import moilang.library.database.DatabaseError
 import moilang.library.encoding.BinaryError
 import moilang.library.encoding.HexError
@@ -17,7 +19,9 @@ import moilang.library.io.stream.StreamErrorKind
 import moilang.library.math.integer.ArithmeticError
 import moilang.library.net.result.NetworkError
 import moilang.library.runtime.files.FileError
+import moilang.library.runtime.files.FileErrorKind
 import moilang.library.runtime.process.ProcessError
+import moilang.library.runtime.process.ProcessErrorKind
 import moilang.library.serialization.DecodingError
 import moilang.library.serialization.EncodingError
 import moilang.library.serialization.csv.CsvError
@@ -29,6 +33,34 @@ import moilang.library.time.TimeError
 func inspectError(checks: Assertions, value: Error, expected: int): void {
     checks.assertErrorCode(expected, value)
     checks.assertNotEqual("", value.message())
+}
+
+func inspectBound<E: Error>(checks: Assertions, value: E, expected: int): void {
+    inspectError(checks, value, expected)
+}
+
+interface HasPosition {
+    method position(): int;
+}
+
+class PositionedError : HasPosition, Error {
+    public constructor() {}
+    public method position(): int { return 7 }
+    public method code(): int { return 42 }
+    public method message(): string { return "invalid position" }
+}
+
+func readPosition(value: HasPosition): int { return value.position() }
+
+func inspectPositioned<E: HasPosition + Error>(checks: Assertions, value: E): void {
+    checks.assertEqual(7, readPosition(value))
+    checks.assertErrorCode(42, value)
+}
+
+func boundArguments(checks: Assertions): void {
+    inspectBound(checks, HexError(2, 7, "invalid digit"), 2)
+    inspectBound(checks, FileError(".", -1, 3), 3)
+    inspectPositioned(checks, PositionedError())
 }
 
 func failed<E: Error>(reason: E): Result<int, E> {
@@ -65,11 +97,47 @@ func typedFailure(checks: Assertions): void {
     checks.assertTrue(received)
 }
 
+func hostReasons(checks: Assertions): void {
+    let missing = FileError("file", -1, 2)
+    checks.assertTrue(missing.missing())
+    checks.assertFalse(missing.denied())
+    let denied = FileError("file", -1, 3)
+    checks.assertTrue(denied.denied())
+    checks.assertFalse(denied.missing())
+    checks.assertEqual("access denied", denied.message())
+    checks.assertTrue(ProcessError(2).missing())
+    checks.assertFalse(ProcessError(2).endOfInput())
+    checks.assertTrue(ProcessError(3).endOfInput())
+    checks.assertFalse(ProcessError(3).missing())
+    let unknownFile = FileError("file", -1, 99)
+    let unknownProcess = ProcessError(99)
+    checks.assertErrorCode(99, unknownFile)
+    checks.assertErrorCode(99, unknownProcess)
+    checks.assertEqual("unknown file error", unknownFile.message())
+    checks.assertEqual("unknown process error", unknownProcess.message())
+    checks.assertFailureWhere(failed(unknownFile), e -> e.reason() == FileErrorKind.Unknown)
+    checks.assertFailureWhere(failed(unknownProcess), e -> e.reason() == ProcessErrorKind.Unknown)
+}
+
+func concurrencyReasons(checks: Assertions): void {
+    checks.assertFailureWhere(failed(ChannelError(1)), e -> e.reason() == ChannelErrorKind.WouldBlock)
+    checks.assertFailureWhere(failed(PulsarError(3)), e -> e.reason() == PulsarErrorKind.Cancelled)
+    checks.assertEqual("Pulsar is still running", PulsarError(1).message())
+    checks.assertEqual("Pulsar result already consumed", PulsarError(2).message())
+    checks.assertErrorCode(99, ChannelError(99))
+    checks.assertErrorCode(99, PulsarError(99))
+    checks.assertEqual("Channel closed", ChannelError(99).message())
+    checks.assertEqual("Pulsar execution failed", PulsarError(99).message())
+}
+
 func main(): int {
     let suite = TestRunner()
     suite.add("error codes and messages", implementations)
+    suite.add("pass primary and additional bounds to error consumers", boundArguments)
     suite.add("typed failure retains its payload", typedFailure)
+    suite.add("distinguish host failures and preserve unknown codes", hostReasons)
+    suite.add("preserve concurrency status codes and messages", concurrencyReasons)
     let summary = suite.run()
-    if !summary.isSuccessful() || summary.testCount() != 2 { return 1 }
+    if !summary.isSuccessful() || summary.testCount() != 5 { return 1 }
     return 42
 }

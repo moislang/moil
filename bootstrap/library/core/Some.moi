@@ -1,0 +1,5 @@
+package moilang.library.core
+import moilang.library.core.Option
+
+/// Wrap a value, including false, zero or an empty string.
+public func Some<T>(value: T): Option<T> { return Option.of<T>(value) }

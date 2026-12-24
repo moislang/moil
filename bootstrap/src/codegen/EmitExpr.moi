@@ -208,7 +208,7 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
         }
     }
     if ck == 4 && nl == 11 && src[ns] == 109 && sourceWord(src,ns,nl,"metaInspect") &&
-       containsValue(bg.hostModules,scopeModuleAt(bg,ns)) && codecLibrary(src,bg,cx.decl_owner + 1,"moilang.library.meta","Meta") {
+       containsValue(bg.hostModules,scopeModuleAt(bg,ns)) && libraryTypeNamed(src,bg,cx.decl_owner + 1,"moilang.library.meta","Meta") {
         emitMetadata(src,bg,cx,code,ns)
         return
     }
@@ -342,7 +342,7 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
         if cx.failed != 0 { return }
         stackOp(code, 33)
         stackArg(code, irInstanceTarget(bg, cx, fn, 0, instance, tokenStart(bg, paren)))
-        stackArg(code, consCount(bg, args))
+        stackArg(code, bg.fn_ar[fn])
         cx.expr_ty = substituteGenericType(bg, 0 - fn - 1, callResultType(bg, fn), instance)
         return
     }
@@ -351,7 +351,7 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
         if cx.failed != 0 { return }
         stackOp(code, 33)
         stackArg(code, fn)
-        stackArg(code, consCount(bg, args))
+        stackArg(code, bg.fn_ar[fn])
         cx.expr_ty = callResultType(bg, fn)
     } else {
         emitForward(src, bg, cx, code, args, 0)
@@ -653,7 +653,7 @@ func emitPointerAccess(src: int[], bg: CompilerState, cx: CompilerContext, code:
     let start = tokenStart(bg, bg.nd[nd])
     let owner = genericTypeBase(bg, ty)
     let target = pointerAccessMethod(src, bg, owner, rhs >= 0)
-    if target < 0 || bg.fn_pulsar[target] != 0 || bg.fn_async[target] != 0 {
+    if target < 0 || bg.fn_pulsar[target] != 0 {
         typeFail(src, cx, 12, start)
         return
     }

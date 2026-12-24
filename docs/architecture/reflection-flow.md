@@ -135,7 +135,7 @@ closure for each callback. A mapper has type `func(T) -> U`, a predicate
 
 ### Isolated generic terminals
 
-`Flow<T>.forEachAsync(consumer)` accepts a `func(T) -> void` and schedules
+`Flow<T>.parallelForEach(1, consumer)` accepts a `func(T) -> void` and schedules
 one task for nonempty output. `parallelForEach(workers, consumer)` returns
 the task count, bounded by the output length, the requested count and 16.
 Nonpositive worker counts and empty inputs submit nothing.
@@ -145,7 +145,7 @@ consumer processes items in order. Output from different batches may interleave.
 
 ```moi
 let plan = Flow.from(["one", "two", "three"]).limit(2)
-plan.forEachAsync((word) -> { Console.println(word) })
+plan.parallelForEach(1, (word) -> { Console.println(word) })
 let tasks = plan.parallelForEach(2, (word) -> { Console.println(word) })
 ```
 

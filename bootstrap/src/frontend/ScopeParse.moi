@@ -1,5 +1,12 @@
 package mois.compiler.frontend
 import mois.compiler.core
+import mois.compiler.core.declarationTokenId
+import mois.compiler.core.routineKeyword
+import mois.compiler.core.visibilityModifier
+import mois.compiler.core.coreResultVariant
+import mois.compiler.core.internGenericType
+import mois.compiler.core.arrayOf
+import mois.compiler.core.isArrayType
 import mois.compiler.core.typeVariableCode
 import mois.compiler.core.typeVariableIndex
 import mois.compiler.core.classConstructor
@@ -16,20 +23,23 @@ import mois.compiler.core.substituteGenericType
 import mois.compiler.core.typeParameterIndex
 
 // Scope lowering for the self-hosted compiler. Concatenated after the compiler pipeline and driver.
-// Token kinds: 47 break, 48 continue, 49 null, 50 class, 51 enum, 52 trait,
-// 53 match, 54 async, 55 await, 56 pulsar, 57 for, 58 defer, 59 in,
+// Token kinds 49, 54 and 55 are retired. Keep subsequent IDs stable.
+// 47 break, 48 continue, 50 class, 51 enum, 52 trait, 53 match, 56 pulsar, 57 for, 58 defer, 59 in,
 // 60 method, 61 private, 62 arrow, 63 question, 64 static.
+
+func reservedIdentifier(): int { return -1 }
 
 func classifyScope(src: int[], s: int, n: int): int {
     if isWord(src, s, n, 5, 98, 114, 101, 97, 107, 0, 0, 0, 0, 0, 0, 0) { return 47 }
     if isWord(src, s, n, 8, 99, 111, 110, 116, 105, 110, 117, 101, 0, 0, 0, 0) { return 48 }
-    if isWord(src, s, n, 4, 110, 117, 108, 108, 0, 0, 0, 0, 0, 0, 0, 0) { return 49 }
+    if isWord(src, s, n, 4, 110, 117, 108, 108, 0, 0, 0, 0, 0, 0, 0, 0) { return reservedIdentifier() }
+    if isWord(src, s, n, 3, 109, 117, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0) { return reservedIdentifier() }
     if isWord(src, s, n, 5, 99, 108, 97, 115, 115, 0, 0, 0, 0, 0, 0, 0) { return 50 }
     if isWord(src, s, n, 4, 101, 110, 117, 109, 0, 0, 0, 0, 0, 0, 0, 0) { return 51 }
     if isWord(src, s, n, 5, 116, 114, 97, 105, 116, 0, 0, 0, 0, 0, 0, 0) { return 52 }
     if isWord(src, s, n, 5, 109, 97, 116, 99, 104, 0, 0, 0, 0, 0, 0, 0) { return 53 }
-    if isWord(src, s, n, 5, 97, 115, 121, 110, 99, 0, 0, 0, 0, 0, 0, 0) { return 54 }
-    if isWord(src, s, n, 5, 97, 119, 97, 105, 116, 0, 0, 0, 0, 0, 0, 0) { return 55 }
+    if isWord(src, s, n, 5, 97, 115, 121, 110, 99, 0, 0, 0, 0, 0, 0, 0) { return reservedIdentifier() }
+    if isWord(src, s, n, 5, 97, 119, 97, 105, 116, 0, 0, 0, 0, 0, 0, 0) { return reservedIdentifier() }
     if isWord(src, s, n, 6, 112, 117, 108, 115, 97, 114, 0, 0, 0, 0, 0, 0) { return 56 }
     if isWord(src, s, n, 3, 102, 111, 114, 0, 0, 0, 0, 0, 0, 0, 0, 0) { return 57 }
     if isWord(src, s, n, 5, 100, 101, 102, 101, 114, 0, 0, 0, 0, 0, 0, 0) { return 58 }
@@ -41,30 +51,46 @@ func classifyScope(src: int[], s: int, n: int): int {
     return 1
 }
 
-func scopeTypeSuffix(bg: CompilerState, cx: CompilerContext): void {
-    if atTok(bg, cx, 63) { bump(cx) }
+enum TypeSuffix { Optional, OpenBracket, CloseBracket }
+
+func suffixId(part: TypeSuffix): int {
+    return match part {
+        TypeSuffix.Optional -> 63,
+        TypeSuffix.OpenBracket -> 21,
+        _ -> 22
+    }
 }
 
-func scopeModAsync(bg: CompilerState, cx: CompilerContext): bool {
-    if kindOf(bg, cx) != 54 { return false }
-    let n = peekKind(bg, cx, 1)
-    if n == 9 { return true }
-    if n == 60 { return true }
-    if n == 56 { return true }
-    return false
+func scopeTypeSuffix(src: int[], bg: CompilerState, cx: CompilerContext, initial: int): int {
+    var code = initial
+    while cx.failed == 0 {
+        if atTok(bg, cx, suffixId(TypeSuffix.Optional)) {
+            var st = 0
+            while st < bg.st_ns.len() && coreResultVariant(src, bg, st, "Option") == false { st = st + 1 }
+            if st == bg.st_ns.len() || code == -4 || code == 0 {
+                fail(cx)
+                return 0
+            }
+            code = internGenericType(bg, st, [code])
+            bg.typeApplications.push(code)
+            bg.typeApplications.push(bg.ts[cx.pos])
+            bump(cx)
+        } else if atTok(bg, cx, suffixId(TypeSuffix.OpenBracket)) && isArrayType(code) == false {
+            bump(cx)
+            expectTok(bg, cx, suffixId(TypeSuffix.CloseBracket))
+            code = arrayOf(code)
+        } else { break }
+    }
+    return code
 }
 
 func scopeModPulsar(bg: CompilerState, cx: CompilerContext): bool {
-    if kindOf(bg, cx) != 56 { return false }
+    if kindOf(bg, cx) != declarationTokenId(DeclarationToken.Pulsar) { return false }
     let n = peekKind(bg, cx, 1)
-    if n == 9 { return true }
-    if n == 60 || n == 64 || n == 10 || n == 61 { return true }
-    if n == 54 { return true }
-    return false
+    return routineKeyword(n) || visibilityModifier(n) || n == declarationTokenId(DeclarationToken.Static)
 }
 
 func scopeTakeMods(src: int[], bg: CompilerState, cx: CompilerContext): void {
-    cx.decl_async = 0
     cx.decl_pulsar = 0
     cx.decl_static = 0
     cx.decl_owner = -1
@@ -73,23 +99,16 @@ func scopeTakeMods(src: int[], bg: CompilerState, cx: CompilerContext): void {
         if cx.failed != 0 {
             go = 0
         } else {
-            if atTok(bg, cx, 10) || atTok(bg, cx, 61) {
+            if visibilityModifier(kindOf(bg, cx)) {
                 bump(cx)
-            } else if atTok(bg, cx, 64) {
+            } else if atTok(bg, cx, declarationTokenId(DeclarationToken.Static)) {
                 bump(cx)
                 cx.decl_static = 1
+            } else if scopeModPulsar(bg, cx) {
+                bump(cx)
+                cx.decl_pulsar = 1
             } else {
-                if scopeModAsync(bg, cx) {
-                    bump(cx)
-                    cx.decl_async = 1
-                } else {
-                    if scopeModPulsar(bg, cx) {
-                        bump(cx)
-                        cx.decl_pulsar = 1
-                    } else {
-                        go = 0
-                    }
-                }
+                go = 0
             }
         }
     }
@@ -118,10 +137,11 @@ func scopeParameterStart(bg: CompilerState, functionIndex: int): int {
 }
 
 func scopeSignatureMatches(bg: CompilerState, required: int, actual: int, mapped: int): bool {
-    if containsValue(bg.privateMethods, actual) || bg.fn_body[actual] < 0 || bg.fn_async[actual] != bg.fn_async[required] { return false }
+    if containsValue(bg.privateMethods, actual) || bg.fn_body[actual] < 0 { return false }
     if bg.fn_pulsar[required] != bg.fn_pulsar[actual] { return false }
     if bg.fn_static[required] != 0 || bg.fn_static[actual] != 0 { return false }
     if bg.fn_ar[required] != bg.fn_ar[actual] { return false }
+    if containsValue(bg.restFunctions, required) != containsValue(bg.restFunctions, actual) { return false }
     let contract = bg.fn_own[required]
     let result = substituteGenericType(bg, contract, bg.fn_return_ty[required], mapped)
     let provided = bg.fn_return_ty[actual]
@@ -290,14 +310,14 @@ func scopeParseTypeBody(src: int[], bg: CompilerState, cx: CompilerContext, st: 
                    isWord(src, bg.ts[cx.pos], bg.tn[cx.pos], 8, 111, 118, 101, 114, 114, 105, 100, 101, 0, 0, 0, 0) { bump(cx) }
                 var privateMember = false
                 while modifier < cx.pos {
-                    if bg.tk[modifier] == 61 { privateMember = true }
+                    if bg.tk[modifier] == declarationTokenId(DeclarationToken.Private) { privateMember = true }
                     modifier = modifier + 1
                 }
                 cx.decl_owner = st
                 // Contextual declaration. A field named constructor still takes a colon.
                 if atTok(bg, cx, 1) && cx.pos + 1 < bg.tk.len() && bg.tk[cx.pos + 1] == 17 &&
                     isWord(src, bg.ts[cx.pos], bg.tn[cx.pos], 11, 99, 111, 110, 115, 116, 114, 117, 99, 116, 111, 114, 0) {
-                    if bg.st_kind[st] != 1 || privateMember || cx.decl_static != 0 || cx.decl_async != 0 || cx.decl_pulsar != 0 || classConstructor(bg, st) >= 0 {
+                    if bg.st_kind[st] != 1 || privateMember || cx.decl_static != 0 || cx.decl_pulsar != 0 || classConstructor(bg, st) >= 0 {
                         fail(cx)
                         return
                     }
@@ -544,7 +564,7 @@ func scopeParseEnum(src: int[], bg: CompilerState, cx: CompilerContext): void {
             if atTok(bg, cx, 20) || kindOf(bg, cx) == 0 {
                 go = 0
             } else {
-                if atTok(bg, cx, 60) || atTok(bg, cx, 9) || atTok(bg, cx, 10) || atTok(bg, cx, 61) || atTok(bg, cx, 56) {
+                if routineKeyword(kindOf(bg, cx)) || visibilityModifier(kindOf(bg, cx)) || atTok(bg, cx, declarationTokenId(DeclarationToken.Pulsar)) {
                     scopeTakeMods(src, bg, cx)
                     cx.decl_owner = st
                     parseFunc(src, bg, cx)
@@ -617,7 +637,8 @@ func scopeParsePattern(src: int[], bg: CompilerState, cx: CompilerContext): int 
     bump(cx)
     if atTok(bg, cx, 17) {
         bump(cx)
-        let payload = scopeParsePattern(src, bg, cx)
+        var payload = -1
+        if atTok(bg, cx, lambdaTokenId(LambdaToken.Close)) == false { payload = scopeParsePattern(src, bg, cx) }
         expectTok(bg, cx, 18)
         return node(bg, 33, 5, s, n, payload)
     }
@@ -677,15 +698,6 @@ func scopeParseMatch(src: int[], bg: CompilerState, cx: CompilerContext, as_stmt
 }
 
 func parseScopePrimary(src: int[], bg: CompilerState, cx: CompilerContext): int {
-    if kindOf(bg, cx) == 49 {
-        bump(cx)
-        return node(bg, 15, bg.ts[cx.pos - 1], -1, -1, -1)
-    }
-    if kindOf(bg, cx) == 55 {
-        bump(cx)
-        let inner = parseExpr(src, bg, cx, 12)
-        return node(bg, 16, 0, inner, -1, -1)
-    }
     if kindOf(bg, cx) == 53 {
         return scopeParseMatch(src, bg, cx, 0)
     }
@@ -743,7 +755,7 @@ func parseScopeStmt(src: int[], bg: CompilerState, cx: CompilerContext): int {
         acceptTok(bg, cx, 24)
         return node(bg, 31, 0, e, -1, -1)
     }
-    if k == 56 {
+    if k == declarationTokenId(DeclarationToken.Pulsar) {
         bump(cx)
         let e = parseExpr(src, bg, cx, 1)
         acceptTok(bg, cx, 24)

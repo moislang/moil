@@ -35,7 +35,8 @@ def check(root):
         if re.findall(r"^\s*package\s+([\w.]+)", text, re.M) != [PREFIX + package]:
             errors.append(f"{path}: expected package {PREFIX}{package}")
         types = set(re.findall(r"^(?:public +)?(?:class|trait|interface|enum|struct) +(\w+)", text, re.M))
-        if stem not in types or not re.fullmatch("[A-Z][a-zA-Z0-9]*", stem):
+        factory = re.search(rf"^public func {re.escape(stem)}<T>\([^)]*\): Option<T> ", text, re.M) if name in {"core.Some", "core.None"} else None
+        if (stem not in types and not factory) or not re.fullmatch("[A-Z][a-zA-Z0-9]*", stem):
             errors.append(f"{path}: expected PascalCase declaration matching filename")
         if stem.endswith("Error") and stem != "Error":
             # The compiler checks method signatures. Also require an explicit

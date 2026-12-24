@@ -1,0 +1,5 @@
+package moilang.library.core
+import moilang.library.core.Option
+
+/// Construct an empty option without inventing a value of T.
+public func None<T>(): Option<T> { return Option<T>() }

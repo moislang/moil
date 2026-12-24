@@ -18,6 +18,7 @@ Box 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 ClassBound 0 cfg=2 restricted=0 direct=0 firstDirectStart=-1
 ConsoleInput 0 cfg=0 restricted=0 stack=1 direct=0 firstDirectStart=-1
 DistinctMethods 0 cfg=0 restricted=4 stack=1 direct=0 firstDirectStart=-1
+ExplicitContracts 0 cfg=2 restricted=0 stack=5 direct=0 firstDirectStart=-1
 FieldAssignment 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 ForwardEnum 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 GenericCalls 0 cfg=5 restricted=0 stack=16 direct=0 firstDirectStart=-1
@@ -46,7 +47,7 @@ ProjectSourceBindingMissing 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 ProjectSourceBindingPackage 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 ProjectSourceUnitA 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 ProjectSourceUnitB 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
-Pulsar 0 cfg=0 restricted=0 stack=5 direct=0 firstDirectStart=-1
+Pulsar 0 cfg=0 restricted=0 stack=6 direct=0 firstDirectStart=-1
 PulsarAlias 0 cfg=0 restricted=0 stack=3 direct=0 firstDirectStart=-1
 PulsarFailure 0 cfg=0 restricted=0 stack=2 direct=0 firstDirectStart=-1
 PulsarMainFailure 0 cfg=1 restricted=0 stack=2 direct=0 firstDirectStart=-1

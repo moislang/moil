@@ -32,12 +32,12 @@ func main(): int {
     let plan = rows.flow().limit(2)
     if plan.parallelForEach(8, consume) != 2 { return 1 }
     if plan.parallelForEach(0, consume) != 0 { return 2 }
-    plan.map((row) -> row.label).forEachAsync(show)
+    plan.map((row) -> row.label).parallelForEach(1, show)
     prefix[0] = "changed"
     if rows.at(0, Entry("")).label != "a" { return 3 }
     let empty: string[] = []
     if Flow.from(empty).parallelForEach(2, show) != 0 { return 4 }
-    Flow.from([true, false]).forEachAsync((value) -> {
+    Flow.from([true, false]).parallelForEach(1, (value) -> {
         if value { Console.println("yes") }
     })
     Flow.from([7]).parallelForEach(1, (n) -> { Console.println(n) })

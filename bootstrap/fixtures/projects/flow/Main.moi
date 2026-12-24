@@ -33,7 +33,7 @@ func main(): int {
     if empty.parallelForEach(3, sink) != 0 || pipeline.parallelForEach(0, sink) != 0 { return 12 }
     if pipeline.parallelForEach(2, sink) != 2 { return 13 }
     if pipeline.skip(1).limit(1).parallelForEach(4, sink) != 1 { return 14 }
-    tracked.limit(1).forEachAsync(sink)
+    if tracked.limit(1).parallelForEach(1, sink) != 1 { return 16 }
     offset[0] = 1000
     // The producer runs once in the caller before the isolated consumer starts.
     if calls[0] != 6 { return 15 }

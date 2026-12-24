@@ -1,0 +1,78 @@
+package moilang.library.core
+import moilang.library.core.Releasable
+
+/// A single optional value. Reading and mapping leave the original intact.
+/// Only owned() registers cleanup. Use take() to transfer a promoted handle.
+class Option<T> {
+    private var values: T[] = []
+    private var cleanup: func(T) -> void
+    private var owns: bool = false
+
+    public constructor() {}
+
+    public static method of<U>(value: U): Option<U> {
+        let option = Option<U>()
+        option.values.push(value)
+        return option
+    }
+
+    /// Retain a newly acquired owner until take() or lexical cleanup.
+    public static method owned<U: Releasable>(value: U): Option<U> {
+        let option = Option.of<U>(value)
+        option.onRelease((item) -> { item.release() })
+        return option
+    }
+
+    private method onRelease(handler: func(T) -> void): void {
+        cleanup = handler
+        owns = true
+    }
+
+    public method isSome(): bool { return values.len() == 1 }
+    public method isNone(): bool { return values.len() == 0 }
+
+    /// This does not transfer the cleanup obligation.
+    public method valueOr(fallback: T): T {
+        if isNone() { return fallback }
+        return values[0]
+    }
+
+    /// Run synchronously once for a present value. Return whether the handler ran.
+    public method ifSome(handler: func(T) -> void): bool {
+        if isNone() { return false }
+        handler(values[0])
+        return true
+    }
+
+    /// Run synchronously once for an empty option. Return whether the handler ran.
+    public method ifNone(handler: func() -> void): bool {
+        if isSome() { return false }
+        handler()
+        return true
+    }
+
+    /// Keep absence or wrap the transformed value without a cleanup obligation.
+    public method map<U>(transform: func(T) -> U): Option<U> {
+        if isNone() { return Option<U>() }
+        return Option.of<U>(transform(values[0]))
+    }
+
+    /// Return the option produced by the transform, preserving its cleanup.
+    public method flatMap<U>(transform: func(T) -> Option<U>): Option<U> {
+        if isNone() { return Option<U>() }
+        return transform(values[0])
+    }
+
+    /// Requires isSome(). Transfer the value and leave this option empty.
+    public method take(): T { return values.pop() }
+
+    public method release(): void {
+        if isNone() { return }
+        if owns {
+            let drop = this.cleanup
+            drop(values.pop())
+        } else { values.pop() }
+    }
+}
+
+impl Releasable for Option<T> {}

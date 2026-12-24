@@ -1,5 +1,6 @@
 package mois.compiler.codegen
 import mois.compiler.core
+import mois.compiler.core.visibilityModifier
 import mois.compiler.frontend
 import mois.compiler.runtime
 import mois.compiler.core.arrayOf
@@ -78,7 +79,7 @@ func reflectionAnnotationToken(bg: CompilerState, owner: int): int {
     while token < bg.ts.len() && bg.ts[token] != bg.st_ns[owner] { token = token + 1 }
     if token >= bg.ts.len() { return -1 }
     token = token - 1
-    while token > 0 && (bg.tk[token - 1] == 10 || bg.tk[token - 1] == 61) { token = token - 1 }
+    while token > 0 && visibilityModifier(bg.tk[token - 1]) { token = token - 1 }
     return token
 }
 
@@ -92,23 +93,35 @@ func reflectEnabled(src: int[], bg: CompilerState, owner: int): bool {
     return false
 }
 
-func reflectionList(src: int[], bg: CompilerState, code: StackPlan, owner: int, kind: int, projection: int): bool {
+enum ReflectionList { Fields, Methods, Annotations, Unknown }
+
+func reflectionListId(value: ReflectionList): int {
+    return match value {
+        ReflectionList.Fields -> 3,
+        ReflectionList.Methods -> 4,
+        ReflectionList.Annotations -> 5,
+        _ -> -1
+    }
+}
+
+func reflectionList(src: int[], bg: CompilerState, code: StackPlan, owner: int, operation: int, projection: int): bool {
+    let kind = operation
     var count = 0
     var index = 0
     var token = -1
-    if kind == 5 { token = reflectionAnnotationToken(bg, owner) }
+    if kind == reflectionListId(ReflectionList.Annotations) { token = reflectionAnnotationToken(bg, owner) }
     var total = bg.fd_st.len()
-    if kind == 4 { total = bg.fn_ns.len() }
-    if kind == 5 { total = bg.annotationTokens.len() }
+    if kind == reflectionListId(ReflectionList.Methods) { total = bg.fn_ns.len() }
+    if kind == reflectionListId(ReflectionList.Annotations) { total = bg.annotationTokens.len() }
     while index < total {
         var start = -1
         var length = 0
-        if kind == 3 {
+        if kind == reflectionListId(ReflectionList.Fields) {
             if bg.fd_st[index] == owner && containsValue(bg.privateFields, index) == false {
                 start = bg.fd_ns[index]
                 length = bg.fd_nl[index]
             }
-        } else if kind == 4 {
+        } else if kind == reflectionListId(ReflectionList.Methods) {
             if owner >= 0 && bg.fn_own[index] == owner && containsValue(bg.privateMethods, index) == false && containsValue(bg.constructors, index) == false {
                 start = bg.fn_ns[index]
                 length = bg.fn_nl[index]
@@ -506,7 +519,7 @@ func emitMemberReference(src: int[], bg: CompilerState, cx: CompilerContext, cod
             // A public computed getter may have one additional receiver.
             methodId = scopeFindMethod(src, bg, owner, at, length)
             if methodId < 0 || containsValue(bg.privateMethods, methodId) || bg.fn_static[methodId] != 0 ||
-               bg.fn_async[methodId] != 0 || bg.fn_pulsar[methodId] != 0 || bg.fn_ar[methodId] > 2 ||
+               bg.fn_pulsar[methodId] != 0 || bg.fn_ar[methodId] > 2 ||
                bg.fn_body[methodId] < 0 || containsValue(bg.tp_scope, 0 - methodId - 1) {
                 invalidReference(src, cx, at, length)
                 return

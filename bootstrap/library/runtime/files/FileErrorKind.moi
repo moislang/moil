@@ -1,0 +1,14 @@
+package moilang.library.runtime.files
+
+enum FileErrorKind {
+    InvalidPath,
+    Missing,
+    Denied,
+    ReadFailure,
+    Unavailable,
+    InvalidUtf8,
+    InvalidByte,
+    WriteFailure,
+    MetadataFailure,
+    Unknown
+}

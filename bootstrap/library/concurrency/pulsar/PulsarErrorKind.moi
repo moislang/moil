@@ -1,0 +1,8 @@
+package moilang.library.concurrency.pulsar
+
+enum PulsarErrorKind {
+    Running,
+    Consumed,
+    Cancelled,
+    ExecutionFailure
+}

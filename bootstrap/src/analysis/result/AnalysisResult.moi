@@ -1,8 +1,23 @@
 package mois.compiler.analysis.result
 import mois.compiler.core
+import mois.compiler.core.typeKeyword
+import mois.compiler.core.routineKeyword
+import mois.compiler.core.visibilityModifier
 import mois.compiler.core.genericPhase
+import mois.compiler.core.lexicalPhase
 import mois.compiler.core.emptyArray
 import mois.compiler.core.sourceSpanText
+import mois.compiler.core.declarationTokenId
+
+enum DeclarationSymbol { Field, Variant, Other }
+
+func declarationSymbolId(value: DeclarationSymbol): int {
+    return match value {
+        DeclarationSymbol.Field -> 3,
+        DeclarationSymbol.Variant -> 9,
+        _ -> -1
+    }
+}
 
 // The seed cannot dispatch a method through a nested class field.
 func snapshotTypeAt(graph: AnalysisTypes, offset: int): int { return graph.typeAt(offset) }
@@ -246,17 +261,19 @@ class AnalysisResult {
     }
 
 
-    private method declarationStart(bg: CompilerState, nameStart: int, kind: int): int {
+    private method declarationStart(bg: CompilerState, nameStart: int, symbolId: int): int {
+        let kind = symbolId
         var index = 0
         while index < bg.ts.len() && bg.ts[index] < nameStart { index = index + 1 }
-        if kind == 9 { return nameStart }
+        if kind == declarationSymbolId(DeclarationSymbol.Variant) { return nameStart }
         var boundary = index
         while boundary > 0 {
             let tokenKind = bg.tk[boundary - 1]
-            if tokenKind == 9 || tokenKind == 60 || tokenKind == 8 || tokenKind == 50 || tokenKind == 51 || tokenKind == 52 || tokenKind == 65 || tokenKind == 11 || tokenKind == 12 {
+            if routineKeyword(tokenKind) || typeKeyword(tokenKind) ||
+               tokenKind == declarationTokenId(DeclarationToken.Let) || tokenKind == declarationTokenId(DeclarationToken.Var) {
                 return declarationModifierStart(bg, boundary - 1)
             }
-            if tokenKind == 19 || tokenKind == 20 || tokenKind == 24 || tokenKind == 25 { return nameStart }
+            if tokenKind == declarationTokenId(DeclarationToken.OpenBrace) || tokenKind == declarationTokenId(DeclarationToken.CloseBrace) || tokenKind == declarationTokenId(DeclarationToken.Semicolon) || tokenKind == declarationTokenId(DeclarationToken.Comma) { return nameStart }
             boundary = boundary - 1
         }
         return nameStart
@@ -266,32 +283,33 @@ class AnalysisResult {
         var startToken = keywordToken
         while startToken > 0 {
             let kind = bg.tk[startToken - 1]
-            if kind == 10 || kind == 61 || kind == 64 || kind == 54 || kind == 56 {
+            if visibilityModifier(kind) || kind == declarationTokenId(DeclarationToken.Static) || kind == declarationTokenId(DeclarationToken.Pulsar) {
                 startToken = startToken - 1
             } else { break }
         }
         return bg.ts[startToken]
     }
 
-    private method declarationEnd(bg: CompilerState, nameStart: int, kind: int): int {
+    private method declarationEnd(bg: CompilerState, nameStart: int, symbolId: int): int {
+        let kind = symbolId
         var index = 0
         while index < bg.ts.len() && bg.ts[index] < nameStart { index = index + 1 }
-        if kind == 9 { return nameStart + bg.tn[index] }
+        if kind == declarationSymbolId(DeclarationSymbol.Variant) { return nameStart + bg.tn[index] }
         var depth = 0
         var opened = 0
         while index < bg.tk.len() {
             let tokenKind = bg.tk[index]
-            if tokenKind == 19 {
+            if tokenKind == declarationTokenId(DeclarationToken.OpenBrace) {
                 depth = depth + 1
                 opened = 1
-            } else if tokenKind == 20 {
+            } else if tokenKind == declarationTokenId(DeclarationToken.CloseBrace) {
                 if depth > 0 {
                     depth = depth - 1
-                    if depth == 0 && opened == 1 && kind != 3 { return bg.ts[index] + bg.tn[index] }
+                    if depth == 0 && opened == 1 && kind != declarationSymbolId(DeclarationSymbol.Field) { return bg.ts[index] + bg.tn[index] }
                 } else { return bg.ts[index] }
-            } else if depth == 0 && (tokenKind == 24 || (kind == 3 && tokenKind == 25)) {
+            } else if depth == 0 && (tokenKind == declarationTokenId(DeclarationToken.Semicolon) || (kind == declarationSymbolId(DeclarationSymbol.Field) && tokenKind == declarationTokenId(DeclarationToken.Comma))) {
                 return bg.ts[index] + bg.tn[index]
-            } else if tokenKind == 0 { return bg.ts[index] }
+            } else if tokenKind == declarationTokenId(DeclarationToken.End) { return bg.ts[index] }
             index = index + 1
         }
         return nameStart
@@ -423,7 +441,8 @@ class AnalysisResult {
         if cx.error_phase == 35 { code = 5003 }
         if cx.error_phase == 37 { code = 5005 }
         if cx.error_phase == 39 { code = 4024 }
-        if cx.error_phase == 40 { code = 1002 }
+        if cx.error_phase == lexicalPhase(LexicalDiagnostic.InvalidInterpolation) { code = 1002 }
+        if cx.error_phase == lexicalPhase(LexicalDiagnostic.ReservedWord) { code = 1003 }
         if cx.error_phase == 38 { code = 4023 }
         if cx.error_phase == 36 { code = 5004 }
 
@@ -507,14 +526,14 @@ class AnalysisResult {
     }
 
     private method errorMessage(code: int): string {
-        if code == 4041 { return "non-exhaustive match on Result; handle Success and Failure or add a catch-all" }
+        if code == 4041 { return "non-exhaustive match on Result or Option. Handle both cases or add a catch-all" }
         if code == 4046 { return "invalid generated member, unsafe conversion or incompatible field" }
         if code == 4044 { return "invalid Macro arguments, target or duplicate declaration" }
         if code == 4045 { return "missing or incompatible codec, field or constructor" }
         if code == 5006 { return "conflicting Pulsar accesses to the same file. Join before reusing it" }
         if code == 5008 { return "invalid Pulsar configuration or unsupported execution target" }
         if code == 4043 { return "compiler-only operation. Use a public moilang.library API" }
-        if code == 4042 { return "Result patterns must use Success(value) or Failure(error)" }
+        if code == 4042 { return "use Success(value) and Failure(error) for Result or Some(value) and None() for Option" }
         if code == 4025 { return "missing import moilang.library.io.Console for console I/O" }
         if code == 4026 { return "missing import moilang.library.runtime.Runtime for Runtime" }
         if code == 4032 { return "Declare this impl in the package defining the trait or the implementing type." }
@@ -554,6 +573,7 @@ class AnalysisResult {
         if code == 5005 { return "incompatible access or escaping pointer loan" }
         if code == 4024 { return "interpolation requires a string, integer or boolean" }
         if code == 1002 { return "invalid string interpolation" }
+        if code == 1003 { return "reserved legacy word. Use pulsar, join(), None() or var" }
         if code == 4023 { return "field is private to its declaring type" }
         if code == 5004 { return "direct native runtime access bypasses memory isolation" }
         if code == 5003 { return "cannot prove pulsar capture is isolated" }

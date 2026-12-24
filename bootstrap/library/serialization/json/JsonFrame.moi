@@ -1,4 +1,5 @@
 package moilang.library.serialization.json
+import moilang.library.serialization.json.JsonFrameKind
 
 // Reusable writer scope. configure resets all state between siblings.
 class JsonFrame {
@@ -14,21 +15,45 @@ class JsonFrame {
         parent = parentIndex
     }
 
+    private method scope(): JsonFrameKind {
+        return match kind {
+            1 -> JsonFrameKind.Object,
+            2 -> JsonFrameKind.Array,
+            _ -> JsonFrameKind.Unconfigured
+        }
+    }
+
+    private method valueSeparator(): int {
+        return match scope() {
+            JsonFrameKind.Object -> objectSeparator(),
+            JsonFrameKind.Array -> separator(),
+            _ -> 0
+        }
+    }
+
+    private method objectSeparator(): int {
+        if waitingForValue == 0 { return -1 }
+        return 0
+    }
+
+    private method separator(): int {
+        if itemCount > 0 { return 1 }
+        return 0
+    }
+
     public method prepareValue(): int {
-        if kind == 1 && waitingForValue == 0 { return -1 }
-        var comma = 0
-        if kind == 2 && itemCount > 0 { comma = 1 }
+        let comma = valueSeparator()
+        if comma < 0 { return -1 }
         itemCount = itemCount + 1
         waitingForValue = 0
         return comma
     }
 
     public method prepareKey(): int {
-        if kind != 1 || waitingForValue != 0 { return -1 }
-        var comma = 0
-        if itemCount > 0 { comma = 1 }
+        let object = match scope() { JsonFrameKind.Object -> true, _ -> false }
+        if object == false || waitingForValue != 0 { return -1 }
         waitingForValue = 1
-        return comma
+        return separator()
     }
 
     public method canClose(): bool {

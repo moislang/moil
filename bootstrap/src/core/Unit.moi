@@ -3,6 +3,155 @@ package mois.compiler.core
 import moilang.library.io.Console
 import moilang.library.runtime.Runtime
 
+// Node ids are stored as integers in the compact syntax arena.
+enum SyntaxKind {
+    Integer,
+    Boolean,
+    StringLiteral,
+    Name,
+    Unary,
+    Binary,
+    Call,
+    ArrayLiteral,
+    Index,
+    Field,
+    ObjectLiteral,
+    Assignment,
+    ListEntry,
+    FieldInitializer,
+    MatchExpression,
+    GenericName,
+    ExpressionStatement,
+    Variable,
+    Return,
+    If,
+    While,
+    Block,
+    Break,
+    Continue,
+    For,
+    MatchStatement,
+    Defer,
+    Pulsar,
+    Pattern,
+    Arm,
+    Binding,
+    Recovery,
+    MetaFor,
+    Lambda,
+    Reference,
+    Propagation,
+    Unknown
+}
+
+func syntaxKindId(value: SyntaxKind): int {
+    return match value {
+        SyntaxKind.Integer -> 1,
+        SyntaxKind.Boolean -> 2,
+        SyntaxKind.StringLiteral -> 3,
+        SyntaxKind.Name -> 4,
+        SyntaxKind.Unary -> 5,
+        SyntaxKind.Binary -> 6,
+        SyntaxKind.Call -> 7,
+        SyntaxKind.ArrayLiteral -> 8,
+        SyntaxKind.Index -> 9,
+        SyntaxKind.Field -> 10,
+        SyntaxKind.ObjectLiteral -> 11,
+        SyntaxKind.Assignment -> 12,
+        SyntaxKind.ListEntry -> 13,
+        SyntaxKind.FieldInitializer -> 14,
+        SyntaxKind.MatchExpression -> 17,
+        SyntaxKind.GenericName -> 18,
+        SyntaxKind.ExpressionStatement -> 20,
+        SyntaxKind.Variable -> 21,
+        SyntaxKind.Return -> 23,
+        SyntaxKind.If -> 24,
+        SyntaxKind.While -> 25,
+        SyntaxKind.Block -> 26,
+        SyntaxKind.Break -> 27,
+        SyntaxKind.Continue -> 28,
+        SyntaxKind.For -> 29,
+        SyntaxKind.MatchStatement -> 30,
+        SyntaxKind.Defer -> 31,
+        SyntaxKind.Pulsar -> 32,
+        SyntaxKind.Pattern -> 33,
+        SyntaxKind.Arm -> 34,
+        SyntaxKind.Binding -> 36,
+        SyntaxKind.Recovery -> 37,
+        SyntaxKind.MetaFor -> 60,
+        SyntaxKind.Lambda -> 61,
+        SyntaxKind.Reference -> 62,
+        SyntaxKind.Propagation -> 63,
+        _ -> -1
+    }
+}
+
+// Translate the stable analysis wire IDs once at the boundary.
+enum DeclarationToken { End, Identifier, Import, Struct, Function, Public, Let, Var, Return, If, While, Break, Continue, Match, For, Defer, OpenBrace, CloseBrace, Semicolon, Comma, Class, Enum, Trait, Pulsar, Method, Private, Static, Interface, StringStart, StringPart, StringEnd, Other }
+
+func declarationTokenId(value: DeclarationToken): int {
+    return match value {
+        DeclarationToken.End -> 0,
+        DeclarationToken.Identifier -> 1,
+        DeclarationToken.Import -> 7,
+        DeclarationToken.Return -> 13,
+        DeclarationToken.If -> 14,
+        DeclarationToken.While -> 16,
+        DeclarationToken.Break -> 47,
+        DeclarationToken.Continue -> 48,
+        DeclarationToken.Match -> 53,
+        DeclarationToken.For -> 57,
+        DeclarationToken.Defer -> 58,
+        DeclarationToken.Struct -> 8,
+        DeclarationToken.Function -> 9,
+        DeclarationToken.Public -> 10,
+        DeclarationToken.Let -> 11,
+        DeclarationToken.Var -> 12,
+        DeclarationToken.OpenBrace -> 19,
+        DeclarationToken.CloseBrace -> 20,
+        DeclarationToken.Semicolon -> 24,
+        DeclarationToken.Comma -> 25,
+        DeclarationToken.Class -> 50,
+        DeclarationToken.Enum -> 51,
+        DeclarationToken.Trait -> 52,
+        DeclarationToken.Pulsar -> 56,
+        DeclarationToken.Method -> 60,
+        DeclarationToken.Private -> 61,
+        DeclarationToken.Static -> 64,
+        DeclarationToken.Interface -> 65,
+        DeclarationToken.StringStart -> 66,
+        DeclarationToken.StringPart -> 67,
+        DeclarationToken.StringEnd -> 68,
+        _ -> -1
+    }
+}
+
+func visibilityModifier(kind: int): bool {
+    return kind == declarationTokenId(DeclarationToken.Public) || kind == declarationTokenId(DeclarationToken.Private)
+}
+
+func routineKeyword(kind: int): bool {
+    return kind == declarationTokenId(DeclarationToken.Function) || kind == declarationTokenId(DeclarationToken.Method)
+}
+
+func typeKeyword(kind: int): bool {
+    return kind == declarationTokenId(DeclarationToken.Struct) || kind == declarationTokenId(DeclarationToken.Class) ||
+           kind == declarationTokenId(DeclarationToken.Enum) || kind == declarationTokenId(DeclarationToken.Trait) ||
+           kind == declarationTokenId(DeclarationToken.Interface)
+}
+
+enum LexicalDiagnostic {
+    InvalidInterpolation,
+    ReservedWord
+}
+
+func lexicalPhase(reason: LexicalDiagnostic): int {
+    return match reason {
+        LexicalDiagnostic.InvalidInterpolation -> 40,
+        _ -> 65
+    }
+}
+
 // Mois compiler for the slice this file is written in.
 // The Mois joiner combines this package source with the compiler modules for the seed.
 //
@@ -301,6 +450,9 @@ struct CompilerState {
     public var par_ns: int[]
     public var par_nl: int[]
     public var par_ty: int[]
+    // The final parameter is stored as an ordinary array in the frame.
+    public var restFunctions: int[]
+    public var spreadArguments: int[]
     public var poolBuckets: int[]
     public var poolLinks: int[]
     public var pool_b: int[]
@@ -308,7 +460,6 @@ struct CompilerState {
     public var pool_n: int[]
     public var allc: int[]
     public var fn_own: int[]
-    public var fn_async: int[]
     public var fn_pulsar: int[]
     // 1 for `static` methods: no implicit self parameter
     public var fn_static: int[]
@@ -390,8 +541,8 @@ struct CompilerContext {
     public var firstBinding: int
     public var main_idx: int
     public var owner: int
+    public var receiverSlot: int
     public var seq: int
-    public var decl_async: int
     public var decl_pulsar: int
     public var decl_static: int
     public var decl_owner: int

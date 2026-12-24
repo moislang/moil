@@ -4,7 +4,7 @@ The review used `738c479`. Counting tracked `.moi` files under
 `bootstrap/library` gives 131 files across 23 top-level domains there,
 and 150 across 24 domains at `31b528b`. The latter already included
 `concurrency`, typed codecs, HTTP sockets and the reactor. Counts measure
-source layout. The current working tree has 245 files in 27 domains.
+source layout. The current working tree has 253 files in 27 domains.
 Public behavior is tracked by the [consumer projects](../../bootstrap/fixtures/projects)
 and [qualification evidence](evidence.md).
 
@@ -16,7 +16,7 @@ implemented contract to examples.
 
 | Area | Present at 31b528b | Added in this working tree | Still open |
 | --- | --- | --- | --- |
-| Language and core | Typed success and failure, propagation, matching, ownership-specific Option | Single-payload variants, contextual call inference, error callbacks and groups, comparison, equality, hashing and iteration | General references, deferred calls, full generic identity in editor queries |
+| Language and core | Typed success and failure, propagation, matching, ownership-specific Option | Single-payload variants, contextual call inference, typed variadics, core Option and optional syntax, error callbacks and groups, comparison, equality, hashing and iteration | General references, deferred calls, full generic identity in editor queries |
 | Collections and Flow | Generic collections, ordering, eager source snapshots and parallel work | Deque, iterators, replacement, slices, ranges and user-defined sources for Flow | Broader concurrent collections, ownership checks across aliases |
 | Text | UTF-8 validation, regex and interpolation | UTF-8 streaming, UTF-16 code units, decimal input and output, formatting, views, split and join | Unicode property tables, case conversion, normalization, templates |
 | I/O and host | Byte streams, checked files, process and environment APIs | Block contracts, buffering, resumable copy, lexical paths, directory metadata and names | Seekable file streams, watchers, signals, permission and error parity on every host |

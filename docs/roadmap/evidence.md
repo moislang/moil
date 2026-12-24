@@ -2,10 +2,38 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-24 - Option, typed rest parameters and named categories
+
+Based on `1177402`. Two successive Windows bootstrap images matched with
+SHA-256 `77b328a6fd6af25a39410350aad6cd8fa39465326d985835b8289239c3812f1f`.
+The [foundation guide](../architecture/library-foundations.md)
+links the executable examples. The library now has 253 modules in 27 domains.
+
+| Tracking | Evidence |
+| --- | --- |
+| [#174](https://github.com/moislang/moil/issues/174) | The Windows bootstrap VM passed 31 library projects and 107 compiler rejection cases. Coverage includes optional payload transfer, mixed array spreads, reserved identifiers and one-worker Flow isolation. |
+| [#62](https://github.com/moislang/moil/issues/62) and [#172](https://github.com/moislang/moil/issues/172) | The error consumers accept primary and secondary Error bounds. They check implicit receiver capture, explicit `this`, a private method and rejection of an exclusive receiver. |
+| [#171](https://github.com/moislang/moil/issues/171) | The CFG migration preserved 15 images and 6 negative cases. IR coverage, schema 3 syntax snapshots, schema 4 loop references, schema 5 inference and VM image tests passed. |
+| [#175](https://github.com/moislang/moil/issues/175) | TAR and JSON consumers passed. Error tests preserve the codes and messages of known and unknown channel, Pulsar, file and process failures. |
+
+On emulated Linux ARM64, the four final consumers returned 42 and
+reported zero live blocks and bytes. Peak bytes were 4,704 for
+`optionContracts`, 2,368 for `varargs`, 1,984 for `errorContracts` and
+3,776 for `libraryErrors`. The Windows VM passed all 29 memory manifest
+cases. The joined negative inputs also produced their expected analysis codes.
+
+The Windows seed ran an isolated enum equality probe differently on its VM
+and native path. The compiler translates named variants to stable wire IDs
+with `match`. The numeric inventory now rejects direct comparisons of
+`kind` with integer literals even if present in an older baseline. The
+inventory still counts 2,543 occurrences across other categories.
+The analysis CLI reads a single source file. Run the consumer projects
+through the project resolver for imports and library types.
+
 ## 2026-12-24 - Local civil time ([#173](https://github.com/moislang/moil/issues/173))
 
 The Moi dateTimeNow contract returned 42 on the Windows bootstrap VM
-(injected readings and unavailable host) and on emulated native Linux ARM64
+(injected readings and unavailable host), Linux AMD64 and emulated Linux ARM64
 with UTC, America/Sao_Paulo, Asia/Kathmandu and Pacific/Kiritimati.
 The native suite reported zero live blocks and 67,552 peak bytes.
 Darwin ARM64 assembly was assembled only.

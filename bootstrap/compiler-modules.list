@@ -63,6 +63,7 @@ bootstrap/src/frontend/ScopeParse.moi|root|native
 bootstrap/src/codegen/ScopeEmit.moi|root|native
 bootstrap/src/codegen/ScopeMatch.moi|root|native
 bootstrap/src/codegen/MatchCheck.moi|root|native
+bootstrap/src/codegen/Variadic.moi|root|native
 bootstrap/src/semantic/BorrowCheck.moi|root|native
 bootstrap/src/semantic/ErrorInference.moi|root|native
 bootstrap/src/semantic/TypeApplications.moi|root|native

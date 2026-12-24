@@ -1,5 +1,7 @@
 package mois.compiler.codegen
 import mois.compiler.core
+import mois.compiler.core.syntaxKindId
+import mois.compiler.core.coreResultVariant
 import mois.compiler.frontend
 import mois.compiler.ir
 import mois.compiler.runtime
@@ -94,15 +96,6 @@ func scopeEmitErrorPropagation(src: int[], bg: CompilerState, cx: CompilerContex
 
 func scopeEmitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): int {
     let k = bg.nk[nd]
-    if k == 15 {
-        stackOp(code, 51)
-        cx.expr_ty = 0
-        return 1
-    }
-    if k == 16 {
-        emitExpr(src, bg, cx, code, bg.nb[nd])
-        return 1
-    }
     if k == 17 {
         scopeEmitMatch(src, bg, cx, code, bg.nb[nd], bg.nc[nd], 1, bg.nd[nd])
         return 1
@@ -120,7 +113,7 @@ func scopeEmitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
             let fi = scopeFieldIndex(src, bg, cx.owner, bg.na[nd], bg.nb[nd])
             if fi >= 0 {
                 stackOp(code, 8)
-                stackArg(code, 0)
+                stackArg(code, cx.receiverSlot)
                 stackOp(code, 37)
                 stackArg(code, fi)
                 cx.expr_ty = irActiveType(bg, scopeFieldTy(src, bg, cx.owner, bg.na[nd], bg.nb[nd]))
@@ -139,7 +132,7 @@ func scopeEmitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
                     emitExpr(src, bg, cx, code, bg.nc[nd])
                     if checkArgType(src, bg, cx, wanted, cx.expr_ty, exprStart(bg, bg.nc[nd])) != 0 { return 1 }
                     stackOp(code, 8)
-                    stackArg(code, 0)
+                    stackArg(code, cx.receiverSlot)
                     stackOp(code, 38)
                     stackArg(code, fi)
                     return 1
@@ -157,19 +150,17 @@ func scopeEmitPattern(src: int[], bg: CompilerState, cx: CompilerContext, code: 
     stackOp(code, 8)
     stackArg(code, subj)
     if pat >= 0 && bg.na[pat] == 5 {
-        if matchResultPatternCase(src, bg, pat, "Success") {
-            stackOp(code, 59)
-            stackArg(code, internBytes(textBytes("isSuccess"), bg))
-            stackArg(code, 1)
-            return
+        var predicate = "isSuccess"
+        if matchResultPatternCase(src, bg, pat, "Some") || matchResultPatternCase(src, bg, pat, "None") {
+            predicate = "isSome"
         }
-        if matchResultPatternCase(src, bg, pat, "Failure") {
-            stackOp(code, 59)
-            stackArg(code, internBytes(textBytes("isSuccess"), bg))
-            stackArg(code, 1)
+        stackOp(code, 59)
+        stackArg(code, internBytes(textBytes(predicate), bg))
+        stackArg(code, 1)
+        if matchResultPatternCase(src, bg, pat, "Failure") || matchResultPatternCase(src, bg, pat, "None") {
             stackOp(code, 18)
-            return
         }
+        return
     }
     if pat < 0 || bg.na[pat] == 1 {
         stackOp(code, 6)
@@ -199,8 +190,12 @@ func scopeEmitResultPayload(src: int[], bg: CompilerState, cx: CompilerContext, 
     if payload < 0 || bg.na[payload] != 4 { return }
     stackOp(code, 8)
     stackArg(code, subj)
-    stackOp(code, 5)
     var methodName = "valueOr"
+    var arity = 2
+    if matchResultPatternCase(src, bg, pattern, "Some") {
+        methodName = "take"
+        arity = 1
+    } else { stackOp(code, 5) }
     var valueType = genericTypeArg(bg, subjectType, 0)
     if matchResultPatternCase(src, bg, pattern, "Failure") {
         methodName = "errorOr"
@@ -208,7 +203,7 @@ func scopeEmitResultPayload(src: int[], bg: CompilerState, cx: CompilerContext, 
     }
     stackOp(code, 59)
     stackArg(code, internBytes(textBytes(methodName), bg))
-    stackArg(code, 2)
+    stackArg(code, arity)
     let slot = addLocalWith(bg, cx, bg.nb[payload], bg.nc[payload], valueType, 0)
     stackOp(code, 9)
     stackArg(code, slot)
@@ -234,6 +229,7 @@ func scopeEmitArms(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
     let pat = bg.na[arm]
     scopeEmitPattern(src, bg, cx, code, subj, pat)
     let nxt = emitJump(code, 31)
+    let armStart = cx.locals
     if pat >= 0 && bg.na[pat] == 5 {
         scopeEmitResultPayload(src, bg, cx, code, subj, subjectType, pat)
     } else if pat >= 0 && bg.na[pat] == 4 {
@@ -247,6 +243,12 @@ func scopeEmitArms(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
         }
     }
     scopeEmitArmValue(src, bg, cx, code, arm, as_value)
+    if matchResultPatternCase(src, bg, pat, "Some") {
+        var returned = -1
+        if as_value != 0 { returned = releaseSource(src, bg, cx, bg.nb[arm]) }
+        releaseBindings(src, bg, cx, code, armStart, returned)
+    }
+    cx.locals = armStart
     ends.push(emitJump(code, 30))
     patchAt(code, nxt)
 }
@@ -257,7 +259,16 @@ func scopeEmitMatch(src: int[], bg: CompilerState, cx: CompilerContext, code: St
     let subjectType = cx.expr_ty
     matchCheckExhaustive(src, bg, cx, subjectType, arms, matchToken)
     if cx.failed != 0 { return }
-    let slot = addLocal(bg, cx, 0, 0, 0)
+    // Only a temporary option belongs to the match. A named subject
+    // keeps its existing lexical owner even when a wildcard ignores it.
+    var temporary = 0
+    let owner = genericTypeBase(bg, subjectType)
+    let kind = bg.nk[sub]
+    if (kind == syntaxKindId(SyntaxKind.Call) || kind == syntaxKindId(SyntaxKind.ObjectLiteral)) &&
+       owner >= 0 && owner < bg.st_ns.len() && coreResultVariant(src, bg, owner, "Option") {
+        temporary = subjectType
+    }
+    let slot = addLocal(bg, cx, 0, 0, temporary)
     stackOp(code, 9)
     stackArg(code, slot)
     stackOp(code, 6)
@@ -272,6 +283,7 @@ func scopeEmitMatch(src: int[], bg: CompilerState, cx: CompilerContext, code: St
         patchAt(code, ends[i])
         i = i + 1
     }
+    if temporary != 0 { releaseBindings(src, bg, cx, code, saved, -1) }
     cx.locals = saved
     if as_value == 0 { cx.expr_ty = -4 }
 }
@@ -280,7 +292,7 @@ func scopeEmitMatch(src: int[], bg: CompilerState, cx: CompilerContext, code: St
 func iterationMethod(src: int[], bg: CompilerState, owner: int, name: string): int {
     if owner < 0 || owner >= bg.st_kind.len() { return -1 }
     let fn = methodNamed(src, bg, owner, name)
-    if fn < 0 || bg.fn_static[fn] != 0 || bg.fn_ar[fn] != 1 || bg.fn_async[fn] != 0 ||
+    if fn < 0 || bg.fn_static[fn] != 0 || bg.fn_ar[fn] != 1 ||
        bg.fn_pulsar[fn] != 0 || containsValue(bg.privateMethods, fn) || containsValue(bg.tp_scope, 0 - fn - 1) { return -1 }
     return fn
 }
@@ -435,10 +447,16 @@ func scopeEmitDefer(src: int[], bg: CompilerState, cx: CompilerContext, code: St
         return
     }
     if arityMismatch(src, bg, cx, fn, consCount(bg, bg.nc[call]), 0, bg.na[callee]) != 0 { return }
-    emitForward(src, bg, cx, code, bg.nc[call], 0)
+    var target = fn
+    if containsValue(bg.restFunctions, fn) {
+        let start = bg.na[callee]
+        let types = emitArgsCheckedForInstance(src, bg, cx, code, bg.nc[call], fn, start, 0, 0, 0, call)
+        if cx.failed != 0 { return }
+        target = irInstanceTarget(bg, cx, fn, 0, types, start)
+    } else { emitForward(src, bg, cx, code, bg.nc[call], 0) }
     stackOp(code, 53)
-    stackArg(code, fn)
-    stackArg(code, consCount(bg, bg.nc[call]))
+    stackArg(code, target)
+    stackArg(code, bg.fn_ar[fn])
 }
 
 func scopeEmitPulsar(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, call: int): void {

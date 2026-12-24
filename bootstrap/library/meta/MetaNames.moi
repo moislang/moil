@@ -16,6 +16,6 @@ class MetaNames {
         if name == "public" || name == "private" || name == "static" || name == "func" || name == "method" || name == "constructor" || name == "override" { return false }
         if name == "true" || name == "false" || name == "null" || name == "let" || name == "var" || name == "return" || name == "defer" { return false }
         if name == "if" || name == "else" || name == "while" || name == "for" || name == "in" || name == "match" || name == "break" || name == "continue" { return false }
-        return name != "async" && name != "await" && name != "pulsar"
+        return name != "async" && name != "await" && name != "mut" && name != "pulsar"
     }
 }

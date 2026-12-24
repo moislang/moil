@@ -18,6 +18,12 @@ class Array<T> : Iterable<T> {
     /// Adds one element at the end.
     public method append(value: T): void { data.push(value) }
 
+    /// Append a shallow copy in index order without exposing the backing array.
+    public method appendTo(target: T[]): void {
+        let count = data.len()
+        for index in count { target.push(data[index]) }
+    }
+
     /// Returns the element at index or missing when out of bounds.
     public method at(index: int, missing: T): T {
         if index < 0 || index >= data.len() { return missing }

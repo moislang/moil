@@ -1,6 +1,7 @@
 package moilang.library.runtime.files
 
 import moilang.library.core.Error
+import moilang.library.runtime.files.FileErrorKind
 
 /// Stable library codes. Offset is a zero-based byte index or -1.
 class FileError {
@@ -14,23 +15,43 @@ class FileError {
         kind = reason
     }
 
-    public method missing(): bool { return kind == 2 }
-    public method denied(): bool { return kind == 3 }
+    public method reason(): FileErrorKind {
+        return match kind {
+            1 -> FileErrorKind.InvalidPath,
+            2 -> FileErrorKind.Missing,
+            3 -> FileErrorKind.Denied,
+            4 -> FileErrorKind.ReadFailure,
+            5 -> FileErrorKind.Unavailable,
+            6 -> FileErrorKind.InvalidUtf8,
+            7 -> FileErrorKind.InvalidByte,
+            8 -> FileErrorKind.WriteFailure,
+            9 -> FileErrorKind.MetadataFailure,
+            _ -> FileErrorKind.Unknown
+        }
+    }
+
+    public method missing(): bool {
+        return match reason() { FileErrorKind.Missing -> true, _ -> false }
+    }
+
+    public method denied(): bool {
+        return match reason() { FileErrorKind.Denied -> true, _ -> false }
+    }
 }
 
 impl Error for FileError {
     public method code(): int { return kind }
     public method message(): string {
-        return match kind {
-            1 -> "invalid file path",
-            2 -> "file not found",
-            3 -> "access denied",
-            4 -> "file read failed",
-            5 -> "file operation unavailable on this host",
-            6 -> "invalid UTF-8",
-            7 -> "byte out of range",
-            8 -> "file write failed",
-            9 -> "file metadata lookup failed",
+        return match reason() {
+            FileErrorKind.InvalidPath -> "invalid file path",
+            FileErrorKind.Missing -> "file not found",
+            FileErrorKind.Denied -> "access denied",
+            FileErrorKind.ReadFailure -> "file read failed",
+            FileErrorKind.Unavailable -> "file operation unavailable on this host",
+            FileErrorKind.InvalidUtf8 -> "invalid UTF-8",
+            FileErrorKind.InvalidByte -> "byte out of range",
+            FileErrorKind.WriteFailure -> "file write failed",
+            FileErrorKind.MetadataFailure -> "file metadata lookup failed",
             _ -> "unknown file error"
         }
     }

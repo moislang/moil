@@ -1,12 +1,23 @@
 package moilang.library.concurrency.channel
 import moilang.library.core.Error
+import moilang.library.concurrency.channel.ChannelErrorKind
 
 class ChannelError : Error {
     private var kind: int
     public constructor(reason: int) { kind = reason }
+
+    public method reason(): ChannelErrorKind {
+        return match kind {
+            1 -> ChannelErrorKind.WouldBlock,
+            _ -> ChannelErrorKind.Closed
+        }
+    }
+
     public method code(): int { return kind }
     public method message(): string {
-        if kind == 1 { return "Channel would block" }
-        return "Channel closed"
+        return match reason() {
+            ChannelErrorKind.WouldBlock -> "Channel would block",
+            _ -> "Channel closed"
+        }
     }
 }

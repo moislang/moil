@@ -2,6 +2,7 @@ package moilang.library.archive.tar
 import moilang.library.archive.tar.TarEntry
 import moilang.library.archive.tar.TarError
 import moilang.library.archive.tar.TarHeader
+import moilang.library.archive.tar.TarMemberKind
 import moilang.library.archive.tar.TarPath
 import moilang.library.binary.ByteBuffer
 import moilang.library.core.Result
@@ -13,6 +14,16 @@ class TarReader {
     private var inputLimit: int
     private var entryLimit: int
     private var payloadLimit: int
+
+    // POSIX typeflag: NUL and ASCII '0' both identify regular files.
+    private method memberKind(flag: int): TarMemberKind {
+        return match flag {
+            0 -> TarMemberKind.RegularFile,
+            48 -> TarMemberKind.RegularFile,
+            53 -> TarMemberKind.Directory,
+            _ -> TarMemberKind.Unsupported
+        }
+    }
 
     public constructor(maxInputBytes: int, maxEntries: int, maxPayloadBytes: int) {
         inputLimit = maxInputBytes
@@ -53,9 +64,10 @@ class TarReader {
             let header = TarHeader(input, start)
             if header.isUstar() == false { return fail(4, start + 257, "expected ustar version 00") }
             if header.checksumValid() == false { return fail(5, start + 148, "invalid header checksum") }
-            let kind = header.typeFlag()
-            let directory = kind == 53
-            if kind != 0 && kind != 48 && !directory { return fail(6, start + 156, "unsupported member type") }
+            let kind = memberKind(header.typeFlag())
+            let supported = match kind { TarMemberKind.Unsupported -> false, _ -> true }
+            if !supported { return fail(6, start + 156, "unsupported member type") }
+            let directory = match kind { TarMemberKind.Directory -> true, _ -> false }
             let size = header.size()
             if size < 0 || (directory && size != 0) { return fail(4, start + 124, "invalid member size") }
             if size > remaining { return fail(2, start + 124, "payload byte limit") }

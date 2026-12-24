@@ -9,4 +9,5 @@ bootstrap/runtime/Value.moi
 bootstrap/runtime/Sockets.moi
 bootstrap/runtime/RuntimeClock.moi
 bootstrap/runtime/RuntimeZone.moi
+bootstrap/runtime/RuntimeRegistryRequest.moi
 bootstrap/runtime/Host.moi

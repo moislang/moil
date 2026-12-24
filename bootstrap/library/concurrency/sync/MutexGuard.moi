@@ -1,7 +1,7 @@
 package moilang.library.concurrency.sync
 import moilang.library.concurrency.sync.LockState
 import moilang.library.memory.contract.LocalOnly
-import moilang.library.memory.contract.Releasable
+import moilang.library.core.Releasable
 
 class MutexGuard<T> {
     private var state: LockState<T>

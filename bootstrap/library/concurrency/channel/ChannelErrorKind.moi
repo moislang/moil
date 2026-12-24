@@ -1,0 +1,6 @@
+package moilang.library.concurrency.channel
+
+enum ChannelErrorKind {
+    WouldBlock,
+    Closed
+}

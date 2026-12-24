@@ -1,5 +1,6 @@
 package mois.compiler.pipeline
 import mois.compiler.core
+import mois.compiler.core.lexicalPhase
 import mois.compiler.frontend
 import mois.compiler.codegen
 import mois.compiler.codegen.validateMacros
@@ -149,7 +150,7 @@ func recordFailure(src: int[], bg: CompilerState, cx: CompilerContext, failure: 
         19 -> true,
         _ -> cx.error_phase >= 30 && cx.error_phase <= 60
     }
-    if hasSpan { failure.push(cx.error_end); return }
+    if hasSpan || cx.error_phase == lexicalPhase(LexicalDiagnostic.ReservedWord) { failure.push(cx.error_end); return }
     failure.push(start + 1)
 }
 
@@ -216,9 +217,10 @@ func compileMeasured(src: int[], image: int[], userEnd: int, failure: int[], ana
         fn_ns: [], fn_nl: [], fn_ar: [], fn_ty: [], fn_body: [],
         fn_off: [], fn_len: [], fn_loc: [],
         par_fn: [], par_ns: [], par_nl: [], par_ty: [],
+        restFunctions: [], spreadArguments: [],
         poolBuckets: [], poolLinks: [], pool_b: [], pool_s: [], pool_n: [],
         allc: [],
-        fn_own: [], fn_async: [], fn_pulsar: [], fn_static: [], constructors: [],
+        fn_own: [], fn_pulsar: [], fn_static: [], constructors: [],
         fn_return_ty: [], errorEffectFunction: [], errorEffectType: [], errorCallFrom: [], errorCallTo: [], st_kind: [], st_tp_count: [], callExpectations: [], typeApplications: [], ti_base: [], ti_arg_start: [], ti_arg_count: [], ti_arg: [], impl_owner: [], inlineContract: [], contractTypes: [], impl_ns: [], impl_nl: [], fd_init: [], privateFields: [], privateMethods: [],
         emittedCfg: 0, emittedRestricted: 0, emittedStack: 0, legacyDispatch: legacy, emittedDirect: 0, firstDirectStart: -1,
         processorRanges: [], macroBindings: [], macroDefinitions: [], macroEnds: [], macroTargets: [], annotationTokens: [], annotationStarts: [], annotationLengths: [],
@@ -231,7 +233,7 @@ func compileMeasured(src: int[], image: int[], userEnd: int, failure: int[], ana
     var cx: CompilerContext = CompilerContext {
         pos: 0, failed: 0, locals: 0, water: 0, expr_ty: 0, ret_ty: 0,
         no_struct: 0, loc_base: 0, main_idx: 0,
-        owner: -1, seq: 1, decl_async: 0, decl_pulsar: 0, decl_static: 0, decl_owner: -1, type_scope: -999999,
+        owner: -1, receiverSlot: 0, seq: 1, decl_pulsar: 0, decl_static: 0, decl_owner: -1, type_scope: -999999,
         phase: 0, error_phase: 0, error_token: -1, error_start: -1, error_end: -1, error_line: 1, error_expected: 0, error_found: 0, line: 1, user_end: userEnd,
         analysisMode: analysisMode, analysisLimit: analysis.maxDiagnostics,
         analysisErrorPhases: [], analysisErrorTokens: [], analysisErrorStarts: [], analysisErrorEnds: [], analysisErrorLines: [], analysisErrorExpected: [],

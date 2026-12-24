@@ -4,6 +4,19 @@ package mois.compiler.project
 // `import` declarations that follow it (the order the parser accepts), and
 // the first top-level `main`. Spans are byte offsets in the file; lines are
 // 1-based. Comments and whitespace between declarations are skipped.
+enum HeaderType { Struct, Class, Trait, Interface, Enum, Unknown }
+
+func headerTypeId(value: HeaderType): int {
+    return match value {
+        HeaderType.Struct -> 1,
+        HeaderType.Class -> 2,
+        HeaderType.Trait -> 3,
+        HeaderType.Interface -> 4,
+        HeaderType.Enum -> 5,
+        _ -> 0
+    }
+}
+
 class SourceHeader {
     // -1 when the file declares no package
     public var packageStart: int
@@ -200,7 +213,7 @@ class SourceHeader {
                     if wordEquals(source, start, position - start, [116, 114, 97, 105, 116]) { kind = 3 }
                     if wordEquals(source, start, position - start, [105, 110, 116, 101, 114, 102, 97, 99, 101]) { kind = 4 }
                     if wordEquals(source, start, position - start, [101, 110, 117, 109]) { kind = 5 }
-                    if kind != 0 {
+                    if kind != headerTypeId(HeaderType.Unknown) {
                         let nameStart = skipTrivia(source, position)
                         let nameEnd = identifierEnd(source, nameStart)
                         if nameEnd > nameStart {

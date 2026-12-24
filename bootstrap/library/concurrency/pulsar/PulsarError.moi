@@ -1,14 +1,27 @@
 package moilang.library.concurrency.pulsar
 import moilang.library.core.Error
+import moilang.library.concurrency.pulsar.PulsarErrorKind
 
 class PulsarError : Error {
     private var kind: int
     public constructor(value: int) { kind = value }
+
+    public method reason(): PulsarErrorKind {
+        return match kind {
+            1 -> PulsarErrorKind.Running,
+            2 -> PulsarErrorKind.Consumed,
+            3 -> PulsarErrorKind.Cancelled,
+            _ -> PulsarErrorKind.ExecutionFailure
+        }
+    }
+
     public method code(): int { return kind }
     public method message(): string {
-        if kind == 1 { return "Pulsar is still running" }
-        if kind == 2 { return "Pulsar result already consumed" }
-        if kind == 3 { return "Pulsar was cancelled" }
-        return "Pulsar execution failed"
+        return match reason() {
+            PulsarErrorKind.Running -> "Pulsar is still running",
+            PulsarErrorKind.Consumed -> "Pulsar result already consumed",
+            PulsarErrorKind.Cancelled -> "Pulsar was cancelled",
+            _ -> "Pulsar execution failed"
+        }
     }
 }

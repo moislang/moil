@@ -1,5 +1,0 @@
-package moilang.library.memory.contract
-
-trait Releasable {
-    method release(): void
-}

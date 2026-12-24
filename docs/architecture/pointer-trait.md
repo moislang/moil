@@ -64,7 +64,7 @@ moves it. Arguments are checked in evaluation order. The direct
 [The duplicate argument fixture](../../bootstrap/fixtures/memory/SoloPointerDuplicate.moi)
 checks the diagnostic at the second use.
 
-A named local implementing `Releasable` receives a release call on ordinary
+A named local implementing `moilang.library.core.Releasable` receives a release call on ordinary
 scope exit, return, break and continue, in reverse declaration order.
 A direct local move clears the source slot. Returning a named handle
 transfers it to the caller. Library release methods tolerate repeated

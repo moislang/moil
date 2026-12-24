@@ -222,14 +222,6 @@ class Flow<T> {
         source((item) -> { consumer(item); return true })
     }
 
-    /// Snapshots this traversal and schedules one isolated consumer task.
-    public method forEachAsync(consumer: func(T) -> void): void {
-        let values = toArray()
-        if values.len() == 0 { return }
-        let batch = FlowBatch<T>(values, consumer)
-        batch.run()
-    }
-
     /// Submits up to 16 isolated chunks. Returns the number submitted.
     /// Ordered stages finish before workers start. External effects may interleave.
     public method parallelForEach(workers: int, consumer: func(T) -> void): int {

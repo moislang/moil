@@ -1,0 +1,215 @@
+package example
+import moilang.library.core.Option
+import moilang.library.core.Some
+import moilang.library.core.None
+import moilang.library.core.Releasable
+import moilang.library.io.Console
+import moilang.library.memory.pointer.OrbitPointer
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+
+class TrackedResource {
+    private var counts: int[]
+    public constructor(events: int[]) { counts = events }
+    public method release(): void { counts[0] = counts[0] + 1 }
+}
+
+impl Releasable for TrackedResource {}
+
+func choose<T>(value: T, available: bool): T? {
+    if available { return Some(value) }
+    return None()
+}
+
+func hasValue<T>(item: T?): bool {
+    return match item {
+        Some(_) -> true,
+        None() -> false
+    }
+}
+
+func syntaxCases(checks: Assertions): void {
+    let present: int? = choose(42, true)
+    let missing: Option<string> = choose("unused", false)
+    let answer = match present {
+        Some(number) -> number,
+        None() -> -1
+    }
+    checks.assertEqual(42, answer)
+    checks.assertTrue(present.isNone())
+    let label = match missing {
+        None() -> "absent",
+        Some(text) -> text
+    }
+    checks.assertEqual("absent", label)
+    let absent: int? = None()
+    checks.assertTrue(absent.isNone())
+    let explicit: Option<int> = Some(42)
+    checks.assertEqual(42, explicit.valueOr(0))
+    let optionalWords: string[]? = Some(["answer"])
+    checks.assertTrue(hasValue(optionalWords))
+    checks.assertTrue(optionalWords.isSome())
+    let words: string?[] = [Some("answer"), None<string>()]
+    checks.assertEqual("answer", words[0].valueOr(""))
+    checks.assertTrue(words[1].isNone())
+    checks.assertFalse(hasValue(absent))
+}
+
+func valueCases(checks: Assertions): void {
+    let zero = Some(0)
+    let missing: Option<int> = None<int>()
+    checks.assertTrue(zero.isSome())
+    checks.assertFalse(zero.isNone())
+    checks.assertTrue(missing.isNone())
+    checks.assertFalse(missing.isSome())
+    checks.assertEqual(0, zero.valueOr(1))
+    checks.assertEqual(42, missing.valueOr(42))
+    checks.assertEqual("", Some("").valueOr("fallback"))
+    checks.assertFalse(Some(false).valueOr(true))
+    if checks.assertTrue(zero.isSome()) { checks.assertEqual(0, zero.take()) }
+    checks.assertTrue(zero.isNone())
+    checks.assertEqual(42, zero.valueOr(42))
+}
+
+func callbackCases(checks: Assertions): void {
+    let present = Some(42)
+    let absent = None<int>()
+    let calls = [0, 0]
+    checks.assertTrue(present.ifSome(n -> { calls[0] = calls[0] + n }))
+    checks.assertFalse(present.ifNone(() -> { calls[1] = calls[1] + 1 }))
+    checks.assertFalse(absent.ifSome(n -> { calls[0] = calls[0] + n }))
+    checks.assertTrue(absent.ifNone(() -> { calls[1] = calls[1] + 1 }))
+    checks.assertEqual(42, calls[0])
+    checks.assertEqual(1, calls[1])
+    checks.assertEqual(42, present.valueOr(-1))
+}
+
+func transformCases(checks: Assertions): void {
+    let present = Some(21)
+    let absent = None<int>()
+    let calls = [0]
+    let mapped: int? = present.map(n -> {
+        calls[0] = calls[0] + 1
+        return n * 2
+    })
+    checks.assertEqual(42, mapped.valueOr(-1))
+    let skipped = absent.map<int>(n -> {
+        calls[0] = calls[0] + 1
+        return n
+    })
+    checks.assertTrue(skipped.isNone())
+    let label = mapped.flatMap<string>(n -> {
+        calls[0] = calls[0] + 1
+        if n == 42 { return Some("answer") }
+        return None<string>()
+    })
+    checks.assertEqual("answer", label.valueOr(""))
+    checks.assertTrue(mapped.flatMap<string>(n -> None<string>()).isNone())
+    let untouched = absent.flatMap<string>(n -> {
+        calls[0] = calls[0] + 1
+        return Some("unexpected")
+    })
+    checks.assertTrue(untouched.isNone())
+    checks.assertEqual(2, calls[0])
+    checks.assertEqual(21, present.valueOr(-1))
+}
+
+func matchOwnership(checks: Assertions): void {
+    let owner = OrbitPointer.new(42)
+    let observer = owner.observe()
+    let answer = match observer.acquire() {
+        Some(promoted) -> promoted.read(),
+        None() -> -1
+    }
+    checks.assertEqual(42, answer)
+    checks.assertEqual(1, owner.ownerCount())
+}
+
+func matchTransfer(checks: Assertions): void {
+    let owner = OrbitPointer.new(42)
+    let observer = owner.observe()
+    if true {
+        let retained: OrbitPointer<int> = match observer.acquire() {
+            Some(promoted) -> promoted,
+            None() -> OrbitPointer.new(0)
+        }
+        if !checks.assertEqual(2, owner.ownerCount()) { return }
+        checks.assertEqual(42, retained.read())
+    }
+    checks.assertEqual(1, owner.ownerCount())
+}
+
+func matchWildcard(checks: Assertions): void {
+    let owner = OrbitPointer.new(42)
+    let observer = owner.observe()
+    let alive = match observer.acquire() {
+        Some(_) -> true,
+        None() -> false
+    }
+    checks.assertTrue(alive)
+    checks.assertEqual(1, owner.ownerCount())
+    let pending = observer.acquire()
+    let retained = match pending {
+        Some(_) -> true,
+        None() -> false
+    }
+    checks.assertTrue(retained)
+    checks.assertTrue(pending.isSome())
+    checks.assertEqual(2, owner.ownerCount())
+    pending.release()
+    checks.assertEqual(1, owner.ownerCount())
+}
+
+func cleanupCases(checks: Assertions): void {
+    let owner = OrbitPointer.new(42)
+    let observer = owner.observe()
+    if true {
+        let unused = observer.acquire()
+        checks.assertTrue(unused.isSome())
+        checks.assertEqual(2, owner.ownerCount())
+    }
+    checks.assertEqual(1, owner.ownerCount())
+    if true {
+        let pending = observer.acquire()
+        if !checks.assertTrue(pending.isSome()) { return }
+        let promoted = pending.take()
+        checks.assertTrue(pending.isNone())
+        pending.release()
+        checks.assertEqual(2, owner.ownerCount())
+        checks.assertEqual(42, promoted.read())
+    }
+    checks.assertEqual(1, owner.ownerCount())
+    owner.release()
+    let expired = observer.acquire()
+    checks.assertTrue(expired.isNone())
+    checks.assertEqual(0, observer.ownerCount())
+}
+
+func repeatedRelease(checks: Assertions): void {
+    let calls = [0]
+    if true {
+        let item = Option.owned(TrackedResource(calls))
+        checks.assertEqual(0, calls[0])
+        item.release()
+        checks.assertEqual(1, calls[0])
+        item.release()
+    }
+    checks.assertEqual(1, calls[0])
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("mix optional syntax and explicit generic types", syntaxCases)
+    suite.add("distinguish absent values from zero, false and empty text", valueCases)
+    suite.add("run only the matching callback once", callbackCases)
+    suite.add("transform present values and skip absent values", transformCases)
+    suite.add("transfer or release promoted pointer ownership", cleanupCases)
+    suite.add("release a promoted owner after its match arm", matchOwnership)
+    suite.add("transfer a match result to the receiving local", matchTransfer)
+    suite.add("release an unnamed owner after a wildcard match", matchWildcard)
+    suite.add("release an owned resource exactly once", repeatedRelease)
+    let report = suite.run()
+    for index in report.failureCount() { Console.printline(report.failureAt(index)) }
+    if !report.isSuccessful() || report.testCount() != 9 { return 1 }
+    return 42
+}

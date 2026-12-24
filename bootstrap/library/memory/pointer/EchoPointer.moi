@@ -1,9 +1,9 @@
 package moilang.library.memory.pointer
 
-import moilang.library.memory.Option
+import moilang.library.core.Option
+import moilang.library.core.Releasable
 import moilang.library.memory.contract.LocalOnly
 import moilang.library.memory.contract.Pointer
-import moilang.library.memory.contract.Releasable
 import moilang.library.memory.pointer.OrbitPointer
 
 // Local observers only. A concurrent promotion requires a different control block.
@@ -17,14 +17,9 @@ class EchoPointer<T> {
     public method ownerCount(): int { return counts[0] }
 
     public method acquire(): Option<OrbitPointer<T>> {
-        var result: OrbitPointer<T>[] = []
-        var cleanup: Releasable[] = []
-        if active && slot.len() == 1 {
-            counts[0] = counts[0] + 1
-            result.push(OrbitPointer<T>(slot, counts, true))
-            cleanup.push(result[0])
-        }
-        return Option<OrbitPointer<T>>(result, cleanup)
+        if !isAlive() { return Option<OrbitPointer<T>>() }
+        counts[0] = counts[0] + 1
+        return Option.owned(OrbitPointer<T>(slot, counts, true))
     }
 
     public method share(): EchoPointer<T> {

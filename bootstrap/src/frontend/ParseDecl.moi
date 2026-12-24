@@ -1,6 +1,9 @@
 package mois.compiler.frontend
 import mois.compiler.core
+import mois.compiler.core.declarationTokenId
 import mois.compiler.core.analysisErrorType
+import mois.compiler.core.arrayOf
+import mois.compiler.core.isArrayType
 import mois.compiler.core.clearAnalysisError
 import mois.compiler.core.fail
 import mois.compiler.core.findLocalStruct
@@ -244,7 +247,7 @@ func parseStruct(src: int[], bg: CompilerState, cx: CompilerContext): void {
                     fail(cx)
                     go = 0
                 } else {
-                    if atTok(bg, cx, 10) {
+                    if atTok(bg, cx, declarationTokenId(DeclarationToken.Public)) {
                         bump(cx)
                     }
                     if atTok(bg, cx, 11) || atTok(bg, cx, 12) {
@@ -286,6 +289,11 @@ func parseStruct(src: int[], bg: CompilerState, cx: CompilerContext): void {
     expectTok(bg, cx, 20)
 }
 
+func acceptsRestElement(element: int): bool {
+    // Nested native arrays lack a distinct representation in the type arena.
+    return element != 0 && element != -4 && isArrayType(element) == false
+}
+
 func parseParams(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): int {
     var arity = 0
     if atTok(bg, cx, 18) {
@@ -306,6 +314,19 @@ func parseParams(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): i
                 expectTok(bg, cx, 23)
                 var ty = parseType(src, bg, cx)
                 if cx.analysisMode != 0 && ty == 0 { ty = analysisErrorType() }
+                if atEllipsis(bg, cx) {
+                    if acceptsRestElement(ty) == false { fail(cx); return arity }
+                    bump(cx)
+                    bump(cx)
+                    bump(cx)
+                    let close = restTokenId(RestToken.Close)
+                    if atTok(bg, cx, close) == false && (atTok(bg, cx, restTokenId(RestToken.Separator)) == false || peekKind(bg, cx, 1) != close) {
+                        fail(cx)
+                        return arity
+                    }
+                    bg.restFunctions.push(fi)
+                    ty = arrayOf(ty)
+                }
                 bg.par_fn.push(fi)
                 bg.par_ns.push(ps)
                 bg.par_nl.push(pl)
@@ -359,14 +380,6 @@ func parseRoutine(src: int[], bg: CompilerState, cx: CompilerContext, initializi
         previous = previous + 1
     }
     bump(cx)
-    if cx.decl_async != 0 && cx.decl_pulsar != 0 {
-        fail(cx)
-        cx.error_phase = 60
-        cx.error_start = ns
-        cx.error_end = ns + nl
-        cx.error_line = bg.tl[cx.pos - 1]
-        return
-    }
     let fi = bg.fn_ns.len()
     let savedTypeScope = cx.type_scope
     if atTok(bg, cx, 30) {
@@ -376,7 +389,6 @@ func parseRoutine(src: int[], bg: CompilerState, cx: CompilerContext, initializi
     bg.fn_ns.push(ns)
     bg.fn_nl.push(nl)
     bg.fn_own.push(cx.decl_owner)
-    bg.fn_async.push(cx.decl_async)
     bg.fn_pulsar.push(cx.decl_pulsar)
     bg.fn_static.push(cx.decl_static)
     // Keep parallel tables aligned even when recovery exits this routine
@@ -444,18 +456,18 @@ func predeclareTypes(src: int[], bg: CompilerState, cx: CompilerContext): void {
     var index = 0
     while index < bg.tk.len() {
         let kind = bg.tk[index]
-        if kind == 50 && bg.processorRanges.len() > 0 {
+        if kind == declarationTokenId(DeclarationToken.Class) && bg.processorRanges.len() > 0 {
             let next = afterProcessor(bg,index)
             if next > index { index = next; continue }
         }
-        if kind == 0 { depth = 0 }
+        if kind == declarationTokenId(DeclarationToken.End) { depth = 0 }
         if depth == 0 && index + 1 < bg.tk.len() && bg.tk[index + 1] == 1 {
             var typeKind = -1
-            if kind == 8 { typeKind = 0 }
-            if kind == 50 { typeKind = 1 }
-            if kind == 52 { typeKind = 2 }
-            if kind == 51 { typeKind = 3 }
-            if kind == 65 { typeKind = 4 }
+            if kind == declarationTokenId(DeclarationToken.Struct) { typeKind = 0 }
+            if kind == declarationTokenId(DeclarationToken.Class) { typeKind = 1 }
+            if kind == declarationTokenId(DeclarationToken.Trait) { typeKind = 2 }
+            if kind == declarationTokenId(DeclarationToken.Enum) { typeKind = 3 }
+            if kind == declarationTokenId(DeclarationToken.Interface) { typeKind = 4 }
             if typeKind >= 0 {
                 let start = bg.ts[index + 1]
                 let length = bg.tn[index + 1]
@@ -486,8 +498,8 @@ func predeclareTypes(src: int[], bg: CompilerState, cx: CompilerContext): void {
                 }
             }
         }
-        if kind == 19 { depth = depth + 1 }
-        if kind == 20 { depth = depth - 1 }
+        if kind == declarationTokenId(DeclarationToken.OpenBrace) { depth = depth + 1 }
+        if kind == declarationTokenId(DeclarationToken.CloseBrace) { depth = depth - 1 }
         index = index + 1
     }
 }
@@ -586,7 +598,7 @@ func parseFileDeclarations(src: int[], bg: CompilerState, cx: CompilerContext): 
                     if atTok(bg, cx, 9) || atTok(bg, cx, 60) {
                         var modifier = origin
                         while modifier < cx.pos {
-                            if bg.tk[modifier] == 61 { bg.privateMethods.push(bg.fn_ns.len()) }
+                            if bg.tk[modifier] == declarationTokenId(DeclarationToken.Private) { bg.privateMethods.push(bg.fn_ns.len()) }
                             modifier = modifier + 1
                         }
                         parseFunc(src, bg, cx)

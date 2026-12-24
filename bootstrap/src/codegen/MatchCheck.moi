@@ -1,5 +1,7 @@
 package mois.compiler.codegen
 import mois.compiler.core
+import mois.compiler.core.syntaxKindId
+import mois.compiler.core.coreResultVariant
 import mois.compiler.core.isTypeVariable
 import mois.compiler.core.typeVariableIndex
 import mois.compiler.core.genericPhase
@@ -62,6 +64,19 @@ func matchArmsCover(src: int[], bg: CompilerState, arms: int, variant: int): int
     return 0
 }
 
+enum DeclaredType { Struct, Class, Trait, Enum, Interface, Unknown }
+
+func declaredTypeId(value: DeclaredType): int {
+    return match value {
+        DeclaredType.Struct -> 0,
+        DeclaredType.Class -> 1,
+        DeclaredType.Trait -> 2,
+        DeclaredType.Enum -> 3,
+        DeclaredType.Interface -> 4,
+        _ -> 5
+    }
+}
+
 func matchResultType(src: int[], bg: CompilerState, subjectType: int): int {
     if subjectType <= 0 || genericTypeArgCount(bg, subjectType) != 2 { return 0 }
     let result = genericTypeBase(bg, subjectType)
@@ -82,29 +97,37 @@ func matchResultPatternCase(src: int[], bg: CompilerState, pattern: int, caseNam
     return true
 }
 
-func matchResultCasesCover(src: int[], bg: CompilerState, arms: int): int {
+func matchResultCasesCover(src: int[], bg: CompilerState, arms: int, optional: bool): int {
+    var present = "Success"
+    var absent = "Failure"
+    if optional { present = "Some" absent = "None" }
     var success = 0
     var failure = 0
     var cursor = arms
     while cursor >= 0 {
         let pattern = bg.na[bg.nb[cursor]]
-        if matchResultPatternCase(src, bg, pattern, "Success") { success = 1 }
-        if matchResultPatternCase(src, bg, pattern, "Failure") { failure = 1 }
+        if matchResultPatternCase(src, bg, pattern, present) { success = 1 }
+        if matchResultPatternCase(src, bg, pattern, absent) { failure = 1 }
         cursor = bg.nc[cursor]
     }
     if success != 0 && failure != 0 { return 1 }
     return 0
 }
 
-func matchResultPatternValid(src: int[], bg: CompilerState, arms: int): int {
+func matchResultPatternValid(src: int[], bg: CompilerState, arms: int, optional: bool): int {
+    var present = "Success"
+    var absent = "Failure"
+    if optional { present = "Some" absent = "None" }
     var cursor = arms
     while cursor >= 0 {
         let pattern = bg.na[bg.nb[cursor]]
         if pattern >= 0 && bg.na[pattern] == 5 {
             let payload = bg.nd[pattern]
             let binder = payload >= 0 && (bg.na[payload] == 1 || bg.na[payload] == 4)
-            if (matchResultPatternCase(src, bg, pattern, "Success") == false &&
-                matchResultPatternCase(src, bg, pattern, "Failure") == false) || binder == false { return 0 }
+            if matchResultPatternCase(src, bg, pattern, absent) && optional {
+                if payload >= 0 { return 0 }
+            } else if binder == false || (matchResultPatternCase(src, bg, pattern, present) == false &&
+                matchResultPatternCase(src, bg, pattern, absent) == false) { return 0 }
         }
         cursor = bg.nc[cursor]
     }
@@ -131,20 +154,21 @@ func matchFail(src: int[], bg: CompilerState, cx: CompilerContext, phase: int, m
 }
 
 func matchCheckExhaustive(src: int[], bg: CompilerState, cx: CompilerContext, subjectType: int, arms: int, matchToken: int): void {
-    if cx.failed != 0 || subjectType <= 0 || arms < 0 { return }
-    if isArrayType(subjectType) { return }
-    let st = genericTypeBase(bg, subjectType)
-    if st < 0 { return }
-    if matchHasResultPattern(bg, arms) && matchResultType(src, bg, subjectType) == 0 {
+    if cx.failed != 0 || arms < 0 { return }
+    var st = -1
+    if (subjectType <= 0 || isArrayType(subjectType)) == false { st = genericTypeBase(bg, subjectType) }
+    let optional = st >= 0 && st < bg.st_kind.len() && genericTypeArgCount(bg, subjectType) == 1 && coreResultVariant(src, bg, st, "Option")
+    if matchHasResultPattern(bg, arms) && optional == false && matchResultType(src, bg, subjectType) == 0 {
         matchFail(src, bg, cx, 58, matchToken)
         return
     }
-    if matchResultType(src, bg, subjectType) > 0 {
-        if matchResultPatternValid(src, bg, arms) == 0 {
+    if st < 0 { return }
+    if optional || matchResultType(src, bg, subjectType) > 0 {
+        if matchResultPatternValid(src, bg, arms, optional) == 0 {
             matchFail(src, bg, cx, 58, matchToken)
             return
         }
-        if matchArmsCatchAll(src, bg, arms) == 0 && matchResultCasesCover(src, bg, arms) == 0 {
+        if matchArmsCatchAll(src, bg, arms) == 0 && matchResultCasesCover(src, bg, arms, optional) == 0 {
             matchFail(src, bg, cx, 57, matchToken)
         }
         return
@@ -170,6 +194,12 @@ func matchCheckExhaustive(src: int[], bg: CompilerState, cx: CompilerContext, su
 // `nameStart` is the byte offset of the called name.
 func arityMismatch(src: int[], bg: CompilerState, cx: CompilerContext, fn: int, passed: int, receiver: int, nameStart: int): int {
     if cx.failed != 0 || bg.fn_ar[fn] == passed { return 0 }
+    if containsValue(bg.restFunctions, fn) {
+        let minimum = bg.fn_ar[fn] - 1
+        if passed >= minimum { return 0 }
+        arityFail(src, cx, minimum - receiver, passed - receiver, nameStart)
+        return 1
+    }
     arityFail(src, cx, bg.fn_ar[fn] - receiver, passed - receiver, nameStart)
     return 1
 }
@@ -369,6 +399,10 @@ func checkTaskArgument(src: int[], bg: CompilerState, cx: CompilerContext, argum
 }
 
 func emitArgsChecked(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, args: int, fn: int, start: int, launch: int): void {
+    if containsValue(bg.restFunctions, fn) {
+        emitArgsCheckedForInstance(src, bg, cx, code, args, fn, start, 0, launch, 0, -1)
+        return
+    }
     let argc = consCount(bg, args)
     var i = 0
     while i < argc {
@@ -388,8 +422,15 @@ func emitArgsChecked(src: int[], bg: CompilerState, cx: CompilerContext, code: S
 }
 
 func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, args: int, fn: int, start: int, instance: int, launch: int, explicitTypes: int, call: int): int {
-    let argc = consCount(bg, args)
-    let methodScope = 0 - fn - 1
+    var argc = consCount(bg, args)
+    var methodScope = 0 - fn - 1
+    let rest = restPosition(bg, fn)
+    var operands: int[] = []
+    if rest >= 0 {
+        operands = restOperands(bg, args, rest)
+        argc = operands.len()
+        if instance == 0 && containsValue(bg.constructors, fn) { methodScope = bg.fn_own[fn] }
+    }
     var genericCount = 0
     var parameter = 0
     while parameter < bg.tp_scope.len() {
@@ -419,21 +460,42 @@ func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerConte
     }
     var i = 0
     while i < argc {
-        let arg = scopeArgAt(bg, args, i)
+        var arg = -1
+        if rest >= 0 { arg = operands[argc - 1 - i] } else { arg = scopeArgAt(bg, args, i) }
+        let extra = rest >= 0 && i >= rest
+        let spread = extra && containsValue(bg.spreadArguments, arg)
+        var declared = 0
+        if extra {
+            if i == rest { emitRestArray(code) }
+            if spread == false { stackOp(code, restOpcode(RestOperation.Duplicate)) }
+            declared = elementType(paramTypeAt(bg, fn, rest))
+        } else { declared = paramTypeAt(bg, fn, i) }
         var owner = bg.fn_own[fn]
         if owner < 0 { owner = 0 - fn - 1 }
-        let classType = substituteGenericType(bg, owner, paramTypeAt(bg, fn, i), instance)
+        let classType = substituteGenericType(bg, owner, declared, instance)
         var wanted = substituteGenericType(bg, methodScope, classType, explicitTypes)
         if explicitTypes == 0 && isCallableTypeCode(wanted) { wanted = partialSignature(bg, methodScope, wanted, keys, inferredValues) }
         var contextType = wanted
         if keys.len() > 0 { contextType = partialSignature(bg, methodScope, contextType, keys, inferredValues) }
         if useHints && hints.len() > 0 { contextType = partialSignature(bg, methodScope, contextType, hints, hintValues) }
-        contextualConstructor(src, bg, arg, contextType)
-        emitExpr(src, bg, cx, code, arg)
-        emitImplicit(src,bg,cx,code,wanted,exprStart(bg,arg))
+        if spread {
+            emitOperand(src, bg, cx, code, arg)
+            if cx.failed != 0 { return 0 }
+            emitSpread(src, bg, cx, code, exprStart(bg, arg))
+        } else {
+            contextualConstructor(src, bg, arg, contextType)
+            emitExpr(src, bg, cx, code, arg)
+            emitImplicit(src,bg,cx,code,wanted,exprStart(bg,arg))
+            if extra {
+                if captureAllowed(src, bg, cx.expr_ty) == false {
+                    typeFail(src, cx, argumentMismatchPhase(), exprStart(bg, arg))
+                    return 0
+                }
+                emitRestPush(code)
+            }
+        }
         if cx.failed != 0 { return 0 }
         // Unknown or null values cannot witness a bounded type parameter.
-        let declared = paramTypeAt(bg, fn, i)
         if cx.expr_ty == 0 && isTypeVariable(declared) && bg.tp_bound[typeVariableIndex(declared)] > 0 {
             typeFail(src, cx, 10, exprStart(bg, arg))
             return 0
@@ -443,13 +505,14 @@ func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerConte
                 typeFail(src, cx, 10, start)
                 return 0
             }
-        } else if checkArgType(src, bg, cx, wanted, cx.expr_ty, exprStart(bg, scopeArgAt(bg, args, i))) != 0 { return 0 }
+        } else if checkArgType(src, bg, cx, wanted, cx.expr_ty, exprStart(bg, arg)) != 0 { return 0 }
         if launch != 0 || bg.fn_pulsar[fn] != 0 {
-            checkTaskArgument(src, bg, cx, scopeArgAt(bg, args, i))
+            checkTaskArgument(src, bg, cx, arg)
         }
         if cx.failed != 0 { return 0 }
         i = i + 1
     }
+    if argc == rest { emitRestArray(code) }
     if explicitTypes != 0 { return explicitTypes }
     if genericCount == 0 { return 0 }
     if keys.len() < genericCount && inferReturnContext(src, bg, call, fn, instance, keys, inferredValues) == 0 {
@@ -764,7 +827,7 @@ func taskSnapshotSafe(src: int[], bg: CompilerState, ty: int): bool {
                        (reflectionWord(src, bg.impl_ns[localRule], bg.impl_nl[localRule], "LocalOnly") || reflectionWord(src, bg.impl_ns[localRule], bg.impl_nl[localRule], "Exclusive") || (endpoint == false && reflectionWord(src, bg.impl_ns[localRule], bg.impl_nl[localRule], "Releasable"))) { return false }
                     localRule = localRule + 1
                 }
-                if kind == 2 || kind == 4 {
+                if kind == declaredTypeId(DeclaredType.Trait) || kind == declaredTypeId(DeclaredType.Interface) {
                     var found = false
                     var implementation = 0
                     while implementation < bg.impl_owner.len() {
@@ -776,7 +839,7 @@ func taskSnapshotSafe(src: int[], bg: CompilerState, ty: int): bool {
                     }
                     if found == false { return false }
                 } else {
-                    if kind == 5 { return false }
+                    if kind == declaredTypeId(DeclaredType.Unknown) { return false }
                     var field = 0
                     while field < bg.fd_st.len() {
                         if bg.fd_st[field] == owner {
@@ -849,8 +912,8 @@ func checkCopyWrite(src: int[], bg: CompilerState, cx: CompilerContext, lhs: int
 
 func taskStatement(bg: CompilerState, statement: int): int {
     let kind = bg.nk[statement]
-    if kind == 20 || kind == 23 { return bg.nb[statement] }
-    if kind == 21 || kind == 36 { return bg.nc[statement] }
+    if kind == syntaxKindId(SyntaxKind.ExpressionStatement) || kind == syntaxKindId(SyntaxKind.Return) { return bg.nb[statement] }
+    if kind == syntaxKindId(SyntaxKind.Variable) || kind == syntaxKindId(SyntaxKind.Binding) { return bg.nc[statement] }
     return -1
 }
 

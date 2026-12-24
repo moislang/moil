@@ -115,7 +115,7 @@ func findLocal(src: int[], bg: CompilerState, cx: CompilerContext, s: int, n: in
         i = i - 1
     }
     // A named local takes precedence over the implicit, immutable receiver.
-    if cx.owner >= 0 && isWord(src, s, n, 4, 116, 104, 105, 115, 0, 0, 0, 0, 0, 0, 0, 0) { return 0 }
+    if cx.owner >= 0 && isWord(src, s, n, 4, 116, 104, 105, 115, 0, 0, 0, 0, 0, 0, 0, 0) { return cx.receiverSlot }
     return -1
 }
 

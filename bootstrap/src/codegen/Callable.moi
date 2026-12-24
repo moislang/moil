@@ -119,9 +119,14 @@ func emitCallable(src: int[], bg: CompilerState, cx: CompilerContext, code: Stac
     var i = item.first
     while i < item.end {
         if bg.tk[i] == 1 && bg.tk[i - 1] != 26 {
-            let slot = findLocal(src, bg, cx, bg.ts[i], bg.tn[i])
+            var slot = findLocal(src, bg, cx, bg.ts[i], bg.tn[i])
+            if slot < 0 && cx.owner >= 0 {
+                if scopeFieldIndex(src, bg, cx.owner, bg.ts[i], bg.tn[i]) >= 0 ||
+                   scopeFindMethod(src, bg, cx.owner, bg.ts[i], bg.tn[i]) >= 0 {
+                    slot = cx.receiverSlot
+                }
+            }
             if slot >= 0 && containsValue(slots, slot) == false {
-                slots.push(slot)
                 var shadow = false
                 var j = 0
                 while j < item.names.len() {
@@ -132,7 +137,10 @@ func emitCallable(src: int[], bg: CompilerState, cx: CompilerContext, code: Stac
                 if shadow == false {
                     let ty = localTypeOf(bg, cx, slot)
                     if captureAllowed(src, bg, ty) == false { typeFail(src, cx, 53, bg.ts[i]); cx.error_end = bg.ts[i] + bg.tn[i]; return }
-                    item.captures.push(i)
+                    slots.push(slot)
+                    // A single unnamed capture serves both this and implicit members.
+                    if cx.owner >= 0 && slot == cx.receiverSlot { item.captures.push(-1) }
+                    else { item.captures.push(i) }
                     item.types.push(ty)
                     stackOp(code, 8)
                     stackArg(code, slot)
@@ -149,6 +157,7 @@ func emitCallable(src: int[], bg: CompilerState, cx: CompilerContext, code: Stac
     let savedFirst = cx.firstBinding
     let savedReturn = cx.ret_ty
     let savedOwner = cx.owner
+    let savedReceiver = cx.receiverSlot
     let savedDecl = cx.decl_owner
     let savedClosure = bg.emittingClosure
     bg.emittingClosure = true
@@ -160,6 +169,7 @@ func emitCallable(src: int[], bg: CompilerState, cx: CompilerContext, code: Stac
     cx.firstBinding = savedFirst
     cx.ret_ty = savedReturn
     cx.owner = savedOwner
+    cx.receiverSlot = savedReceiver
     cx.decl_owner = savedDecl
     if cx.failed != 0 { return }
     stackOp(code, 36)
@@ -197,8 +207,7 @@ func emitCallableBody(src: int[], bg: CompilerState, cx: CompilerContext, item: 
     cx.water = 0
     cx.loc_base = bg.loc_slot.len()
     cx.ret_ty = 0
-    cx.owner = -1
-    cx.decl_owner = -1
+    if containsValue(item.captures, -1) == false { cx.owner = -1 }
     let code: StackPlan = newStackPlan()
     addLocalWith(bg, cx, 0, 0, 0, 0)
     let signature = callableSignatureIndex(item.signature)
@@ -223,7 +232,13 @@ func emitCallableBody(src: int[], bg: CompilerState, cx: CompilerContext, item: 
         i = 0
         while i < item.captures.len() {
             let p = item.captures[i]
-            let slot = addLocalWith(bg, cx, bg.ts[p], bg.tn[p], item.types[i], 0)
+            let slot = cx.locals
+            if p < 0 {
+                cx.receiverSlot = slot
+                addLocalWith(bg, cx, 0, 0, item.types[i], 0)
+            } else {
+                addLocalWith(bg, cx, bg.ts[p], bg.tn[p], item.types[i], 0)
+            }
             stackOp(code, 8)
             stackArg(code, 0)
             stackOp(code, 37)

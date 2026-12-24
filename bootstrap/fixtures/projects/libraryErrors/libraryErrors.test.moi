@@ -114,10 +114,26 @@ func applicationCases(checks: Assertions): void {
     checks.assertEqual("city", snapshot.at(1, fallback).field)
 }
 
+class ErrorObserver {
+    private var count: int = 0
+    private method record(): void { count = count + 1 }
+
+    public method observe(result: Result<int, FieldError>): int {
+        result.ifError(e -> {
+            record()
+            count = count + this.count
+        })
+        return count
+    }
+}
+
 func callbackCases(checks: Assertions): void {
     let original = FieldError("email")
     let invalid: Result<int, FieldError> = Failure(original)
     let valid: Result<int, FieldError> = Success(42)
+    let observer = ErrorObserver()
+    checks.assertEqual(0, observer.observe(valid))
+    checks.assertEqual(2, observer.observe(invalid))
     var calls: int[] = [0]
     let handled = invalid.ifError(e -> {
         calls[0] = calls[0] + 1

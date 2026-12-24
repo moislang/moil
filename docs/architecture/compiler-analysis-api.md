@@ -44,8 +44,8 @@ Token kinds are the compiler's stable lexical ids: `0` EOF, `1` identifier,
 `23` colon, `24` semicolon, `25` comma, `26` dot, `27` assignment, `28`/`29`
 equality, `30`–`33` comparisons, `34`–`38` arithmetic, `39`–`41` bitwise,
 `42` unary not, `43`/`44` logical and/or, `45`/`46` shifts, `47` break,
-`48` continue, `49` null, `50` class, `51` enum, `52` trait, `53` match,
-`54` async, `55` await, `56` pulsar, `57` for, `58` defer, `59` in,
+`48` continue, `49` retired, `50` class, `51` enum, `52` trait, `53` match,
+`54` and `55` retired, `56` pulsar, `57` for, `58` defer, `59` in,
 `60` method, `61` private, `62` arrow, `63` question mark, `64` static,
 and `65` interface.
 
@@ -106,8 +106,8 @@ still use the transitional lowering code.
 Incomplete calls and member accesses produce recovery nodes while preserving
 later valid statements. A declaration encountered inside an unclosed block
 unwinds the enclosing blocks without consuming that declaration; file parsing
-then resumes at its first token. Async/pulsar keywords are declaration boundaries
-only in modifier position. Recovery either advances the token cursor, exits at
+then resumes at its first token. `pulsar` starts a declaration only in modifier position.
+The reserved words `async`, `await`, `null` and `mut` produce MOISL1003 outside literals and comments. Recovery either advances the token cursor, exits at
 EOF, or returns to the enclosing parser at a synchronization boundary. The
 diagnostic cap limits reporting, not parsing or discovery of later declarations.
 Schema 2/3 snapshots cover UTF-8 byte offsets and one-based lines; schema 1 keeps
@@ -291,8 +291,11 @@ pending. Project-level cache and one-file reanalysis are also pending.
 The API reports the compiler's current accepted subset. Project import
 resolution and a full checked-type/symbol graph are not exposed yet. The
 in-process result stores syntax, names, and an `AnalysisTypes` preview,
-including declared types and emission-inferred local types. CLI JSON does not
-include that type object. Schema 3 and later return syntax nodes; schema 4
-adds direct identifier uses. The CLI adapter is one-shot; the direct Mois API
+including declared types and emission-inferred local types. Schema 3 returns
+syntax nodes, schema 4 adds direct identifier uses and schema 5 includes
+the inferred type tables. A trailing variadic parameter contributes one
+array to the declaration arity. For example, the local initialized by
+`collect(1, [2, 3]..., 4)` has type `int32[]` when `collect<T>` returns
+its parameter `values: T...`. The CLI adapter is one-shot. The direct Mois API
 is the intended in-process boundary for future compiler consumers. Schema
 changes require a new `schemaVersion`.

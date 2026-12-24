@@ -47,6 +47,8 @@ import mois.compiler.ir.cfgLayoutField
 import mois.compiler.ir.cfgLayoutSize
 import mois.compiler.ir.cfgOpKind
 import mois.compiler.ir.cfgOpOperand
+import mois.compiler.ir.cfgOperationId
+import mois.compiler.ir.cfgReferenceOperation
 import mois.compiler.ir.irBinaryLeft
 import mois.compiler.ir.irBinaryOp
 import mois.compiler.ir.irBinaryRight
@@ -76,6 +78,14 @@ import mois.compiler.ir.typedIrReturnBlockAt
 import mois.compiler.ir.typedIrWhileReturnBlockAt
 
 func emitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): void {
+    if containsValue(bg.spreadArguments, nd) {
+        typeFail(src, cx, argumentMismatchPhase(), exprStart(bg, nd))
+        return
+    }
+    emitOperand(src, bg, cx, code, nd)
+}
+
+func emitOperand(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): void {
     let previous = code.origin
     let before = code.kinds.len()
     if nd >= 0 { code.origin = exprStart(bg, nd) }
@@ -146,7 +156,7 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
         }
         let fn = findFunc(src, bg, bg.na[nd], bg.nb[nd])
         if fn >= 0 {
-            if bg.fn_async[fn] != 0 || bg.fn_pulsar[fn] != 0 { fail(cx); return }
+            if bg.fn_pulsar[fn] != 0 { fail(cx); return }
             emitCallable(src, bg, cx, code, namedCallable(bg, fn))
             return
         }
@@ -517,8 +527,9 @@ func emitTypedIrIntegerExpression(bg: CompilerState, cx: CompilerContext, code: 
 // CFG blocks are already typed and verified. Emit operations, then resolve
 // both forward and backward edges from block IDs to byte offsets.
 func emitCfgReference(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, op: TypedCfgOp): void {
+    let kind = cfgOpKind(op)
     let target = op.operand
-    if op.kind == 26 {
+    if kind == cfgOperationId(CfgOperation.TransferField) {
         stackOp(code, 8)
         stackArg(code, op.sourceSlot)
         stackOp(code, 8)
@@ -528,15 +539,15 @@ func emitCfgReference(src: int[], bg: CompilerState, cx: CompilerContext, code: 
         stackOp(code, 6)
         return
     }
-    if op.kind == 22 { return }
-    if op.kind == 25 {
+    if kind == cfgOperationId(CfgOperation.Upcast) { return }
+    if kind == cfgOperationId(CfgOperation.StringLiteral) {
         var bytes: int[] = []
         decodeString(src, op.start, target, bytes)
         stackOp(code, 3)
         stackArg(code, internBytes(bytes, bg))
         return
     }
-    if op.kind == 23 {
+    if kind == cfgOperationId(CfgOperation.AllocateReceiver) {
         let owner = genericTypeBase(bg, op.ty)
         let count = cfgLayoutSize(bg.objectLayouts[owner])
         var slot = 0
@@ -550,7 +561,7 @@ func emitCfgReference(src: int[], bg: CompilerState, cx: CompilerContext, code: 
         stackOp(code, 7)
         return
     }
-    if op.kind == 21 {
+    if kind == cfgOperationId(CfgOperation.VirtualCall) {
         stackOp(code, 59)
         stackArg(code, internSpan(src, bg.fn_ns[target], bg.fn_nl[target], bg))
         stackArg(code, bg.fn_ar[target])
@@ -579,60 +590,60 @@ func emitTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext, code: Stac
             let opIndex = opFirst + offset
             let kind = cfgOpKind(bg.cfg_ops[opIndex])
             let operand = cfgOpOperand(bg.cfg_ops[opIndex])
-            if kind >= 21 {
+            if kind == cfgOperationId(CfgOperation.VirtualCall) || cfgReferenceOperation(kind) || kind == cfgOperationId(CfgOperation.TransferField) {
                 emitCfgReference(src, bg, cx, code, bg.cfg_ops[opIndex])
-            } else if kind == 1 {
+            } else if kind == cfgOperationId(CfgOperation.Integer) {
                 stackOp(code, 1)
                 stackArg(code, operand)
-            } else if kind == 2 {
+            } else if kind == cfgOperationId(CfgOperation.Boolean) {
                 stackOp(code, 4)
                 stackArg(code, operand)
-            } else if kind == 3 {
+            } else if kind == cfgOperationId(CfgOperation.LoadScalar) {
                 stackOp(code, 8)
                 stackArg(code, operand)
-            } else if kind == 4 {
+            } else if kind == cfgOperationId(CfgOperation.StoreScalar) {
                 stackOp(code, 9)
                 stackArg(code, operand)
                 stackOp(code, 6)
-            } else if kind == 5 {
+            } else if kind == cfgOperationId(CfgOperation.Arithmetic) {
                 let opcode = binOp(operand)
                 if opcode < 0 { fail(cx); return }
                 stackOp(code, opcode)
-            } else if kind == 6 || kind == 16 || kind == 20 {
+            } else if kind == cfgOperationId(CfgOperation.Call) || kind == cfgOperationId(CfgOperation.ArrayCall) || kind == cfgOperationId(CfgOperation.MethodCall) {
                 stackOp(code, 33)
                 stackArg(code, operand)
                 stackArg(code, bg.fn_ar[operand])
-            } else if kind == 7 {
+            } else if kind == cfgOperationId(CfgOperation.Compare) {
                 let opcode = binOp(operand)
                 if opcode < 0 { fail(cx); return }
                 stackOp(code, opcode)
-            } else if kind == 8 {
+            } else if kind == cfgOperationId(CfgOperation.Not) {
                 stackOp(code, 18)
-            } else if kind == 9 {
+            } else if kind == cfgOperationId(CfgOperation.Array) {
                 stackOp(code, 39)
                 stackArg(code, operand)
-            } else if kind == 10 {
+            } else if kind == cfgOperationId(CfgOperation.LoadIndex) {
                 stackOp(code, 40)
-            } else if kind == 11 {
+            } else if kind == cfgOperationId(CfgOperation.StoreIndex) {
                 stackOp(code, 41)
-            } else if kind == 12 {
+            } else if kind == cfgOperationId(CfgOperation.Discard) {
                 stackOp(code, 6)
-            } else if kind == 13 {
+            } else if kind == cfgOperationId(CfgOperation.StoreReference) {
                 stackOp(code, 9)
                 stackArg(code, operand)
                 stackOp(code, 6)
-            } else if kind == 14 {
+            } else if kind == cfgOperationId(CfgOperation.BorrowLocal) {
                 stackOp(code, 8)
                 stackArg(code, operand)
-            } else if kind == 15 {
+            } else if kind == cfgOperationId(CfgOperation.Negate) {
                 stackOp(code, 17)
-            } else if kind == 17 {
+            } else if kind == cfgOperationId(CfgOperation.NewObject) {
                 let name = internSpan(src, bg.st_ns[operand], bg.st_nl[operand], bg)
                 stackOp(code, 36)
                 stackArg(code, name)
                 stackArg(code, cfgLayoutSize(bg.objectLayouts[operand]))
-            } else if kind == 18 || kind == 19 {
-                if kind == 18 { stackOp(code, 37) } else { stackOp(code, 38) }
+            } else if kind == cfgOperationId(CfgOperation.ReadField) || kind == cfgOperationId(CfgOperation.WriteField) {
+                if kind == cfgOperationId(CfgOperation.ReadField) { stackOp(code, 37) } else { stackOp(code, 38) }
                 stackArg(code, bg.fieldSlots[operand])
             } else {
                 fail(cx)
@@ -675,7 +686,7 @@ func emitTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext, code: Stac
 // The compact CFG constructor route omits the source-level checks on
 // capability construction. Keep those functions on the checked route.
 func needsCheckedConstructor(bg: CompilerState, op: TypedCfgOp): bool {
-    if op.kind != 23 { return false }
+    if cfgOpKind(op) != cfgOperationId(CfgOperation.AllocateReceiver) { return false }
     let owner = genericTypeBase(bg, op.ty)
     return owner >= 0 && owner < bg.st_ns.len() && containsValue(bg.hostModules, scopeModuleAt(bg, bg.st_ns[owner]))
 }

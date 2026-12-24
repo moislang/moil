@@ -35,7 +35,7 @@ LIBRARY_ROOT := bootstrap/library
 # The latter use interface clauses, closures and constructors unsupported by the seed.
 SEED_LIBRARY_FILES = find $(LIBRARY_ROOT) -type f -name '*.moi' \
     \( \( -path '$(LIBRARY_ROOT)/math/*' ! -path '$(LIBRARY_ROOT)/math/*/*' \) \
-    -o -path '$(LIBRARY_ROOT)/serialization/json/JsonWriter.moi' -o -path '$(LIBRARY_ROOT)/serialization/json/JsonFrame.moi' -o -path '$(LIBRARY_ROOT)/serialization/json/JsonString.moi' -o -path '$(LIBRARY_ROOT)/io/FileSystem.moi' \
+    -o -path '$(LIBRARY_ROOT)/serialization/json/JsonWriter.moi' -o -path '$(LIBRARY_ROOT)/serialization/json/JsonFrame.moi' -o -path '$(LIBRARY_ROOT)/serialization/json/JsonFrameKind.moi' -o -path '$(LIBRARY_ROOT)/serialization/json/JsonString.moi' -o -path '$(LIBRARY_ROOT)/io/FileSystem.moi' \
     -o -path '$(LIBRARY_ROOT)/text/Regex.moi' -o -path '$(LIBRARY_ROOT)/text/Utf8.moi' \
     -o -path '$(LIBRARY_ROOT)/text/utf8/Utf8Decoder.moi' -o -path '$(LIBRARY_ROOT)/text/format/DecimalDigits.moi' \
     -o -name HexDigit.moi \) -print
@@ -351,7 +351,9 @@ bootstrap-ir-coverage: bootstrap-build
 	@set -e; for source in bootstrap/fixtures/*.moi; do \
 		status=0; result=$$($(COMPILER_BUNDLE) --ir-coverage "$$source") || status=$$?; \
 		case "$$status" in \
-			0|1) printf '%s %s %s\n' "$$(basename "$$source" .moi)" "$$status" "$$result" ;; \
+			0|1) printf '%s\n' "$$result" | grep '^warning\[' >&2 || true; \
+				metrics=$$(printf '%s\n' "$$result" | grep -v '^warning\['); \
+				printf '%s %s %s\n' "$$(basename "$$source" .moi)" "$$status" "$$metrics" ;; \
 			2) continue ;; \
 			*) echo "unexpected exit $$status for $$source" >&2; exit 1 ;; \
 		esac; \
@@ -1032,7 +1034,7 @@ bootstrap-pointers: bootstrap-build
 		case "$$fixture" in ''|'#'*) continue;; esac; \
 		input=bootstrap/fixtures/memory/$$fixture.moi; prefix=$(BUILD_DIR)/$$fixture; \
 		status=0; $(COMPILER_BUNDLE) run "$$input" > "$$prefix.project.log" 2>&1 || status=$$?; \
-		{ echo 'package memory'; awk '!/^(package|import) /' bootstrap/library/memory/contract/*.moi bootstrap/library/memory/Option.moi bootstrap/library/memory/pointer/*.moi bootstrap/library/memory/Region.moi "$$input"; } > "$$prefix.unit.moi"; \
+		{ echo 'package memory'; awk '!/^(package|import) /' bootstrap/library/core/Releasable.moi bootstrap/library/memory/contract/*.moi bootstrap/library/core/Option.moi bootstrap/library/core/Some.moi bootstrap/library/core/None.moi bootstrap/library/memory/pointer/*.moi bootstrap/library/memory/Region.moi "$$input"; } > "$$prefix.unit.moi"; \
 		case "$$expected" in MOISL*) \
 			test "$$status" = 1 && grep -Fq "error[$$expected]" "$$prefix.project.log" && grep -Fq "source span $$span in " "$$prefix.project.log" || { cat "$$prefix.project.log"; exit 1; }; \
 			status=0; $(COMPILER_BUNDLE) analyze "$$prefix.unit.moi" --schema-version 2 > "$$prefix.analysis.json" || status=$$?; \

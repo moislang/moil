@@ -1,5 +1,6 @@
 package mois.compiler.analysis.result
 import mois.compiler.core
+import mois.compiler.core.syntaxKindId
 import mois.compiler.core.isTypeVariable
 import mois.compiler.core.typeVariableIndex
 import mois.compiler.core.genericInstanceIndex
@@ -253,24 +254,24 @@ class AnalysisTypes {
     private method expressionType(bg: CompilerState, nodeIndex: int): int {
         let kind = bg.nk[nodeIndex]
         if nodeIndex < bg.irExpressionTypes.len() && bg.irExpressionTypes[nodeIndex] != 0 &&
-            (kind == 7 || kind == 9 || kind == 10) { return bg.irExpressionTypes[nodeIndex] }
-        if kind == 1 {
+            (kind == syntaxKindId(SyntaxKind.Call) || kind == syntaxKindId(SyntaxKind.Index) || kind == syntaxKindId(SyntaxKind.Field)) { return bg.irExpressionTypes[nodeIndex] }
+        if kind == syntaxKindId(SyntaxKind.Integer) {
             if nodeIndex < bg.ir_integer_index.len() {
                 let irIndex = bg.ir_integer_index[nodeIndex]
                 if irIndex >= 0 { return analysisIntegerType(bg.ir_integers[irIndex]) }
             }
         }
-        if kind == 2 { return -2 }
-        if kind == 3 { return -3 }
-        if kind == 4 { return uniqueBindingType(bg.na[nodeIndex], bg.nb[nodeIndex]) }
-        if kind == 11 {
+        if kind == syntaxKindId(SyntaxKind.Boolean) { return -2 }
+        if kind == syntaxKindId(SyntaxKind.StringLiteral) { return -3 }
+        if kind == syntaxKindId(SyntaxKind.Name) { return uniqueBindingType(bg.na[nodeIndex], bg.nb[nodeIndex]) }
+        if kind == syntaxKindId(SyntaxKind.ObjectLiteral) {
             let result = structureTypeAtName(bg.na[nodeIndex], bg.nb[nodeIndex])
             if result != 0 {
                 if isGenericTypeCode(bg.nd[nodeIndex]) { return bg.nd[nodeIndex] }
                 return result
             }
         }
-        if kind == 10 {
+        if kind == syntaxKindId(SyntaxKind.Field) {
             let receiver = bg.nb[nodeIndex]
             if receiver < 0 || receiver >= expressionTypes.len() { return 0 }
             let receiverType = expressionTypes[receiver]
@@ -285,7 +286,7 @@ class AnalysisTypes {
                 field = field + 1
             }
         }
-        if kind == 7 {
+        if kind == syntaxKindId(SyntaxKind.Call) {
             let callee = bg.nb[nodeIndex]
             if callee < 0 { return 0 }
             if bg.nk[callee] == 18 {
@@ -316,11 +317,11 @@ class AnalysisTypes {
             let kind = bg.nk[nodeIndex]
             var start = -1
             var end = -1
-            if kind == 1 || kind == 2 { start = bg.nb[nodeIndex]; end = tokenEnd(bg, start) }
-            if kind == 3 || kind == 4 { start = bg.na[nodeIndex]; end = start + bg.nb[nodeIndex] }
-            if kind == 10 { start = bg.nc[nodeIndex]; end = start + bg.nd[nodeIndex] }
-            if kind == 11 { start = bg.na[nodeIndex]; end = start + bg.nb[nodeIndex] }
-            if kind == 7 {
+            if kind == syntaxKindId(SyntaxKind.Integer) || kind == syntaxKindId(SyntaxKind.Boolean) { start = bg.nb[nodeIndex]; end = tokenEnd(bg, start) }
+            if kind == syntaxKindId(SyntaxKind.StringLiteral) || kind == syntaxKindId(SyntaxKind.Name) { start = bg.na[nodeIndex]; end = start + bg.nb[nodeIndex] }
+            if kind == syntaxKindId(SyntaxKind.Field) { start = bg.nc[nodeIndex]; end = start + bg.nd[nodeIndex] }
+            if kind == syntaxKindId(SyntaxKind.ObjectLiteral) { start = bg.na[nodeIndex]; end = start + bg.nb[nodeIndex] }
+            if kind == syntaxKindId(SyntaxKind.Call) {
                 let callee = bg.nb[nodeIndex]
                 if callee >= 0 && (bg.nk[callee] == 4 || bg.nk[callee] == 18) {
                     start = bg.na[callee]

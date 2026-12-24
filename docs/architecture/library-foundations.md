@@ -68,6 +68,29 @@ The [inference project](../../bootstrap/fixtures/projects/inference/Main.moi)
 shows nested calls and a typed JSON round trip with `@Codec`,
 `let content = Json.encode(user)!` and `let decoded: User = Json.decode(content)!`.
 
+## Optional values and variadic arguments
+
+Import `moilang.library.core.Option`, `moilang.library.core.Some` and
+`moilang.library.core.None`. The suffix `T?` denotes `Option<T>`.
+Write `let count: int? = None()` or `let count = Some(0)`.
+A bare value never becomes an option implicitly. `int?[]` holds optional
+elements. `int[]?` can lack the entire array. Only a Result supports `!`.
+
+Use `ifSome`, `ifNone`, `map`, `flatMap` or `valueOr` for non-consuming access.
+A match binding `Some(value)` takes the payload. `Some(_)` checks presence
+without taking it. Handle `None()` or include a catch-all. Use
+`Option.owned(resource)` to arrange lexical cleanup of a Releasable,
+as in [optionContracts](../../bootstrap/fixtures/projects/optionContracts/optionContracts.test.moi).
+Calling `take()` requires a present value and transfers cleanup responsibility.
+
+A final parameter such as `func collect<T>(values: T...): T[] { return values }`
+receives a fresh array. The caller can mix values and spreads, for example
+`collect(1, raw..., 4, wrapped...)` where raw is `int[]` and wrapped
+is `Array<int>`. Each operand runs once in source order. Copies are shallow.
+Spreads cannot duplicate exclusive owners. Zero arguments require type
+information such as `collect<int>()`. Native nested arrays and external C
+variadic calls are outside this contract. See the [varargs tests](../../bootstrap/fixtures/projects/varargs/varargs.test.moi).
+
 ## Iteration and comparison
 
 [Deque](../../bootstrap/fixtures/projects/dequeContracts/Main.moi) reuses
@@ -227,8 +250,10 @@ required capability returns `FileError` code 5.
   several fields must agree across midnight. Use `nowWith(clock)` with a
   `WallClock` for deterministic tests. See the dateTimeNow project for
   propagation with `!` and handling with `ifError`.
-  Native Linux and Darwin read zone information from the host. The bootstrap
-  VM reports `UnsupportedPlatform` when it has no wall clock provider.
+  Native Linux and Darwin use `/etc/localtime` or a supported `TZ` name.
+  Seasonal offsets beyond the last explicit TZif transition and leap-second
+  tables are unsupported. The bootstrap VM reports `UnsupportedPlatform`
+  when it has no wall clock provider.
   Named zones, daylight-saving transitions and leap seconds are outside the contract.
 - [Cooperative cancellation](../../bootstrap/fixtures/projects/cancellationContext/Main.moi)
   uses `concurrency.context.CancellationSource.token()`, `Deadline(clock, ms)`

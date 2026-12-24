@@ -1,5 +1,9 @@
 package mois.compiler.frontend
 import mois.compiler.core
+import mois.compiler.core.typeKeyword
+import mois.compiler.core.routineKeyword
+import mois.compiler.core.visibilityModifier
+import mois.compiler.core.declarationTokenId
 import mois.compiler.core.genericPhase
 import mois.compiler.core.arrayOf
 import mois.compiler.core.callableType
@@ -52,14 +56,17 @@ func expectTok(bg: CompilerState, cx: CompilerContext, k: int): void {
 
 func analysisDeclarationStart(src: int[], bg: CompilerState, cx: CompilerContext): bool {
     let k = kindOf(bg, cx)
-    if k == 54 { return scopeModAsync(bg, cx) }
-    if k == 56 { return scopeModPulsar(bg, cx) }
-    if k == 1 && isWord(src, bg.ts[cx.pos], bg.tn[cx.pos], 4, 105, 109, 112, 108, 0, 0, 0, 0, 0, 0, 0, 0) { return true }
-    return k == 7 || k == 8 || k == 9 || k == 50 || k == 51 || k == 52 || k == 60 || k == 65 || k == 10 || k == 61 || k == 64
+    if k == declarationTokenId(DeclarationToken.Pulsar) { return scopeModPulsar(bg, cx) }
+    if k == declarationTokenId(DeclarationToken.Identifier) && isWord(src, bg.ts[cx.pos], bg.tn[cx.pos], 4, 105, 109, 112, 108, 0, 0, 0, 0, 0, 0, 0, 0) { return true }
+    return k == declarationTokenId(DeclarationToken.Import) || typeKeyword(k) || routineKeyword(k) ||
+           visibilityModifier(k) || k == declarationTokenId(DeclarationToken.Static)
 }
 
 func analysisStatementStart(k: int): bool {
-    return k == 11 || k == 12 || k == 13 || k == 14 || k == 16 || k == 19 || k == 47 || k == 48 || k == 53 || k == 57 || k == 58
+    return k == declarationTokenId(DeclarationToken.Let) || k == declarationTokenId(DeclarationToken.Var) || k == declarationTokenId(DeclarationToken.Return) ||
+           k == declarationTokenId(DeclarationToken.If) || k == declarationTokenId(DeclarationToken.While) || k == declarationTokenId(DeclarationToken.OpenBrace) ||
+           k == declarationTokenId(DeclarationToken.Break) || k == declarationTokenId(DeclarationToken.Continue) || k == declarationTokenId(DeclarationToken.Match) ||
+           k == declarationTokenId(DeclarationToken.For) || k == declarationTokenId(DeclarationToken.Defer)
 }
 
 // Stop at a boundary at the same brace depth. The caller resumes the shared
@@ -123,6 +130,22 @@ func infixBp(k: int): int {
     return 0
 }
 
+enum RestToken { Dot, Close, Separator }
+
+func restTokenId(part: RestToken): int {
+    return match part {
+        RestToken.Dot -> 26,
+        RestToken.Close -> 18,
+        _ -> 25
+    }
+}
+
+func atEllipsis(bg: CompilerState, cx: CompilerContext): bool {
+    let dot = restTokenId(RestToken.Dot)
+    if atTok(bg, cx, dot) == false || peekKind(bg, cx, 1) != dot || peekKind(bg, cx, 2) != dot { return false }
+    return bg.ts[cx.pos + 2] == bg.ts[cx.pos] + 2
+}
+
 func parseArgs(src: int[], bg: CompilerState, cx: CompilerContext): int {
     if cx.failed != 0 { return -1 }
     expectTok(bg, cx, 17)
@@ -138,6 +161,12 @@ func parseArgs(src: int[], bg: CompilerState, cx: CompilerContext): int {
             go = 0
         } else {
             let arg = parseExpr(src, bg, cx, 1)
+            if atEllipsis(bg, cx) {
+                bg.spreadArguments.push(arg)
+                bump(cx)
+                bump(cx)
+                bump(cx)
+            }
             head = node(bg, 13, 0, arg, head, -1)
             if atTok(bg, cx, 25) {
                 bump(cx)
@@ -245,14 +274,14 @@ func parseInterpolation(src: int[], bg: CompilerState, cx: CompilerContext): int
     while cx.failed == 0 {
         let token = cx.pos
         let kind = kindOf(bg, cx)
-        if kind != 66 && kind != 67 && kind != 68 { fail(cx); return -1 }
+        if kind != declarationTokenId(DeclarationToken.StringStart) && kind != declarationTokenId(DeclarationToken.StringPart) && kind != declarationTokenId(DeclarationToken.StringEnd) { fail(cx); return -1 }
         var length = bg.tn[token]
-        if kind != 68 { length = length - 1 }
+        if kind != declarationTokenId(DeclarationToken.StringEnd) { length = length - 1 }
         let part = node(bg, 3, bg.ts[token], length, -1, -1)
         if result < 0 { result = part }
         else { result = node(bg, 6, 34, result, part, token) }
         bump(cx)
-        if kind == 68 { return result }
+        if kind == declarationTokenId(DeclarationToken.StringEnd) { return result }
         let value = parseExpr(src, bg, cx, 1)
         if cx.failed != 0 { return -1 }
         let rendered = node(bg, 5, 66, value, -1, token)
@@ -397,6 +426,7 @@ func parsePostfix(src: int[], bg: CompilerState, cx: CompilerContext, lhs: int):
                 bump(cx)
                 cur = node(bg, 63, cur, -1, -1, bang)
             } else if atTok(bg, cx, 26) {
+                if atEllipsis(bg, cx) { return cur }
                 bump(cx)
                 if kindOf(bg, cx) != 1 {
                     cx.error_expected = 1
@@ -603,13 +633,7 @@ func parseType(src: int[], bg: CompilerState, cx: CompilerContext): int {
         bg.typeApplications.push(code)
         bg.typeApplications.push(s)
     }
-    if atTok(bg, cx, 21) {
-        bump(cx)
-        expectTok(bg, cx, 22)
-        code = arrayOf(code)
-    }
-    scopeTypeSuffix(bg, cx)
-    return code
+    return scopeTypeSuffix(src, bg, cx, code)
 }
 
 func parseCallableType(src: int[], bg: CompilerState, cx: CompilerContext): int {

@@ -1,7 +1,7 @@
 package moilang.library.concurrency.channel
 import moilang.library.concurrency.channel.ChannelState
 import moilang.library.concurrency.channel.ChannelCount
-import moilang.library.memory.contract.Releasable
+import moilang.library.core.Releasable
 
 class Sender<T> {
     private var state: ChannelState<T>

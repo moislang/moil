@@ -1,0 +1,139 @@
+package mois.compiler.codegen
+import mois.compiler.core
+import mois.compiler.core.containsValue
+import mois.compiler.core.elementType
+import mois.compiler.core.fail
+import mois.compiler.core.genericTypeArg
+import mois.compiler.core.genericTypeBase
+import mois.compiler.core.isArrayType
+import mois.compiler.core.isGenericTypeCode
+import mois.compiler.core.syntaxKindId
+
+func restPosition(bg: CompilerState, fn: int): int {
+    if containsValue(bg.restFunctions, fn) == false { return -1 }
+    if bg.fn_own[fn] >= 0 && bg.fn_static[fn] == 0 { return bg.fn_ar[fn] - 2 }
+    return bg.fn_ar[fn] - 1
+}
+
+func isLiteralSpread(bg: CompilerState, argument: int): bool {
+    if containsValue(bg.spreadArguments, argument) == false { return false }
+    return bg.nk[argument] == syntaxKindId(SyntaxKind.ArrayLiteral)
+}
+
+// Flatten literal spreads before checking individual arguments. Even an
+// empty literal is well-defined here and supplies no type constraint.
+func restOperands(bg: CompilerState, args: int, rest: int): int[] {
+    var operands: int[] = []
+    // Parser cons lists already store operands backwards. Read from the end
+    // to preserve source order without repeatedly traversing either list.
+    var position = consCount(bg, args)
+    var cursor = args
+    while cursor >= 0 {
+        position = position - 1
+        let argument = bg.nb[cursor]
+        if position >= rest && isLiteralSpread(bg, argument) {
+            var elements = bg.nc[argument]
+            while elements >= 0 {
+                operands.push(bg.nb[elements])
+                elements = bg.nc[elements]
+            }
+        } else { operands.push(argument) }
+        cursor = bg.nc[cursor]
+    }
+    return operands
+}
+
+// Ordinary image operations keep the rest parameter independent of the host ABI.
+enum RestOperation {
+    Integer, Drop, Duplicate, Add, Less, Jump, ExitIfFalse, Array, Index, Length, Push
+}
+
+func restOpcode(operation: RestOperation): int {
+    return match operation {
+        RestOperation.Integer -> 1,
+        RestOperation.Drop -> 6,
+        RestOperation.Duplicate -> 7,
+        RestOperation.Add -> 12,
+        RestOperation.Less -> 26,
+        RestOperation.Jump -> 30,
+        RestOperation.ExitIfFalse -> 31,
+        RestOperation.Array -> 39,
+        RestOperation.Index -> 40,
+        RestOperation.Length -> 49,
+        _ -> 50
+    }
+}
+
+func emitRestArray(code: StackPlan): void {
+    stackOp(code, restOpcode(RestOperation.Array))
+    stackArg(code, 0)
+}
+
+func emitRestPush(code: StackPlan): void {
+    stackOp(code, restOpcode(RestOperation.Push))
+    stackOp(code, restOpcode(RestOperation.Drop))
+}
+
+func emitRawSpread(code: StackPlan, target: int, source: int, index: int): void {
+    stackOp(code, restOpcode(RestOperation.Integer))
+    stackArg(code, 0)
+    emitTempStore(code, index)
+    let loop = code.kinds.len()
+    emitTempLoad(code, index)
+    emitTempLoad(code, source)
+    stackOp(code, restOpcode(RestOperation.Length))
+    stackOp(code, restOpcode(RestOperation.Less))
+    let done = emitJump(code, restOpcode(RestOperation.ExitIfFalse))
+    emitTempLoad(code, target)
+    emitTempLoad(code, source)
+    emitTempLoad(code, index)
+    stackOp(code, restOpcode(RestOperation.Index))
+    emitRestPush(code)
+    emitTempLoad(code, index)
+    stackOp(code, restOpcode(RestOperation.Integer))
+    stackArg(code, 1)
+    stackOp(code, restOpcode(RestOperation.Add))
+    emitTempStore(code, index)
+    stackOp(code, restOpcode(RestOperation.Jump))
+    stackArg(code, loop)
+    patchAt(code, done)
+}
+
+func argumentMismatchPhase(): int { return 10 }
+
+// Both operands are already evaluated. Append now so later arguments can
+// mutate the source without changing the elements already copied.
+func emitSpread(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, start: int): void {
+    let collection = cx.expr_ty
+    let raw = isArrayType(collection)
+    if raw {
+        cx.expr_ty = elementType(collection)
+    } else if isGenericTypeCode(collection) && libraryTypeNamed(src, bg, collection, "moilang.library.collections.array", "Array") {
+        cx.expr_ty = genericTypeArg(bg, collection, 0)
+    } else {
+        typeFail(src, cx, argumentMismatchPhase(), start)
+        return
+    }
+    if captureAllowed(src, bg, cx.expr_ty) == false {
+        typeFail(src, cx, argumentMismatchPhase(), start)
+        return
+    }
+    let target = cx.locals
+    let source = target + 1
+    let index = source + 1
+    if index >= 256 { fail(cx); return }
+    if cx.water <= index { cx.water = index + 1 }
+    emitTempStore(code, source)
+    emitTempStore(code, target)
+    if raw {
+        emitRawSpread(code, target, source, index)
+    } else {
+        let append = methodNamed(src, bg, genericTypeBase(bg, collection), "appendTo")
+        if append < 0 { typeFail(src, cx, argumentMismatchPhase(), start); return }
+        emitTempLoad(code, source)
+        emitTempLoad(code, target)
+        specializedCall(bg, cx, code, append, bg.fn_ar[append], 0, collection, 0, start)
+        stackOp(code, restOpcode(RestOperation.Drop))
+    }
+    emitTempLoad(code, target)
+}

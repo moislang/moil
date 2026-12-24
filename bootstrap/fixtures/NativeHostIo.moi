@@ -31,6 +31,6 @@ func main(): int {
     let second = Pair { left: 3, right: "y" }
     Console.printline(first == second)
     Console.printline([first] == [first])
-    Console.printline(null)
+    Console.printline("null")
     return bytes[1]
 }

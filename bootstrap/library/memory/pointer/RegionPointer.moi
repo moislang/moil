@@ -2,7 +2,7 @@ package moilang.library.memory.pointer
 
 import moilang.library.memory.contract.Pointer
 import moilang.library.memory.contract.Readable
-import moilang.library.memory.contract.Releasable
+import moilang.library.core.Releasable
 import moilang.library.memory.contract.Writable
 
 // A slot is never refilled after release. All views of the same slot

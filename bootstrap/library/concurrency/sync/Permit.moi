@@ -1,7 +1,7 @@
 package moilang.library.concurrency.sync
 import moilang.library.concurrency.sync.PermitPool
 import moilang.library.memory.contract.LocalOnly
-import moilang.library.memory.contract.Releasable
+import moilang.library.core.Releasable
 
 class Permit {
     private var pool: PermitPool

@@ -1,5 +1,16 @@
 package mois.compiler.project
 
+enum ListingEntry { Unspecified, File, Directory, Unknown }
+
+func listingEntryId(value: ListingEntry): int {
+    return match value {
+        ListingEntry.Unspecified -> 0,
+        ListingEntry.File -> 1,
+        ListingEntry.Directory -> 2,
+        _ -> 0
+    }
+}
+
 // Sorted views of a host listing (`read_dir`, SPEC-0003). The kernel order
 // of a listing is not deterministic, so every name list is sorted by bytes
 // here, in Mois. Name lists are flat: name bytes, then 0, for each name.
@@ -43,9 +54,9 @@ class ProjectListing {
             let name = text.slice(listing, start, end - start)
             var wanted = false
             if directories {
-                wanted = kind == 2 || (kind == 0 && isFolder(text.joinPath(folder, name), text))
+                wanted = kind == listingEntryId(ListingEntry.Directory) || (kind == listingEntryId(ListingEntry.Unspecified) && isFolder(text.joinPath(folder, name), text))
             } else if text.endsWith(name, text.moiSuffix()) && name.len() > 4 {
-                wanted = kind == 1 || (kind == 0 && text.negate(isFolder(text.joinPath(folder, name), text)))
+                wanted = kind == listingEntryId(ListingEntry.File) || (kind == listingEntryId(ListingEntry.Unspecified) && text.negate(isFolder(text.joinPath(folder, name), text)))
             }
             if wanted {
                 starts.push(start)

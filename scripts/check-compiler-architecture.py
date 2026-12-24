@@ -105,7 +105,7 @@ def main() -> None:
     functions = {}
     for source in sources:
         content = source.read_text()
-        for name in re.findall(r"^(?:(?:public|private|pulsar|async) )*func (\w+)[(<]", content, re.MULTILINE):
+        for name in re.findall(r"^(?:(?:public|private|pulsar) )*func (\w+)[(<]", content, re.MULTILINE):
             functions[content.split()[1] + "." + name] = content.split()[1]
     for source in sources:
         content = source.read_text()

@@ -1,0 +1,6 @@
+package moilang.library.core
+
+/// Named locals transfer this obligation on a move and release it on scope exit.
+trait Releasable {
+    method release(): void
+}

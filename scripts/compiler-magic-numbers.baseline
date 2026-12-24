@@ -7,8 +7,6 @@ runtime/Host.moi call callId case 10 14 15 16 17 18 19 2 20 21 22 3 5 7 9
 runtime/Host.moi call tag != 5
 runtime/Host.moi call tag == 1 1 3 4
 runtime/Host.moi readBytes pathTag != 3
-runtime/Host.moi registry kind == 66 71 76 80 82 83 85
-runtime/Host.moi transfer kind == 80 83 83 85 85 85 85
 runtime/Host.moi writeBytes bytesTag != 4
 runtime/Host.moi writeBytes pathTag != 3
 runtime/Host.moi writeText pathTag != 3
@@ -45,23 +43,16 @@ src/analysis/result/AnalysisNames.moi captureUses symbolKind == 1 2 5 6 7 8
 src/analysis/result/AnalysisNames.moi loopScope nk != 26
 src/analysis/result/AnalysisNames.moi loopScope tk != 19
 src/analysis/result/AnalysisNames.moi visibleAt symbolKind != 1 2 5 6 7 8
-src/analysis/result/AnalysisResult.moi addFailure error_phase == 1 1 10 11 12 13 14 15 17 18 19 2 2 20 21 30 31 32 33 34 35 36 37 38 39 4 40 41 42 43 44 45 48 49 5 50 51 52 53 54 55 56 57 58 59 6 60 61 62 63 64 7 7 8 9
+src/analysis/result/AnalysisResult.moi addFailure error_phase == 1 1 10 11 12 13 14 15 17 18 19 2 2 20 21 30 31 32 33 34 35 36 37 38 39 4 41 42 43 44 45 48 49 5 50 51 52 53 54 55 56 57 58 59 6 60 61 62 63 64 7 7 8 9
 src/analysis/result/AnalysisResult.moi addFailure error_token > 0
 src/analysis/result/AnalysisResult.moi addFailure error_token >= 0
 src/analysis/result/AnalysisResult.moi addFailure tk == 26
 src/analysis/result/AnalysisResult.moi capture kind = 2 5 6 7 8
 src/analysis/result/AnalysisResult.moi capture st_kind == 1 2 3 4
 src/analysis/result/AnalysisResult.moi capture symbolKinds arg 1 3 4 9
-src/analysis/result/AnalysisResult.moi declarationEnd kind != 3
-src/analysis/result/AnalysisResult.moi declarationEnd kind == 3 9
-src/analysis/result/AnalysisResult.moi declarationEnd tokenKind == 0 19 20 24 25
-src/analysis/result/AnalysisResult.moi declarationModifierStart kind == 10 54 56 61 64
 src/analysis/result/AnalysisResult.moi declarationModifierStart startToken > 0
-src/analysis/result/AnalysisResult.moi declarationStart kind == 9
-src/analysis/result/AnalysisResult.moi declarationStart tokenKind == 11 12 19 20 24 25 50 51 52 60 65 8 9
 src/analysis/result/AnalysisSyntax.moi bracedEndAfter tk == 19
 src/analysis/result/AnalysisSyntax.moi bracedEndAfterOffset token = 0
-src/analysis/result/AnalysisSyntax.moi captureNodes kind == 1 1 10 10 11 11 11 12 13 14 14 14 15 16 16 17 17 18 18 18 2 2 20 20 21 21 21 21 21 23 23 23 24 24 25 25 26 26 26 27 27 28 28 29 29 3 3 30 30 31 31 31 32 32 32 33 33 33 33 33 33 33 34 36 36 36 36 36 37 37 4 4 5 5 6 7 7 7 8 8 8 9 9 9
 src/analysis/result/AnalysisSyntax.moi closingTokenEnd openingToken < 0
 src/analysis/result/AnalysisSyntax.moi emptyBlockOpening nk == 26
 src/analysis/result/AnalysisSyntax.moi emptyBlockOpening parentKind == 24 25 29
@@ -82,10 +73,8 @@ src/analysis/result/AnalysisTypes.moi appendPrimitive ty == -1 -10 -11 -12 -2 -3
 src/analysis/result/AnalysisTypes.moi appendType ty > 0
 src/analysis/result/AnalysisTypes.moi capture nk == 21 36
 src/analysis/result/AnalysisTypes.moi capture tk == 26
-src/analysis/result/AnalysisTypes.moi captureExpressions kind == 1 10 11 2 3 4 7
 src/analysis/result/AnalysisTypes.moi captureExpressions nk == 18 4
 src/analysis/result/AnalysisTypes.moi captureScopes tk == 19 20
-src/analysis/result/AnalysisTypes.moi expressionType kind == 1 10 10 11 2 3 4 7 7 9
 src/analysis/result/AnalysisTypes.moi expressionType nk != 4
 src/analysis/result/AnalysisTypes.moi expressionType nk == 18
 src/analysis/result/AnalysisTypes.moi localType declaredType != 0
@@ -280,7 +269,6 @@ src/codegen/EmitStmt.moi contextualConstructor nk != 4 7
 src/codegen/EmitStmt.moi contextualConstructor nk == 61 61 63
 src/codegen/EmitStmt.moi contextualConstructor st_kind == 2 4
 src/codegen/EmitStmt.moi contextualConstructor tk == 23
-src/codegen/EmitStmt.moi emitCfgReference kind == 21 22 23 25 26
 src/codegen/EmitStmt.moi emitCfgReference stackOp arg 3 36 38 59 6 6 7 8 8
 src/codegen/EmitStmt.moi emitExpressionValue expr_ty = -1 -2 -2 -3 -3 -7 0 0 0
 src/codegen/EmitStmt.moi emitExpressionValue indexType != 0
@@ -311,15 +299,12 @@ src/codegen/EmitStmt.moi emitStmtAt ret_ty == 0 0
 src/codegen/EmitStmt.moi emitStmtAt stackOp arg 30 35 5 5 5 6 6 6 9 9
 src/codegen/EmitStmt.moi emitStmtAt typeFail arg 10
 src/codegen/EmitStmt.moi emitTypedCfg emitJump arg 30 30 31
-src/codegen/EmitStmt.moi emitTypedCfg kind == 1 10 11 12 13 14 15 16 17 18 18 19 2 20 3 4 5 6 7 8 9
-src/codegen/EmitStmt.moi emitTypedCfg kind >= 21
 src/codegen/EmitStmt.moi emitTypedCfg opcode < 0 0
 src/codegen/EmitStmt.moi emitTypedCfg stackOp arg 1 17 18 33 35 35 36 37 38 39 4 40 41 5 6 6 6 8 8 9 9
 src/codegen/EmitStmt.moi emitTypedIrIntegerExpression op < 0
 src/codegen/EmitStmt.moi emitTypedIrIntegerExpression stackOp arg 1 33
 src/codegen/EmitStmt.moi emitUnit error_phase < 4
 src/codegen/EmitStmt.moi emitUnit error_token = -1
-src/codegen/EmitStmt.moi needsCheckedConstructor kind != 23
 src/codegen/LegacyDispatch.moi legacyDispatchCall emitJump arg 30 31
 src/codegen/LegacyDispatch.moi legacyDispatchCall stackOp arg 1 24 33 37 52 54 8
 src/codegen/LegacyDispatch.moi legacyReload stackOp arg 8
@@ -329,9 +314,7 @@ src/codegen/LegacyDispatch.moi lowerLegacy op == 36 36 37 38 58 59 59 60 60 60
 src/codegen/LegacyDispatch.moi lowerLegacy op >= 30
 src/codegen/LegacyDispatch.moi lowerLegacy stackOp arg 1 36
 src/codegen/Macros.moi macroCheckDefinition kind = 0 1 2 3
-src/codegen/Macros.moi macroCheckDefinition kind == 0
 src/codegen/Macros.moi macroCheckDefinition tk == 12
-src/codegen/Macros.moi macroLiteral kind == 1 2 4
 src/codegen/Macros.moi macroValid kind = 4
 src/codegen/Macros.moi macroValid tk == 11 12
 src/codegen/Macros.moi validateMacros typeFail arg 62 62 62
@@ -373,8 +356,6 @@ src/codegen/MatchCheck.moi matchResultType subjectType <= 0
 src/codegen/MatchCheck.moi taskParameter nk != 4
 src/codegen/MatchCheck.moi taskResource nk != 26
 src/codegen/MatchCheck.moi taskResource nk == 3 3
-src/codegen/MatchCheck.moi taskSnapshotSafe kind == 2 4 5
-src/codegen/MatchCheck.moi taskStatement kind == 20 21 23 36
 src/codegen/MatchCheck.moi validateTaskProofs typeFail arg 35
 src/codegen/Metadata.moi emitMetadata codecOp arg 1 3 39 39 4 4
 src/codegen/Metadata.moi emitMetadata kind = 5 6
@@ -383,12 +364,11 @@ src/codegen/Metadata.moi metaFields codecOp arg 3 3 3 36 39 4 4
 src/codegen/Metadata.moi metaMarkers codecOp arg 3 39
 src/codegen/Processor.moi expandProcessors st_kind > 1
 src/codegen/Processor.moi expandProcessors typeFail arg 64 64
-src/codegen/Processor.moi processorArgument kind == 1 2 3
 src/codegen/Processor.moi processorArgument ty == -2 -3 -7
 src/codegen/Processor.moi processorMethod nk == 2 3 4
 src/codegen/Processor.moi registerProcessor tk != 1 19 50
 src/codegen/Processor.moi registerProcessor tk == 0 19 20
-src/codegen/Processor.moi runProcessor tk != 1 1 1 10 13 17 17 17 18 18 18 18 19 19 20 20 23 26 26 26 3 60
+src/codegen/Processor.moi runProcessor tk != 1 1 1 13 17 17 17 18 18 18 18 19 19 20 20 23 26 26 26 3 60
 src/codegen/Processor.moi runProcessor tk == 20 24 24
 src/codegen/Processor.moi runProcessor ty = -2 -3 -7 0
 src/codegen/Processor.moi runProcessor ty == 0
@@ -434,16 +414,13 @@ src/codegen/Reflection.moi invalidReference typeFail arg 54
 src/codegen/Reflection.moi reflectedBinding nk == 4
 src/codegen/Reflection.moi reflectedBinding token >= 0
 src/codegen/Reflection.moi reflectedSize ty == -10 -11 -2 -4 -5 -6 -7 -9
-src/codegen/Reflection.moi reflectionAnnotationToken tk == 10 61
 src/codegen/Reflection.moi reflectionAnnotationToken token = 0
 src/codegen/Reflection.moi reflectionAnnotationToken token > 0
-src/codegen/Reflection.moi reflectionList kind == 3 4 4 5 5
 src/codegen/Reflection.moi reflectionList stackOp arg 1 3 39
 src/codegen/Reflection.moi reflectionList token = -1
 src/codegen/Reflection.moi reflectionReceiver nk != 4
 src/codegen/Reflection.moi reflectionType ty < 0
 src/codegen/Reflection.moi reflectionType ty >= -12
-src/codegen/ScopeEmit.moi computedReceiver kind case 10 11 62 7 9
 src/codegen/ScopeEmit.moi emitFlowFactory typeFail arg 10
 src/codegen/ScopeEmit.moi emitInstanceMethod expr_ty = -4
 src/codegen/ScopeEmit.moi emitInstanceMethod st_kind == 2 4
@@ -458,7 +435,7 @@ src/codegen/ScopeEmit.moi releaseBindings stackOp arg 25 5 6 8 8
 src/codegen/ScopeEmit.moi releaseMethod fn_return_ty == -4
 src/codegen/ScopeEmit.moi releaseMethod ty <= 0
 src/codegen/ScopeEmit.moi releaseSource nk != 4
-src/codegen/ScopeEmit.moi scopeCallOp stackOp arg 33 54 55
+src/codegen/ScopeEmit.moi scopeCallOp stackOp arg 33 54
 src/codegen/ScopeEmit.moi scopeEmitBreak emitJump arg 30
 src/codegen/ScopeEmit.moi scopeEmitCall ck != 4
 src/codegen/ScopeEmit.moi scopeEmitCall ck == 10 18
@@ -472,7 +449,6 @@ src/codegen/ScopeEmit.moi scopeEmitCall typeFail arg 18 34 36
 src/codegen/ScopeEmit.moi scopeEmitContinue emitJump arg 30
 src/codegen/ScopeEmit.moi scopeEmitContinue stackOp arg 30
 src/codegen/ScopeEmit.moi scopeEmitCtor inferGenericType == 0
-src/codegen/ScopeEmit.moi scopeEmitCtor kind == 1 5
 src/codegen/ScopeEmit.moi scopeEmitCtor nk == 1
 src/codegen/ScopeEmit.moi scopeEmitCtor pulsarType left== 1
 src/codegen/ScopeEmit.moi scopeEmitCtor stackOp arg 36 5 6 6 7 8 9
@@ -501,17 +477,16 @@ src/codegen/ScopeMatch.moi scopeEmitErrorPropagation errorType != 0
 src/codegen/ScopeMatch.moi scopeEmitErrorPropagation errorType == -4 0
 src/codegen/ScopeMatch.moi scopeEmitErrorPropagation error_phase = 55 56
 src/codegen/ScopeMatch.moi scopeEmitErrorPropagation stackOp arg 1 35 5 5 59 59 59 6 7
-src/codegen/ScopeMatch.moi scopeEmitExpr expr_ty = 0
-src/codegen/ScopeMatch.moi scopeEmitExpr k == 10 12 15 16 17 4 63 7
+src/codegen/ScopeMatch.moi scopeEmitExpr k == 10 12 17 4 63 7
 src/codegen/ScopeMatch.moi scopeEmitExpr nk == 4
-src/codegen/ScopeMatch.moi scopeEmitExpr stackOp arg 37 38 51 8 8
+src/codegen/ScopeMatch.moi scopeEmitExpr stackOp arg 37 38 8 8
 src/codegen/ScopeMatch.moi scopeEmitFor emitJump arg 31
 src/codegen/ScopeMatch.moi scopeEmitFor itemType = 0
 src/codegen/ScopeMatch.moi scopeEmitFor nk == 8
 src/codegen/ScopeMatch.moi scopeEmitFor stackOp arg 1 1 12 26 30 40 49 6 6 6 6 8 8 8 8 8 9 9 9 9
 src/codegen/ScopeMatch.moi scopeEmitMatch expr_ty = -4
 src/codegen/ScopeMatch.moi scopeEmitMatch stackOp arg 5 52 6 9
-src/codegen/ScopeMatch.moi scopeEmitPattern stackOp arg 18 24 4 4 43 59 59 6 6 8
+src/codegen/ScopeMatch.moi scopeEmitPattern stackOp arg 18 24 4 4 43 59 6 6 8
 src/codegen/ScopeMatch.moi scopeEmitPulsar nk != 7
 src/codegen/ScopeMatch.moi scopeEmitPulsar stackOp arg 6
 src/codegen/ScopeMatch.moi scopeEmitResultPayload stackOp arg 5 59 6 8 9
@@ -556,7 +531,7 @@ src/core/Unit.moi isBoolType ty == -2
 src/core/Unit.moi recordAnalysisError error_phase < 0
 src/core/Unit.moi tokenStart token >= 0
 src/diagnostics/DiagnosticFormatter.moi reportFailure error_phase <= 64
-src/diagnostics/DiagnosticFormatter.moi reportFailure error_phase == 1 10 11 12 13 14 15 17 18 19 2 20 21 3 30 31 32 33 34 35 36 37 37 38 39 39 4 40 40 41 42 43 44 45 48 49 5 50 51 52 53 54 55 56 57 58 59 6 60 61 62 63 64 7 8 9
+src/diagnostics/DiagnosticFormatter.moi reportFailure error_phase == 1 10 11 12 13 14 15 17 18 19 2 20 21 3 30 31 32 33 34 35 36 37 37 38 39 39 4 40 41 42 43 44 45 48 49 5 50 51 52 53 54 55 56 57 58 59 6 60 61 62 63 64 7 8 9
 src/diagnostics/DiagnosticFormatter.moi reportFailure error_phase >= 41
 src/diagnostics/DiagnosticFormatter.moi reportFailure error_token >= 0 0
 src/frontend/Lex.moi isolateRuntimeTypes k == 50 51 52 65 8
@@ -566,8 +541,6 @@ src/frontend/Lex.moi lexString error_phase == 40
 src/frontend/Lex.moi lexString kind = 66 67
 src/frontend/Lex.moi lexTokens phase = 1
 src/frontend/Lex.moi qualifyRuntimeName tk == 1
-src/frontend/Parse.moi analysisDeclarationStart k == 1 10 50 51 52 54 56 60 61 64 65 7 8 9
-src/frontend/Parse.moi analysisStatementStart k == 11 12 13 14 16 19 47 48 53 57 58
 src/frontend/Parse.moi atStructLit kindOf != 19
 src/frontend/Parse.moi atStructLit nk != 18 4
 src/frontend/Parse.moi atStructLit peekKind == 23
@@ -582,15 +555,11 @@ src/frontend/Parse.moi expectTok tk = 32
 src/frontend/Parse.moi infixBp k == 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 43 44 45 46
 src/frontend/Parse.moi lambdaAhead k != 1 21 22 23 25 30 32 46
 src/frontend/Parse.moi lambdaAhead k == 18
-src/frontend/Parse.moi lambdaAhead tk == 62
 src/frontend/Parse.moi parseArgs atTok arg 18 18 25
 src/frontend/Parse.moi parseArray atTok arg 22 22 25
 src/frontend/Parse.moi parseCallableType atTok arg 18 23 25
 src/frontend/Parse.moi parseExpr k == 27 27 36
 src/frontend/Parse.moi parseExpr peekKind == 1 27
-src/frontend/Parse.moi parseInterpolation kind != 66 67 68 68
-src/frontend/Parse.moi parseInterpolation kind == 68
-src/frontend/Parse.moi parseLambda atTok arg 18 19 23 25
 src/frontend/Parse.moi parseLambda nk == 6
 src/frontend/Parse.moi parseLambda ty = 0
 src/frontend/Parse.moi parsePostfix atTok arg 1 17 21 21 23 26 30 42 50
@@ -603,7 +572,7 @@ src/frontend/Parse.moi parsePrimary op == 42
 src/frontend/Parse.moi parseStructLit atTok arg 20 25
 src/frontend/Parse.moi parseStructLit kindOf != 1
 src/frontend/Parse.moi parseStructLit kindOf == 0
-src/frontend/Parse.moi parseType atTok arg 21 30 30 39 9
+src/frontend/Parse.moi parseType atTok arg 30 30 39 9
 src/frontend/Parse.moi parseType error_phase = 43
 src/frontend/Parse.moi parseType kindOf != 1
 src/frontend/Parse.moi parseType namedType >= 0
@@ -633,7 +602,6 @@ src/frontend/ParseDecl.moi parseFileDeclarations error_phase = 44 49
 src/frontend/ParseDecl.moi parseFileDeclarations kindOf == 0
 src/frontend/ParseDecl.moi parseFileDeclarations peekKind == 30
 src/frontend/ParseDecl.moi parseFileDeclarations tk != 24
-src/frontend/ParseDecl.moi parseFileDeclarations tk == 61
 src/frontend/ParseDecl.moi parseIf atTok arg 15
 src/frontend/ParseDecl.moi parseParams atTok arg 18 18 25
 src/frontend/ParseDecl.moi parseParams kindOf != 1
@@ -641,39 +609,36 @@ src/frontend/ParseDecl.moi parseParams ty == 0
 src/frontend/ParseDecl.moi parseReturn atTok arg 20 24
 src/frontend/ParseDecl.moi parseReturn kindOf == 0
 src/frontend/ParseDecl.moi parseRoutine atTok arg 19 19 23 27 30
-src/frontend/ParseDecl.moi parseRoutine error_phase = 16 60
+src/frontend/ParseDecl.moi parseRoutine error_phase = 16
 src/frontend/ParseDecl.moi parseRoutine fn_return_ty arg 0
 src/frontend/ParseDecl.moi parseRoutine kindOf != 1
 src/frontend/ParseDecl.moi parseRoutine returnType = -4 0
 src/frontend/ParseDecl.moi parseStmtAt error_phase = 59
 src/frontend/ParseDecl.moi parseStmtAt k == 1 11 12 13 14 16 19
 src/frontend/ParseDecl.moi parseStmtAt peekKind == 57
-src/frontend/ParseDecl.moi parseStruct atTok arg 10 11 12 19 20 27
+src/frontend/ParseDecl.moi parseStruct atTok arg 11 12 19 20 27
 src/frontend/ParseDecl.moi parseStruct kindOf != 1 1
 src/frontend/ParseDecl.moi parseStruct kindOf == 0
 src/frontend/ParseDecl.moi parseStruct st_kind != 0
 src/frontend/ParseDecl.moi parseStruct st_kind arg 0
-src/frontend/ParseDecl.moi predeclareTypes kind == 0 19 20 50 50 51 52 65 8
 src/frontend/ParseDecl.moi predeclareTypes tk != 0 19 32
 src/frontend/ParseDecl.moi predeclareTypes tk == 1 25 30
 src/frontend/ParseDecl.moi predeclareTypes typeKind = -1 0 1 2 3 4
 src/frontend/ParseDecl.moi predeclareTypes typeKind >= 0
 src/frontend/ScopeParse.moi parseScopeDecl atTok arg 50 51 52 65
 src/frontend/ScopeParse.moi parseScopeDecl kindOf == 1
-src/frontend/ScopeParse.moi parseScopePrimary kindOf == 49 53 55
-src/frontend/ScopeParse.moi parseScopeStmt k == 47 48 53 56 57 58
+src/frontend/ScopeParse.moi parseScopePrimary kindOf == 53
+src/frontend/ScopeParse.moi parseScopeStmt k == 47 48 53 57 58
 src/frontend/ScopeParse.moi scopeClassContracts atTok arg 19 25
 src/frontend/ScopeParse.moi scopeClassContracts error_phase = 52
 src/frontend/ScopeParse.moi scopeClassContracts kindOf != 1
 src/frontend/ScopeParse.moi scopeClassContracts kindOf == 1
 src/frontend/ScopeParse.moi scopeContractApplication peekKind != 30
 src/frontend/ScopeParse.moi scopeFailContract error_phase = 30
-src/frontend/ScopeParse.moi scopeModAsync kindOf != 54
-src/frontend/ScopeParse.moi scopeModPulsar kindOf != 56
 src/frontend/ScopeParse.moi scopeParseArms atTok arg 20
 src/frontend/ScopeParse.moi scopeParseArms kindOf == 0
 src/frontend/ScopeParse.moi scopeParseClass kindOf != 0 1 32
-src/frontend/ScopeParse.moi scopeParseEnum atTok arg 10 20 56 60 61 9
+src/frontend/ScopeParse.moi scopeParseEnum atTok arg 20
 src/frontend/ScopeParse.moi scopeParseEnum kindOf != 1 1
 src/frontend/ScopeParse.moi scopeParseEnum kindOf == 0
 src/frontend/ScopeParse.moi scopeParseEnum st_kind != 3
@@ -698,12 +663,10 @@ src/frontend/ScopeParse.moi scopeParseTypeBody kindOf == 0 1 1
 src/frontend/ScopeParse.moi scopeParseTypeBody peekKind == 60
 src/frontend/ScopeParse.moi scopeParseTypeBody st_kind != 1
 src/frontend/ScopeParse.moi scopeParseTypeBody st_kind == 2 4
-src/frontend/ScopeParse.moi scopeParseTypeBody tk == 17 61
+src/frontend/ScopeParse.moi scopeParseTypeBody tk == 17
 src/frontend/ScopeParse.moi scopeParseTypeParameters atTok arg 23 25 30 34
 src/frontend/ScopeParse.moi scopeParseTypeParameters kindOf != 1 1 1 1 1
 src/frontend/ScopeParse.moi scopeParseTypeParameters st_kind != 2 2 4 4
-src/frontend/ScopeParse.moi scopeTakeMods atTok arg 10 61 64
-src/frontend/ScopeParse.moi scopeTypeSuffix atTok arg 63
 src/frontend/ScopeParse.moi scopeValidateImplementations error_phase = 31 32
 src/frontend/ScopeParse.moi scopeValidateImplementations st_kind != 1 2 4
 src/ir/ObjectIr.moi cfgConstructorAllowed fn_return_ty != -4
@@ -719,8 +682,6 @@ src/ir/ObjectIr.moi cfgNewObject nk == 11 18
 src/ir/ObjectIr.moi cfgObjectType st_kind != 0 1
 src/ir/ObjectIr.moi cfgTransfer nk != 4 4 4
 src/ir/ObjectIr.moi cfgTransfer nk == 10
-src/ir/ObjectIr.moi cfgVerifyObject kind == 17 19
-src/ir/ObjectIr.moi cfgVerifyReference kind == 22 23 24 25
 src/ir/ObjectIr.moi cfgVerifyReference ty != -3
 src/ir/TypedIr.moi buildTypedCfg phase = 3 3 3
 src/ir/TypedIr.moi buildTypedIr nk != 1 1 6
@@ -733,10 +694,7 @@ src/ir/TypedIr.moi cfgDirectCallTarget nk != 4
 src/ir/TypedIr.moi cfgEligibleFunction fn_return_ty == -4
 src/ir/TypedIr.moi cfgLowerArrayItems ty != -7
 src/ir/TypedIr.moi cfgLowerExpr arrayType != -27
-src/ir/TypedIr.moi cfgLowerExpr callKind = 16 6
 src/ir/TypedIr.moi cfgLowerExpr indexType != -7
-src/ir/TypedIr.moi cfgLowerExpr kind == 1 10 11 2 3 4 5 5 6 6 7 8 9
-src/ir/TypedIr.moi cfgLowerExpr loadKind = 14 3
 src/ir/TypedIr.moi cfgLowerExpr nk == 10 18 4
 src/ir/TypedIr.moi cfgLowerExpr op >= 30
 src/ir/TypedIr.moi cfgLowerExpr operandType != -1 -2 -7
@@ -744,22 +702,14 @@ src/ir/TypedIr.moi cfgLowerExpr ty == 0
 src/ir/TypedIr.moi cfgLowerExpr typedIrIntegerType == 0 0
 src/ir/TypedIr.moi cfgLowerStmt arrayType != -27
 src/ir/TypedIr.moi cfgLowerStmt indexType != -7
-src/ir/TypedIr.moi cfgLowerStmt kind == 20 21 21 23 24 25 26 36
 src/ir/TypedIr.moi cfgLowerStmt nk != 12 4
 src/ir/TypedIr.moi cfgLowerStmt nk == 10 4 9
-src/ir/TypedIr.moi cfgLowerStmt storeKind = 13 13 4 4
 src/ir/TypedIr.moi cfgLowerStmt ty != -2 -2
 src/ir/TypedIr.moi cfgLowerStmt ty > 0
 src/ir/TypedIr.moi cfgLowerStmt valueType != -7
 src/ir/TypedIr.moi cfgReferenceType ty == -3
 src/ir/TypedIr.moi cfgScalarType ty == -1 -2 -7
 src/ir/TypedIr.moi cfgVerifyFunction cfgBlockType != -2
-src/ir/TypedIr.moi cfgVerifyFunction kind != 26
-src/ir/TypedIr.moi cfgVerifyFunction kind < 1
-src/ir/TypedIr.moi cfgVerifyFunction kind <= 19
-src/ir/TypedIr.moi cfgVerifyFunction kind == 1 10 11 12 13 13 13 14 14 14 14 14 15 16 16 17 2 20 20 21 21 26 3 3 3 4 4 4 5 6 7 8 9
-src/ir/TypedIr.moi cfgVerifyFunction kind > 26
-src/ir/TypedIr.moi cfgVerifyFunction kind >= 17 22
 src/ir/TypedIr.moi cfgVerifyFunction ty != -1 -2 -2 -2 -27 -7 -7 -7
 src/ir/TypedIr.moi cfgVerifyFunction typedIrIntegerType == 0 0
 src/ir/TypedIr.moi typedIrArithmeticOperator op <= 38
@@ -805,8 +755,6 @@ src/project/ProjectCommand.moi execute targetKind != 0
 src/project/ProjectCommand.moi execute targetKind < 0
 src/project/ProjectCommand.moi execute targetKind > 0
 src/project/ProjectCommand.moi execute targetKind >= 0
-src/project/ProjectListing.moi names kind == 0 0 1 2
-src/project/SourceHeader.moi topLevelTypes kind != 0
 src/project/SourceHeader.moi topLevelTypes kind = 0 1 2 3 4 5
 src/semantic/BorrowCheck.moi arrayLiteralType ty != 0 0
 src/semantic/BorrowCheck.moi borrowAssign nk == 4 5
@@ -820,7 +768,6 @@ src/semantic/BorrowCheck.moi borrowStmt k == 12 17 20 21 23 24 25 25 26 29 30 31
 src/semantic/BorrowCheck.moi borrowStmt ty == 0 0
 src/semantic/BorrowCheck.moi borrowWalkCons nk == 21 34 36
 src/semantic/BorrowCheck.moi definitelyReturnsList nk == 34
-src/semantic/BorrowCheck.moi definitelyReturnsStmt kind == 23 24 26
 src/semantic/BorrowCheck.moi exclusiveArgument nk != 4
 src/semantic/BorrowCheck.moi isObjectType st_kind == 3
 src/semantic/BorrowCheck.moi isObjectType ty <= 0

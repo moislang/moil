@@ -1,32 +1,56 @@
 package moilang.library.runtime.process
 
 import moilang.library.core.Error
+import moilang.library.runtime.process.ProcessErrorKind
 
 /// Errors never include argument contents or environment values.
 class ProcessError {
     private var kind: int
 
     public constructor(reason: int) { kind = reason }
-    public method missing(): bool { return kind == 2 }
-    public method endOfInput(): bool { return kind == 3 }
+    public method reason(): ProcessErrorKind {
+        return match kind {
+            1 -> ProcessErrorKind.InvalidName,
+            2 -> ProcessErrorKind.Missing,
+            3 -> ProcessErrorKind.EndOfInput,
+            4 -> ProcessErrorKind.ReadFailure,
+            5 -> ProcessErrorKind.Unavailable,
+            6 -> ProcessErrorKind.InvalidUtf8,
+            7 -> ProcessErrorKind.WriteFailure,
+            8 -> ProcessErrorKind.InvalidExitStatus,
+            9 -> ProcessErrorKind.SharedEnvironment,
+            10 -> ProcessErrorKind.InvalidCommand,
+            11 -> ProcessErrorKind.LaunchFailure,
+            12 -> ProcessErrorKind.Signalled,
+            _ -> ProcessErrorKind.Unknown
+        }
+    }
+
+    public method missing(): bool {
+        return match reason() { ProcessErrorKind.Missing -> true, _ -> false }
+    }
+
+    public method endOfInput(): bool {
+        return match reason() { ProcessErrorKind.EndOfInput -> true, _ -> false }
+    }
 }
 
 impl Error for ProcessError {
     public method code(): int { return kind }
     public method message(): string {
-        return match kind {
-            1 -> "invalid environment variable name",
-            2 -> "argument or environment variable absent",
-            3 -> "end of standard input",
-            4 -> "standard input read failed",
-            5 -> "operation unavailable on this host",
-            6 -> "invalid UTF-8",
-            7 -> "standard stream write failed",
-            8 -> "exit status outside 0 through 255",
-            9 -> "environment is shared with workers",
-            10 -> "invalid program path or argument list",
-            11 -> "cannot launch or wait for program",
-            12 -> "program terminated by signal",
+        return match reason() {
+            ProcessErrorKind.InvalidName -> "invalid environment variable name",
+            ProcessErrorKind.Missing -> "argument or environment variable absent",
+            ProcessErrorKind.EndOfInput -> "end of standard input",
+            ProcessErrorKind.ReadFailure -> "standard input read failed",
+            ProcessErrorKind.Unavailable -> "operation unavailable on this host",
+            ProcessErrorKind.InvalidUtf8 -> "invalid UTF-8",
+            ProcessErrorKind.WriteFailure -> "standard stream write failed",
+            ProcessErrorKind.InvalidExitStatus -> "exit status outside 0 through 255",
+            ProcessErrorKind.SharedEnvironment -> "environment is shared with workers",
+            ProcessErrorKind.InvalidCommand -> "invalid program path or argument list",
+            ProcessErrorKind.LaunchFailure -> "cannot launch or wait for program",
+            ProcessErrorKind.Signalled -> "program terminated by signal",
             _ -> "unknown process error"
         }
     }

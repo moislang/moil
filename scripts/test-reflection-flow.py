@@ -106,7 +106,7 @@ class Secret { public var name: string = "invalid" }
 impl LocalOnly for Secret {}
 func main(): int {
     let secret = Secret()
-    Flow.from(["a"]).forEachAsync((s) -> { secret.name = s })
+    Flow.from(["a"]).parallelForEach(1, (s) -> { secret.name = s })
     return 0
 }
 """
@@ -116,7 +116,7 @@ func main(): int {
         (references.replace("user::name", "user::missing"), 4038),
         (references.replace("key.get(user)", 'key.get("wrong")'), 4007),
         (unsafe, 5003),
-        (unsafe.replace('Flow.from(["a"]).forEachAsync((s) -> { secret.name = s })',
+        (unsafe.replace('Flow.from(["a"]).parallelForEach(1, (s) -> { secret.name = s })',
                         'Flow.from([secret]).parallelForEach(2, (s) -> { s.name = "x" })'), 5003),
     ]:
         invalid.write_text(program)
