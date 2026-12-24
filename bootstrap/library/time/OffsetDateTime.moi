@@ -5,11 +5,16 @@ import moilang.library.core.Failure
 import moilang.library.math.integer.Integers
 import moilang.library.time.CalendarError
 import moilang.library.time.CalendarReason
+import moilang.library.time.ClockError
+import moilang.library.time.ClockErrorKind
+import moilang.library.time.ClockReading
 import moilang.library.time.Duration
 import moilang.library.time.Instant
 import moilang.library.time.LocalDate
 import moilang.library.time.LocalTime
 import moilang.library.time.LocalDateTime
+import moilang.library.time.SystemClock
+import moilang.library.time.WallClock
 import moilang.library.time.timezone.ZoneOffset
 
 /// A wall time and its fixed UTC offset. There are no daylight-saving rules.
@@ -25,6 +30,23 @@ class OffsetDateTime {
     public method local(): LocalDateTime { return civil }
     public method offset(): ZoneOffset { return zone }
     public method isValid(): bool { return this.civil.isValid() && this.zone.isValid() }
+
+    /// Use the local offset in force at the sampled instant.
+    public static method now(): Result<OffsetDateTime, ClockError> {
+        return OffsetDateTime.nowWith(SystemClock())
+    }
+
+    /// A single reading supplies all civil fields, including the offset.
+    public static method nowWith(clock: WallClock): Result<OffsetDateTime, ClockError> {
+        let sample = clock.read()!
+        let offset = sample.offset()
+        if !offset.isValid() { return Failure(ClockError(ClockErrorKind.InvalidOffset)) }
+        let projected = OffsetDateTime.fromInstant(sample.instant(), offset)
+        return match projected {
+            Success(value) -> Success<OffsetDateTime>(value),
+            Failure(error) -> Failure<ClockError>(ClockError(ClockErrorKind.OutOfRange))
+        }
+    }
 
     public method toInstant(): Result<Instant, CalendarError> {
         if !this.zone.isValid() { return Failure(CalendarError.fromReason(CalendarReason.InvalidOffset)) }

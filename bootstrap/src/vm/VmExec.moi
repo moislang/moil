@@ -15,6 +15,7 @@ import mois.compiler.runtime.stderrWrite
 import mois.compiler.runtime.stdinChecked
 import mois.compiler.runtime.stdoutWrite
 import mois.compiler.runtime.textBytes
+import mois.compiler.runtime.wallClock
 
 // Frame limit equal to SN_VM_FRAMES_MAX of the reference runtime.
 func vmFrameLimit(): int {
@@ -162,8 +163,12 @@ func vmRuntimeCall(vm: VmState, callId: int): void {
         if vm.failed == 0 { vmPush(vm, 3, vmNewStringFrom(vm, bytesText(bytes), bytes, 0, bytes.len())) }
         return
     }
-    if callId >= 15 && callId <= 22 && argumentTag == 3 {
+    if ((callId >= 15 && callId <= 22) || callId == wallClockCallId()) && argumentTag == 3 {
         let input = vm.strings[argumentValue]
+        if callId == wallClockCallId() {
+            vmPush(vm, 4, vmBytesArray(vm, wallClock(input)))
+            return
+        }
         let result = match callId {
             15 -> readChecked(input),
             16 -> fileStat(input),

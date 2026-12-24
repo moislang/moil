@@ -2,6 +2,14 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-24 - Local civil time ([#173](https://github.com/moislang/moil/issues/173))
+
+The Moi dateTimeNow contract returned 42 on the Windows bootstrap VM
+(injected readings and unavailable host) and on emulated native Linux ARM64
+with UTC, America/Sao_Paulo, Asia/Kathmandu and Pacific/Kiritimati.
+The native suite reported zero live blocks and 67,552 peak bytes.
+Darwin ARM64 assembly was assembled only.
+
 ## 2026-12-24 - Inference and typed error contracts
 
 Working tree based on `31b528b`. All issue links below track incremental

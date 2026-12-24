@@ -1,0 +1,129 @@
+package mois.runtime
+
+// Offset lookup for Unix targets, including static Linux executables with
+// no libc. TZif data is borrowed for a single call. Keep byte-order and
+// bounds checks here, outside the clock and calendar APIs.
+class RuntimeZone {
+    private static method signed(address: int, width: int): int {
+        var value = Primitive.loadByte(address)
+        if value >= 128 { value = value - 256 }
+        var i = 1
+        while i < width {
+            value = value * 256 + Primitive.loadByte(address + i)
+            i = i + 1
+        }
+        return value
+    }
+
+    // TZif header and payload lengths. Every count is validated before any
+    // variable-length field is read. Leap-aware timescales are not POSIX.
+    private static method blockSize(header: int, length: int, width: int): int {
+        if length < 44 || Primitive.loadByte(header) != 84 || Primitive.loadByte(header + 1) != 90 ||
+           Primitive.loadByte(header + 2) != 105 || Primitive.loadByte(header + 3) != 102 { return 0 }
+        let utc = RuntimeZone.signed(header + 20, 4)
+        let standard = RuntimeZone.signed(header + 24, 4)
+        let leaps = RuntimeZone.signed(header + 28, 4)
+        let times = RuntimeZone.signed(header + 32, 4)
+        let records = RuntimeZone.signed(header + 36, 4)
+        let chars = RuntimeZone.signed(header + 40, 4)
+        if times < 0 || records < 1 || records > 256 || chars < 1 { return 0 }
+        if (utc != 0 && utc != records) || (standard != 0 && standard != records) { return 0 }
+        if leaps != 0 { return -1 }
+        let size = 44 + times * (width + 1) + records * 6 + chars + standard + utc
+        if size > length { return 0 }
+        return size
+    }
+
+    private static method lookup(data: int, seconds: int, result: int): int {
+        var length = Text.byteCount(data)
+        var header = data + 8
+        var width = 4
+        var size = RuntimeZone.blockSize(header, length, width)
+        if size < 0 { return RuntimeClock.unsupported() }
+        if size == 0 { return RuntimeClock.readFailure() }
+        let version = Primitive.loadByte(header + 4)
+        if version != 0 {
+            if version < 50 || version > 52 { return RuntimeClock.unsupported() }
+            // Versions 2 through 4 contain a second, 64-bit transition table.
+            header = header + size
+            length = length - size
+            width = 8
+            size = RuntimeZone.blockSize(header, length, width)
+            if size < 0 { return RuntimeClock.unsupported() }
+            if size == 0 || Primitive.loadByte(header + 4) != version { return RuntimeClock.readFailure() }
+            if length < size + 2 || Primitive.loadByte(header + size) != 10 ||
+               Primitive.loadByte(header + length - 1) != 10 { return RuntimeClock.readFailure() }
+        }
+        let count = RuntimeZone.signed(header + 32, 4)
+        let records = RuntimeZone.signed(header + 36, 4)
+        let times = header + 44
+        let indices = times + count * width
+        var first = 0
+        var last = count
+        while first < last {
+            let mid = (first + last) / 2
+            if RuntimeZone.signed(times + mid * width, width) <= seconds {
+                first = mid + 1
+            } else { last = mid }
+        }
+        // Do not extrapolate seasonal offsets beyond the explicit table.
+        if first == count {
+            var i = size
+            while i < length {
+                if Primitive.loadByte(header + i) == 44 { return RuntimeClock.unsupported() }
+                i = i + 1
+            }
+        }
+        var selected = 0
+        if first != 0 { selected = Primitive.loadByte(indices + first - 1) }
+        if selected >= records { return RuntimeClock.readFailure() }
+        let record = indices + count + selected * 6
+        Primitive.store(result, RuntimeZone.signed(record, 4))
+        return 0
+    }
+
+    private static method fromFile(path: int, seconds: int, result: int): int {
+        let data = Host.readZone(path)
+        if data == 0 { return RuntimeClock.unavailable() }
+        let status = RuntimeZone.lookup(data, seconds, result)
+        Heap.free(data)
+        return status
+    }
+
+    private static method validName(name: int): bool {
+        let length = Text.byteCount(name)
+        if length == 0 || length > 255 { return false }
+        var i = 0
+        var separator = true
+        while i < length {
+            let byte = Primitive.loadByte(name + 8 + i)
+            let letter = (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122)
+            let digit = byte >= 48 && byte <= 57
+            if byte == 47 {
+                if separator { return false }
+                separator = true
+            } else {
+                if !letter && !digit && byte != 95 && byte != 43 && byte != 45 { return false }
+                separator = false
+            }
+            i = i + 1
+        }
+        return !separator
+    }
+
+    public static method resolve(zone: int, seconds: int, result: int): int {
+        if zone == 0 { return RuntimeZone.fromFile(Runtime.address("/etc/localtime"), seconds, result) }
+        // Explicit UTC works even on minimal hosts without zoneinfo files.
+        if Text.byteCount(zone) == 0 || Text.equal(zone, Runtime.address("UTC")) ||
+           Text.equal(zone, Runtime.address("UTC0")) || Text.equal(zone, Runtime.address("GMT")) ||
+           Text.equal(zone, Runtime.address("GMT0")) || Text.equal(zone, Runtime.address("Etc/UTC")) {
+            Primitive.store(result, 0)
+            return 0
+        }
+        if !RuntimeZone.validName(zone) { return RuntimeClock.unsupported() }
+        let path = Text.concat(Runtime.address("/usr/share/zoneinfo/"), zone)
+        let status = RuntimeZone.fromFile(path, seconds, result)
+        Heap.free(path)
+        return status
+    }
+}

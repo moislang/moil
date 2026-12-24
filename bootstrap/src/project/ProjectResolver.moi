@@ -370,6 +370,7 @@ class ProjectResolver {
                    (text.same(packageName.bytes(), textBytes("moilang.library.serialization")) && text.same(filename, textBytes("Codec.moi"))) ||
                    (text.same(packageName.bytes(), textBytes("moilang.library.net.http")) && text.same(filename, textBytes("HttpSockets.moi"))) ||
                    (text.same(packageName.bytes(), textBytes("moilang.library.runtime.files")) && text.same(filename, textBytes("CheckedFiles.moi"))) ||
+                   (text.same(packageName.bytes(), textBytes("moilang.library.time")) && text.same(filename, textBytes("SystemClock.moi"))) ||
                    (text.same(packageName.bytes(), textBytes("moilang.library.runtime.process")) && text.same(filename, textBytes("CheckedProcess.moi"))) {
                     scope.hostModules.push(position)
                 }

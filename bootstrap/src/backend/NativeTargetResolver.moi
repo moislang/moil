@@ -11,6 +11,8 @@ class AssemblyRequest {
 
 // The driver converts each argument once, before matching command words.
 class NativeTargetResolver {
+    public method darwinArm64(): int { return 1 }
+
     private method equalsAscii(actual: int[], expected: int[]): bool {
         if actual.len() != expected.len() { return false }
         var index = 0

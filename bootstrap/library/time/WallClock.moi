@@ -1,0 +1,9 @@
+package moilang.library.time
+import moilang.library.core.Result
+import moilang.library.time.ClockError
+import moilang.library.time.ClockReading
+
+/// A fallible civil clock. The offset and instant must be sampled together.
+interface WallClock {
+    method read(): Result<ClockReading, ClockError>;
+}

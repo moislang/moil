@@ -31,6 +31,10 @@ public func stderrWrite(value: string): int[] { return [5] }
 public func envChange(value: string): int[] { return [5] }
 public func runProgram(value: string): int[] { return [5] }
 
+// The predecessor has no wall clock. Report UnsupportedPlatform rather
+// than interpreting a missing sample as the Unix epoch.
+public func wallClock(request: string): int[] { return [5] }
+
 // Only the transitional executor lacks byte conversion. The bootstrap
 // launcher supplies a private scratch directory for this invocation.
 func seedTextPath(): string {

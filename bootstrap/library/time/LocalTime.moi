@@ -4,6 +4,10 @@ import moilang.library.core.Success
 import moilang.library.core.Failure
 import moilang.library.time.CalendarError
 import moilang.library.time.CalendarReason
+import moilang.library.time.ClockError
+import moilang.library.time.LocalDateTime
+import moilang.library.time.SystemClock
+import moilang.library.time.WallClock
 
 /// Local wall time with millisecond precision. Leap seconds are excluded.
 class LocalTime {
@@ -24,6 +28,16 @@ class LocalTime {
     public method millisecond(): int { return ms }
     public method isValid(): bool {
         return h >= 0 && h < 24 && m >= 0 && m < 60 && s >= 0 && s < 60 && ms >= 0 && ms < 1000
+    }
+
+    /// Read the time of day in the host's local time zone.
+    public static method now(): Result<LocalTime, ClockError> {
+        return LocalTime.nowWith(SystemClock())
+    }
+
+    public static method nowWith(clock: WallClock): Result<LocalTime, ClockError> {
+        let value = LocalDateTime.nowWith(clock)!
+        return Success<LocalTime>(value.time())
     }
 
     public method millisecondsOfDay(): Result<int, CalendarError> {

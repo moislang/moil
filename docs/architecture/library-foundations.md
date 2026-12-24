@@ -221,6 +221,14 @@ required capability returns `FileError` code 5.
   a wall time. `OffsetDateTime.fromInstant(value, offset)` and `toInstant()`
   use a fixed `time.timezone.ZoneOffset` in minutes east of UTC (−1080 to
   1080). The calendar range applies after shifting into local time.
+- `LocalDate.now()`, `LocalTime.now()`, `LocalDateTime.now()` and
+  `OffsetDateTime.now()` return `Result<T, ClockError>`. Each call samples
+  the instant and its local offset together. Read one offset date-time if
+  several fields must agree across midnight. Use `nowWith(clock)` with a
+  `WallClock` for deterministic tests. See the dateTimeNow project for
+  propagation with `!` and handling with `ifError`.
+  Native Linux and Darwin read zone information from the host. The bootstrap
+  VM reports `UnsupportedPlatform` when it has no wall clock provider.
   Named zones, daylight-saving transitions and leap seconds are outside the contract.
 - [Cooperative cancellation](../../bootstrap/fixtures/projects/cancellationContext/Main.moi)
   uses `concurrency.context.CancellationSource.token()`, `Deadline(clock, ms)`

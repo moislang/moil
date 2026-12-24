@@ -65,7 +65,7 @@ class NativeBackend {
             let codeStart = offset + 12
             let role = roles.roleOf(functionIndex)
             if roles.needsStub(role) {
-                boundary.nativeStub(output, functionIndex, role, symbolPrefix, targetKind)
+                boundary.nativeStub(output, functionIndex, role, symbolPrefix, targetKind, roles)
             } else {
                 let instructions = NativeInstructionEmitter(functionIndex, localCount, roles.isRuntime(functionIndex))
                 let failed = translateFunction(image, output, stack, values, instructions, arity, codeStart, codeLength)

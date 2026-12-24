@@ -46,6 +46,11 @@ class System {
         return -38
     }
 
+    // Optional role 33. Write a native timespec for one CLOCK_REALTIME sample.
+    public static method realtime(result: int): int {
+        return -38
+    }
+
     // Optional role 31. Earlier bootstrap stages keep this unavailable body.
     public static method registry(operation: int, first: int, second: int, third: int): int {
         return -38

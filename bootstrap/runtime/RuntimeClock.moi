@@ -1,0 +1,50 @@
+package mois.runtime
+
+// Wire contract shared with the library. Keep time_t inside the LP64
+// runtime and expose only bounded UTC day, second, millisecond and offset.
+class RuntimeClock {
+    public static method callNumber(): int { return 38 }
+    public static method unavailable(): int { return 1 }
+    public static method readFailure(): int { return 2 }
+    public static method invalidOffset(): int { return 3 }
+    public static method outOfRange(): int { return 4 }
+    public static method unsupported(): int { return 5 }
+
+    // The first two words of scratch are the original timespec. The last
+    // holds the zone offset in seconds, calculated for that same instant.
+    private static method read(zone: int, scratch: int, fields: int): int {
+        let status = System.realtime(scratch)
+        if status == -38 { return RuntimeClock.unsupported() }
+        if status != 0 { return RuntimeClock.readFailure() }
+        let seconds = Primitive.load(scratch)
+        let nanos = Primitive.load(scratch + 8)
+        if nanos < 0 || nanos >= 1000000000 { return RuntimeClock.readFailure() }
+        var day = seconds / 86400
+        var second = seconds % 86400
+        if second < 0 {
+            day = day - 1
+            second = second + 86400
+        }
+        if day < -2147483647 - 1 || day > 2147483647 { return RuntimeClock.outOfRange() }
+        let result = RuntimeZone.resolve(zone, seconds, scratch + 16)
+        if result != 0 { return result }
+        let offset = Primitive.load(scratch + 16)
+        if offset % 60 != 0 || offset < -64800 || offset > 64800 {
+            return RuntimeClock.invalidOffset()
+        }
+        Container.append(fields, 1, day)
+        Container.append(fields, 1, second)
+        Container.append(fields, 1, nanos / 1000 / 1000)
+        Container.append(fields, 1, offset / 60)
+        return 0
+    }
+
+    public static method sample(zone: int): int {
+        let scratch = Heap.allocate(24)
+        let fields = Container.newArray(5)
+        let status = RuntimeClock.read(zone, scratch, fields)
+        Heap.free(scratch)
+        Container.append(fields, 1, status)
+        return fields
+    }
+}

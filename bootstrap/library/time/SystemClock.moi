@@ -1,0 +1,45 @@
+package moilang.library.time
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.time.ClockError
+import moilang.library.time.ClockErrorKind
+import moilang.library.time.ClockReading
+import moilang.library.time.Instant
+import moilang.library.time.WallClock
+import moilang.library.time.timezone.ZoneOffset
+
+/// Host wall time can jump in either direction. Use MonotonicClock for intervals.
+class SystemClock : WallClock {
+    public constructor() {}
+
+    public method read(): Result<ClockReading, ClockError> {
+        return SystemClock.decode(wallClock(""))
+    }
+
+    private static method failure(status: int): ClockError {
+        return match status {
+            1 -> ClockError(ClockErrorKind.Unavailable),
+            3 -> ClockError(ClockErrorKind.InvalidOffset),
+            4 -> ClockError(ClockErrorKind.OutOfRange),
+            5 -> ClockError(ClockErrorKind.UnsupportedPlatform),
+            _ -> ClockError(ClockErrorKind.ReadFailure)
+        }
+    }
+
+    /// Decode [UTC epoch day, UTC second of day, millisecond, minutes east, 0]
+    /// or a single failure status. An unknown status is a failed read.
+    public static method decode(raw: int[]): Result<ClockReading, ClockError> {
+        if raw.len() == 1 { return Failure(SystemClock.failure(raw[0])) }
+        if raw.len() != 5 { return Failure(ClockError(ClockErrorKind.ReadFailure)) }
+        if raw[4] != 0 || raw[1] < 0 || raw[1] >= 86400 || raw[2] < 0 || raw[2] >= 1000 {
+            return Failure(ClockError(ClockErrorKind.ReadFailure))
+        }
+        let zone = ZoneOffset(raw[3])
+        if !zone.isValid() { return Failure(ClockError(ClockErrorKind.InvalidOffset)) }
+        // Widen before multiplying. Every signed 32-bit day fits in int64 milliseconds.
+        let day: int64 = raw[0]
+        let instant = Instant(day * 86400000 + raw[1] * 1000 + raw[2])
+        return Success<ClockReading>(ClockReading(instant, zone))
+    }
+}

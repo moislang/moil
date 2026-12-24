@@ -1,0 +1,138 @@
+package example
+
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.io.Console
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+import moilang.library.time.ClockError
+import moilang.library.time.ClockErrorKind
+import moilang.library.time.ClockReading
+import moilang.library.time.Instant
+import moilang.library.time.LocalDate
+import moilang.library.time.LocalTime
+import moilang.library.time.LocalDateTime
+import moilang.library.time.OffsetDateTime
+import moilang.library.time.SystemClock
+import moilang.library.time.WallClock
+import moilang.library.time.timezone.ZoneOffset
+
+class ClockProbe : WallClock {
+    public var reads: int = 0
+    public var sample: Result<ClockReading, ClockError>
+
+    public constructor(initial: Result<ClockReading, ClockError>) { sample = initial }
+    public method read(): Result<ClockReading, ClockError> {
+        reads = reads + 1
+        return sample
+    }
+}
+
+func reading(instant: Instant, minutes: int): Result<ClockReading, ClockError> {
+    return Success(ClockReading(instant, ZoneOffset(minutes)))
+}
+
+func projections(checks: Assertions): void {
+    let source = ClockProbe(reading(Instant(-1), 330))
+    let missingDate = LocalDate(0, 0, 0)
+    let missingTime = LocalTime(-1, 0, 0, 0)
+    let missing = LocalDateTime(missingDate, missingTime)
+    let date = LocalDate.nowWith(source).valueOr(missingDate)
+    checks.assertEqual(1, source.reads)
+    checks.assertEqual(1970, date.year())
+    checks.assertEqual(1, date.month())
+    checks.assertEqual(1, date.day())
+    let time = LocalTime.nowWith(source).valueOr(missingTime)
+    checks.assertEqual(2, source.reads)
+    checks.assertEqual(5, time.hour())
+    checks.assertEqual(29, time.minute())
+    checks.assertEqual(59, time.second())
+    checks.assertEqual(999, time.millisecond())
+
+    // The same instant crosses midnight when the provider changes offset.
+    source.sample = reading(Instant(-1), -180)
+    let civil = LocalDateTime.nowWith(source).valueOr(missing)
+    checks.assertEqual(3, source.reads)
+    checks.assertEqual(1969, civil.date().year())
+    checks.assertEqual(12, civil.date().month())
+    checks.assertEqual(31, civil.date().day())
+    checks.assertEqual(20, civil.time().hour())
+    let stamp = OffsetDateTime.nowWith(source).valueOr(OffsetDateTime(missing, ZoneOffset(0)))
+    checks.assertEqual(4, source.reads)
+    checks.assertEqual(-180, stamp.offset().totalMinutes())
+    checks.assertEqual(20, stamp.local().time().hour())
+    checks.assertTrue(stamp.toInstant().valueOr(Instant(0)).unixMilliseconds() == -1)
+}
+
+func propagation(checks: Assertions): void {
+    let source = ClockProbe(Failure(ClockError(ClockErrorKind.Unavailable)))
+    checks.assertFailureCode(1, LocalDate.nowWith(source))
+    checks.assertFailureCode(1, LocalTime.nowWith(source))
+    checks.assertFailureCode(1, LocalDateTime.nowWith(source))
+    checks.assertFailureWhere(OffsetDateTime.nowWith(source), e -> e.reason() == ClockErrorKind.Unavailable)
+    checks.assertEqual(4, source.reads)
+    source.sample = reading(Instant(0), -1081)
+    checks.assertFailureCode(3, OffsetDateTime.nowWith(source))
+    source.sample = reading(Instant(0), 1081)
+    checks.assertFailureCode(3, LocalTime.nowWith(source))
+    let last = OffsetDateTime(LocalDateTime(LocalDate(9999, 12, 31), LocalTime(23, 59, 59, 999)), ZoneOffset(0))
+    source.sample = reading(last.toInstant().valueOr(Instant(0)), 1)
+    checks.assertFailureCode(4, LocalDate.nowWith(source))
+}
+
+func decoding(checks: Assertions): void {
+    let missing = ClockReading(Instant(0), ZoneOffset(0))
+    let before = SystemClock.decode([-1, 86399, 999, -1080, 0]).valueOr(missing)
+    checks.assertTrue(before.instant().unixMilliseconds() == -1)
+    checks.assertEqual(-1080, before.offset().totalMinutes())
+    let after = SystemClock.decode([1, 0, 0, 1080, 0]).valueOr(missing)
+    checks.assertTrue(after.instant().unixMilliseconds() == 86400000)
+    checks.assertEqual(1080, after.offset().totalMinutes())
+    checks.assertFailureCode(2, SystemClock.decode([]))
+    checks.assertFailureCode(2, SystemClock.decode([0, 0, 0, 0]))
+    checks.assertFailureCode(2, SystemClock.decode([0, -1, 0, 0, 0]))
+    checks.assertFailureCode(2, SystemClock.decode([0, 86400, 0, 0, 0]))
+    checks.assertFailureCode(2, SystemClock.decode([0, 0, -1, 0, 0]))
+    checks.assertFailureCode(2, SystemClock.decode([0, 0, 1000, 0, 0]))
+    checks.assertFailureCode(3, SystemClock.decode([0, 0, 0, 1081, 0]))
+    checks.assertFailureCode(2, SystemClock.decode([0, 0, 0, 0, 5]))
+    checks.assertFailureCode(2, SystemClock.decode([99]))
+    for status in [1, 2, 3, 4, 5] {
+        checks.assertFailureCode(status, SystemClock.decode([status]))
+    }
+}
+
+func hostClock(checks: Assertions): void {
+    let host = SystemClock().read()
+    if !host.isSuccess() {
+        checks.assertFailureWhere(host, e -> e.reason() == ClockErrorKind.UnsupportedPlatform)
+        checks.assertFailureCode(5, LocalDate.now())
+        checks.assertFailureCode(5, LocalTime.now())
+        checks.assertFailureCode(5, LocalDateTime.now())
+        checks.assertFailureCode(5, OffsetDateTime.now())
+        return
+    }
+    // Independent calls can straddle midnight or an offset transition.
+    let date = LocalDate(0, 0, 0)
+    let time = LocalTime(-1, 0, 0, 0)
+    let civil = LocalDateTime(date, time)
+    checks.assertTrue(LocalDate.now().valueOr(date).isValid())
+    checks.assertTrue(LocalTime.now().valueOr(time).isValid())
+    checks.assertTrue(LocalDateTime.now().valueOr(civil).isValid())
+    let stamp = OffsetDateTime.now().valueOr(OffsetDateTime(civil, ZoneOffset(0)))
+    checks.assertTrue(stamp.isValid())
+    checks.assertTrue(stamp.toInstant().isSuccess())
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("one sample per civil projection", projections)
+    suite.add("provider errors and calendar limits", propagation)
+    suite.add("validated clock readings", decoding)
+    suite.add("host clock or explicit unsupported error", hostClock)
+    let report = suite.run()
+    for index in report.failureCount() { Console.printline(report.failureAt(index)) }
+    if !report.isSuccessful() || report.testCount() != 4 { return 1 }
+    return 42
+}

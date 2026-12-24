@@ -277,18 +277,12 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
         stackOp(code, 57)
         stackArg(code, conversion)
         stackArg(code, 1)
+        // Checked host operations return a payload and a trailing status.
         cx.expr_ty = match conversion {
-            10 -> arrayOf(-7),
+            11 -> -3,
+            14 -> -3,
             12 -> -2,
-            15 -> arrayOf(-7),
-            16 -> arrayOf(-7),
-            17 -> arrayOf(-7),
-            18 -> arrayOf(-7),
-            19 -> arrayOf(-7),
-            20 -> arrayOf(-7),
-            21 -> arrayOf(-7),
-            22 -> arrayOf(-7),
-            _ -> -3
+            _ -> arrayOf(-7)
         }
         return
     }

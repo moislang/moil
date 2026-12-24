@@ -81,11 +81,14 @@ func codeU32(data: int[], offset: int): int {
         data[offset + 2] * 65536 + data[offset + 3] * 16777216
 }
 
+func wallClockCallId(): int { return 38 }
+
 // Host ABI. Return -1 for unknown calls, including gaps in the ID space.
 func imageRuntimeArity(callId: int): int {
     if callId == 1 || callId == 6 || callId == 13 || callId == 23 ||
        callId == 29 || callId == 32 || callId == 33 { return 0 }
     if callId == 4 { return 2 }
+    if callId == wallClockCallId() { return 1 }
     if callId >= 1 && callId <= 37 { return 1 }
     return -1
 }

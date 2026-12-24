@@ -75,6 +75,7 @@ def main():
             if len(entry) > 1:
                 check(image(entry[:-1]), valid=False)
         check(image(instruction(30, 0xFFFFFFFB)))  # A branch back to itself.
+        check(image(instruction(57, 38, 1) + ret))
         check(image(instruction(53, 1, 8) + ret, arity=8))
         check(image(instruction(53, 1, 9) + ret, arity=9), valid=False)
         check(image(b""), valid=False)
@@ -82,7 +83,7 @@ def main():
         for bad in (b"\x3d", b"\xff", b"\x04\x02", b"\x2d\x02",
                     instruction(3, 1), instruction(8, 1), instruction(30, 0xFFFFFFFC),
                     instruction(32, 1), instruction(33, 2, 0), instruction(33, 0, 1),
-                    instruction(36, 1, 0), instruction(57, 38, 1), instruction(57, 4, 1),
+                    instruction(36, 1, 0), instruction(57, 39, 1), instruction(57, 38, 0), instruction(57, 4, 1),
                     instruction(59, 0, 0), instruction(60, 1, 1)):
             check(image(bad + ret), valid=False)
     print("VM image operand, branch, call and rejection checks passed")

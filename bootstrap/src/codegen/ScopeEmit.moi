@@ -359,6 +359,7 @@ func scopeEmitCtor(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
 
 // Host conversions use one borrowed argument and return an owned copy.
 func hostBuiltinId(src: int[], s: int, n: int): int {
+    if reflectionWord(src, s, n, "wallClock") { return 38 }
     if isWord(src, s, n, 9, 101, 110, 118, 67, 104, 97, 110, 103, 101, 0, 0, 0) { return 21 }
     if isWord(src, s, n, 10, 114, 117, 110, 80, 114, 111, 103, 114, 97, 109, 0, 0) { return 22 }
     if isWord(src, s, n, 10, 101, 110, 118, 67, 104, 101, 99, 107, 101, 100, 0, 0) { return 17 }

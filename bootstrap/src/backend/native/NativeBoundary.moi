@@ -6,10 +6,10 @@ import mois.compiler.backend
 // routine, string constants and the state block. This is the only generated
 // code that calls libSystem.
 class NativeBoundary {
-    // Stub for native role 0..13. On entry argument i of n is at
+    // Stub for primitive and system roles. On entry argument i of n is at
     // [sp + 16 * (n - 1 - i)]; system stubs build a frame first, so the same
     // argument is at [x29 + 16 + 16 * (n - 1 - i)].
-    public method nativeStub(output: NativeAssembly, functionIndex: int, role: int, symbolPrefix: string, targetKind: int): void {
+    public method nativeStub(output: NativeAssembly, functionIndex: int, role: int, symbolPrefix: string, targetKind: int, roles: NativeRoles): void {
         output.directive(".p2align 2")
         output.label(output.symbol(functionIndex))
         if role == 0 {
@@ -37,13 +37,35 @@ class NativeBoundary {
                 output.line("b Lmois_worker_failed")
                 output.label("Lmois_process_exit")
             }
-            if role == 32 {
+            if role == roles.realtimeRole() {
+                realtimeStub(output, targetKind)
+            } else if role == 32 {
                 metadataStub(output, targetKind)
             } else if role == 31 {
                 registryStub(output, targetKind)
             } else if targetKind != 1 { linuxSystemStub(output, role) } else { systemStub(output, role, symbolPrefix) }
             return
         }
+        output.line("ret")
+    }
+
+    // clock_gettime(CLOCK_REALTIME, timespec*). All supported LP64 targets
+    // use clock ID zero and two signed 64-bit words in the result.
+    private method realtimeStub(output: NativeAssembly, targetKind: int): void {
+        let resolver = NativeTargetResolver()
+        output.line("stp x29, x30, [sp, #-16]!")
+        output.line("mov x29, sp")
+        output.line("mov x0, #0")
+        output.line("ldr x1, [x29, #16]")
+        if targetKind == resolver.darwinArm64() {
+            output.line("bl _clock_gettime")
+            output.line("sxtw x0, w0")
+        } else {
+            output.line("mov x8, #113")
+            output.line("svc #0")
+        }
+        output.line("mov x1, #1")
+        output.line("ldp x29, x30, [sp], #16")
         output.line("ret")
     }
 

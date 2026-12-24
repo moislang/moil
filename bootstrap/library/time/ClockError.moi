@@ -1,0 +1,32 @@
+package moilang.library.time
+import moilang.library.core.Error
+import moilang.library.time.ClockErrorKind
+
+/// Stable clock status codes, independent of enum declaration order.
+class ClockError : Error {
+    private var kind: ClockErrorKind
+
+    public constructor(reason: ClockErrorKind) { kind = reason }
+
+    public method reason(): ClockErrorKind { return kind }
+
+    public method code(): int {
+        return match kind {
+            ClockErrorKind.Unavailable -> 1,
+            ClockErrorKind.ReadFailure -> 2,
+            ClockErrorKind.InvalidOffset -> 3,
+            ClockErrorKind.OutOfRange -> 4,
+            ClockErrorKind.UnsupportedPlatform -> 5
+        }
+    }
+
+    public method message(): string {
+        return match kind {
+            ClockErrorKind.Unavailable -> "wall clock unavailable",
+            ClockErrorKind.ReadFailure -> "invalid or incomplete wall clock reading",
+            ClockErrorKind.InvalidOffset -> "invalid local UTC offset",
+            ClockErrorKind.OutOfRange -> "local date outside years 1 through 9999",
+            ClockErrorKind.UnsupportedPlatform -> "wall clock unsupported on this target"
+        }
+    }
+}

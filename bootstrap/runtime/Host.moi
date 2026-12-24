@@ -66,6 +66,16 @@ class Host {
         return data
     }
 
+    // Only trusted zoneinfo roots reach this call. A short or oversized
+    // file is invalid and the bounded reader never exposes partial data.
+    public static method readZone(path: int): int {
+        let fd = Host.openPath(path, 0, 0)
+        if fd < 0 { return 0 }
+        let bytes = Host.readBounded(fd, 32768, false)
+        if System.close(fd) < 0 { Primitive.store(bytes, 0) }
+        return bytes
+    }
+
     private static method option(vector: int, index: int, value: string): void {
         Primitive.store(vector + index * 8, Text.toC(Runtime.address(value)))
     }
@@ -720,6 +730,12 @@ class Host {
         }
         if callId == 13 { return Primitive.tagged(3, Host.readLine(false)) }
         if tag == 3 {
+            if callId == RuntimeClock.callNumber() {
+                let zone = Host.findVariable(Runtime.address("TZ"))
+                let reading = RuntimeClock.sample(zone)
+                if zone != 0 { Heap.free(zone) }
+                return Primitive.tagged(4, reading)
+            }
             return match callId {
                 2 -> Host.existsResult(payload),
                 3 -> Host.textResult(payload),

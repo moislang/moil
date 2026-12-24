@@ -4,7 +4,11 @@ import moilang.library.core.Success
 import moilang.library.core.Failure
 import moilang.library.time.CalendarError
 import moilang.library.time.CalendarReason
+import moilang.library.time.ClockError
 import moilang.library.time.Gregorian
+import moilang.library.time.LocalDateTime
+import moilang.library.time.SystemClock
+import moilang.library.time.WallClock
 
 /// Calendar date without a time zone. A directly constructed instance must
 /// pass isValid() before conversion. Invalid dates never silently roll over.
@@ -18,6 +22,16 @@ class LocalDate {
     public method month(): int { return m }
     public method day(): int { return d }
     public method isValid(): bool { return d >= 1 && d <= Gregorian().daysInMonth(y, m) }
+
+    /// Read the date in the host's local time zone.
+    public static method now(): Result<LocalDate, ClockError> {
+        return LocalDate.nowWith(SystemClock())
+    }
+
+    public static method nowWith(clock: WallClock): Result<LocalDate, ClockError> {
+        let value = LocalDateTime.nowWith(clock)!
+        return Success<LocalDate>(value.date())
+    }
 
     public method epochDay(): Result<int, CalendarError> {
         if !isValid() { return Failure(CalendarError.fromReason(CalendarReason.InvalidDate)) }

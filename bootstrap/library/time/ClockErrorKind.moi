@@ -1,0 +1,9 @@
+package moilang.library.time
+
+enum ClockErrorKind {
+    Unavailable,
+    ReadFailure,
+    InvalidOffset,
+    OutOfRange,
+    UnsupportedPlatform
+}

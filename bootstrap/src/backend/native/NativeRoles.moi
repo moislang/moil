@@ -18,7 +18,9 @@ class NativeRoles {
     public var runtimeFunction: int[]
 
     public method count(): int { return 31 }
+    public method realtimeRole(): int { return 33 }
     public method needsStub(role: int): bool {
+        if role == realtimeRole() { return true }
         return match role {
             31 -> true,
             32 -> true,
@@ -104,6 +106,8 @@ class NativeRoles {
         addName(names, [83,121,115,116,101,109,46,114,101,103,105,115,116,114,121])
         // 32: System.metadata (optional on older runtime snapshots)
         addName(names, [83,121,115,116,101,109,46,109,101,116,97,100,97,116,97])
+        // 33: System.realtime (optional on older runtime snapshots)
+        addName(names, [83,121,115,116,101,109,46,114,101,97,108,116,105,109,101])
         return names
     }
 
@@ -128,6 +132,9 @@ class NativeRoles {
         addName(names, [86, 97, 108, 117, 101])
         // Host
         addName(names, [72, 111, 115, 116])
+        // RuntimeClock and RuntimeZone
+        addName(names, [82,117,110,116,105,109,101,67,108,111,99,107])
+        addName(names, [82,117,110,116,105,109,101,90,111,110,101])
         return names
     }
 

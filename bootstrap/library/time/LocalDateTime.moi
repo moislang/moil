@@ -1,6 +1,12 @@
 package moilang.library.time
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.time.ClockError
 import moilang.library.time.LocalDate
 import moilang.library.time.LocalTime
+import moilang.library.time.OffsetDateTime
+import moilang.library.time.SystemClock
+import moilang.library.time.WallClock
 
 /// A civil date and time. Conversion to an instant requires an explicit offset.
 class LocalDateTime {
@@ -15,4 +21,14 @@ class LocalDateTime {
     public method date(): LocalDate { return day }
     public method time(): LocalTime { return wall }
     public method isValid(): bool { return this.day.isValid() && this.wall.isValid() }
+
+    /// Read the host's local date and time together.
+    public static method now(): Result<LocalDateTime, ClockError> {
+        return LocalDateTime.nowWith(SystemClock())
+    }
+
+    public static method nowWith(clock: WallClock): Result<LocalDateTime, ClockError> {
+        let value = OffsetDateTime.nowWith(clock)!
+        return Success<LocalDateTime>(value.local())
+    }
 }

@@ -4,7 +4,7 @@ The review used `738c479`. Counting tracked `.moi` files under
 `bootstrap/library` gives 131 files across 23 top-level domains there,
 and 150 across 24 domains at `31b528b`. The latter already included
 `concurrency`, typed codecs, HTTP sockets and the reactor. Counts measure
-source layout. The current working tree has 240 files in 27 domains.
+source layout. The current working tree has 245 files in 27 domains.
 Public behavior is tracked by the [consumer projects](../../bootstrap/fixtures/projects)
 and [qualification evidence](evidence.md).
 
@@ -22,7 +22,7 @@ implemented contract to examples.
 | I/O and host | Byte streams, checked files, process and environment APIs | Block contracts, buffering, resumable copy, lexical paths, directory metadata and names | Seekable file streams, watchers, signals, permission and error parity on every host |
 | Testing | Assertions | Named tests, per-run summaries, exact filtering and injected-clock benchmarks | CLI discovery, annotations, coverage, property and concurrency harnesses |
 | Numbers | Decimal, wide integers | Checked integer arithmetic and 32-bit bit operations | Floating point across IR, VM and native, decimal contexts, arbitrary precision and statistics |
-| Time | Interval and monotonic clock | Millisecond instants, durations, wall-clock interface, Gregorian dates, times and fixed offsets | System clock providers, named zones and calendar formatting |
+| Time | Interval and monotonic clock | Millisecond instants, durations, wall-clock interface, Gregorian dates, times, fixed offsets and checked local now() | Additional platform providers, named zones and calendar formatting |
 | Encoding and serialization | Hex, CSV, JSON tokens and typed codecs | Dynamic navigation with `Json.parse`, shared integer and scalar handling, Base64 and fixed-width binary fields | Streaming codecs, XML and further formats |
 | Concurrency | Pulsar, supervised groups, channels, semaphores, locks and conditions | Local cancellation, contexts and monotonic deadlines | Cross-task propagation, atomics, scheduler and shared ownership qualification |
 | Network | Address, URI, HTTP models, server sockets and readiness polling | Narrow readiness contract for the HTTP reactor | General TCP client, UDP, DNS, HTTP client, TLS providers and WebSocket |
