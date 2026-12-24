@@ -3,7 +3,7 @@ package memory
 import moilang.library.memory.pointer.EchoPointer
 import moilang.library.memory.pointer.OrbitPointer
 
-func process(value: EchoPointer<int>): unit {}
+func process(value: EchoPointer<int>): void {}
 
 func main(): int {
     let owner = OrbitPointer.new(42)

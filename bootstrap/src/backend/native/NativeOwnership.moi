@@ -21,7 +21,7 @@ class NativeOwnership {
     public var targetDepths: int[]
 
     // Starts the model for one function body.
-    public method begin(instrumented: bool): unit {
+    public method begin(instrumented: bool): void {
         counting = 0
         if instrumented { counting = 1 }
         depth = 0
@@ -50,7 +50,7 @@ class NativeOwnership {
         return "x8"
     }
 
-    public method pushSlot(origin: int): unit {
+    public method pushSlot(origin: int): void {
         if depth == slots.len() {
             slots.push(NativeSlot(origin))
         } else {
@@ -61,7 +61,7 @@ class NativeOwnership {
 
     // The seed cannot call a method on an array element, so slots are read
     // and written through methods that take the slot as a typed parameter.
-    private method setOrigin(slot: NativeSlot, value: int): unit {
+    private method setOrigin(slot: NativeSlot, value: int): void {
         slot.origin = value
     }
 
@@ -81,13 +81,13 @@ class NativeOwnership {
         return originOf(slots[index])
     }
 
-    public method own(fromTop: int): unit {
+    public method own(fromTop: int): void {
         let index = depth - 1 - fromTop
         if index >= 0 { setOrigin(slots[index], -1) }
     }
 
     // Skips the count operation unless tag is 3..5 and the block is counted.
-    private method countedHeader(output: NativeAssembly, payload: string, tag: string, skip: string): unit {
+    private method countedHeader(output: NativeAssembly, payload: string, tag: string, skip: string): void {
         output.line("sub x9, " + tag + ", #3")
         output.line("cmp x9, #2")
         output.line("b.hi " + skip)
@@ -96,7 +96,7 @@ class NativeOwnership {
     }
 
     // Adds an owner to the value in (payload, tag); scratch x9, x10.
-    public method retain(output: NativeAssembly, payload: string, tag: string): unit {
+    public method retain(output: NativeAssembly, payload: string, tag: string): void {
         if counting == 0 { return }
         let skip = output.newLabel()
         countedHeader(output, payload, tag, skip)
@@ -107,7 +107,7 @@ class NativeOwnership {
 
     // Removes an owner; at zero calls Ownership.destroy(tag, payload), which
     // clobbers x0-x15. Values needed afterwards must live in stash registers.
-    public method release(output: NativeAssembly, payload: string, tag: string): unit {
+    public method release(output: NativeAssembly, payload: string, tag: string): void {
         if counting == 0 { return }
         let skip = output.newLabel()
         countedHeader(output, payload, tag, skip)
@@ -121,12 +121,12 @@ class NativeOwnership {
         output.label(skip)
     }
 
-    public method releaseIfOwned(output: NativeAssembly, origin: int, payload: string, tag: string): unit {
+    public method releaseIfOwned(output: NativeAssembly, origin: int, payload: string, tag: string): void {
         if origin < 0 { release(output, payload, tag) }
     }
 
     // Turns the borrow at fromTop into an owner.
-    public method upgrade(output: NativeAssembly, fromTop: int): unit {
+    public method upgrade(output: NativeAssembly, fromTop: int): void {
         if origin(fromTop) < 0 { return }
         own(fromTop)
         if counting == 0 { return }
@@ -135,7 +135,7 @@ class NativeOwnership {
         retain(output, "x0", "x1")
     }
 
-    public method upgradeRange(output: NativeAssembly, first: int, count: int): unit {
+    public method upgradeRange(output: NativeAssembly, first: int, count: int): void {
         var fromTop = first
         while fromTop < first + count {
             upgrade(output, fromTop)
@@ -143,12 +143,12 @@ class NativeOwnership {
         }
     }
 
-    public method upgradeAll(output: NativeAssembly): unit {
+    public method upgradeAll(output: NativeAssembly): void {
         upgradeRange(output, 0, depth)
     }
 
     // Before local `slot` is overwritten, borrows of it must own their value.
-    public method upgradeOrigin(output: NativeAssembly, slot: int): unit {
+    public method upgradeOrigin(output: NativeAssembly, slot: int): void {
         var fromTop = 0
         while fromTop < depth {
             if origin(fromTop) == slot { upgrade(output, fromTop) }
@@ -157,7 +157,7 @@ class NativeOwnership {
     }
 
     // POP (6) and every other drop of the top slot.
-    public method dropTop(output: NativeAssembly): unit {
+    public method dropTop(output: NativeAssembly): void {
         let source = popSlot()
         if source < 0 && counting != 0 {
             output.popPair("x0", "x1")
@@ -168,7 +168,7 @@ class NativeOwnership {
     }
 
     // Jump targets of the current function, as code offsets.
-    public method collectTargets(image: NativeImage, codeStart: int, codeLength: int): unit {
+    public method collectTargets(image: NativeImage, codeStart: int, codeLength: int): void {
         var targets: int[] = []
         var offsets: int[] = []
         var depths: int[] = []
@@ -196,7 +196,7 @@ class NativeOwnership {
     }
 
     // Records the stack depth that a jump carries to its target.
-    public method recordJump(target: int): unit {
+    public method recordJump(target: int): void {
         targetOffsets.push(target)
         targetDepths.push(depth)
     }
@@ -213,7 +213,7 @@ class NativeOwnership {
     // At a jump target every slot is an owner on every incoming edge, so the
     // model agrees on all paths. Code after an unconditional transfer that
     // is not a target is unreachable; it starts with an empty stack.
-    public method enter(output: NativeAssembly, offset: int): unit {
+    public method enter(output: NativeAssembly, offset: int): void {
         if isTarget(offset) {
             if reachable != 0 {
                 upgradeAll(output)
@@ -231,7 +231,7 @@ class NativeOwnership {
         reachable = 1
     }
 
-    public method stop(): unit {
+    public method stop(): void {
         reachable = 0
     }
 }

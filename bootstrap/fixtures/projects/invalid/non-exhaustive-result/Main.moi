@@ -10,6 +10,6 @@ func inspect(value: Result<int, HexError>): int {
     }
 }
 
-func load(): Result<int, HexError> { return Success<int, HexError>(42) }
+func load(): Result<int, HexError> { return Success<int, void>(42) }
 
 func main(): int { return inspect(load()) }

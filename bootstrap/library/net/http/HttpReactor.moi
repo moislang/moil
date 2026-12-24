@@ -1,0 +1,81 @@
+package moilang.library.net.http
+import moilang.library.net.http.HttpSockets
+
+/// A single Pulsar owns the queue and all descriptors. The handler runs on
+/// this Pulsar and borrows a ready connection for one turn. Return 1 to read,
+/// 2 to resume a partial write, 0 to close, or -1 to stop the reactor.
+class HttpReactor {
+    public pulsar method serve(port: int, backlog: int, capacity: int, idleMs: int, handler: func(HttpSockets, int) -> int): void {
+        if capacity < 1 || capacity > 65535 || idleMs < 1 { return }
+        let listener = HttpSockets()
+        let queue = HttpSockets()
+        if listener.listen(port, backlog) != 0 || queue.openQueue() != 0 { return }
+        if queue.watch(listener, 0, false, false) != 0 { return }
+
+        var sockets: HttpSockets[] = []
+        var writing: bool[] = []
+        var deferred: int[] = []
+        var free: int[] = []
+        var i = 0
+        while i < capacity {
+            sockets.push(HttpSockets())
+            writing.push(false)
+            deferred.push(0)
+            free.push(capacity - i - 1)
+            i = i + 1
+        }
+        var running = true
+        while running {
+            let count = queue.poll(idleMs)
+            if count <= 0 && count != -4 { break }
+            i = 0
+            while i < count && running {
+                let slot = queue.tokenAt(i) - 1
+                if slot == -1 {
+                    // Limit accept work per turn so active requests can drain.
+                    var budget = 32
+                    while budget > 0 {
+                        if free.len() == 0 {
+                            let excess = HttpSockets()
+                            if excess.accept(listener) == 0 { excess.close() }
+                            break
+                        }
+                        let next = free.pop()
+                        let status = sockets[next].accept(listener)
+                        if status != 0 {
+                            free.push(next)
+                            if status != -11 && status != -4 { running = false }
+                            break
+                        }
+                        writing[next] = false
+                        if sockets[next].noDelay(true) != 0 || queue.watch(sockets[next], next + 1, false, false) != 0 {
+                            sockets[next].close()
+                            free.push(next)
+                        }
+                        budget = budget - 1
+                    }
+                } else if slot >= 0 && slot < capacity {
+                    var action = 0
+                    if sockets[slot].hasPending() {
+                        let status = sockets[slot].flush()
+                        if status == 0 || status == -11 { action = deferred[slot] }
+                    } else {
+                        action = handler(sockets[slot], slot)
+                        deferred[slot] = action
+                    }
+                    if sockets[slot].hasPending() { action = 2 }
+                    let writable = action == 2
+                    if action == -1 { running = false }
+                    if (action != 1 && action != 2) || (writing[slot] != writable && queue.watch(sockets[slot], slot + 1, writable, true) != 0) {
+                        sockets[slot].close()
+                        free.push(slot)
+                    }
+                    writing[slot] = writable
+                }
+                i = i + 1
+            }
+        }
+        i = 0
+        while i < sockets.len() { sockets[i].close(); i = i + 1 }
+    }
+}

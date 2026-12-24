@@ -1,13 +1,13 @@
 package bootstrap.fixture
 
 import moilang.library.io.Console
+import moilang.library.algorithms.search.BinarySearch
+import moilang.library.algorithms.search.LinearSearch
 
-// BinarySearch and LinearSearch, including absent targets and an empty array.
-// Both are instance APIs (ADR-0007), so `moil build` v0.3.0 also builds this
-// fixture (`make bootstrap-library-root`).
 func main(): int {
-    let binary = BinarySearch()
-    let linear = LinearSearch()
+    let less: func(int, int) -> bool = (a: int, b: int) -> a < b
+    let binary = BinarySearch<int>(less)
+    let linear = LinearSearch<int>()
     let sorted = [2, 3, 3, 5, 8, 13, 21]
     Console.printline(binary.indexOf(sorted, 8))
     Console.printline(binary.indexOf(sorted, 4))
@@ -21,7 +21,7 @@ func main(): int {
     Console.printline(linear.indexOf(unsorted, 4))
     Console.printline(linear.lastIndexOf(unsorted, 4))
     Console.printline(linear.occurrences(unsorted, 4))
-    Console.printline(linear.indexOfMinimum(unsorted))
-    Console.printline(linear.indexOfMinimum(empty))
+    Console.printline(linear.indexOfMinimum(unsorted, less))
+    Console.printline(linear.indexOfMinimum(empty, less))
     return binary.indexOf(sorted, 13) * 10 + linear.lastIndexOf(unsorted, 4)
 }

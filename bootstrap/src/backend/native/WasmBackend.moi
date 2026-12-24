@@ -5,13 +5,13 @@ class WasmBackend {
     public var failedName: int
     public var failedOpcode: int
 
-    private method name(image: NativeImage, writer: WasmWriter, out: int[], offset: int): unit {
+    private method name(image: NativeImage, writer: WasmWriter, out: int[], offset: int): void {
         let size = image.u32(offset)
         writer.unsigned(out,size)
         writer.copy(out,image.bytes,offset+4,size)
     }
 
-    private method signature(writer: WasmWriter, types: int[], arity: int): unit {
+    private method signature(writer: WasmWriter, types: int[], arity: int): void {
         types.push(96)
         writer.unsigned(types,arity)
         var i = 0

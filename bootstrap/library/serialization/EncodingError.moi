@@ -1,0 +1,9 @@
+package moilang.library.serialization
+import moilang.library.core.Error
+
+class EncodingError : Error {
+    public var offset: int
+    public var reason: string
+    public method code(): int { return 1 }
+    public method message(): string { return reason }
+}

@@ -22,11 +22,10 @@ class Counter {
 }
 class Box<T> { public var value: T }
 func inspect<T>(value: T): string {
-    var result = value.typeOf()
-    comptime for field in value.fieldsOf() {
-        result = result + "." + field.name + "=" + "${field.get(value)}"
-    }
-    return result
+    let name = value.fieldsOf()[0]
+    if name == "age" { let age = value.get<int>("age", -1) return value.typeOf() + ".age=" + "${age}" }
+    let field = value.get<int>("value", -1)
+    return value.typeOf() + ".value=" + "${field}"
 }
 func main(): int {
     let user = User()

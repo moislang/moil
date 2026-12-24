@@ -1,22 +1,18 @@
 package moilang.library.text
 
-import moilang.library.collections.array.IntCell
-
 // One instruction per pattern byte. The surrounding group also handles
 // top-level alternatives. Links are built once and never mutated by a run.
 class RegexProgram {
     var pattern: int[]
-    var links: IntCell[]
-    var branches: IntCell[]
+    var links: int[]
+    var branches: int[]
     var problem: int
 
     public method errorOffset(): int { return problem }
     public method isValid(): bool { return problem < 0 }
 
-    private method readCell(cell: IntCell): int { return cell.read() }
-    private method writeCell(cell: IntCell, target: int): unit { cell.assign(target) }
-    private method link(index: int): int { return readCell(links[index]) }
-    private method branch(index: int): int { return readCell(branches[index]) }
+    private method link(index: int): int { return links[index] }
+    private method branch(index: int): int { return branches[index] }
 
     private method repetition(c: int): bool {
         return c == 42 || c == 43 || c == 63
@@ -84,15 +80,15 @@ class RegexProgram {
         return !word
     }
 
-    private method appendByte(value: int): unit {
+    private method appendByte(value: int): void {
         pattern.push(value)
-        links.push(IntCell(-1))
-        branches.push(IntCell(-1))
+        links.push(-1)
+        branches.push(-1)
     }
 
     // A group's opening and closing instructions point at each other.
     // Each bar jumps to the close and links to the preceding alternative.
-    public method initialize(source: int[]): unit {
+    public method initialize(source: int[]): void {
         if pattern.len() != 0 { return }
         appendByte(40)
         var index = 0
@@ -110,28 +106,28 @@ class RegexProgram {
             problem = index - 1
             let c = pattern[index]
             if c == 40 {
-                writeCell(links[index], group)
+                links[index] = group
                 group = index
                 atom = -1
             } else if c == 124 {
-                writeCell(branches[index], branch(group))
-                writeCell(branches[group], index)
+                branches[index] = branch(group)
+                branches[group] = index
                 atom = -1
             } else if c == 41 {
                 if group == 0 && index != limit { return }
                 if group != 0 && index == limit { problem = group - 1; return }
                 let parent = link(group)
-                writeCell(links[group], index)
+                links[group] = index
                 var bar = branch(group)
                 while bar >= 0 {
-                    writeCell(links[bar], index)
+                    links[bar] = index
                     bar = branch(bar)
                 }
                 atom = group
                 group = parent
             } else if repetition(c) {
                 if atom < 0 { return }
-                writeCell(links[index], atom)
+                links[index] = atom
                 atom = -1
             } else {
                 atom = index
@@ -143,7 +139,7 @@ class RegexProgram {
                 }
                 if c == 94 || c == 36 { atom = -1 }
                 if end < 0 || end > limit { return }
-                writeCell(links[index], end)
+                links[index] = end
                 index = end - 1
             }
             index = index + 1
@@ -162,10 +158,10 @@ class RegexProgram {
     // visits each instruction once per input offset, even in nullable loops.
     private method run(input: int[], whole: bool): bool {
         if problem >= 0 || pattern.len() == 0 { return false }
-        var visited: IntCell[] = []
+        var visited: int[] = []
         var pos = 0
         while pos < pattern.len() {
-            visited.push(IntCell(-1))
+            visited.push(-1)
             pos = pos + 1
         }
         var active: int[] = [0]
@@ -178,8 +174,8 @@ class RegexProgram {
                 cursor = cursor + 1
                 if pc == pattern.len() {
                     if !whole || pos == input.len() { return true }
-                } else if readCell(visited[pc]) != pos {
-                    writeCell(visited[pc], pos)
+                } else if visited[pc] != pos {
+                    visited[pc] = pos
                     let c = pattern[pc]
                     let target = link(pc)
                     if c == 41 { active.push(pc + 1) }
@@ -225,8 +221,8 @@ class RegexProgram {
 class Regex {
     public method compile(source: int[]): RegexProgram {
         var pattern: int[] = []
-        var links: IntCell[] = []
-        var branches: IntCell[] = []
+        var links: int[] = []
+        var branches: int[] = []
         var program = RegexProgram(pattern, links, branches, 0)
         program.initialize(source)
         return program

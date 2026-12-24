@@ -1,10 +1,6 @@
 package mois.compiler.analysis.result
 import mois.compiler.core
-
-func emptyNamesArray(): int[] {
-    var values: int[] = []
-    return values
-}
+import mois.compiler.core.emptyArray
 
 // Source-local name graph. Targets use the declaration symbol index for a
 // global, or globalCount + local index for a local or parameter.
@@ -22,19 +18,19 @@ class AnalysisNames {
     public var useKinds: int[]
     public var useTargets: int[]
 
-    public method reset(): unit {
-        sourceBytes = emptyNamesArray()
-        scopeStarts = emptyNamesArray()
-        scopeEnds = emptyNamesArray()
-        scopeParents = emptyNamesArray()
-        localKinds = emptyNamesArray()
-        localStarts = emptyNamesArray()
-        localLengths = emptyNamesArray()
-        localScopes = emptyNamesArray()
-        useStarts = emptyNamesArray()
-        useLengths = emptyNamesArray()
-        useKinds = emptyNamesArray()
-        useTargets = emptyNamesArray()
+    public method reset(): void {
+        sourceBytes = emptyArray<int>()
+        scopeStarts = emptyArray<int>()
+        scopeEnds = emptyArray<int>()
+        scopeParents = emptyArray<int>()
+        localKinds = emptyArray<int>()
+        localStarts = emptyArray<int>()
+        localLengths = emptyArray<int>()
+        localScopes = emptyArray<int>()
+        useStarts = emptyArray<int>()
+        useLengths = emptyArray<int>()
+        useKinds = emptyArray<int>()
+        useTargets = emptyArray<int>()
     }
 
     private method sameName(firstStart: int, firstLength: int, secondStart: int, secondLength: int): bool {
@@ -114,7 +110,7 @@ class AnalysisNames {
         return visible
     }
 
-    private method orderLocals(): unit {
+    private method orderLocals(): void {
         var index = 1
         while index < localStarts.len() {
             var at = index
@@ -137,7 +133,7 @@ class AnalysisNames {
         }
     }
 
-    private method orderUses(): unit {
+    private method orderUses(): void {
         var index = 1
         while index < useStarts.len() {
             var at = index
@@ -160,7 +156,7 @@ class AnalysisNames {
         }
     }
 
-    private method captureBindings(bg: CompilerState): unit {
+    private method captureBindings(bg: CompilerState): void {
         var index = 0
         while index < bg.nk.len() {
             if bg.nk[index] == 21 || bg.nk[index] == 36 {
@@ -176,7 +172,7 @@ class AnalysisNames {
         }
     }
 
-    private method captureScopes(bg: CompilerState, sourceLength: int): unit {
+    private method captureScopes(bg: CompilerState, sourceLength: int): void {
         scopeStarts.push(0)
         scopeEnds.push(sourceLength)
         scopeParents.push(-1)
@@ -197,7 +193,7 @@ class AnalysisNames {
         }
     }
 
-    private method captureParams(bg: CompilerState): unit {
+    private method captureParams(bg: CompilerState): void {
         var index = 0
         while index < bg.par_ns.len() {
             let functionIndex = bg.par_fn[index]
@@ -218,7 +214,7 @@ class AnalysisNames {
         }
     }
 
-    private method captureUses(bg: CompilerState, globalKinds: int[], globalStarts: int[], globalLengths: int[]): unit {
+    private method captureUses(bg: CompilerState, globalKinds: int[], globalStarts: int[], globalLengths: int[]): void {
         var index = 0
         while index < bg.nk.len() {
             if bg.nk[index] == 4 {
@@ -262,7 +258,7 @@ class AnalysisNames {
     }
 
     public method capture(source: int[], bg: CompilerState, syntax: AnalysisSyntax,
-                          globalKinds: int[], globalStarts: int[], globalLengths: int[]): unit {
+                          globalKinds: int[], globalStarts: int[], globalLengths: int[]): void {
         reset()
         var index = 0
         while index < source.len() { sourceBytes.push(source[index]); index = index + 1 }

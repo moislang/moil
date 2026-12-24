@@ -1,5 +1,15 @@
 package mois.compiler.frontend
 import mois.compiler.core
+import mois.compiler.core.fail
+import mois.compiler.core.isDigit
+import mois.compiler.core.isIdentCont
+import mois.compiler.core.isIdentStart
+import mois.compiler.core.isSpace
+import mois.compiler.core.isWord
+import mois.compiler.core.pushTok
+import mois.compiler.core.recordAnalysisError
+import mois.compiler.core.spanEq
+import mois.compiler.core.sourceWord
 
 func classify(src: int[], s: int, n: int): int {
     if isWord(src, s, n, 7, 112, 97, 99, 107, 97, 103, 101, 0, 0, 0, 0, 0) { return 6 }
@@ -27,7 +37,7 @@ func punctPair(src: int[], lx: LexerCursor, a: int, b: int): bool {
 
 // Leave the matching brace for the following segment. Nested literals and
 // comments consume their own delimiters through the ordinary lexer.
-func lexInterpolation(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor): unit {
+func lexInterpolation(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor): void {
     var braces = 0
     while lx.i < src.len() && cx.failed == 0 {
         if src[lx.i] == 125 {
@@ -40,7 +50,7 @@ func lexInterpolation(src: int[], bg: CompilerState, cx: CompilerContext, lx: Le
     fail(cx)
 }
 
-func lexString(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor): unit {
+func lexString(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor): void {
     var start = lx.i
     var line = lx.line
     var segment = 3
@@ -103,7 +113,7 @@ func lexString(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCurs
     fail(cx)
 }
 
-func lexNumber(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor): unit {
+func lexNumber(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor): void {
     let start = lx.i
     let line = lx.line
     var v = 0
@@ -132,7 +142,7 @@ func lexNumber(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCurs
     }
 }
 
-func lexIdent(src: int[], bg: CompilerState, lx: LexerCursor): unit {
+func lexIdent(src: int[], bg: CompilerState, lx: LexerCursor): void {
     let start = lx.i
     let line = lx.line
     lx.i = lx.i + 1
@@ -152,7 +162,7 @@ func lexIdent(src: int[], bg: CompilerState, lx: LexerCursor): unit {
     pushTok(bg, classify(src, start, n), lx.firstByte + start, n, 0, line)
 }
 
-func lexLineComment(src: int[], lx: LexerCursor): unit {
+func lexLineComment(src: int[], lx: LexerCursor): void {
     lx.i = lx.i + 2
     var go = 1
     while go == 1 {
@@ -168,7 +178,7 @@ func lexLineComment(src: int[], lx: LexerCursor): unit {
     }
 }
 
-func lexBlockComment(src: int[], cx: CompilerContext, lx: LexerCursor): unit {
+func lexBlockComment(src: int[], cx: CompilerContext, lx: LexerCursor): void {
     lx.i = lx.i + 2
     var go = 1
     while go == 1 {
@@ -193,14 +203,14 @@ func lexBlockComment(src: int[], cx: CompilerContext, lx: LexerCursor): unit {
 // Preserve annotation names for reflection against the following token.
 // The token stream itself stays unchanged.
 // A lone `@` is still a lexical error.
-func lexAnnotation(src: int[], lx: LexerCursor): unit {
+func lexAnnotation(src: int[], lx: LexerCursor): void {
     lx.i = lx.i + 1
     while lx.i < src.len() && isIdentCont(src[lx.i]) {
         lx.i = lx.i + 1
     }
 }
 
-func lexOne(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor): unit {
+func lexOne(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor): void {
     let c = src[lx.i]
     if isSpace(c) {
         if c == 10 {
@@ -241,6 +251,30 @@ func lexOne(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor)
         return
     }
     if isIdentStart(c) {
+        var declaration = false
+        if lx.i + 6 < src.len() && src[lx.i] == 109 && isSpace(src[lx.i + 5]) && sourceWord(src, lx.i, 5, "macro") {
+            var next = lx.i + 6
+            while next < src.len() && (src[next] == 32 || src[next] == 9) { next = next + 1 }
+            declaration = next < src.len() && isIdentStart(src[next])
+        }
+        if declaration {
+            bg.macroDefinitions.push(lx.firstByte + lx.i)
+            lx.i = lx.i + 5
+            var depth = 0
+            var inString = false
+            while lx.i < src.len() && (depth > 0 || (src[lx.i] != 10 && src[lx.i] != 13)) {
+                let ch = src[lx.i]
+                if ch == 34 { inString = !inString }
+                if ch == 92 && inString && lx.i + 1 < src.len() { lx.i = lx.i + 1 }
+                if inString == false && ch == 40 { depth = depth + 1 }
+                if inString == false && ch == 41 { depth = depth - 1 }
+                if inString == false && ch == 47 && lx.i + 1 < src.len() && src[lx.i + 1] == 47 { break }
+                if ch == 10 { lx.line = lx.line + 1 }
+                lx.i = lx.i + 1
+            }
+            bg.macroDefinitions.push(lx.firstByte + lx.i)
+            return
+        }
         lexIdent(src, bg, lx)
         return
     }
@@ -250,6 +284,19 @@ func lexOne(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor)
         bg.annotationTokens.push(bg.tk.len())
         bg.annotationStarts.push(lx.firstByte + first)
         bg.annotationLengths.push(lx.i - first)
+        if lx.i < src.len() && src[lx.i] == 40 {
+            lx.i = lx.i + 1
+            var quoted = false
+            while lx.i < src.len() {
+                let ch = src[lx.i]
+                lx.i = lx.i + 1
+                if ch == 41 && quoted == false { break }
+                if ch == 10 { lx.line = lx.line + 1 }
+                if ch == 34 { quoted = !quoted }
+                if ch == 92 && quoted && lx.i < src.len() { lx.i = lx.i + 1 }
+            }
+        }
+        bg.macroEnds.push(lx.firstByte + lx.i)
         return
     }
     let line = lx.line
@@ -363,7 +410,7 @@ func lexTokens(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCurs
 // A runtime declaration that shadows a program type gets an internal name.
 // Redirect only identifier tokens in the appended unit. Strings, comments
 // and all user spans keep their original bytes.
-func isolateRuntimeTypes(src: int[], bg: CompilerState, boundary: int): unit {
+func isolateRuntimeTypes(src: int[], bg: CompilerState, boundary: int): void {
     if boundary <= 0 || boundary >= src.len() { return }
     var first = 0
     var declarations: int[] = []
@@ -393,7 +440,7 @@ func isolateRuntimeTypes(src: int[], bg: CompilerState, boundary: int): unit {
     }
 }
 
-func qualifyRuntimeName(src: int[], bg: CompilerState, first: int, start: int, size: int): unit {
+func qualifyRuntimeName(src: int[], bg: CompilerState, first: int, start: int, size: int): void {
     let alias = src.len()
     src.push(36)
     var i = 0

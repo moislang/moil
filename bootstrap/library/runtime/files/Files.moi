@@ -8,6 +8,6 @@ class Files {
     public static method exists(path: string): bool { return Runtime.fileExists(path) }
     public static method readText(path: string): string { return Runtime.readText(path) }
     public static method writeText(path: string, value: string): bool { return Runtime.writeText(path, value) }
-    public static method readBytes(path: string): int[] { return readBytes(path) }
-    public static method writeBytes(path: string, data: int[]): unit { write_bytes(path, data) }
+    public static method readBytes(path: string): int[] { return Runtime.readBytes(path) }
+    public static method writeBytes(path: string, data: int[]): void { Runtime.writeBytes(path, data) }
 }

@@ -17,7 +17,7 @@ class ImageCursor {
         return value
     }
 
-    public method skip(data: int[], count: int): unit {
+    public method skip(data: int[], count: int): void {
         if valid == 0 { return }
         if count < 0 || offset < 0 || count > data.len() - offset {
             valid = 0

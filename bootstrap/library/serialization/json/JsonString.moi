@@ -3,7 +3,7 @@ import moilang.library.binary.HexDigit
 
 /// Escapes a prevalidated UTF-8 sequence into an existing output buffer.
 class JsonString {
-    public method appendQuoted(output: int[], value: int[]): unit {
+    public method appendQuoted(output: int[], value: int[]): void {
         let hex = HexDigit()
         output.push(34)
         var index = 0

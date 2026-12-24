@@ -1,27 +1,15 @@
 package example
 import moilang.library.collections.array.Array
-import moilang.library.collections.array.IntArray
-import moilang.library.collections.array.IntCell
 import moilang.library.collections.map.LinearMap
 import moilang.library.collections.map.Map
 import moilang.library.collections.tree.Tree
 import moilang.library.collections.heap.MinHeap
 import moilang.library.flow.Flow
-import moilang.library.flow.IntMapper
-import moilang.library.flow.IntPredicate
 
-class TimesTen {}
-impl IntMapper for TimesTen {
-    method apply(value: int): int { return value * 10 }
-}
-class Parity {}
-impl IntMapper for Parity {
-    method apply(value: int): int { return value % 2 }
-}
-class Positive {}
-impl IntPredicate for Positive {
-    method test(value: int): bool { return value > 0 }
-}
+func timesTen(value: int): int { return value * 10 }
+func parity(value: int): int { return value % 2 }
+func positive(value: int): bool { return value > 0 }
+
 func snapshotValues(source: Map<string, int>): Flow<int> {
     return Flow.fromValues(source)
 }
@@ -34,9 +22,9 @@ func main(): int {
     list.append(2)
     list.append(1)
     list.append(3)
-    let plan = Flow.fromList(list).filter(Positive())
+    let plan = Flow.fromList(list).filter(positive)
     list.put(0, 9)
-    let copy = plan.map(TimesTen()).toList()
+    let copy = plan.map(timesTen).toList()
     if copy.count() != 4 || copy.at(0, 0) != 10 || copy.at(3, 0) != 30 { return 2 }
     copy.put(0, 7)
     if plan.sum() != 7 { return 3 }
@@ -52,7 +40,7 @@ func main(): int {
     let stack = plan.toStack()
     let lifo = Flow.fromStack(stack)
     if stack.pop(0) != 3 || lifo.firstOr(0) != 3 || lifo.skip(1).firstOr(0) != 1 { return 7 }
-    let map = plan.toMap(Parity(), TimesTen())
+    let map = plan.toMap(parity, timesTen)
     let mapView: Map<int, int> = map
     if mapView.count() != 2 || mapView.get(1, 0) != 30 || Flow.fromKeys(mapView).sum() != 1 { return 8 }
     let named = LinearMap<string, int>()
@@ -61,21 +49,27 @@ func main(): int {
     let values = snapshotValues(named)
     named.put("second", 9)
     if values.sum() != 3 || values.firstOr(0) != 2 { return 9 }
-    let tree = Tree<string>()
+    let tree = Tree<int, string>((a: int, b: int) -> a < b)
     tree.put(3, "three")
     tree.put(2, "two")
     if Flow.fromTreeKeys(tree).firstOr(0) != 2 { return 10 }
-    let heap = MinHeap<int>()
+    let heap = MinHeap<int, int>((a: int, b: int) -> a < b)
     heap.insert(2, 20)
     heap.insert(1, 10)
     if Flow.fromHeap(heap).firstOr(0) != 10 || heap.count() != 2 { return 11 }
-    var cells: IntCell[] = []
-    let ints = IntArray(cells, 0)
+    let ints = Array<int>()
     ints.append(42)
-    if Flow.fromIntArray(ints).sum() != 42 { return 12 }
+    if ints.flow().sum() != 42 { return 12 }
     let filtered = Flow.from([3, -2, 3, -2, 1]).distinct()
     if filtered.sum() != 2 || filtered.count() != 3 || filtered.firstOr(0) != 3 { return 13 }
-    if filtered.sorted().firstOr(0) != -2 || filtered.map(Parity()).distinct().count() != 2 { return 14 }
+    if filtered.sorted().firstOr(0) != -2 || filtered.map(parity).distinct().count() != 2 { return 14 }
     if filtered.skip(1).limit(1).sum() != -2 { return 15 }
+    let visits = [0]
+    let cursor = filtered.map((n) -> { visits[0] = visits[0] + 1; return n }).limit(2).cursor()
+    if visits[0] != 2 || cursor.advance() == false || cursor.value() != 3 { return 16 }
+    if cursor.advance() == false || cursor.value() != -2 || cursor.advance() { return 17 }
+    if visits[0] != 2 || filtered.limit(0).cursor().advance() { return 18 }
+    let reverse = filtered.sorted((a: int, b: int) -> a > b)
+    if reverse.firstOr(0) != 3 || reverse.sum() != 2 { return 19 }
     return 0
 }

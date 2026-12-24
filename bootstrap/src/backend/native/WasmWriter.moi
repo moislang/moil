@@ -1,12 +1,12 @@
 package mois.compiler.backend.native
 
 class WasmWriter {
-    public method copy(out: int[], data: int[], start: int, count: int): unit {
+    public method copy(out: int[], data: int[], start: int, count: int): void {
         var i = 0
         while i < count { out.push(data[start+i]); i = i + 1 }
     }
 
-    public method unsigned(out: int[], value: int): unit {
+    public method unsigned(out: int[], value: int): void {
         var n = value
         while n >= 128 {
             out.push(128 + n % 128)
@@ -15,7 +15,7 @@ class WasmWriter {
         out.push(n)
     }
 
-    public method constant(out: int[], value: int): unit {
+    public method constant(out: int[], value: int): void {
         out.push(65)
         var n = value
         while n < -64 || n > 63 {
@@ -25,17 +25,17 @@ class WasmWriter {
         out.push(n & 127)
     }
 
-    public method vector(out: int[], data: int[]): unit {
+    public method vector(out: int[], data: int[]): void {
         unsigned(out,data.len())
         copy(out,data,0,data.len())
     }
 
-    public method section(out: int[], kind: int, data: int[]): unit {
+    public method section(out: int[], kind: int, data: int[]): void {
         out.push(kind)
         vector(out,data)
     }
 
-    public method local(out: int[], op: int, index: int): unit {
+    public method local(out: int[], op: int, index: int): void {
         out.push(op)
         unsigned(out,index)
     }

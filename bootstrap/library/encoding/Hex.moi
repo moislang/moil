@@ -9,7 +9,7 @@ import moilang.library.encoding.HexError
 /// Decode ASCII hex. Failures identify the first invalid or missing digit.
 class Hex {
     public method encode(input: ByteBuffer): Result<string, HexError> {
-        if input.isValid() == false { return Failure<string, HexError>(HexError(1, 0, "invalid byte buffer")) }
+        if input.isValid() == false { return Failure<void, HexError>(HexError(1, 0, "invalid byte buffer")) }
         let hex = HexDigit()
         var out: int[] = []
         var i = 0
@@ -19,7 +19,7 @@ class Hex {
             out.push(hex.encode(byte % 16))
             i = i + 1
         }
-        return Success<string, HexError>(bytesText(out))
+        return Success<string, void>(bytesText(out))
     }
 
     public method decode(text: string): Result<ByteBuffer, HexError> {
@@ -29,13 +29,13 @@ class Hex {
         var i = 0
         while i < bytes.len() {
             let high = hex.decode(bytes[i])
-            if high < 0 { return Failure<ByteBuffer, HexError>(HexError(2, i, "invalid hexadecimal digit")) }
-            if i + 1 == bytes.len() { return Failure<ByteBuffer, HexError>(HexError(3, i + 1, "missing hexadecimal digit")) }
+            if high < 0 { return Failure<void, HexError>(HexError(2, i, "invalid hexadecimal digit")) }
+            if i + 1 == bytes.len() { return Failure<void, HexError>(HexError(3, i + 1, "missing hexadecimal digit")) }
             let low = hex.decode(bytes[i + 1])
-            if low < 0 { return Failure<ByteBuffer, HexError>(HexError(2, i + 1, "invalid hexadecimal digit")) }
+            if low < 0 { return Failure<void, HexError>(HexError(2, i + 1, "invalid hexadecimal digit")) }
             result.push(high * 16 + low)
             i = i + 2
         }
-        return Success<ByteBuffer, HexError>(ByteBuffer(result))
+        return Success<ByteBuffer, void>(ByteBuffer(result))
     }
 }

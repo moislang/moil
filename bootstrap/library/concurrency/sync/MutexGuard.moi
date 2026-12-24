@@ -1,0 +1,27 @@
+package moilang.library.concurrency.sync
+import moilang.library.concurrency.sync.LockState
+import moilang.library.memory.contract.LocalOnly
+import moilang.library.memory.contract.Releasable
+
+class MutexGuard<T> {
+    private var state: LockState<T>
+    private var active: bool
+    public constructor(target: LockState<T>, wait: bool) {
+        state = target
+        active = this.state.acquire(wait)
+    }
+    public method isLocked(): bool { return active }
+    public method get(): T {
+        vmRequire(active)
+        return this.state.get()
+    }
+    public method set(next: T): bool { return active && this.state.set(next) }
+    public method release(): void {
+        if active { active = false; this.state.release() }
+    }
+    public method reacquire(): void {
+        if active == false { active = this.state.acquire(true) }
+    }
+}
+impl LocalOnly for MutexGuard<T> {}
+impl Releasable for MutexGuard<T> {}

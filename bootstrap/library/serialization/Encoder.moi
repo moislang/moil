@@ -1,0 +1,6 @@
+package moilang.library.serialization
+import moilang.library.serialization.Writer
+
+interface Encoder<T> {
+    method encode(writer: Writer, value: T): void;
+}

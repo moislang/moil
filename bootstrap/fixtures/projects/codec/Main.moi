@@ -1,0 +1,25 @@
+package example
+import moilang.library.serialization.json.Json
+import moilang.library.io.Console
+
+macro Table(name: string) on class, struct
+@Table("users")
+@Codec
+class User {
+    public var id: int
+    @Name("full_name")
+    public var name: string
+    private var password: string = "secret"
+}
+
+func main(): int {
+    let user = User(42, "Yuri")
+    let output = Json.toString(user).valueOr("bad")
+    if output != "{\"id\":42,\"full_name\":\"Yuri\"}" { return 2 }
+    Console.printline(output)
+    let result = Json.from<User>(output)
+    if result.isSuccess() == false { return 1 }
+    let restored = result.valueOr(User(0, ""))
+    if restored.name != user.name { return 3 }
+    return restored.id
+}

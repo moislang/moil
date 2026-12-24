@@ -1,0 +1,11 @@
+package moilang.library.concurrency.channel
+
+// The VM retains one lease for each independent task capture.
+class ChannelCount {
+    private var amount: int = 0
+    private var started: bool = false
+    public constructor() { vmShare(this) }
+    public method retain(): void { started = true; amount = amount + 1 }
+    public method drop(): void { amount = amount - 1; vmProgress() }
+    public method ended(): bool { return started && amount == 0 }
+}

@@ -1,0 +1,256 @@
+package mois.compiler.codegen
+import mois.compiler.core
+import mois.compiler.core.sourceWord
+import mois.compiler.core.scopeModuleAt
+import mois.compiler.core.scopeImported
+import mois.compiler.core.scopeSamePackage
+import mois.compiler.core.spanEq
+import mois.compiler.core.isIdentCont
+import mois.compiler.core.isIdentStart
+import mois.compiler.core.isSpace
+import mois.compiler.core.isDigit
+
+// Source spans are retained independently of the normal expression tokens.
+// Macro declarations and applications can only contain typed constants.
+func macroSpace(src: int[], start: int, end: int): int {
+    var i = start
+    while i < end && isSpace(src[i]) { i = i + 1 }
+    return i
+}
+
+func macroId(src: int[], start: int, end: int): int {
+    var i = start
+    if i >= end || isIdentStart(src[i]) == false { return i }
+    while i < end && isIdentCont(src[i]) { i = i + 1 }
+    return i
+}
+
+func macroLiteral(src: int[], start: int, end: int, kind: int): int {
+    if start >= end { return -1 }
+    var i = start
+    if kind == 1 {
+        if src[i] != 34 { return -1 }
+        i = i + 1
+        while i < end && src[i] != 34 {
+            if src[i] == 92 { i = i + 1 }
+            i = i + 1
+        }
+        if i >= end { return -1 }
+        return i + 1
+    }
+    if kind == 2 {
+        if src[i] == 45 { i = i + 1 }
+        if i >= end || isDigit(src[i]) == false { return -1 }
+        while i < end && isDigit(src[i]) { i = i + 1 }
+        return i
+    }
+    i = macroId(src, start, end)
+    if kind == 4 && i > start { return i }
+    if sourceWord(src, start, i - start, "true") || sourceWord(src, start, i - start, "false") { return i }
+    return -1
+}
+
+func macroNamed(src: int[], bg: CompilerState, i: int, name: string): bool {
+    return sourceWord(src, bg.annotationStarts[i], bg.annotationLengths[i], name)
+}
+
+func macroAt(src: int[], bg: CompilerState, offset: int, name: string): int {
+    var i = 0
+    while i < bg.macroTargets.len() {
+        if bg.macroTargets[i] == offset && macroNamed(src, bg, i, name) { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+func macroArgument(src: int[], bg: CompilerState, i: int): int {
+    return macroSpace(src, bg.annotationStarts[i] + bg.annotationLengths[i] + 1, bg.macroEnds[i])
+}
+
+func macroCheckDefinition(src: int[], bg: CompilerState, index: int, use: int, token: int): bool {
+    let end = bg.macroDefinitions[index + 1]
+    let name = macroSpace(src, bg.macroDefinitions[index] + 5, end)
+    let stop = macroId(src, name, end)
+    var i = macroSpace(src, stop, end)
+    if name == stop || i >= end || src[i] != 40 { return false }
+    i = macroSpace(src, i + 1, end)
+    var names: int[] = []
+    var lengths: int[] = []
+    var optionalSeen = false
+    var arg = 0
+    var limit = 0
+    if use >= 0 {
+        let after = bg.annotationStarts[use] + bg.annotationLengths[use]
+        if after < bg.macroEnds[use] {
+            limit = bg.macroEnds[use] - 1
+            if src[limit] != 41 { return false }
+            arg = macroArgument(src, bg, use)
+        }
+    }
+    while i < end && src[i] != 41 {
+        let key = macroId(src, i, end)
+        if key == i { return false }
+        var old = 0
+        while old < names.len() {
+            if spanEq(src,i,key - i,names[old],lengths[old]) { return false }
+            old = old + 1
+        }
+        names.push(i)
+        lengths.push(key - i)
+        i = macroSpace(src, key, end)
+        if i >= end || src[i] != 58 { return false }
+        let ty = macroSpace(src, i + 1, end)
+        i = macroId(src, ty, end)
+        var kind = 0
+        if sourceWord(src, ty, i - ty, "string") { kind = 1 }
+        if sourceWord(src, ty, i - ty, "int") { kind = 2 }
+        if sourceWord(src, ty, i - ty, "bool") { kind = 3 }
+        if kind == 0 { return false }
+        i = macroSpace(src, i, end)
+        let optional = i < end && src[i] == 61
+        if optionalSeen && optional == false { return false }
+        optionalSeen = optional
+        if optional {
+            i = macroLiteral(src, macroSpace(src, i + 1, end), end, kind)
+            if i < 0 { return false }
+            i = macroSpace(src, i, end)
+        }
+        if use >= 0 {
+            if arg < limit {
+                arg = macroLiteral(src, arg, limit, kind)
+                if arg < 0 { return false }
+                arg = macroSpace(src, arg, limit)
+                if arg < limit {
+                    if src[arg] != 44 || i >= end || src[i] != 44 { return false }
+                    arg = macroSpace(src, arg + 1, limit)
+                    if arg == limit { return false }
+                }
+            } else if optional == false { return false }
+        }
+        if i >= end || (src[i] != 41 && src[i] != 44) { return false }
+        if src[i] == 44 {
+            i = macroSpace(src, i + 1, end)
+            if i >= end || src[i] == 41 { return false }
+        }
+    }
+    if arg != limit || i >= end { return false }
+    i = macroSpace(src, i + 1, end)
+    let onEnd = macroId(src, i, end)
+    if sourceWord(src, i, onEnd - i, "on") == false { return false }
+    i = macroSpace(src, onEnd, end)
+    var matched = false
+    while i < end {
+        let last = macroId(src, i, end)
+        if last == i { return false }
+        let field = sourceWord(src, i, last - i, "field")
+        let parameter = sourceWord(src, i, last - i, "parameter")
+        if field == false && parameter == false && sourceWord(src, i, last - i, "class") == false &&
+            sourceWord(src, i, last - i, "struct") == false && sourceWord(src, i, last - i, "enum") == false &&
+            sourceWord(src, i, last - i, "trait") == false && sourceWord(src, i, last - i, "interface") == false &&
+            sourceWord(src, i, last - i, "func") == false && sourceWord(src, i, last - i, "method") == false { return false }
+        if use < 0 { matched = true }
+        else if spanEq(src, i, last - i, bg.ts[token], bg.tn[token]) ||
+            (field && bg.tk[token] == 12) || (parameter && token + 1 < bg.tk.len() && src[bg.ts[token + 1]] == 58) { matched = true }
+        i = macroSpace(src, last, end)
+        if i < end {
+            if src[i] != 44 { return false }
+            i = macroSpace(src, i + 1, end)
+            if i == end { return false }
+        }
+    }
+    return matched
+}
+
+func macroTypeFlag(src: int[], bg: CompilerState, i: int): bool {
+    return macroNamed(src,bg,i,"Codec") || macroNamed(src,bg,i,"Encode") || macroNamed(src,bg,i,"Decode")
+}
+
+func macroValid(src: int[], bg: CompilerState, i: int, t: int): bool {
+    let start = bg.annotationStarts[i]
+    let length = bg.annotationLengths[i]
+    let after = start + length
+    let end = bg.macroEnds[i]
+    let field = bg.tk[t] == 12
+    let model = sourceWord(src,bg.ts[t],bg.tn[t],"class") || sourceWord(src,bg.ts[t],bg.tn[t],"struct") || sourceWord(src,bg.ts[t],bg.tn[t],"enum")
+    if macroTypeFlag(src,bg,i) || macroNamed(src,bg,i,"Strict") { return model && after == end }
+    if macroNamed(src,bg,i,"Factory") { return sourceWord(src,bg.ts[t],bg.tn[t],"method") && after == end }
+    if macroNamed(src,bg,i,"Name") || macroNamed(src,bg,i,"Use") {
+        if field == false || end <= after + 2 || src[end - 1] != 41 { return false }
+        var kind = 1
+        if macroNamed(src,bg,i,"Use") { kind = 4 }
+        let last = macroLiteral(src, macroArgument(src,bg,i), end - 1, kind)
+        return last >= 0 && macroSpace(src,last,end - 1) == end - 1
+    }
+    if macroNamed(src,bg,i,"Include") || macroNamed(src,bg,i,"Ignore") || macroNamed(src,bg,i,"IgnoreEncode") ||
+       macroNamed(src,bg,i,"IgnoreDecode") || macroNamed(src,bg,i,"Default") { return field && after == end }
+    var found = -1
+    var declared = false
+    var d = 0
+    while d < bg.macroDefinitions.len() {
+        let limit = bg.macroDefinitions[d + 1]
+        let name = macroSpace(src,bg.macroDefinitions[d] + 5,limit)
+        if spanEq(src,start,length,name,macroId(src,name,limit) - name) {
+            declared = true
+            let useFile = scopeModuleAt(bg,start)
+            let declFile = scopeModuleAt(bg,name)
+            if scopeSamePackage(bg,useFile,declFile) || scopeImported(bg,useFile,declFile,src,name,length,false) {
+                if found >= 0 { return false }
+                found = d
+            }
+        }
+        d = d + 2
+    }
+    if found >= 0 { return macroCheckDefinition(src,bg,found,i,t) }
+    if declared { return false }
+    // Preserve historical unparameterized metadata, including @Reflect.
+    return after == end
+}
+
+func macroAvailable(src: int[], bg: CompilerState, index: int): bool {
+    let end = bg.macroDefinitions[index + 1]
+    let name = macroSpace(src,bg.macroDefinitions[index] + 5,end)
+    let length = macroId(src,name,end) - name
+    let builtins = ["Codec","Encode","Decode","Name","Ignore","Include","IgnoreEncode","IgnoreDecode","Default","Strict","Factory","Use","Reflect"]
+    var i = 0
+    while i < builtins.len() {
+        if sourceWord(src,name,length,builtins[i]) { return false }
+        i = i + 1
+    }
+    i = 0
+    while i < index {
+        let limit = bg.macroDefinitions[i + 1]
+        let other = macroSpace(src,bg.macroDefinitions[i] + 5,limit)
+        if spanEq(src,name,length,other,macroId(src,other,limit) - other) &&
+           scopeSamePackage(bg,scopeModuleAt(bg,name),scopeModuleAt(bg,other)) { return false }
+        i = i + 2
+    }
+    return true
+}
+
+public func validateMacros(src: int[], bg: CompilerState, cx: CompilerContext): void {
+    var d = 0
+    while d < bg.macroDefinitions.len() {
+        if macroCheckDefinition(src,bg,d,-1,0) == false || macroAvailable(src,bg,d) == false { typeFail(src,cx,62,bg.macroDefinitions[d]); return }
+        d = d + 2
+    }
+    var i = 0
+    while i < bg.annotationTokens.len() {
+        var t = bg.annotationTokens[i]
+        let start = bg.annotationStarts[i]
+        while t < bg.tk.len() && (sourceWord(src,bg.ts[t],bg.tn[t],"public") || sourceWord(src,bg.ts[t],bg.tn[t],"private") || sourceWord(src,bg.ts[t],bg.tn[t],"static")) { t = t + 1 }
+        if t + 1 >= bg.tk.len() || macroValid(src,bg,i,t) == false { typeFail(src,cx,62,start - 1); cx.error_end = bg.macroEnds[i]; return }
+        var previous = i - 1
+        while previous >= 0 && bg.annotationTokens[previous] == bg.annotationTokens[i] {
+            if spanEq(src,start,bg.annotationLengths[i],bg.annotationStarts[previous],bg.annotationLengths[previous]) ||
+               (macroNamed(src,bg,i,"Include") && macroNamed(src,bg,previous,"Ignore")) ||
+               (macroNamed(src,bg,i,"Ignore") && macroNamed(src,bg,previous,"Include")) ||
+               (macroTypeFlag(src,bg,i) && macroTypeFlag(src,bg,previous)) {
+                typeFail(src,cx,62,start - 1)
+                return
+            }
+            previous = previous - 1
+        }
+        bg.macroTargets.push(bg.ts[t + 1])
+        i = i + 1
+    }
+}

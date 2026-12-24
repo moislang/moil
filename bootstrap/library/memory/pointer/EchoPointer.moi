@@ -32,7 +32,7 @@ class EchoPointer<T> {
         return EchoPointer<T>(slot, counts, active)
     }
 
-    public method release(): unit {
+    public method release(): void {
         if active {
             active = false
             counts[1] = counts[1] - 1

@@ -1,6 +1,6 @@
 package demo
 
-import demo.right
-import demo.left
+import demo.right.rightCaller
+import demo.left.leftCaller
 
 func main(): int { return 42 }

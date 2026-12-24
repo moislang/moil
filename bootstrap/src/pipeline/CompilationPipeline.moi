@@ -2,6 +2,7 @@ package mois.compiler.pipeline
 import mois.compiler.core
 import mois.compiler.frontend
 import mois.compiler.codegen
+import mois.compiler.codegen.validateMacros
 import mois.compiler.semantic
 import mois.compiler.ir
 import mois.compiler.analysis.result
@@ -9,8 +10,33 @@ import mois.compiler.diagnostics
 import mois.compiler.vm
 
 import mois.compiler.runtime
+import mois.compiler.codegen.callableMethod
+import mois.compiler.codegen.closureName
+import mois.compiler.codegen.emitUnit
+import mois.compiler.codegen.pushU32
+import mois.compiler.codegen.scopeWriteFnName
+import mois.compiler.core.callableSignature
+import mois.compiler.core.fail
+import mois.compiler.core.instanceFunctionIndex
+import mois.compiler.core.signatureParameters
+import mois.compiler.diagnostics.reportFailure
+import mois.compiler.diagnostics.reportWarnings
+import mois.compiler.frontend.checkAmbiguousCalls
+import mois.compiler.frontend.isolateRuntimeTypes
+import mois.compiler.frontend.lexSources
+import mois.compiler.frontend.parseFile
+import mois.compiler.ir.buildTypedIr
+import mois.compiler.runtime.invalidUtf8
+import mois.compiler.runtime.textBytes
+import mois.compiler.semantic.borrowCheck
+import mois.compiler.semantic.checkTypeApplications
+import mois.compiler.semantic.inferFunctionErrorEffects
+import mois.compiler.codegen.internSpan
+import mois.compiler.core.containsValue
+import mois.compiler.core.scopeModuleAt
+import mois.compiler.core.sourceWord
 
-func writeImage(src: int[], bg: CompilerState, cx: CompilerContext, image: int[]): unit {
+func writeImage(src: int[], bg: CompilerState, cx: CompilerContext, image: int[]): void {
     image.push(77)
     image.push(76)
     image.push(66)
@@ -92,7 +118,7 @@ func failureOffset(src: int[], bg: CompilerState, cx: CompilerContext): int {
     return cx.error_start
 }
 
-func recordFailure(src: int[], bg: CompilerState, cx: CompilerContext, failure: int[]): unit {
+func recordFailure(src: int[], bg: CompilerState, cx: CompilerContext, failure: int[]): void {
     failure.push(failureLine(bg, cx))
     let start = failureOffset(src, bg, cx)
     failure.push(start)
@@ -112,7 +138,7 @@ func recordFailure(src: int[], bg: CompilerState, cx: CompilerContext, failure: 
         3 -> true,
         17 -> true,
         19 -> true,
-        _ -> cx.error_phase >= 30 && cx.error_phase <= 58
+        _ -> cx.error_phase >= 30 && cx.error_phase <= 60
     }
     if hasSpan { failure.push(cx.error_end); return }
     failure.push(start + 1)
@@ -126,7 +152,7 @@ class EmissionCoverage {
     public var stack: int
 }
 
-func emptyCompilerScope(): CompilerScope {
+func emptyCompilerScope(compilerBuild: bool): CompilerScope {
     var bytes: int[] = []
     var moduleStarts: int[] = []
     var packageStarts: int[] = []
@@ -135,19 +161,24 @@ func emptyCompilerScope(): CompilerScope {
     var importStarts: int[] = []
     var importCounts: int[] = []
     var files: CompilerFile[] = []
-    return CompilerScope(files, bytes, moduleStarts, packageStarts, packageCounts, importFiles, importStarts, importCounts)
+    var hostModules: int[] = []
+    return CompilerScope(files, bytes, moduleStarts, packageStarts, packageCounts, importFiles, importStarts, importCounts, compilerBuild, hostModules)
 }
 
 // Build mode fills the image or reports the first failure. Analysis mode
 // captures diagnostics without writing an image.
 func compileSource(src: int[], image: int[], userEnd: int, failure: int[], analysisMode: int, analysis: AnalysisResult): int {
-    return compileScopedSource(src, image, userEnd, failure, analysisMode, analysis, emptyCompilerScope())
+    return compileScopedSource(src, image, userEnd, failure, analysisMode, analysis, emptyCompilerScope(false))
+}
+
+func compileStandalone(src: int[], image: int[], userEnd: int, failure: int[], analysis: AnalysisResult, compilerBuild: bool): int {
+    return compileScopedSource(src, image, userEnd, failure, 0, analysis, emptyCompilerScope(compilerBuild))
 }
 
 func measureEmission(src: int[], image: int[], coverage: EmissionCoverage): int {
     var failure: int[] = []
     var roles: int[] = []
-    return compileMeasured(src, image, src.len(), failure, 0, AnalysisResult(), emptyCompilerScope(), false, roles, coverage, false)
+    return compileMeasured(src, image, src.len(), failure, 0, AnalysisResult(), emptyCompilerScope(false), false, roles, coverage, false)
 }
 
 func compileScopedSource(src: int[], image: int[], userEnd: int, failure: int[], analysisMode: int, analysis: AnalysisResult, scope: CompilerScope): int {
@@ -161,6 +192,7 @@ func compileForTarget(src: int[], image: int[], userEnd: int, failure: int[], an
 
 func compileMeasured(src: int[], image: int[], userEnd: int, failure: int[], analysisMode: int, analysis: AnalysisResult, scope: CompilerScope, wasm: bool, roles: int[], coverage: EmissionCoverage, legacy: bool): int {
     var bg: CompilerState = CompilerState {
+        compilerBuild: scope.compilerBuild, hostModules: scope.hostModules,
         scopeBytes: scope.bytes, scopeModuleStarts: scope.moduleStarts,
         scopePackageStarts: scope.packageStarts, scopePackageCounts: scope.packageCounts,
         scopeImportFiles: scope.importFiles, scopeImportStarts: scope.importStarts,
@@ -178,14 +210,14 @@ func compileMeasured(src: int[], image: int[], userEnd: int, failure: int[], ana
         pool_b: [], pool_s: [], pool_n: [],
         allc: [],
         fn_own: [], fn_async: [], fn_pulsar: [], fn_static: [], constructors: [],
-        fn_return_ty: [], errorEffectFunction: [], errorEffectType: [], errorCallFrom: [], errorCallTo: [], st_kind: [], st_tp_count: [], typeApplications: [], ti_base: [], ti_arg_start: [], ti_arg_count: [], ti_arg: [], impl_owner: [], inlineContract: [], impl_ns: [], impl_nl: [], fd_init: [], privateFields: [], privateMethods: [],
+        fn_return_ty: [], errorEffectFunction: [], errorEffectType: [], errorCallFrom: [], errorCallTo: [], st_kind: [], st_tp_count: [], typeApplications: [], ti_base: [], ti_arg_start: [], ti_arg_count: [], ti_arg: [], impl_owner: [], inlineContract: [], contractTypes: [], impl_ns: [], impl_nl: [], fd_init: [], privateFields: [], privateMethods: [],
         emittedCfg: 0, emittedRestricted: 0, emittedStack: 0, legacyDispatch: legacy, emittedDirect: 0, firstDirectStart: -1,
-        annotationTokens: [], annotationStarts: [], annotationLengths: [],
+        macroDefinitions: [], macroEnds: [], macroTargets: [], annotationTokens: [], annotationStarts: [], annotationLengths: [],
         reflectedField: -1, hasFieldLoops: false, reflectedBinding: -1, reflectedType: 0,
         va_ns: [], va_nl: [], va_en: [],
         lp_id: [], lp_known: [], lp_pos: [], loopLocals: [],
         brk_at: [], brk_lv: [], cont_at: [], cont_lv: [],
-        warningCodes: [], warningLines: []
+        currentTask: -1, taskAccess: [], taskLaunches: [], pulsarType: 0, pulsarName: 0, warningCodes: [], warningLines: []
     }
     var cx: CompilerContext = CompilerContext {
         pos: 0, failed: 0, locals: 0, water: 0, expr_ty: 0, ret_ty: 0,
@@ -202,7 +234,7 @@ func compileMeasured(src: int[], image: int[], userEnd: int, failure: int[], ana
     return status
 }
 
-func recordCoverage(bg: CompilerState, coverage: EmissionCoverage): unit {
+func recordCoverage(bg: CompilerState, coverage: EmissionCoverage): void {
     coverage.cfg = bg.emittedCfg
     coverage.restricted = bg.emittedRestricted
     coverage.stack = bg.emittedStack
@@ -231,7 +263,8 @@ func compileUnit(src: int[], image: int[], failure: int[], analysisMode: int, an
         return 1
     }
     isolateRuntimeTypes(src, bg, cx.user_end)
-    parseFile(src, bg, cx)
+    validateMacros(src, bg, cx)
+    if cx.failed == 0 { parseFile(src, bg, cx) }
     // Unresolved type annotations retain a complete syntax tree. Keep
     // collecting independent diagnostics until emission has finished.
     var issue = 0
@@ -264,6 +297,15 @@ func compileUnit(src: int[], image: int[], failure: int[], analysisMode: int, an
         if analysisMode == 0 { reportFailure(src, bg, cx) }
         recordFailure(src, bg, cx, failure)
         return 1
+    }
+    var ownerIndex = 0
+    while ownerIndex < bg.st_ns.len() {
+        if bg.st_nl[ownerIndex] == 6 && containsValue(bg.hostModules, scopeModuleAt(bg, bg.st_ns[ownerIndex])) &&
+           sourceWord(src, bg.st_ns[ownerIndex], 6, "Pulsar") {
+            bg.pulsarType = ownerIndex + 1
+            bg.pulsarName = internSpan(src, bg.st_ns[ownerIndex], 6, bg)
+        }
+        ownerIndex = ownerIndex + 1
     }
     checkTypeApplications(src, bg, cx)
     if cx.failed != 0 {
@@ -320,5 +362,5 @@ func compileUnit(src: int[], image: int[], failure: int[], analysisMode: int, an
 func compileLegacy(src: int[], image: int[]): int {
     var failure: int[] = []
     var roles: int[] = []
-    return compileMeasured(src, image, src.len(), failure, 0, AnalysisResult(), emptyCompilerScope(), false, roles, EmissionCoverage(0, 0, 0, -1, 0), true)
+    return compileMeasured(src, image, src.len(), failure, 0, AnalysisResult(), emptyCompilerScope(false), false, roles, EmissionCoverage(0, 0, 0, -1, 0), true)
 }

@@ -5,8 +5,9 @@ import mois.compiler.codegen
 import mois.compiler.vm
 
 import moilang.library.io.Console
+import mois.compiler.vm.printSourceSpan
 
-func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): void {
     if cx.error_phase == 1 {
         Console.print("error[MOISL1001]: lexical error at line ")
         Console.print(cx.error_line)
@@ -236,7 +237,12 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): unit {
         Console.printline("")
         return
     }
-    if cx.error_phase >= 41 && cx.error_phase <= 58 {
+    if cx.error_phase >= 41 && cx.error_phase <= 63 {
+        if cx.error_phase == 62 { Console.print("error[MOISL4044]: invalid Macro arguments, target or duplicate declaration at line ") }
+        if cx.error_phase == 63 { Console.print("error[MOISL4045]: missing or incompatible codec, field or constructor at line ") }
+        if cx.error_phase == 61 { Console.print("error[MOISL5006]: conflicting Pulsar accesses to the same file. Join before reusing it at line ") }
+        if cx.error_phase == 60 { Console.print("error[MOISL5008]: invalid Pulsar configuration or unsupported execution target at line ") }
+        if cx.error_phase == 59 { Console.print("error[MOISL4043]: compiler-only operation. Use a public moilang.library API at line ") }
         if cx.error_phase == 55 { Console.print("error[MOISL4039]: postfix ! requires a Result<T, E> value at line ") }
         if cx.error_phase == 56 { Console.print("error[MOISL4040]: propagated error is not accepted by this function's Result error type at line ") }
         if cx.error_phase == 50 { Console.print("error[MOISL4034]: invalid Reflection query. Import moilang.library.reflection.Reflection and check types and arguments at line ") }
@@ -333,19 +339,23 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     Console.printline("hint: check whether this construct is in the supported language subset; if it should be supported, report the compiler issue with this location")
 }
 
-func reportWarnings(bg: CompilerState): unit {
+func reportWarnings(bg: CompilerState): void {
     var index = 0
     while index < bg.warningCodes.len() {
         Console.print("warning[MOISW000")
         Console.print(bg.warningCodes[index])
-        Console.print("]: comparison between different types at line ")
+        if bg.warningCodes[index] == 2 { Console.print("]: Pulsar accesses an external file. Coordinate access across tasks at line ") }
+        else if bg.warningCodes[index] == 3 { Console.print("]: Pulsar mutates an isolated argument. Return the value or send a message at line ") }
+        else if bg.warningCodes[index] == 5 { Console.print("]: Pulsar launched inside a loop. Bound outstanding work at line ") }
+        else if bg.warningCodes[index] == 4 { Console.print("]: discarded Pulsar result. Use join() at line ") }
+        else { Console.print("]: comparison between different types at line ") }
         Console.print(bg.warningLines[index])
         Console.printline("")
         index = index + 1
     }
 }
 
-func reportNonExhaustive(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+func reportNonExhaustive(src: int[], bg: CompilerState, cx: CompilerContext): void {
     let variant = cx.error_start
     let st = bg.va_en[variant]
     Console.print("error[MOISL4004]: non-exhaustive match on `")
@@ -361,7 +371,7 @@ func reportNonExhaustive(src: int[], bg: CompilerState, cx: CompilerContext): un
     Console.printline("")
 }
 
-func reportArity(cx: CompilerContext): unit {
+func reportArity(cx: CompilerContext): void {
     Console.print("error[MOISL4006]: expected ")
     Console.print(cx.error_expected)
     Console.print(" argument(s), found ")
@@ -375,7 +385,7 @@ func reportArity(cx: CompilerContext): unit {
     Console.printline("")
 }
 
-func reportArgType(cx: CompilerContext): unit {
+func reportArgType(cx: CompilerContext): void {
     Console.print("error[MOISL4007]: argument type does not match parameter at line ")
     Console.print(cx.error_line)
     Console.print(", span ")
@@ -385,7 +395,7 @@ func reportArgType(cx: CompilerContext): unit {
     Console.printline("")
 }
 
-func reportBinOpType(cx: CompilerContext): unit {
+func reportBinOpType(cx: CompilerContext): void {
     Console.print("error[MOISL4008]: operator cannot be applied to these operand types at line ")
     Console.print(cx.error_line)
     Console.print(", span ")
@@ -395,7 +405,7 @@ func reportBinOpType(cx: CompilerContext): unit {
     Console.printline("")
 }
 
-func reportUnaryOrIndexType(cx: CompilerContext): unit {
+func reportUnaryOrIndexType(cx: CompilerContext): void {
     if cx.error_found == 1 {
         Console.print("error[MOISL4009]: index must be an integer type at line ")
     } else {
@@ -409,7 +419,7 @@ func reportUnaryOrIndexType(cx: CompilerContext): unit {
     Console.printline("")
 }
 
-func reportNonBoolCondition(cx: CompilerContext): unit {
+func reportNonBoolCondition(cx: CompilerContext): void {
     Console.print("error[MOISL4010]: condition must be bool at line ")
     Console.print(cx.error_line)
     Console.print(", span ")
@@ -419,7 +429,7 @@ func reportNonBoolCondition(cx: CompilerContext): unit {
     Console.printline("")
 }
 
-func reportReturnType(cx: CompilerContext): unit {
+func reportReturnType(cx: CompilerContext): void {
     Console.print("error[MOISL4011]: returned type does not match the function's declared return type at line ")
     Console.print(cx.error_line)
     Console.print(", span ")
@@ -429,7 +439,7 @@ func reportReturnType(cx: CompilerContext): unit {
     Console.printline("")
 }
 
-func reportMovedValue(cx: CompilerContext): unit {
+func reportMovedValue(cx: CompilerContext): void {
     Console.print("error[MOISL5001]: use of a moved value at line ")
     Console.print(cx.error_line)
     Console.print(", span ")
@@ -439,7 +449,7 @@ func reportMovedValue(cx: CompilerContext): unit {
     Console.printline("")
 }
 
-func reportFieldOrElementMove(cx: CompilerContext): unit {
+func reportFieldOrElementMove(cx: CompilerContext): void {
     Console.print("error[MOISL5002]: cannot move a value out of a field or array element at line ")
     Console.print(cx.error_line)
     Console.print(", span ")

@@ -6,11 +6,11 @@ import moilang.library.runtime.Runtime
 // byte arrays are UTF-8 when callers choose to interpret them as text.
 class FileSystem {
     public method readBytes(path: string): int[] {
-        return readBytes(path)
+        return Runtime.readBytes(path)
     }
 
-    public method writeBytes(path: string, bytes: int[]): unit {
-        write_bytes(path, bytes)
+    public method writeBytes(path: string, bytes: int[]): void {
+        Runtime.writeBytes(path, bytes)
     }
 
     public method readText(path: string): string {

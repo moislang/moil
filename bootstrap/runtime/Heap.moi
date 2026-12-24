@@ -41,7 +41,7 @@ class Heap {
         return Primitive.state() + 128 + 8 * sizeClass
     }
 
-    private static method countLive(bytes: int): unit {
+    private static method countLive(bytes: int): void {
         let state = Primitive.state()
         Primitive.store(state + 48, Primitive.load(state + 48) + 1)
         let live = Primitive.load(state + 56) + bytes
@@ -49,7 +49,7 @@ class Heap {
         if live > Primitive.load(state + 104) { Primitive.store(state + 104, live) }
     }
 
-    private static method countFreed(bytes: int): unit {
+    private static method countFreed(bytes: int): void {
         let state = Primitive.state()
         Primitive.store(state + 48, Primitive.load(state + 48) - 1)
         Primitive.store(state + 56, Primitive.load(state + 56) - bytes)
@@ -103,7 +103,7 @@ class Heap {
     }
 
     // Returns a block to its free list, or unmaps a large block.
-    public static method free(payload: int): unit {
+    public static method free(payload: int): void {
         let block = payload - 16
         let sizeClass = Primitive.load(block + 8)
         if sizeClass < 0 {
@@ -117,7 +117,7 @@ class Heap {
         Primitive.store(head, block)
     }
 
-    public static method copyBytes(target: int, source: int, count: int): unit {
+    public static method copyBytes(target: int, source: int, count: int): void {
         var index = 0
         while index < count {
             Primitive.storeByte(target + index, Primitive.loadByte(source + index))
@@ -125,7 +125,7 @@ class Heap {
         }
     }
 
-    public static method copyWords(target: int, source: int, count: int): unit {
+    public static method copyWords(target: int, source: int, count: int): void {
         var offset = 0
         let end = count * 8
         while offset < end {

@@ -6,7 +6,7 @@ struct BootstrapState {
     public var values: int[]
 }
 
-func update(state: BootstrapState): unit {
+func update(state: BootstrapState) {
     state.values[1] = state.value + 1
 }
 

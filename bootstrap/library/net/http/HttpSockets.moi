@@ -1,0 +1,188 @@
+package moilang.library.net.http
+import moilang.library.serialization.json.Json
+import moilang.library.binary.ByteBuffer
+import moilang.library.memory.contract.LocalOnly
+import moilang.library.memory.contract.Releasable
+
+/// One owner per listener, connection or readiness queue. Operations return
+/// negative errno on failure. Retry -11 only when the socket is ready again.
+class HttpSockets {
+    // Keep the first seven fields in sync with the runtime Sockets ABI.
+    private var operation: int
+    private var descriptor: int
+    private var first: int
+    private var second: int
+    private var output: string
+    private var flags: int
+    private var tokens: int[]
+    private var role: int
+    private var ready: int
+    private var pending: int = 0
+    private var written: int = 0
+
+    public constructor() {
+        descriptor = -1
+        operation = 0
+        first = 0
+        second = 0
+        flags = 0
+        output = ""
+        tokens = []
+        role = 0
+        ready = 0
+    }
+
+    public method listen(port: int, backlog: int): int {
+        if role != 0 || port < 1 || port > 65535 || backlog < 1 || backlog > 65535 { return -22 }
+        operation = 1
+        first = port
+        second = backlog
+        descriptor = vmSocket(this)
+        if descriptor < 0 { return descriptor }
+        role = 1
+        return 0
+    }
+
+    public method accept(listener: HttpSockets): int {
+        if role != 0 || listener.role != 1 { return -22 }
+        descriptor = listener.descriptor
+        operation = 2
+        descriptor = vmSocket(this)
+        if descriptor < 0 { return descriptor }
+        role = 2
+        return 0
+    }
+
+    /// Disable Nagle for small, latency-sensitive writes.
+    public method noDelay(enabled: bool): int {
+        if role != 2 { return -22 }
+        first = 0
+        if enabled { first = 1 }
+        operation = 8
+        return vmSocket(this)
+    }
+
+    /// Inspect bytesRead() even for an empty chunk. Zero means EOF.
+    public method read(limit: int): string {
+        if role != 2 || limit < 1 || limit > 65504 { second = -22; return "" }
+        first = limit
+        second = -38
+        return vmSocketRead(this)
+    }
+
+    public method bytesRead(): int { return second }
+
+    /// Accept one message. A positive result includes any buffered suffix.
+    public method write<T>(data: T): int {
+        if role != 2 { return -22 }
+        if pending > 0 { return -11 }
+        return codecWire(data)
+    }
+
+    private method sendBytes(data: int[]): int {
+        if data.len() > 1048576 { return -90 }
+        var i = 0
+        while i < data.len() {
+            if data[i] < 0 || data[i] > 255 { return -22 }
+            i = i + 1
+        }
+        return sendText(bytesText(data))
+    }
+
+    private method sendBuffer(data: ByteBuffer): int {
+        if data.isValid() == false { return -22 }
+        return sendBytes(data.values())
+    }
+
+    private method sendJson<T>(data: T): int {
+        let encoded = Json.toString(data)
+        if encoded.isSuccess() == false { return -22 }
+        return sendText(encoded.valueOr(""))
+    }
+
+    private method sendText(data: string): int {
+        output = data
+        written = 0
+        let status = advance()
+        if status < 0 && status != -11 { return status }
+        return second
+    }
+
+    public method hasPending(): bool { return pending > 0 }
+
+    /// Returns zero when drained, -11 when still waiting for writability.
+    public method flush(): int {
+        if role != 2 { return -22 }
+        if pending == 0 { return 0 }
+        return advance()
+    }
+
+    private method advance(): int {
+        operation = 3
+        first = written
+        let sent = vmSocket(this)
+        if sent >= 0 { written = written + sent }
+        else if sent != -11 && sent != -4 {
+            output = ""
+            pending = 0
+            return sent
+        }
+        pending = second - written
+        if pending > 0 { return -11 }
+        output = ""
+        return 0
+    }
+
+    public method openQueue(): int {
+        if role != 0 { return -22 }
+        operation = 5
+        descriptor = vmSocket(this)
+        if descriptor < 0 { return descriptor }
+        while tokens.len() < 64 { tokens.push(0) }
+        role = 3
+        return 0
+    }
+
+    /// Use change=true for an existing registration. Closing automatically
+    /// removes a socket from the kernel readiness set.
+    public method watch(socket: HttpSockets, token: int, writable: bool, change: bool): int {
+        if role != 3 || socket.role < 1 || socket.role > 2 || token < 0 { return -22 }
+        operation = 6
+        first = socket.descriptor
+        second = token
+        flags = 0
+        if writable { flags = 1 }
+        if change { flags = flags + 2 }
+        return vmSocket(this)
+    }
+
+    public method poll(timeoutMs: int): int {
+        if role != 3 || timeoutMs < -1 { return -22 }
+        operation = 7
+        first = timeoutMs
+        ready = vmSocket(this)
+        return ready
+    }
+
+    public method tokenAt(index: int): int {
+        if index < 0 || index >= ready { return -1 }
+        return tokens[index]
+    }
+
+    public method close(): int {
+        if role == 0 { return 0 }
+        pending = 0
+        output = ""
+        operation = 4
+        let status = vmSocket(this)
+        descriptor = -1
+        role = 0
+        ready = 0
+        return status
+    }
+
+    public method release(): void { close() }
+}
+
+impl LocalOnly for HttpSockets {}
+impl Releasable for HttpSockets {}

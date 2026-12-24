@@ -16,6 +16,8 @@ bootstrap/src/codegen/LegacyDispatch.moi|root|native
 bootstrap/src/codegen/Emit.moi|root|native
 bootstrap/src/codegen/Callable.moi|root|native
 bootstrap/src/codegen/Reflection.moi|root|native
+bootstrap/src/codegen/CodecEmit.moi|root|native
+bootstrap/src/codegen/Macros.moi|root|native
 bootstrap/src/codegen/EmitExpr.moi|root|native
 bootstrap/src/codegen/EmitStmt.moi|root|native
 bootstrap/src/runtime/Runtime.moi|root|native

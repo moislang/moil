@@ -42,7 +42,7 @@ printf 'package demo\nfunc printline(a: int): int { return a }\nfunc main(): int
 cat > "$dir/lib/Printer.moi" <<'MOI'
 package demo.lib
 class Printer {
-    public method show(): unit { Console.printline("ok") }
+    public method show(): void { Console.printline("ok") }
 }
 MOI
 printf 'package demo\nimport moilang.library.io.Console\nimport demo.lib.Printer\nfunc main() { let p = Printer()\n p.show() }\n' > "$entry"
@@ -82,7 +82,7 @@ done
 printf 'package demo\nimport builtinTools.io\nfunc main(): int { return 0 }\n' > "$entry"
 "$compiler" "$entry" "$dir/near.mlbc"
 # Compiler imports must fail even when the declaration is unused.
-for name in mois.compiler mois.compiler.analysis mois.compiler.analysis.AnalysisApi; do
+for name in mois.compiler mois.compiler.analysis mois.compiler.analysis.AnalysisApi mois.compiler.core.CompilerState mois.compiler.codegen.stackOp; do
     printf 'package demo\nimport %s\nfunc main(): int { return 0 }\n' "$name" > "$entry"
     reject MOISL4028
     if "$compiler" "$entry" "$dir/private.mlbc" > "$dir/raw.log"; then exit 1; fi

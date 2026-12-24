@@ -54,7 +54,7 @@ class LinkedList<T> : List, MutableList {
         return true
     }
 
-    private method link(left: int, right: int): unit {
+    private method link(left: int, right: int): void {
         if left < 0 { head = right } else { next[left] = right }
         if right < 0 { tail = left } else { prev[right] = left }
     }
@@ -75,11 +75,11 @@ class LinkedList<T> : List, MutableList {
     }
 
     /// Appends one element without traversing the list.
-    public method add(value: T): unit { this.insert(data.len(), value) }
-    public method append(value: T): unit { this.add(value) }
+    public method add(value: T): void { this.insert(data.len(), value) }
+    public method append(value: T): void { this.add(value) }
 
     // Move the last physical node into the gap without changing logical order.
-    private method unlink(p: int): unit {
+    private method unlink(p: int): void {
         this.link(prev[p], next[p])
         let last = data.len() - 1
         if p != last {

@@ -85,7 +85,7 @@ func vmEqualArrays(vm: VmState, left: VmArray, right: VmArray, seenLeft: int[], 
     return true
 }
 
-func vmBinary(vm: VmState, op: int): unit {
+func vmBinary(vm: VmState, op: int): void {
     let rightTag = vmTopTag(vm)
     let rightValue = vmPop(vm)
     let leftTag = vmTopTag(vm)
@@ -119,7 +119,7 @@ func vmBinary(vm: VmState, op: int): unit {
     vmPush(vm, 1, vmIntBinary(op, leftValue, rightValue))
 }
 
-func vmUnary(vm: VmState, op: int): unit {
+func vmUnary(vm: VmState, op: int): void {
     let tag = vmTopTag(vm)
     let value = vmPop(vm)
     if vm.failed != 0 { return }
@@ -137,7 +137,7 @@ func vmUnary(vm: VmState, op: int): unit {
 // VARIANT (42): a unit variant is the tag 7 value whose payload is the
 // string handle of its name; constant pool handles are shared by content, so
 // equal names give equal payloads. Payload variants stay unsupported.
-func vmVariant(vm: VmState, nameIndex: int, payloadCount: int): unit {
+func vmVariant(vm: VmState, nameIndex: int, payloadCount: int): void {
     if payloadCount != 0 {
         vmFail(vm, 4, 42)
         return
@@ -147,14 +147,14 @@ func vmVariant(vm: VmState, nameIndex: int, payloadCount: int): unit {
 
 // IS_VARIANT (43): pops the subject and pushes whether it is the variant with
 // that name.
-func vmIsVariant(vm: VmState, nameIndex: int): unit {
+func vmIsVariant(vm: VmState, nameIndex: int): void {
     let tag = vmTopTag(vm)
     let value = vmPop(vm)
     if vm.failed != 0 { return }
     if tag == 7 && value == vm.poolHandles[nameIndex] { vmPush(vm, 2, 1) } else { vmPush(vm, 2, 0) }
 }
 
-func vmPrintValue(vm: VmState, tag: int, value: int, newline: int): unit {
+func vmPrintValue(vm: VmState, tag: int, value: int, newline: int): void {
     if newline != 0 {
         if tag == 1 { Console.printline(value) }
         else if tag == 2 { Console.printline(value != 0) }

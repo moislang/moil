@@ -12,7 +12,7 @@ class CorePointer<T> {
     }
 
     public method read(): T { return value }
-    public method write(next: T): unit { value = next }
+    public method write(next: T): void { value = next }
 
     public method replace(next: T): T {
         let previous = value

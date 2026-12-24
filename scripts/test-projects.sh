@@ -71,10 +71,32 @@ if [ "$mode" = portable ]; then
         echo "missing-call: expected the unresolved callee name"
         failures=$((failures + 1))
     fi
-    printf '%s\n' 'package demo' 'func work(x: int): unit {}' 'func main() {' '    pulsar work("abc")' '}' > "$headerDir/BadTask.moi"
+    printf '%s\n' 'package demo' 'func work(x: int): void {}' 'func main() {' '    pulsar work("abc")' '}' > "$headerDir/BadTask.moi"
     expect task-argument 1 " --> $headerDir/BadTask.moi:4:17" "$compiler" run "$headerDir/BadTask.moi"
     if ! grep -Fq 'error[MOISL4007]' "$out/task-argument.txt"; then
         echo "task-argument: expected a type error before launch"
+        failures=$((failures + 1))
+    fi
+    functions="$out/functions"
+    mkdir -p "$functions/math"
+    printf '%s\n' 'package demo.math' 'private func hidden(): int { return 42 }' \
+        'public func identity<T>(value: T): T { return value }' \
+        'func sibling(): int { return hidden() }' > "$functions/math/Operations.moi"
+    printf '%s\n' "$functions/math/Operations.moi" > "$functions/modules.list"
+    printf '%s\n' 'package demo' 'import demo.math.identity' 'func main(): int { return identity(42) }' > "$functions/Main.moi"
+    expect named-generic 42 - env MOIS_MODULE_MANIFEST="$functions/modules.list" "$compiler" run "$functions/Main.moi"
+    printf '%s\n' 'package demo' 'import demo.math' 'func main(): int { return identity(42) }' > "$functions/Main.moi"
+    expect package-no-functions 1 " --> $functions/Main.moi:3:27" env MOIS_MODULE_MANIFEST="$functions/modules.list" "$compiler" run "$functions/Main.moi"
+    printf '%s\n' 'package demo' 'import demo.math.identity' 'func main(): int { return sibling() }' > "$functions/Main.moi"
+    expect function-no-siblings 1 " --> $functions/Main.moi:3:27" env MOIS_MODULE_MANIFEST="$functions/modules.list" "$compiler" run "$functions/Main.moi"
+    for name in hidden absent; do
+        printf '%s\n' 'package demo' "import demo.math.$name" 'func main(): int { return 0 }' > "$functions/Main.moi"
+        expect "function-$name" 1 " --> $functions/Main.moi:2:8" env MOIS_MODULE_MANIFEST="$functions/modules.list" "$compiler" run "$functions/Main.moi"
+    done
+    printf '%s\n' 'package demo' 'import mois.compiler.codegen.stackOp' 'func main(): int { return 0 }' > "$functions/Main.moi"
+    expect compiler-function 1 " --> $functions/Main.moi:2:8" env MOIS_MODULE_MANIFEST="$functions/modules.list" "$compiler" run "$functions/Main.moi"
+    if ! grep -Fq MOISL4028 "$out/compiler-function.txt"; then
+        echo "compiler-function: expected an internal import diagnostic"
         failures=$((failures + 1))
     fi
     homonyms_manifest=$projects/homonyms/modules.list
@@ -95,7 +117,7 @@ if [ "$mode" = portable ]; then
         "$compiler" index $projects/homonyms/MainKeyword.moi
     expect homonyms-build 0 - env MOIS_MODULE_MANIFEST=$homonyms_manifest "$compiler" build $projects/homonyms/Main.moi -o "$out/homonyms.mlbc"
     expect homonyms-run 42 - "$compiler" "$out/homonyms.mlbc" run
-    expect homonyms-ambiguous 1 "note: source span 76..81 in $projects/homonyms/AmbiguousMain.moi" \
+    expect homonyms-ambiguous 1 "note: source span 88..93 in $projects/homonyms/AmbiguousMain.moi" \
         env MOIS_MODULE_MANIFEST=$homonyms_manifest "$compiler" build $projects/homonyms/AmbiguousMain.moi -o "$out/ambiguous.mlbc"
     if ! grep -Fq 'MOISL4021' "$out/homonyms-ambiguous.txt"; then
         echo "homonyms-ambiguous: missing ambiguity diagnostic"

@@ -1,0 +1,35 @@
+package moilang.library.concurrency.channel
+import moilang.library.concurrency.channel.ChannelState
+import moilang.library.concurrency.channel.ChannelCount
+import moilang.library.memory.contract.Releasable
+import moilang.library.core.Result
+import moilang.library.core.Failure
+import moilang.library.concurrency.channel.ChannelError
+
+class Receiver<T> {
+    private var state: ChannelState<T>
+    private var released: bool = false
+    private var counter: ChannelCount
+
+    public constructor(shared: ChannelState<T>) {
+        state = shared
+        counter = this.state.attach(false)
+        vmLease(this)
+    }
+
+    public method release(): void {
+        if released == false { released = true; this.counter.drop() }
+    }
+
+    public method receive(): Result<T, ChannelError> {
+        if released { return Failure<void, ChannelError>(ChannelError(2)) }
+        return this.state.take(true)
+    }
+
+    public method tryReceive(): Result<T, ChannelError> {
+        if released { return Failure<void, ChannelError>(ChannelError(2)) }
+        return this.state.take(false)
+    }
+}
+
+impl Releasable for Receiver<T> {}

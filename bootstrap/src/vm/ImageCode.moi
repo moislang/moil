@@ -17,6 +17,8 @@ func opcodeWidth(op: int): int {
 }
 
 func validRuntimeCall(callId: int, argc: int): int {
+    if callId == 23 || callId == 29 || callId == 32 || callId == 33 { if argc == 0 { return 1 } return 0 }
+    if ((callId >= 24 && callId <= 31) || (callId >= 34 && callId <= 37)) && argc == 1 { return 1 }
     if callId < 1 || callId > 22 { return 0 }
     let expected = match callId {
         1 -> 0,

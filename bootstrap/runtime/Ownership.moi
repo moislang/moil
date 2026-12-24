@@ -52,7 +52,7 @@ class Ownership {
         return target
     }
 
-    private static method copySlots(source: int, target: int, count: int, memo: int): unit {
+    private static method copySlots(source: int, target: int, count: int, memo: int): void {
         var index = 0
         while index < count {
             let offset = index * 16
@@ -63,7 +63,7 @@ class Ownership {
         }
     }
 
-    public static method taskCopy(source: int, target: int, count: int): unit {
+    public static method taskCopy(source: int, target: int, count: int): void {
         let memo = Container.newArray(4)
         Ownership.copySlots(source, target, count, memo)
         Container.freeArray(memo)
@@ -77,7 +77,7 @@ class Ownership {
         return tag >= 3 && tag <= 5
     }
 
-    public static method retain(tag: int, payload: int): unit {
+    public static method retain(tag: int, payload: int): void {
         if Ownership.isHeapTag(tag) == false { return }
         let count = Primitive.load(payload - 16)
         if count < 0 { return }
@@ -86,7 +86,7 @@ class Ownership {
         Primitive.store(payload - 16, count + 1)
     }
 
-    public static method release(tag: int, payload: int): unit {
+    public static method release(tag: int, payload: int): void {
         if Ownership.isHeapTag(tag) == false { return }
         let count = Primitive.load(payload - 16)
         if count < 0 { return }
@@ -101,7 +101,7 @@ class Ownership {
 
     // Called when the owner count reached zero: releases the children and
     // frees the blocks. The backend's inline release calls this directly.
-    public static method destroy(tag: int, payload: int): unit {
+    public static method destroy(tag: int, payload: int): void {
         if tag == 4 {
             let length = Container.arrayLength(payload)
             var index = 0
@@ -126,7 +126,7 @@ class Ownership {
 
     // Releases count consecutive slots (payload, tag) starting at address;
     // the backend calls it for the locals of a returning function.
-    public static method releaseSlots(address: int, count: int): unit {
+    public static method releaseSlots(address: int, count: int): void {
         var index = 0
         while index < count {
             Ownership.release(Primitive.load(address + 16 * index + 8), Primitive.load(address + 16 * index))
@@ -154,7 +154,7 @@ class Ownership {
     // SET_FIELD (38) with an array or object value: rejects a strong cycle,
     // then stores the value with its own owner count and releases the old
     // field value. Object and value are borrowed from the caller's stack.
-    public static method storeField(objectTag: int, object: int, field: int, valueTag: int, value: int): unit {
+    public static method storeField(objectTag: int, object: int, field: int, valueTag: int, value: int): void {
         if objectTag != 5 || field >= Container.fieldCount(object) { Runtime.fail(8, field) }
         if Ownership.reaches(valueTag, value, object) { Runtime.fail(10, 38) }
         let slot = Container.fieldSlot(object, field)
@@ -167,7 +167,7 @@ class Ownership {
     }
 
     // SET_INDEX (41): array and value are borrowed from the caller's stack.
-    public static method storeIndex(arrayTag: int, array: int, index: int, valueTag: int, value: int): unit {
+    public static method storeIndex(arrayTag: int, array: int, index: int, valueTag: int, value: int): void {
         if arrayTag != 4 || valueTag == 0 { Runtime.fail(2, 41) }
         if index < 0 || index >= Container.arrayLength(array) { Runtime.fail(13, index) }
         if Ownership.reaches(valueTag, value, array) { Runtime.fail(10, 41) }

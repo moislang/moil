@@ -3,6 +3,13 @@ import mois.compiler.core
 import mois.compiler.frontend
 import mois.compiler.ir
 import mois.compiler.runtime
+import mois.compiler.core.fail
+import mois.compiler.core.findFunc
+import mois.compiler.core.genericTypeArg
+import mois.compiler.core.implementsContract
+import mois.compiler.core.tokenStart
+import mois.compiler.frontend.scopeVariantEn
+import mois.compiler.runtime.textBytes
 
 func errorResultType(src: int[], bg: CompilerState, ty: int): int {
     if matchResultType(src, bg, ty) == 0 { return 0 }
@@ -23,17 +30,32 @@ func errorPropagationCaller(bg: CompilerState, sourceOffset: int): int {
     return owner
 }
 
-func scopeEmitErrorPropagation(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): unit {
+func scopeEmitErrorPropagation(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): void {
     let expression = bg.na[nd]
     emitExpr(src, bg, cx, code, expression)
     if cx.failed != 0 { return }
     let resultType = cx.expr_ty
     let valueType = genericTypeArg(bg, resultType, 0)
     let errorType = errorResultType(src, bg, resultType)
+    // An infallible result has no error edge or caller requirement.
+    if errorType == -4 {
+        stackOp(code, 5)
+        stackOp(code, 59)
+        stackArg(code, internBytes(textBytes("valueOr"), bg))
+        stackArg(code, 2)
+        cx.expr_ty = valueType
+        return
+    }
     let bangToken = bg.nd[nd]
-    if errorType == 0 {
+    // A local Result or a computed receiver may have no direct call edge.
+    // Validate its resolved error type here as well as during effect inference.
+    let caller = errorPropagationCaller(bg, tokenStart(bg, bangToken))
+    let accepted = errorResultType(src, bg, cx.ret_ty)
+    if errorType == 0 || (caller != cx.main_idx && (accepted == 0 ||
+       (accepted != errorType && implementsContract(src, bg, accepted, errorType) == false))) {
         cx.failed = 1
         cx.error_phase = 55
+        if errorType != 0 { cx.error_phase = 56 }
         cx.error_start = tokenStart(bg, bangToken)
         cx.error_end = cx.error_start + 1
         cx.error_line = sourceLine(src, cx.error_start, cx.user_end)
@@ -54,7 +76,6 @@ func scopeEmitErrorPropagation(src: int[], bg: CompilerState, cx: CompilerContex
     let done = emitJump(code, 30)
 
     patchAt(code, failure)
-    let caller = errorPropagationCaller(bg, tokenStart(bg, bangToken))
     if caller == cx.main_idx {
         stackOp(code, 6)
         stackOp(code, 1)
@@ -127,7 +148,7 @@ func scopeEmitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
     return 0
 }
 
-func scopeEmitPattern(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, subj: int, pat: int): unit {
+func scopeEmitPattern(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, subj: int, pat: int): void {
     stackOp(code, 8)
     stackArg(code, subj)
     if pat >= 0 && bg.na[pat] == 5 {
@@ -167,7 +188,7 @@ func scopeEmitPattern(src: int[], bg: CompilerState, cx: CompilerContext, code: 
     stackArg(code, 1)
 }
 
-func scopeEmitResultPayload(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, subj: int, subjectType: int, pattern: int): unit {
+func scopeEmitResultPayload(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, subj: int, subjectType: int, pattern: int): void {
     if pattern < 0 || bg.na[pattern] != 5 { return }
     let payload = bg.nd[pattern]
     if payload < 0 || bg.na[payload] != 4 { return }
@@ -189,7 +210,7 @@ func scopeEmitResultPayload(src: int[], bg: CompilerState, cx: CompilerContext, 
     stackOp(code, 6)
 }
 
-func scopeEmitArmValue(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, arm: int, as_value: int): unit {
+func scopeEmitArmValue(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, arm: int, as_value: int): void {
     if bg.nb[arm] >= 0 {
         emitExpr(src, bg, cx, code, bg.nb[arm])
         if as_value == 0 { stackOp(code, 6) }
@@ -201,7 +222,7 @@ func scopeEmitArmValue(src: int[], bg: CompilerState, cx: CompilerContext, code:
     }
 }
 
-func scopeEmitArms(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, arms: int, subj: int, subjectType: int, as_value: int, ends: int[]): unit {
+func scopeEmitArms(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, arms: int, subj: int, subjectType: int, as_value: int, ends: int[]): void {
     if arms < 0 { return }
     scopeEmitArms(src, bg, cx, code, bg.nc[arms], subj, subjectType, as_value, ends)
     let arm = bg.nb[arms]
@@ -225,7 +246,7 @@ func scopeEmitArms(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
     patchAt(code, nxt)
 }
 
-func scopeEmitMatch(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, sub: int, arms: int, as_value: int, matchToken: int): unit {
+func scopeEmitMatch(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, sub: int, arms: int, as_value: int, matchToken: int): void {
     let saved = cx.locals
     emitExpr(src, bg, cx, code, sub)
     let subjectType = cx.expr_ty
@@ -250,7 +271,7 @@ func scopeEmitMatch(src: int[], bg: CompilerState, cx: CompilerContext, code: St
     if as_value == 0 { cx.expr_ty = -4 }
 }
 
-func scopeEmitFor(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): unit {
+func scopeEmitFor(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): void {
     let saved = cx.locals
     let is_arr = addLocal(bg, cx, 0, 0, 0)
     let iter = addLocal(bg, cx, 0, 0, 0)
@@ -328,7 +349,7 @@ func scopeEmitFor(src: int[], bg: CompilerState, cx: CompilerContext, code: Stac
     cx.locals = saved
 }
 
-func scopeEmitDefer(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, call: int): unit {
+func scopeEmitDefer(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, call: int): void {
     if call < 0 || bg.nk[call] != 7 {
         fail(cx)
         return
@@ -350,7 +371,7 @@ func scopeEmitDefer(src: int[], bg: CompilerState, cx: CompilerContext, code: St
     stackArg(code, consCount(bg, bg.nc[call]))
 }
 
-func scopeEmitPulsar(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, call: int): unit {
+func scopeEmitPulsar(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, call: int): void {
     if call < 0 || bg.nk[call] != 7 { fail(cx); return }
     if scopeEmitCall(src, bg, cx, code, call, 1) == 0 {
         fail(cx)
@@ -388,7 +409,7 @@ func scopeEmitStmt(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
     return 0
 }
 
-func scopeWriteFnName(src: int[], bg: CompilerState, image: int[], i: int, boundary: int): unit {
+func scopeWriteFnName(src: int[], bg: CompilerState, image: int[], i: int, boundary: int): void {
     if bg.fn_own[i] < 0 {
         pushU32(image, bg.fn_nl[i])
         var j = 0

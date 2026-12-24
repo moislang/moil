@@ -1,0 +1,17 @@
+package moilang.library.flow
+
+/// A private traversal position over a snapshot. Read value after advance succeeds.
+class Cursor<T> {
+    private var items: T[]
+    private var index: int = -1
+
+    public constructor(values: T[]) { items = values }
+
+    public method advance(): bool {
+        if index + 1 >= items.len() { return false }
+        index = index + 1
+        return true
+    }
+
+    public method value(): T { return items[index] }
+}

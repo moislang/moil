@@ -1,0 +1,46 @@
+package example
+import moilang.library.net.http.HttpSockets
+
+func main(): int {
+    let listener = HttpSockets()
+    let queue = HttpSockets()
+    let client = HttpSockets()
+    if listener.listen(0, 1) != -22 { return 1 }
+    let result = listener.listen(18887, 128)
+    if result == -38 { return 38 }
+    if result != 0 { return 2 }
+    if queue.openQueue() != 0 { return 3 }
+    if queue.watch(listener, 11, false, false) != 0 { return 4 }
+    if queue.poll(5000) != 1 || queue.tokenAt(0) != 11 { return 5 }
+    if client.accept(listener) != 0 { return 6 }
+    if client.noDelay(true) != 0 { return 16 }
+    if client.write([256]) != -22 { return 17 }
+    if queue.watch(client, 22, false, false) != 0 { return 7 }
+    if listener.close() != 0 { return 8 }
+    let response = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK"
+    var rounds = 0
+    while rounds < 1000 {
+        var readCount = 0
+        while readCount < 35 {
+            let chunk = client.read(35 - readCount)
+            let size = client.bytesRead()
+            if size == -11 {
+                if queue.poll(5000) != 1 || queue.tokenAt(0) != 22 { return 9 }
+            } else {
+                if size <= 0 || chunk == "" { return 10 }
+                readCount = readCount + size
+            }
+        }
+        if client.write(response) != 40 { return 14 }
+        while client.hasPending() {
+            if queue.watch(client, 22, true, true) != 0 { return 11 }
+            if queue.poll(5000) != 1 { return 12 }
+            let status = client.flush()
+            if status != 0 && status != -11 { return 13 }
+            if queue.watch(client, 22, false, true) != 0 { return 18 }
+        }
+        rounds = rounds + 1
+    }
+    if client.close() != 0 || client.close() != 0 { return 15 }
+    return queue.close()
+}

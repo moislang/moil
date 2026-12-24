@@ -5,7 +5,7 @@ class Envelope<T> {
     public var value: T
 }
 
-func process(data: Envelope<OrbitPointer<int>>): unit {}
+func process(data: Envelope<OrbitPointer<int>>): void {}
 
 func main(): int {
     let local = OrbitPointer.new(42)

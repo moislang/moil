@@ -23,7 +23,7 @@ class SoloPointer<T> {
         return cell.read()
     }
 
-    public method write(next: T): unit {
+    public method write(next: T): void {
         let cell = storage
         cell.write(next)
     }
@@ -31,7 +31,7 @@ class SoloPointer<T> {
     public method take(): T { return read() }
     public method intoValue(): T { return read() }
 
-    public method swap(other: SoloPointer<T>): unit {
+    public method swap(other: SoloPointer<T>): void {
         let previous = read()
         write(other.read())
         other.write(previous)

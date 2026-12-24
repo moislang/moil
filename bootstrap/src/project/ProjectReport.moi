@@ -9,7 +9,7 @@ class ProjectReport {
     public var end: int
     public var path: int[]
 
-    public method fail(failure: int, file: int[], atLine: int, spanStart: int, spanEnd: int): unit {
+    public method fail(failure: int, file: int[], atLine: int, spanStart: int, spanEnd: int): void {
         if code != 0 { return }
         code = failure
         line = atLine

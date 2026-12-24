@@ -2,6 +2,8 @@ package mois.compiler.vm
 
 import moilang.library.io.Console
 import mois.compiler.runtime
+import mois.compiler.runtime.bytesText
+import mois.compiler.runtime.invalidUtf8
 
 func spanText(source: int[], start: int, length: int): string {
     var bytes: int[] = []
@@ -13,7 +15,7 @@ func spanText(source: int[], start: int, length: int): string {
     return bytesText(bytes)
 }
 
-public func printSourceSpan(source: int[], start: int, length: int): unit {
+public func printSourceSpan(source: int[], start: int, length: int): void {
     if invalidUtf8(source, start, length) >= 0 {
         Console.print("<invalid UTF-8>")
         return

@@ -2,6 +2,46 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-23 - Function imports, void and Pulsar batches
+
+Working tree based on `738c479` for [#28](https://github.com/moislang/moil/issues/28)
+and [#169](https://github.com/moislang/moil/issues/169). Windows x86-64,
+Git Bash and the CI-pinned `moil v0.4.2` with isolated temporary directories.
+
+- `bootstrap-project`, `bootstrap-self-imports` and
+  `scripts/test-required-imports.sh` passed. The project tests exercise
+  named generic imports, package visibility, private and missing names,
+  ambiguity, reversed imports and compiler-only paths. Discovery of functions
+  in a differently named module needs listing support or a module manifest.
+- `bootstrap-check`, `bootstrap-smoke`, `bootstrap-oop`,
+  `bootstrap-library-root`, `bootstrap-regex`, `bootstrap-cfg-references`,
+  `bootstrap-analysis-identity`, `bootstrap-analysis-type-at`,
+  `bootstrap-analysis-recovery` and `bootstrap-analysis-syntax` passed.
+  `bootstrap-diagnostics` and `bootstrap-ir-strict` passed with 97 accepted
+  standalone fixtures in the IR snapshot. The only new entry was the nested
+  generic type-at fixture.
+  The two adapted package files changed only by explicit helper imports.
+  Removing those lines reproduces their previous pinned digests.
+- `scripts/test-library-contracts.py` passed for all eight projects on the
+  VM. Checks cover both absent Result branches, inferred constructors,
+  Error bounds, propagation and matching. The portable project also builds
+  a typed syntax tree and rejects invalid parents and spans.
+  `scripts/test-reflection-flow.py` passed, including checks for compiler-only
+  operations in compilation and schema 4 analysis. Library architecture passed
+  for 119 files across 23 domains.
+- The VM ran all 15 generic fixtures and `ImplBoundTwo`. The Darwin
+  `bootstrap-generics` recipe requires the Apple toolchain. On this host,
+  Clang assembled the emitted ARM64 Darwin sources for the joined compiler,
+  NativeHostIo, Pulsar, GenericTasks, Flow, resultMatch and InstanceReflection.
+  Native linking, execution and physical worker concurrency remain unverified.
+- The old committed seed failed to resolve the current Console import
+  (MOISL6009). The staged root compiled the current sources. Running stage 1
+  through `run-mlbc` produced a byte-identical stage 2. The refresh target
+  copied the verified image to `bootstrap/seed/compiler.mlbc` (572381 bytes,
+  SHA-256 `4d81d33a2a3f2e8724890c717737cec5198a7b8045e1d86528b8d01256210418`).
+  `bootstrap-seed-fixed-point` then rebuilt two images from the refreshed
+  seed. Both matched each other and the staged root image byte for byte.
+
 ## 2026-12-15 — Result propagation and exhaustive matching
 
 The self-hosted parser and code generator now include postfix `!` propagation
@@ -1652,3 +1692,115 @@ attempt 1 with the POST intercepted. Two eligible cases requested attempts
 2 and 3. Eleven controls, including a stale run, a newer attempt, cancellation,
 compiler failure and exhausted budget, requested no rerun. The replay did
 not exercise a live automatic rerun.
+
+## 2026-12-23 - Generic collections and object model review
+
+Working tree based on `738c4795dd536c09da46633774c8c006fe35fb80`,
+Windows x86-64, bootstrap input from `moislang/moi-toolchain`.
+See [the review](../research/moi-object-model.md) for the 200 comparison
+cases on that base ([#64](https://github.com/moislang/moil/issues/64)).
+The [migration guide](../architecture/library-domains.md#generic-collections-and-algorithms)
+covers the changes for [#65](https://github.com/moislang/moil/issues/65),
+[#138](https://github.com/moislang/moil/issues/138),
+[#139](https://github.com/moislang/moil/issues/139) and
+[#140](https://github.com/moislang/moil/issues/140).
+The nested type and callable checks also exercise
+[#62](https://github.com/moislang/moil/issues/62) and
+[#162](https://github.com/moislang/moil/issues/162).
+
+Reproduction uses the pinned predecessor as `$MOIL`, the self-hosted
+bundle as `$compiler` and a separate output folder `$out`. Use UTF-8 for
+Python on Windows. Give concurrent bootstrap processes separate temporary
+directories. Run from the repository root.
+
+```sh
+make MOIL="$MOIL" BUILD_DIR="$out" bootstrap-check bootstrap-analysis-identity
+make MOIL="$MOIL" BUILD_DIR="$out" bootstrap-build
+sh scripts/test-analysis-type-at.sh "$MOIL" "$out/type-at"
+make -o bootstrap-build MOIL="$MOIL" BUILD_DIR="$out" bootstrap-library-root bootstrap-regex bootstrap-cfg-references bootstrap-oop
+python3 scripts/check-library-architecture.py
+export MOIL_LIBRARY_ROOT="$PWD/bootstrap/library"
+export MOIL_COLLECTIONS_ROOT="$MOIL_LIBRARY_ROOT/collections"
+export MOIL_FLOW_ROOT="$MOIL_LIBRARY_ROOT/flow"
+export MOIL_MEMORY_ROOT="$MOIL_LIBRARY_ROOT/memory"
+export MOIL_REFLECTION_ROOT="$MOIL_LIBRARY_ROOT/reflection"
+python3 scripts/test-library-contracts.py "$compiler"
+python3 scripts/test-reflection-flow.py "$compiler"
+SNL_OUTPUT="$out/stage1.mlbc" "$compiler" --self-build
+MOIL_SELF_BUILD=1 SNL_OUTPUT="$out/stage2.mlbc" "$MOIL" run-mlbc "$out/stage1.mlbc"
+cmp "$out/stage1.mlbc" "$out/stage2.mlbc"
+```
+
+- The staged bootstrap built successfully. Both stages were 564818 bytes,
+  SHA-256 `73746b99ee3d29312b50844f737b2ed6812d9a80129ac404bc5b7218658bf6d1`.
+  Compiler architecture counted 85 root modules and 84 native modules.
+  Library architecture counted 118 modules in 23 domains.
+- Identity, nested constructor and field types, regex, dispatch and OOP
+  checks passed. Eight consumer projects returned 42. Fifteen mismatched
+  argument cases reported MOISL4007 on the consumer line. Both read-only
+  mutation tests, reflection and Flow passed.
+- The six projects and saved images matched the historical stdout and
+  exit codes for Search (53), Sorting (12), Array (53), Heap (204),
+  Tree (73) and Map (104). The predecessor cannot consume these generic
+  sources or load the resulting library images. The saved baselines
+  and native comparison remain independent checks.
+- The VM portions of `bootstrap-generics` passed independently for 16
+  programs, instance counts and 26 negative cases. The full target stopped
+  at the macOS assembler on Windows. Each of the six library fixtures
+  emitted assembly with `"$compiler" build "$source" --emit-asm aarch64-apple-darwin -o "$assembly"`.
+  Native execution, allocation checks and native self-build remain unverified.
+  An exploratory x86-64 Linux emission for the larger typed collections
+  project on an intermediate build was stopped before completion.
+
+## 2026-12-24 ? Pulsar VM and low-level Linux HTTP transport (#143, #144)
+
+- The Windows bootstrap project built against the CI-pinned root. After the
+  compiler edits were frozen, the final self-build and the stage-one image
+  produced identical 592510-byte images with SHA-256
+  `d63cd17aa348b6570f1545db98959b4c574ebcfa2c59124789556a1015e7f3ac`.
+  The earlier comparison while the VM sources were changing was discarded.
+  No additional seed refresh was performed for this preview.
+- Both compiler and library architecture checks passed. The five Pulsar
+  project fixtures each returned 42 through both the Windows bootstrap
+  and the stage-one compiler. The CLI regression script also verified
+  VM isolation, cancellation, typed results, configuration errors,
+  same-file conflicts and rejection of captured HTTP sockets.
+- Linux ARM64 and AMD64 transport fixtures ran on isolated Docker loopback.
+  The ARM64 reactor served 1000 interleaved responses across two clients,
+  including an incomplete first request. The runtime reported zero live
+  blocks and bytes at exit. The synchronous transport tests and the
+  [variance study](../research/pulsar-http.md) use a known request size
+  and fixed responses. Production HTTP parsing, native typed tasks, and
+  multicore pool scheduling remain outstanding.
+
+## 2026-12-24 • Compile-time Macros, typed JSON and socket writes (#83, #141, #143)
+
+Tested the working tree based on `738c4795dd536c09da46633774c8c006fe35fb80`
+with `moislang/moi-toolchain` v0.4.2. See [the API and limits](../architecture/codecs.md).
+
+- On Windows x64, `make bootstrap-check bootstrap-analysis-identity` passed
+  along with both architecture checks. The bootstrap compiler and its
+  stage-one image each ran the codec project, printed
+  `{"id":42,"full_name":"Yuri"}` and returned 42.
+- The Windows equivalent of `bootstrap-fixed-point` used `--self-build`
+  followed by `MOIL_SELF_BUILD=1` and `run-mlbc` on stage one. Both stages
+  produced SHA-256
+  `6418d895c3bebd2a13d0ec5c65e10b3a102d30df9f91fbc6756f6251e03c226a`.
+- `scripts/test-codecs.py` exercises typed Macro arguments, direction and
+  field policies, a factory, an adapter, nesting, collections, code generation
+  for closed types, malformed inputs, integer bounds and a string containing
+  a surrogate pair and an embedded zero. The VM now uses the exact byte span
+  when converting guest text to bytes. The 9 consumer projects in
+  `scripts/test-library-contracts.py` passed, as did the regression suite
+  in `scripts/test-pulsars.py`.
+- Linux x86-64 and emulated ARM64 returned 42 for `codec` in isolated
+  containers. On both targets the `httpCodec` transport fixture with
+  `scripts/test-http-sockets.py --codec` verified exact JSON, raw bytes,
+  a ByteBuffer and 8 MiB across forced short writes. All four runs reported
+  zero live blocks and bytes at exit. The ARM64 reactor completed 1,000
+  responses on two interleaved connections with `--two-clients`.
+- The single-file analyzer checks local Macro syntax and targets. It does
+  not load imported project definitions. Use a project build for checking
+  typed codec calls. The preview does not run custom executable processors.
+  The macOS ARM64 native self-build gate was not run on Windows. The
+  committed seed was not refreshed for this feature.

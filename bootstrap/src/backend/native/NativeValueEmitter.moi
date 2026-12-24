@@ -13,25 +13,25 @@ import mois.compiler.backend
 // The operations are a stateless strategy object over the shared assembly
 // and ownership model, which arrive as typed parameters.
 class NativeValueEmitter {
-    public method constantString(output: NativeAssembly, stack: NativeOwnership, poolIndex: int): unit {
+    public method constantString(output: NativeAssembly, stack: NativeOwnership, poolIndex: int): void {
         poolValue(output, stack, poolIndex, 3)
     }
 
     // VARIANT (42) without payload: tag 7 whose payload is the address of
     // the interned variant name in the constant pool. Pool entries are never
     // counted or freed, so the value needs no ownership work.
-    public method variant(output: NativeAssembly, stack: NativeOwnership, poolIndex: int): unit {
+    public method variant(output: NativeAssembly, stack: NativeOwnership, poolIndex: int): void {
         poolValue(output, stack, poolIndex, 7)
     }
 
-    private method poolValue(output: NativeAssembly, stack: NativeOwnership, poolIndex: int, tag: int): unit {
+    private method poolValue(output: NativeAssembly, stack: NativeOwnership, poolIndex: int, tag: int): void {
         poolAddress(output, "x0", poolIndex)
         output.line("mov x1, #" + output.decimal(tag))
         output.pushPair()
         stack.pushSlot(-1)
     }
 
-    private method poolAddress(output: NativeAssembly, target: string, poolIndex: int): unit {
+    private method poolAddress(output: NativeAssembly, target: string, poolIndex: int): void {
         let pool = "l_mois_pool_" + output.decimal(poolIndex)
         if output.targetKind == 1 {
             output.line("adrp " + target + ", " + pool + "@PAGE")
@@ -44,7 +44,7 @@ class NativeValueEmitter {
 
     // IS_VARIANT (43): the pool interns names by content, so the subject
     // matches when its tag is 7 and its payload is the same pool address.
-    public method isVariant(output: NativeAssembly, stack: NativeOwnership, poolIndex: int): unit {
+    public method isVariant(output: NativeAssembly, stack: NativeOwnership, poolIndex: int): void {
         let origin = stack.popSlot()
         output.popPair("x0", "x1")
         poolAddress(output, "x2", poolIndex)
@@ -60,7 +60,7 @@ class NativeValueEmitter {
     // NEW_ARRAY (39) and NEW_OBJECT (36): the runtime moves count owned slots
     // from the operand stack through its top address; the slots are dropped
     // without release.
-    public method fromStack(output: NativeAssembly, stack: NativeOwnership, role: int, count: int): unit {
+    public method fromStack(output: NativeAssembly, stack: NativeOwnership, role: int, count: int): void {
         stack.upgradeRange(output, 0, count)
         output.beginArguments()
         output.line("mov x9, sp")
@@ -80,7 +80,7 @@ class NativeValueEmitter {
 
     // NEW_OBJECT (36) also stores the concrete type's string-pool index in
     // the runtime header for O(1) native virtual dispatch.
-    public method newObject(output: NativeAssembly, stack: NativeOwnership, count: int, typeIndex: int): unit {
+    public method newObject(output: NativeAssembly, stack: NativeOwnership, count: int, typeIndex: int): void {
         stack.upgradeRange(output, 0, count)
         output.beginArguments()
         output.line("mov x9, sp")
@@ -100,9 +100,9 @@ class NativeValueEmitter {
         stack.pushSlot(-1)
     }
 
-    // x2/x3 = field of the object in x0/x1, or unit when the value is not an
+    // x2/x3 = field of the object in x0/x1, or void when the value is not an
     // object or the field is missing (cellLoadField).
-    private method loadField(output: NativeAssembly, stack: NativeOwnership, field: int, label: string): unit {
+    private method loadField(output: NativeAssembly, stack: NativeOwnership, field: int, label: string): void {
         output.line("mov x2, #0")
         output.line("mov x3, #0")
         output.line("cmp x1, #5")
@@ -117,7 +117,7 @@ class NativeValueEmitter {
     }
 
     // GET_FIELD (37): the result is a new owner of the field value.
-    public method getField(output: NativeAssembly, stack: NativeOwnership, field: int, label: string): unit {
+    public method getField(output: NativeAssembly, stack: NativeOwnership, field: int, label: string): void {
         let objectOrigin = stack.popSlot()
         output.popPair("x0", "x1")
         loadField(output, stack, field, label)
@@ -132,7 +132,7 @@ class NativeValueEmitter {
     // becomes one more owner of the value and the old field value loses one.
     // Array and object values go through Ownership.storeField, which rejects
     // strong cycles.
-    public method setField(output: NativeAssembly, stack: NativeOwnership, field: int, label: string): unit {
+    public method setField(output: NativeAssembly, stack: NativeOwnership, field: int, label: string): void {
         let objectOrigin = stack.popSlot()
         let objectPayload = stack.stash(21)
         let objectTag = stack.stash(22)
@@ -170,9 +170,9 @@ class NativeValueEmitter {
         stack.releaseIfOwned(output, objectOrigin, objectPayload, objectTag)
     }
 
-    // GET_INDEX (40): unit for a non-array, a non-int index or an index out
+    // GET_INDEX (40): void for a non-array, a non-int index or an index out
     // of range (the unsigned compare also rejects negative indexes).
-    public method getIndex(output: NativeAssembly, stack: NativeOwnership, label: string): unit {
+    public method getIndex(output: NativeAssembly, stack: NativeOwnership, label: string): void {
         let indexOrigin = stack.popSlot()
         let arrayOrigin = stack.popSlot()
         output.popPair("x2", "x3")
@@ -201,7 +201,7 @@ class NativeValueEmitter {
 
     // SET_INDEX (41): keep the assigned value on the evaluation stack while
     // Ownership.storeIndex validates bounds, cycles and element ownership.
-    public method setIndex(output: NativeAssembly, stack: NativeOwnership): unit {
+    public method setIndex(output: NativeAssembly, stack: NativeOwnership): void {
         let valueOrigin = stack.popSlot()
         let indexOrigin = stack.popSlot()
         let arrayOrigin = stack.popSlot()
@@ -236,7 +236,7 @@ class NativeValueEmitter {
     }
 
     // ARRAY_LEN (49).
-    public method arrayLength(output: NativeAssembly, stack: NativeOwnership, label: string): unit {
+    public method arrayLength(output: NativeAssembly, stack: NativeOwnership, label: string): void {
         let origin = stack.popSlot()
         output.popPair("x0", "x1")
         output.line("cmp x1, #4")
@@ -253,7 +253,7 @@ class NativeValueEmitter {
     // ARRAY_POP (58) transfers the last element owner from the array to the
     // result and clears its former slot so array destruction cannot release
     // the value twice.
-    public method arrayPop(output: NativeAssembly, stack: NativeOwnership, label: string): unit {
+    public method arrayPop(output: NativeAssembly, stack: NativeOwnership, label: string): void {
         let origin = stack.popSlot()
         let arrayPayload = stack.stash(21)
         let arrayTag = stack.stash(22)
@@ -285,7 +285,7 @@ class NativeValueEmitter {
     }
 
     // NEG (17) requires an int; NOT (18) is true for a zero payload.
-    public method unary(output: NativeAssembly, stack: NativeOwnership, opcode: int, label: string): unit {
+    public method unary(output: NativeAssembly, stack: NativeOwnership, opcode: int, label: string): void {
         let origin = stack.popSlot()
         output.popPair("x0", "x1")
         if opcode == 17 {
@@ -306,7 +306,7 @@ class NativeValueEmitter {
     }
 
     // PRINT (45): Value.display(tag, payload, newline) borrows the value.
-    public method display(output: NativeAssembly, stack: NativeOwnership, newline: int): unit {
+    public method display(output: NativeAssembly, stack: NativeOwnership, newline: int): void {
         let origin = stack.popSlot()
         let payload = stack.stash(21)
         let tag = stack.stash(22)
@@ -335,7 +335,7 @@ class NativeValueEmitter {
 
     // Pushes the result in x0/x1 after releasing owned operands kept in the
     // stash registers.
-    private method finishCall(output: NativeAssembly, stack: NativeOwnership, firstOrigin: int, secondOrigin: int): unit {
+    private method finishCall(output: NativeAssembly, stack: NativeOwnership, firstOrigin: int, secondOrigin: int): void {
         output.line("mov " + stack.stash(19) + ", x0")
         output.line("mov " + stack.stash(20) + ", x1")
         stack.releaseIfOwned(output, firstOrigin, stack.stash(21), stack.stash(22))
@@ -346,7 +346,7 @@ class NativeValueEmitter {
 
     // ARRAY_PUSH (50, the element moves), WRITE_BYTES (48) and
     // Runtime.writeText (57, call 4): two value operands, one runtime call.
-    public method twoValueCall(output: NativeAssembly, stack: NativeOwnership, role: int, movesSecond: bool): unit {
+    public method twoValueCall(output: NativeAssembly, stack: NativeOwnership, role: int, movesSecond: bool): void {
         if movesSecond { stack.upgrade(output, 0) }
         var secondOrigin = stack.popSlot()
         let firstOrigin = stack.popSlot()
@@ -363,7 +363,7 @@ class NativeValueEmitter {
     }
 
     // READ_BYTES (47).
-    public method readBytes(output: NativeAssembly, stack: NativeOwnership): unit {
+    public method readBytes(output: NativeAssembly, stack: NativeOwnership): void {
         let origin = stack.popSlot()
         output.popPair(stack.stash(21), stack.stash(22))
         output.beginArguments()
@@ -375,7 +375,7 @@ class NativeValueEmitter {
 
     // RUNTIME_CALL (57): 6 argumentCount, 13 readln, 4 writeText, the rest take one
     // value.
-    public method runtimeCall(output: NativeAssembly, stack: NativeOwnership, callId: int): unit {
+    public method runtimeCall(output: NativeAssembly, stack: NativeOwnership, callId: int): void {
         if callId == 13 {
             // Host.call expects a tag and payload even for nullary calls.
             output.beginArguments()

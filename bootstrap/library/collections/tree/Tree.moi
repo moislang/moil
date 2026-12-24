@@ -1,29 +1,32 @@
 package moilang.library.collections.tree
 
-class Tree<T> {
-    private var keys: int[] = []
-    private var data: T[] = []
+/// Unbalanced binary search tree. Equivalent keys retain their first
+/// representative when a new value replaces the previous one.
+class Tree<K, V> {
+    private var precedes: func(K, K) -> bool
+    private var keys: K[] = []
+    private var data: V[] = []
     private var left: int[] = []
     private var right: int[] = []
 
-    public constructor() {}
+    public constructor(less: func(K, K) -> bool) { precedes = less }
 
     public method count(): int { return keys.len() }
     public method isEmpty(): bool { return keys.len() == 0 }
 
-    public method put(key: int, value: T): bool {
+    public method put(key: K, value: V): bool {
+        let less = precedes
         var i = 0
         while i < keys.len() {
-            if key == keys[i] {
-                data[i] = value
-                return false
-            }
-            if key < keys[i] {
+            if less(key, keys[i]) {
                 if left[i] < 0 { left[i] = keys.len(); break }
                 i = left[i]
-            } else {
+            } else if less(keys[i], key) {
                 if right[i] < 0 { right[i] = keys.len(); break }
                 i = right[i]
+            } else {
+                data[i] = value
+                return false
             }
         }
         keys.push(key)
@@ -33,18 +36,57 @@ class Tree<T> {
         return true
     }
 
-    public method get(key: int, missing: T): T {
+    private method indexOf(key: K): int {
+        let less = precedes
         var i = 0
         while i >= 0 && i < keys.len() {
-            if keys[i] == key { return data[i] }
-            if key < keys[i] { i = left[i] }
-            else { i = right[i] }
+            if less(key, keys[i]) { i = left[i] }
+            else if less(keys[i], key) { i = right[i] }
+            else { return i }
         }
-        return missing
+        return -1
     }
 
-    public method orderedKeys(): int[] {
-        var result: int[] = []
+    public method contains(key: K): bool { return this.indexOf(key) >= 0 }
+
+    public method get(key: K, missing: V): V {
+        let index = this.indexOf(key)
+        if index < 0 { return missing }
+        return data[index]
+    }
+
+    public method minimumKey(missing: K): K {
+        if keys.len() == 0 { return missing }
+        var i = 0
+        while left[i] >= 0 { i = left[i] }
+        return keys[i]
+    }
+
+    public method maximumKey(missing: K): K {
+        if keys.len() == 0 { return missing }
+        var i = 0
+        while right[i] >= 0 { i = right[i] }
+        return keys[i]
+    }
+
+    /// Count levels iteratively, including a tree built from sorted input.
+    public method height(): int {
+        if keys.len() == 0 { return 0 }
+        var nodes = [0]
+        var depths = [1]
+        var result = 0
+        while nodes.len() > 0 {
+            let index = nodes.pop()
+            let depth = depths.pop()
+            if depth > result { result = depth }
+            if left[index] >= 0 { nodes.push(left[index]); depths.push(depth + 1) }
+            if right[index] >= 0 { nodes.push(right[index]); depths.push(depth + 1) }
+        }
+        return result
+    }
+
+    public method orderedKeys(): K[] {
+        var result: K[] = []
         if keys.len() == 0 { return result }
         var stack: int[] = []
         var i = 0

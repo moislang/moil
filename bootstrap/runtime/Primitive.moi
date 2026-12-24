@@ -28,15 +28,15 @@ class Primitive {
     public static method load(address: int): int
 
     @Native
-    public static method store(address: int, value: int): unit
+    public static method store(address: int, value: int): void
 
     @Native
     public static method loadByte(address: int): int
 
     @Native
-    public static method storeByte(address: int, value: int): unit
+    public static method storeByte(address: int, value: int): void
 
-    // Returns payload with the given tag (0 unit, 1 int, 2 bool, 3 string,
+    // Returns payload with the given tag (0 void, 1 int, 2 bool, 3 string,
     // 4 array, 5 object, 6 null). This is how the runtime hands strings,
     // arrays and objects to the program. The payload is declared `int`
     // because the language requires a parameter type and has no untyped

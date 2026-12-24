@@ -1,0 +1,10 @@
+package moilang.library.concurrency.sync
+import moilang.library.concurrency.sync.PermitPool
+import moilang.library.concurrency.sync.Permit
+
+class Semaphore {
+    private var pool: PermitPool
+    public constructor(count: int) { pool = PermitPool(count) }
+    public method acquire(): Permit { return Permit(pool, true) }
+    public method tryAcquire(): Permit { return Permit(pool, false) }
+}

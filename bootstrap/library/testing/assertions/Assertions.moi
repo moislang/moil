@@ -20,11 +20,11 @@ class Assertions {
         return assertTrue(true)
     }
 
-    public method assertEqualInt(expected: int, actual: int): bool {
+    public method assertEqual<T>(expected: T, actual: T): bool {
         return assertTrue(expected == actual)
     }
 
-    public method assertNotEqualInt(left: int, right: int): bool {
+    public method assertNotEqual<T>(left: T, right: T): bool {
         return assertTrue(left != right)
     }
 

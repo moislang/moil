@@ -13,15 +13,16 @@ the compiler's own fixed point and must never be edited by hand.
 
 | Field | Value |
 |---|---|
-| Source revision | Working tree based on `3abd287`, before the main-error priority change in `VmLoad.moi` |
-| Producing command | `make bootstrap-seed-refresh` with `MOIL` set to the local `moil v0.3.0` and an isolated `BUILD_DIR` |
-| Producing root | Local `moil v0.3.0` and the self-hosted compiler |
-| Host | `aarch64-apple-darwin` |
-| Size | 389873 bytes |
-| SHA-256 | `2887f87fda2f8c500f38f9804fb603b34d313cf84cab53dea2e3a03b9bca06ed` (also in `compiler.mlbc.sha256`) |
+| Source revision | Working tree based on `738c479` for #28 and #169 |
+| Producing command | `make bootstrap-seed-refresh` after comparing stage 1 and stage 2 in an isolated build directory |
+| Producing root | CI-pinned `moil v0.4.2` and the self-hosted compiler |
+| Host | `x86_64-pc-windows-gnu` |
+| Size | 572381 bytes |
+| SHA-256 | `4d81d33a2a3f2e8724890c717737cec5198a7b8045e1d86528b8d01256210418` (also in `compiler.mlbc.sha256`) |
 
-The seed fixed point was checked on `aarch64-apple-darwin` with this local
-root binary. This does not establish independent DDC or a clean-room build.
+The previous seed could no longer resolve the current standard library
+imports. The two self-hosted images matched byte for byte on Windows.
+This check does not establish independent DDC or a clean-room build.
 
 ## Update flow
 

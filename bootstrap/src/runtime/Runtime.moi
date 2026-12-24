@@ -19,7 +19,7 @@ public func readSource(path: string): int[] {
     return readBytes(path)
 }
 
-public func writeImageFile(path: string, image: int[]): unit {
+public func writeImageFile(path: string, image: int[]): void {
     write_bytes(path, image)
 }
 

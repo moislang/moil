@@ -1,0 +1,17 @@
+package moilang.library.serialization
+
+interface Reader {
+    method openRecord(): void;
+    method selectKey(key: string, required: bool): bool;
+    method closeRecord(strict: bool): void;
+    method invalidVariant(): void;
+    method moreKeys(): bool;
+    method nextKey(): string;
+    method openList(): void;
+    method moreItems(): bool;
+    method takeText(): string;
+    method takeInteger(): int;
+    method takeSized(width: int, unsigned: bool): int;
+    method takeBool(): bool;
+    method canBuild(): bool;
+}

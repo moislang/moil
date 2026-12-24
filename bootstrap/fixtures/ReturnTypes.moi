@@ -14,7 +14,7 @@ func twice(amount: int): int {
     return amount * 2
 }
 
-func silent(): unit {
+func silent(): void {
     return
 }
 

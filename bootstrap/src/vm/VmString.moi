@@ -1,6 +1,7 @@
 package mois.compiler.vm
 
 import mois.compiler.runtime
+import mois.compiler.runtime.textBytes
 
 // Guest strings keep the host string (for printing and paths) and its bytes
 // in vm.stringBytes. stringSpans[handle] uses tag = start and value = length;

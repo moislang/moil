@@ -66,7 +66,7 @@ class Host {
         return data
     }
 
-    private static method option(vector: int, index: int, value: string): unit {
+    private static method option(vector: int, index: int, value: string): void {
         Primitive.store(vector + index * 8, Text.toC(Runtime.address(value)))
     }
 
@@ -357,7 +357,7 @@ class Host {
     }
 
     // WRITE_BYTES (48): every element must be an int; writes the low byte.
-    public static method writeBytes(pathTag: int, path: int, bytesTag: int, bytes: int): unit {
+    public static method writeBytes(pathTag: int, path: int, bytesTag: int, bytes: int): void {
         if pathTag != 3 || bytesTag != 4 { Runtime.fail(2, 48) }
         let length = Container.arrayLength(bytes)
         let buffer = Heap.allocate(length + 1)
@@ -483,7 +483,7 @@ class Host {
         return array
     }
 
-    private static method appendEntry(array: int, entry: int): unit {
+    private static method appendEntry(array: int, entry: int): void {
         let name = entry + 19
         let first = Primitive.loadByte(name)
         let second = Primitive.loadByte(name + 1)
@@ -559,7 +559,7 @@ class Host {
 
     // Worker packets borrow envp. Mutate only on the root before spawning
     // workers. Keep the inherited vector intact for shutdown diagnostics.
-    private static method releaseEnvironment(vector: int): unit {
+    private static method releaseEnvironment(vector: int): void {
         var cursor = vector
         while Primitive.load(cursor) != 0 {
             Heap.free(Primitive.load(cursor))
@@ -568,7 +568,7 @@ class Host {
         Heap.free(vector)
     }
 
-    public static method restoreEnvironment(): unit {
+    public static method restoreEnvironment(): void {
         let state = Primitive.state()
         let inherited = Primitive.load(state + 232)
         if inherited == 0 { return }
@@ -707,13 +707,17 @@ class Host {
         return Primitive.tagged(3, text)
     }
 
-    private static method invalidCall(): int {
+    public static method invalidCall(): int {
         Runtime.fail(2, 57)
         return 0
     }
 
     // RUNTIME_CALL (57). Only readln has no operand.
     public static method call(callId: int, tag: int, payload: int): int {
+        if callId == 34 || callId == 35 {
+            if tag != 5 { return Host.invalidCall() }
+            return Sockets.dispatch(callId, payload)
+        }
         if callId == 13 { return Primitive.tagged(3, Host.readLine(false)) }
         if tag == 3 {
             return match callId {

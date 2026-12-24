@@ -195,7 +195,7 @@ even after a failed write. Success requires both the full transfer and a
 successful close. There is no rollback or durability guarantee (`fsync`).
 
 The original static `Files` API remains available. Its read methods can return
-empty data on failure and its byte writer returns unit. Use the matching native
+empty data on failure and its byte writer returns void. Use the matching native
 compiler and runtime for checked operations. Bytecode using host calls 15 or 16
 requires an updated executor.
 
@@ -214,3 +214,8 @@ They use Darwin `stat` and Linux `newfstatat` respectively. The fixture
 uses UTC for the modification time, creates a sparse file when `truncate`
 or `mkfile` is available and exercises write failure on hosts with
 `/dev/full`. Permission checks depend on the process credentials.
+
+## Pulsars and HTTP sockets
+
+See the [concurrency and transport preview](research/pulsar-http.md) for the
+VM task APIs, Linux readiness queue, supported targets and benchmark procedure.

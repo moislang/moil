@@ -1,5 +1,5 @@
 package moilang.library.memory.contract
 
 trait Writable<T> {
-    method write(next: T): unit
+    method write(next: T): void
 }

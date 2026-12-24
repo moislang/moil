@@ -77,7 +77,7 @@ class WasmFunction {
         return 0
     }
 
-    private method instruction(image: NativeImage, writer: WasmWriter, out: int[], op: int, arg: int, top: int, pc: int, next: int): unit {
+    private method instruction(image: NativeImage, writer: WasmWriter, out: int[], op: int, arg: int, top: int, pc: int, next: int): void {
         if op == 6 { return }
         if op == 35 { writer.local(out,32,top); out.push(15); return }
         if op == 9 { writer.local(out,32,top); writer.local(out,33,image.u32(arg)); return }

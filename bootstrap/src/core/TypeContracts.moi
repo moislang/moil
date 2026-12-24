@@ -1,7 +1,7 @@
 package mois.compiler.core
 
 // Array-of-T encoding used by MOISL4007 (`push`) and later index element
-// types: a known primitive or unit T becomes T-20; a known struct T
+// types: a known primitive or void T becomes T-20; a known struct T
 // (st+1) becomes T+10000. Unknown stays 0.
 func arrayOf(elem: int): int {
     if elem == 0 { return 0 }
@@ -128,6 +128,15 @@ func callableType(bg: CompilerState, parameters: int[], result: int): int {
     return 7000000 + i
 }
 
+// Only the two library variants can widen their absent side. A plain
+// Result<void, E> still cannot substitute for an arbitrary Result<T, E>.
+func coreResultVariant(src: int[], bg: CompilerState, st: int, name: string): bool {
+    if sourceWord(src, bg.st_ns[st], bg.st_nl[st], name) == false { return false }
+    let file = scopeModuleAt(bg, bg.st_ns[st])
+    if file >= bg.scopePackageStarts.len() { return false }
+    return sourceWord(bg.scopeBytes, bg.scopePackageStarts[file], bg.scopePackageCounts[file], "moilang.library.core")
+}
+
 func implementsContract(src: int[], bg: CompilerState, contractType: int, concreteType: int): bool {
     if contractType <= 0 || concreteType <= 0 { return false }
     let contract = genericTypeBase(bg, contractType)
@@ -139,6 +148,19 @@ func implementsContract(src: int[], bg: CompilerState, contractType: int, concre
         if bg.impl_owner[implementation] == concrete {
             let implemented = findStruct(src, bg, bg.impl_ns[implementation], bg.impl_nl[implementation])
             if implemented == contract {
+                let mapped = bg.contractTypes[implementation]
+                if mapped != 0 {
+                    let declared = substituteGenericType(bg, concrete, mapped, concreteType)
+                    if declared == contractType { return true }
+                    if genericTypeArgCount(bg, contractType) != 2 || coreResultVariant(src, bg, contract, "Result") == false { return false }
+                    if coreResultVariant(src, bg, concrete, "Success") {
+                        return genericTypeArg(bg, declared, 1) == -4 && genericTypeArg(bg, declared, 0) == genericTypeArg(bg, contractType, 0)
+                    }
+                    if genericTypeArg(bg, declared, 0) != -4 || coreResultVariant(src, bg, concrete, "Failure") == false { return false }
+                    let expected = genericTypeArg(bg, contractType, 1)
+                    let actual = genericTypeArg(bg, declared, 1)
+                    return actual == expected || implementsContract(src, bg, expected, actual)
+                }
                 var argument = 0
                 while argument < genericTypeArgCount(bg, contractType) {
                     if genericTypeArg(bg, contractType, argument) != genericTypeArg(bg, concreteType, argument) { return false }
@@ -166,6 +188,7 @@ func typeParameterIndex(bg: CompilerState, owner: int, ty: int): int {
 }
 
 func genericTypeSatisfiesBound(src: int[], bg: CompilerState, bound: int, ty: int): bool {
+    if ty == bound { return true }
     if ty >= 1000000 && ty < 2000000 {
         var parameter = 0
         while parameter < bg.tp_ty.len() {
@@ -197,11 +220,17 @@ func genericArgumentSatisfiesBounds(src: int[], bg: CompilerState, declaration: 
 }
 
 func genericInstanceSatisfiesBounds(src: int[], bg: CompilerState, owner: int, instance: int): bool {
+    if owner >= 0 && owner < bg.st_nl.len() && bg.st_nl[owner] == 7 {
+        if coreResultVariant(src, bg, owner, "Success") && genericTypeArg(bg, instance, 1) != -4 { return false }
+        if coreResultVariant(src, bg, owner, "Failure") && genericTypeArg(bg, instance, 0) != -4 { return false }
+    }
     var parameter = 0
     var declaration = 0
     while declaration < bg.tp_scope.len() {
         if bg.tp_scope[declaration] == owner {
-            if genericArgumentSatisfiesBounds(src, bg, declaration, genericTypeArg(bg, instance, parameter)) == false { return false }
+            let argument = genericTypeArg(bg, instance, parameter)
+            if parameter == 1 && argument == -4 && owner >= 0 && owner < bg.st_nl.len() && coreResultVariant(src, bg, owner, "Result") { return true }
+            if genericArgumentSatisfiesBounds(src, bg, declaration, argument) == false { return false }
             parameter = parameter + 1
         }
         declaration = declaration + 1

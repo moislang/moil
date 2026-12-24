@@ -48,7 +48,7 @@ class Container {
     }
 
     // Frees an array whose elements own nothing (runtime scratch arrays).
-    public static method freeArray(array: int): unit {
+    public static method freeArray(array: int): void {
         Heap.free(Primitive.load(array + 16))
         Heap.free(array)
     }

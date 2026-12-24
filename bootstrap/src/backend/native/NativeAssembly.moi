@@ -5,7 +5,7 @@ import mois.compiler.backend
 // conventions every emitter shares.
 //
 // Values are (payload, tag) pairs in 16-byte slots, with the tags of the
-// SnBC executor: 0 unit, 1 int, 2 bool, 3 string, 4 array, 5 object, 6 null.
+// SnBC executor: 0 void, 1 int, 2 bool, 3 string, 4 array, 5 object, 6 null.
 // Function frame: x29 points to the saved (x29, x30) pair; local i is the
 // slot at [x29 - 16 * (i + 1)]; the operand stack grows below the locals,
 // one slot per value, keeping sp 16-byte aligned. Argument i of a call with
@@ -24,7 +24,7 @@ class NativeAssembly {
     public var symbolPrefix: string
     public var targetKind: int
 
-    public method useRoles(roles: NativeRoles): unit {
+    public method useRoles(roles: NativeRoles): void {
         var role = 0
         while role < roles.roleFunction.len() {
             roleFunction.push(roles.roleFunction[role])
@@ -32,15 +32,15 @@ class NativeAssembly {
         }
     }
 
-    public method line(text: string): unit {
+    public method line(text: string): void {
         lines.push("    " + text)
     }
 
-    public method label(name: string): unit {
+    public method label(name: string): void {
         lines.push(name + ":")
     }
 
-    public method directive(text: string): unit {
+    public method directive(text: string): void {
         lines.push("    " + text)
     }
 
@@ -89,11 +89,11 @@ class NativeAssembly {
         return joinDispatchRange(start, middle) + joinDispatchRange(middle, end)
     }
 
-    public method dispatchDirective(text: string): unit {
+    public method dispatchDirective(text: string): void {
         dispatchData.push("    " + text)
     }
 
-    public method dispatchLabel(name: string): unit {
+    public method dispatchLabel(name: string): void {
         dispatchData.push(name + ":")
     }
 
@@ -124,36 +124,36 @@ class NativeAssembly {
         return symbolPrefix + "mois_fn_" + decimal(functionIndex)
     }
 
-    public method pushPair(): unit {
+    public method pushPair(): void {
         line("stp x0, x1, [sp, #-16]!")
     }
 
-    public method pushRegisters(payload: string, tag: string): unit {
+    public method pushRegisters(payload: string, tag: string): void {
         line("stp " + payload + ", " + tag + ", [sp, #-16]!")
     }
 
-    public method popPair(payload: string, tag: string): unit {
+    public method popPair(payload: string, tag: string): void {
         line("ldp " + payload + ", " + tag + ", [sp], #16")
     }
 
     // Arguments to runtime methods are int slots; x15 holds the int tag.
-    public method beginArguments(): unit {
+    public method beginArguments(): void {
         line("mov x15, #1")
     }
 
-    public method pushInteger(register: string): unit {
+    public method pushInteger(register: string): void {
         line("stp " + register + ", x15, [sp, #-16]!")
     }
 
     // Calls a runtime role whose arguments are already pushed, then drops
     // them.
-    public method callRole(role: int, argumentCount: int): unit {
+    public method callRole(role: int, argumentCount: int): void {
         line("bl " + symbol(roleFunction[role]))
         if argumentCount > 0 { line("add sp, sp, #" + decimal(16 * argumentCount)) }
     }
 
     // Runtime.fail(code, detail); it does not return.
-    public method callFail(code: int, detail: int): unit {
+    public method callFail(code: int, detail: int): void {
         beginArguments()
         loadConstant("x9", code)
         pushInteger("x9")
@@ -163,7 +163,7 @@ class NativeAssembly {
     }
 
     // Materializes a 64-bit integer with movz/movk (two's complement).
-    public method loadConstant(register: string, value: int): unit {
+    public method loadConstant(register: string, value: int): void {
         line("movz " + register + ", #" + decimal(value & 65535))
         var part = 1
         while part < 4 {
@@ -177,7 +177,7 @@ class NativeAssembly {
 
     // target = source + value, or source - value when subtract is true;
     // values that do not fit the 12-bit immediate go through x11.
-    public method offset(target: string, source: string, value: int, subtract: bool): unit {
+    public method offset(target: string, source: string, value: int, subtract: bool): void {
         var operation = "add "
         if subtract { operation = "sub " }
         if value < 4096 {
@@ -189,16 +189,16 @@ class NativeAssembly {
     }
 
     // x10 = address of local slot.
-    public method localAddress(slot: int): unit {
+    public method localAddress(slot: int): void {
         offset("x10", "x29", 16 * (slot + 1), true)
     }
 
     // x28 is callee-saved across both the host ABI and Mois calls.
-    public method stateAddress(register: string): unit {
+    public method stateAddress(register: string): void {
         line("mov " + register + ", x28")
     }
 
-    public method rootState(register: string): unit {
+    public method rootState(register: string): void {
         if targetKind == 1 {
             line("adrp " + register + ", " + symbolPrefix + "mois_state@PAGE")
             line("add " + register + ", " + register + ", " + symbolPrefix + "mois_state@PAGEOFF")

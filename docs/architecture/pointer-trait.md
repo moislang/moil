@@ -32,7 +32,7 @@ func main(): int {
 The expression `*number` requires both `Pointer` and `Readable<T>`.
 The assignment `*number = value` requires `Pointer` and `Writable<T>`.
 The initial lowering uses the ordinary instance methods `read(): T` and
-`write(next: T): unit`. A generic blanket implementation uses
+`write(next: T): void`. A generic blanket implementation uses
 `impl Readable for MyPointer<T> {}`. The parser pairs trait and class
 parameters by position and verifies the resulting method signatures.
 The [custom pointer](../../bootstrap/fixtures/memory/PointerCustom.moi)

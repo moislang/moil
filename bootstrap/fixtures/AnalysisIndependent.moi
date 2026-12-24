@@ -4,6 +4,19 @@ import mois.compiler.analysis.result
 import mois.compiler.core
 import mois.compiler.codegen
 import mois.compiler.ir
+import mois.compiler.codegen.emitJump
+import mois.compiler.codegen.newStackPlan
+import mois.compiler.codegen.patchAt
+import mois.compiler.codegen.serializePlan
+import mois.compiler.codegen.stackArg
+import mois.compiler.codegen.stackOp
+import mois.compiler.codegen.verifyStackPlan
+import mois.compiler.ir.cfgBuildLayouts
+import mois.compiler.ir.cfgSlotMatches
+import mois.compiler.ir.cfgVerifyLayouts
+import mois.compiler.ir.cfgVerifyObject
+import mois.compiler.ir.cfgVerifyReference
+import mois.compiler.ir.cfgVerifyTransfer
 
 // Reuse the empty compiler state to exercise malformed IR that cannot be
 // expressed as a valid source program.

@@ -1,0 +1,26 @@
+package example
+import moilang.library.net.http.HttpReactor
+import moilang.library.net.http.HttpSockets
+
+func main(): int {
+    let server = HttpReactor()
+    var received: int[] = [0, 0]
+    var completed: int[] = [0]
+    server.serve(18887, 128, 2, 5000, (socket, index) -> {
+        if received[index] < 35 {
+            let chunk = socket.read(35 - received[index])
+            let count = socket.bytesRead()
+            if count == -11 { return 1 }
+            if count <= 0 || chunk == "" { return -1 }
+            received[index] = received[index] + count
+            if received[index] < 35 { return 1 }
+        }
+        let response = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK"
+        if socket.write(response) != 40 { return -1 }
+        received[index] = 0
+        completed[0] = completed[0] + 1
+        if completed[0] == 1000 { return -1 }
+        return 1
+    })
+    return 0
+}

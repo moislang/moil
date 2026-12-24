@@ -3,6 +3,29 @@ import mois.compiler.core
 import mois.compiler.frontend
 import mois.compiler.ir
 import mois.compiler.runtime
+import mois.compiler.core.analysisDependentError
+import mois.compiler.core.analysisErrorType
+import mois.compiler.core.arrayOf
+import mois.compiler.core.callResultType
+import mois.compiler.core.classConstructor
+import mois.compiler.core.containsValue
+import mois.compiler.core.elementType
+import mois.compiler.core.fail
+import mois.compiler.core.findFunc
+import mois.compiler.core.findStruct
+import mois.compiler.core.genericTypeArg
+import mois.compiler.core.genericTypeBase
+import mois.compiler.core.isArrayType
+import mois.compiler.core.isGenericTypeCode
+import mois.compiler.core.isWord
+import mois.compiler.core.scopeHasImport
+import mois.compiler.core.scopeModuleAt
+import mois.compiler.core.sourceWord
+import mois.compiler.core.spanEq
+import mois.compiler.core.substituteGenericType
+import mois.compiler.core.tokenStart
+import mois.compiler.frontend.scopeParameterStart
+import mois.compiler.runtime.textBytes
 
 func isArgumentCount(src: int[], start: int, count: int): bool {
     if count != 13 { return false }
@@ -32,7 +55,7 @@ func runtimeCallArity(callId: int): int {
 
 // The receiver is already on the stack. Re-evaluating a chained call
 // would duplicate its side effects.
-func emitCollectionMethod(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, callee: int, args: int): unit {
+func emitCollectionMethod(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, callee: int, args: int): void {
     let receiverType = cx.expr_ty
     let ns = bg.nc[callee]
     let nl = bg.nd[callee]
@@ -69,7 +92,7 @@ func emitCollectionMethod(src: int[], bg: CompilerState, cx: CompilerContext, co
     fail(cx)
 }
 
-func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, callee: int, args: int, paren: int): unit {
+func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, callee: int, args: int, paren: int): void {
     if callee < 0 {
         fail(cx)
         return
@@ -94,6 +117,28 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
             return
         }
         if recv >= 0 && bg.nk[recv] == 4 && isWord(src, bg.na[recv], bg.nb[recv], 7, 82, 117, 110, 116, 105, 109, 101, 0, 0, 0, 0, 0) {
+            let readBinary = sourceWord(src, ns, nl, "readBytes")
+            let writeBinary = sourceWord(src, ns, nl, "writeBytes")
+            if readBinary || writeBinary {
+                if scopeHasImport(bg, bg.na[recv], textBytes("moilang.library.runtime.Runtime")) == false {
+                    typeFail(src, cx, 42, bg.na[recv])
+                    cx.error_end = bg.na[recv] + bg.nb[recv]
+                    return
+                }
+                var expected = 1
+                if writeBinary { expected = 2 }
+                if consCount(bg, args) != expected { arityFail(src, cx, expected, consCount(bg, args), ns); return }
+                let path = consFirst(bg, args)
+                emitExpr(src, bg, cx, code, path)
+                if checkArgType(src, bg, cx, -3, cx.expr_ty, exprStart(bg, path)) != 0 { return }
+                if readBinary { stackOp(code, 47); cx.expr_ty = arrayOf(-7); return }
+                let data = scopeArgAt(bg, args, 1)
+                emitExpr(src, bg, cx, code, data)
+                if checkArgType(src, bg, cx, arrayOf(-7), cx.expr_ty, exprStart(bg, data)) != 0 { return }
+                stackOp(code, 48)
+                cx.expr_ty = -4
+                return
+            }
             let callId = runtimeCallId(src, ns, nl)
             if callId != 0 {
                 if scopeHasImport(bg, bg.na[recv], textBytes("moilang.library.runtime.Runtime")) == false {
@@ -159,6 +204,63 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
             return
         }
     }
+    if ck == 4 && nl >= 8 && src[ns] == 99 && containsValue(bg.hostModules, scopeModuleAt(bg, ns)) &&
+       (sourceWord(src, ns, nl, "codecWrite") || sourceWord(src, ns, nl, "codecRead") || sourceWord(src, ns, nl, "codecWire")) {
+        var expectedOwner = "Codec"
+        if sourceWord(src,ns,nl,"codecWire") { expectedOwner = "HttpSockets" }
+        if cx.decl_owner < 0 || sourceWord(src,bg.st_ns[cx.decl_owner],bg.st_nl[cx.decl_owner],expectedOwner) == false {
+            typeFail(src,cx,59,ns)
+            return
+        }
+        emitCodecIntrinsic(src, bg, cx, code, args, ns, nl)
+        return
+    }
+    if ck == 4 && nl >= 7 && src[ns] == 118 && src[ns + 1] == 109 && containsValue(bg.hostModules, scopeModuleAt(bg, ns)) {
+        var id = 0
+        if sourceWord(src, ns, nl, "vmAwait") { id = 24 }
+        if sourceWord(src, ns, nl, "vmPayload") { id = 25 }
+        if sourceWord(src, ns, nl, "vmPollTask") { id = 26 }
+        if sourceWord(src, ns, nl, "vmCancel") { id = 27 }
+        if sourceWord(src, ns, nl, "vmStatus") { id = 28 }
+        if sourceWord(src, ns, nl, "vmPause") { id = 29 }
+        if sourceWord(src, ns, nl, "vmShare") { id = 30 }
+        if sourceWord(src, ns, nl, "vmSnapshot") { id = 31 }
+        if sourceWord(src, ns, nl, "vmCurrent") { id = 32 }
+        if sourceWord(src, ns, nl, "vmProgress") { id = 33 }
+        if sourceWord(src, ns, nl, "vmSocket") { id = 34 }
+        if sourceWord(src, ns, nl, "vmSocketRead") { id = 35 }
+        if sourceWord(src, ns, nl, "vmLease") { id = 36 }
+        if sourceWord(src, ns, nl, "vmRequire") { id = 37 }
+        if id > 0 {
+            var expected = 1
+            if id == 29 || id == 32 || id == 33 { expected = 0 }
+            if consCount(bg, args) != expected { arityFail(src, cx, expected, consCount(bg, args), ns); return }
+            if (id == 34 || id == 35) && (cx.owner < 0 ||
+               sourceWord(src, bg.st_ns[cx.owner], bg.st_nl[cx.owner], "HttpSockets") == false) {
+                typeFail(src, cx, 59, ns)
+                return
+            }
+            if id != 34 && id != 35 && cx.user_end < src.len() { typeFail(src, cx, 60, ns); return }
+            emitForward(src, bg, cx, code, args, 0)
+            stackOp(code, 57)
+            stackArg(code, id)
+            stackArg(code, consCount(bg, args))
+            if id != 31 { cx.expr_ty = -7 }
+            if id == 35 { cx.expr_ty = -3 }
+            if id == 25 { cx.expr_ty = genericTypeArg(bg, cx.ret_ty, 0) }
+            return
+        }
+    }
+    if ck == 4 && bg.compilerBuild == false && containsValue(bg.hostModules, scopeModuleAt(bg, ns)) == false {
+        let internal = sourceWord(src, ns, nl, "vmSocket") || sourceWord(src, ns, nl, "vmSocketRead") ||
+            hostBuiltinId(src, ns, nl) >= 12 || sourceWord(src, ns, nl, "read_bytes") ||
+            sourceWord(src, ns, nl, "readBytes") || sourceWord(src, ns, nl, "write_bytes") || sourceWord(src, ns, nl, "read_dir")
+        if internal && findFunc(src, bg, ns, nl) < 0 {
+            typeFail(src, cx, 59, ns)
+            cx.error_end = ns + nl
+            return
+        }
+    }
     if ck == 4 && hostBuiltinId(src, ns, nl) != 0 && findFunc(src, bg, ns, nl) < 0 {
         if consCount(bg, args) != 1 { fail(cx); return }
         let conversion = hostBuiltinId(src, ns, nl)
@@ -204,7 +306,7 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
         cx.expr_ty = arrayOf(-7)
         return
     }
-    if ck == 4 && isWord(src, ns, nl, 11, 119, 114, 105, 116, 101, 95, 98, 121, 116, 101, 115, 0) && consCount(bg, args) == 2 {
+    if ck == 4 && isWord(src, ns, nl, 11, 119, 114, 105, 116, 101, 95, 98, 121, 116, 101, 115, 0) && consCount(bg, args) == 2 && findFunc(src, bg, ns, nl) < 0 {
         emitForward(src, bg, cx, code, args, 0)
         stackOp(code, 48)
         cx.expr_ty = -4
@@ -261,7 +363,7 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
     }
 }
 
-func emitStruct(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): unit {
+func emitStruct(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): void {
     let ns = bg.na[nd]
     let nl = bg.nb[nd]
     let st = findStruct(src, bg, ns, nl)
@@ -313,7 +415,7 @@ func emitStruct(src: int[], bg: CompilerState, cx: CompilerContext, code: StackP
     cx.expr_ty = resultType
 }
 
-func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, lhs: int, rhs: int): unit {
+func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, lhs: int, rhs: int): void {
     if lhs < 0 {
         fail(cx)
         return
@@ -458,7 +560,7 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: StackP
     fail(cx)
 }
 
-func checkFieldVisibility(src: int[], bg: CompilerState, cx: CompilerContext, owner: int, start: int, length: int): unit {
+func checkFieldVisibility(src: int[], bg: CompilerState, cx: CompilerContext, owner: int, start: int, length: int): void {
     if owner == cx.decl_owner { return }
     var index = 0
     while index < bg.privateFields.len() {
@@ -472,7 +574,7 @@ func checkFieldVisibility(src: int[], bg: CompilerState, cx: CompilerContext, ow
     }
 }
 
-func emitMember(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): unit {
+func emitMember(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): void {
     if reflectedBinding(src, bg, bg.nb[nd]) {
         let field = bg.reflectedField
         if reflectionWord(src, bg.nc[nd], bg.nd[nd], "name") {
@@ -541,7 +643,7 @@ func pointerAccessMethod(src: int[], bg: CompilerState, owner: int, writing: boo
     return -1
 }
 
-func emitPointerAccess(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int, rhs: int): unit {
+func emitPointerAccess(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int, rhs: int): void {
     emitExpr(src, bg, cx, code, bg.nb[nd])
     if cx.failed != 0 { return }
     let ty = cx.expr_ty

@@ -3,6 +3,8 @@ package mois.compiler.project
 import moilang.library.runtime.Runtime
 import mois.compiler.core
 import mois.compiler.runtime
+import mois.compiler.runtime.textBytes
+import mois.compiler.runtime.bytesText
 
 // Import closure and source units (SPEC-0003). Starting at the entry, every
 // import is resolved against the root with the longest package prefix:
@@ -16,7 +18,7 @@ class ProjectResolver {
         return text.negate(text.same(name, text.bytesOf("moilang.library.reflection.Reflection")) || text.same(name, text.bytesOf("moilang.library.io.Console")) || text.same(name, text.bytesOf("moilang.library.runtime.Runtime")))
     }
 
-    public method visit(model: Project, file: int, entryFile: int, text: ProjectText, report: ProjectReport): unit {
+    public method visit(model: Project, file: int, entryFile: int, text: ProjectText, report: ProjectReport): void {
         if report.failed() { return }
         if text.negate(model.markVisited(file)) { return }
         let projectPath = model.filePath(file)
@@ -62,9 +64,29 @@ class ProjectResolver {
                 report.fail(6009, path, header.importLine(item), start, start + name.len())
                 return
             }
+            // During self-build a package import already loads its modules.
+            // Keep individual functions in the file scope for name lookup.
+            if text.manifestPath != "" && text.segmentCount(name) >= 4 && text.underPackage(name, textBytes("mois.compiler")) {
+                let parts = text.segmentCount(name)
+                let tail = text.segment(name, parts - 1)
+                let parent = text.slice(name, 0, name.len() - tail.len() - 1)
+                var check = 0
+                var loaded = false
+                while check < header.importCount() && !loaded {
+                    if header.importLength(check) == parent.len() {
+                        loaded = text.same(parent, text.slice(source, header.importStart(check), parent.len()))
+                    }
+                    check = check + 1
+                }
+                if loaded && text.same(name, textBytes("mois.compiler.analysis.result")) == false && text.same(name, textBytes("mois.compiler.backend.native")) == false {
+                    position = position + 1
+                    continue
+                }
+            }
             if sourceImport(name, text) {
-                if (text.same(name,textBytes("moilang.library.io.FileSystem")) || text.underPackage(name,textBytes("moilang.library.runtime")) ||
+                if (text.underPackage(name,textBytes("moilang.library.serialization")) || text.underPackage(name,textBytes("moilang.library.concurrency")) || text.underPackage(name,textBytes("moilang.library.net")) || text.same(name,textBytes("moilang.library.io.FileSystem")) || text.underPackage(name,textBytes("moilang.library.runtime")) ||
                     text.underPackage(name,textBytes("moilang.library.core")) || text.underPackage(name,textBytes("moilang.library.binary")) ||
+                    text.underPackage(name,textBytes("moilang.library.algorithms")) || text.underPackage(name,textBytes("moilang.library.testing")) ||
                     text.same(name,textBytes("moilang.library.text.Utf8"))) && model.longestRoot(name,text) < 0 {
                     var directory = Runtime.environment("MOIL_LIBRARY_ROOT")
                     if directory == "" { directory = "bootstrap/library" }
@@ -144,7 +166,14 @@ class ProjectResolver {
             if typeFile >= 0 {
                 files.push(typeFile)
             } else {
-                let status = packageImport(model, root, name, files, text)
+                var all: int[] = []
+                var status = packageImport(model, root, name, files, text, all)
+                let base = model.rootPackage(root)
+                if files.len() == 0 && name.len() > base.bytes().len() {
+                    let last = text.segment(name, text.segmentCount(name) - 1)
+                    let parent = text.slice(name, 0, name.len() - last.len() - 1)
+                    status = packageImport(model, root, parent, files, text, last)
+                }
                 if status == 2 {
                     report.fail(6010, importer, line, start, spanEnd)
                 } else if status != 0 || files.len() == 0 {
@@ -183,7 +212,7 @@ class ProjectResolver {
     // `root.a.b` as the folder `<root folder>/a/b`: appends the index of
     // each of its `.moi` files to `files`. Returns the listing status: 0,
     // 1 when the folder cannot be read, 2 when the host cannot list folders.
-    private method packageImport(model: Project, root: int, name: int[], files: int[], text: ProjectText): int {
+    private method packageImport(model: Project, root: int, name: int[], files: int[], text: ProjectText, functionName: int[]): int {
         let rootFolderValue = model.rootDirectory(root)
         let rootPackageValue = model.rootPackage(root)
         let rootFolder = rootFolderValue.bytes()
@@ -199,7 +228,17 @@ class ProjectResolver {
             var which = 0
             while which < count {
                 let file = text.joinPath(packageFolder, listing.nameAt(names, which))
-                files.push(model.addFile(ProjectPath(file), PackageName(name), text))
+                if functionName.len() == 0 {
+                    files.push(model.addFile(ProjectPath(file), PackageName(name), text))
+                } else {
+                    var starts: int[] = []
+                    var counts: int[] = []
+                    var lines: int[] = []
+                    let header = SourceHeader(-1, 0, 0, 0, starts, counts, lines, 0, 0)
+                    if header.topLevelFunction(text.readFile(file), functionName, true) > 0 {
+                        files.push(model.addFile(ProjectPath(file), PackageName(name), text))
+                    }
+                }
                 which = which + 1
             }
         }
@@ -318,7 +357,8 @@ class ProjectResolver {
         var importFiles: int[] = []
         var importStarts: int[] = []
         var importCounts: int[] = []
-        let scope = CompilerScope(files, bytes, moduleStarts, packageStarts, packageCounts, importFiles, importStarts, importCounts)
+        var hostModules: int[] = []
+        let scope = CompilerScope(files, bytes, moduleStarts, packageStarts, packageCounts, importFiles, importStarts, importCounts, text.manifestPath != "", hostModules)
         var line = 1
         var position = 0
         while position < model.orderCount() {
@@ -328,6 +368,18 @@ class ProjectResolver {
             let source = text.readFile(path)
             let packageName = model.filePackage(file)
             scope.addModule(storage.len(), packageName.bytes())
+            // A matching package declaration in application code grants no host access.
+            let root = model.longestRoot(packageName.bytes(), text)
+            if root >= 0 && model.isLibrary(root) && model.isLockedSource(root) == false {
+                let filename = text.lastName(path)
+                if text.underPackage(packageName.bytes(), textBytes("moilang.library.concurrency")) ||
+                   (text.same(packageName.bytes(), textBytes("moilang.library.serialization")) && text.same(filename, textBytes("Codec.moi"))) ||
+                   (text.same(packageName.bytes(), textBytes("moilang.library.net.http")) && text.same(filename, textBytes("HttpSockets.moi"))) ||
+                   (text.same(packageName.bytes(), textBytes("moilang.library.runtime.files")) && text.same(filename, textBytes("CheckedFiles.moi"))) ||
+                   (text.same(packageName.bytes(), textBytes("moilang.library.runtime.process")) && text.same(filename, textBytes("CheckedProcess.moi"))) {
+                    scope.hostModules.push(position)
+                }
+            }
             model.recordUnit(storage.len(), line)
             var starts: int[] = []
             var counts: int[] = []

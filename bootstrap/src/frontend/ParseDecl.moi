@@ -1,5 +1,17 @@
 package mois.compiler.frontend
 import mois.compiler.core
+import mois.compiler.core.analysisErrorType
+import mois.compiler.core.clearAnalysisError
+import mois.compiler.core.fail
+import mois.compiler.core.findLocalStruct
+import mois.compiler.core.findStruct
+import mois.compiler.core.isWord
+import mois.compiler.core.node
+import mois.compiler.core.recordAnalysisError
+import mois.compiler.core.scopeModuleAt
+import mois.compiler.core.scopeSamePackage
+import mois.compiler.core.spanEq
+import mois.compiler.core.tokenStart
 
 func parseBinding(src: int[], bg: CompilerState, cx: CompilerContext): int {
     if cx.failed != 0 { return -1 }
@@ -148,6 +160,14 @@ func parseStmtAt(src: int[], bg: CompilerState, cx: CompilerContext): int {
     let k = kindOf(bg, cx)
     // Contextual keyword. Keep ordinary identifiers named comptime legal.
     if k == 1 && peekKind(bg, cx, 1) == 57 && isWord(src, bg.ts[cx.pos], bg.tn[cx.pos], 8, 99, 111, 109, 112, 116, 105, 109, 101, 0, 0, 0, 0) {
+        if bg.compilerBuild == false {
+            fail(cx)
+            cx.error_phase = 59
+            cx.error_start = bg.ts[cx.pos]
+            cx.error_end = cx.error_start + bg.tn[cx.pos]
+            cx.error_line = bg.tl[cx.pos]
+            return -1
+        }
         bump(cx)
         bump(cx)
         let binding = cx.pos
@@ -170,7 +190,7 @@ func parseStmtAt(src: int[], bg: CompilerState, cx: CompilerContext): int {
     return node(bg, 20, 0, e, -1, -1)
 }
 
-func parseDotted(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+func parseDotted(src: int[], bg: CompilerState, cx: CompilerContext): void {
     expectTok(bg, cx, 1)
     var go = 1
     while go == 1 {
@@ -188,7 +208,7 @@ func parseDotted(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     acceptTok(bg, cx, 24)
 }
 
-func parseStruct(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+func parseStruct(src: int[], bg: CompilerState, cx: CompilerContext): void {
     if cx.failed != 0 { return }
     bump(cx)
     if kindOf(bg, cx) != 1 {
@@ -300,11 +320,11 @@ func parseParams(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): i
     return arity
 }
 
-func parseFunc(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+func parseFunc(src: int[], bg: CompilerState, cx: CompilerContext): void {
     parseRoutine(src, bg, cx, false)
 }
 
-func parseRoutine(src: int[], bg: CompilerState, cx: CompilerContext, initializing: bool): unit {
+func parseRoutine(src: int[], bg: CompilerState, cx: CompilerContext, initializing: bool): void {
     if cx.failed != 0 { return }
     if initializing == false { bump(cx) }
     if kindOf(bg, cx) != 1 {
@@ -334,6 +354,14 @@ func parseRoutine(src: int[], bg: CompilerState, cx: CompilerContext, initializi
         previous = previous + 1
     }
     bump(cx)
+    if cx.decl_async != 0 && cx.decl_pulsar != 0 {
+        fail(cx)
+        cx.error_phase = 60
+        cx.error_start = ns
+        cx.error_end = ns + nl
+        cx.error_line = bg.tl[cx.pos - 1]
+        return
+    }
     let fi = bg.fn_ns.len()
     let savedTypeScope = cx.type_scope
     if atTok(bg, cx, 30) {
@@ -397,7 +425,7 @@ func parseRoutine(src: int[], bg: CompilerState, cx: CompilerContext, initializi
 // Register top-level type names before parsing signatures and bodies. A
 // project exposes all file declarations before parsing any function body.
 // Duplicate checks use the file package; lookup also checks explicit imports.
-func predeclareTypes(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+func predeclareTypes(src: int[], bg: CompilerState, cx: CompilerContext): void {
     var depth = 0
     var index = 0
     while index < bg.tk.len() {
@@ -446,7 +474,7 @@ func predeclareTypes(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     }
 }
 
-func parseFile(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+func parseFile(src: int[], bg: CompilerState, cx: CompilerContext): void {
     cx.phase = 2
     predeclareTypes(src, bg, cx)
     while cx.failed == 0 && cx.pos < bg.tk.len() {
@@ -462,7 +490,7 @@ func parseFile(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     }
 }
 
-func parseFileDeclarations(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+func parseFileDeclarations(src: int[], bg: CompilerState, cx: CompilerContext): void {
     if atTok(bg, cx, 6) {
         let origin = cx.pos
         bump(cx)
@@ -534,6 +562,11 @@ func parseFileDeclarations(src: int[], bg: CompilerState, cx: CompilerContext): 
                     } else { parseStruct(src, bg, cx) }
                 } else {
                     if atTok(bg, cx, 9) || atTok(bg, cx, 60) {
+                        var modifier = origin
+                        while modifier < cx.pos {
+                            if bg.tk[modifier] == 61 { bg.privateMethods.push(bg.fn_ns.len()) }
+                            modifier = modifier + 1
+                        }
                         parseFunc(src, bg, cx)
                     } else {
                         if parseScopeDecl(src, bg, cx) == 0 {

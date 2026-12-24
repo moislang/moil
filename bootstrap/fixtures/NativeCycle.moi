@@ -7,7 +7,7 @@ struct Node {
     public var children: Node[]
 }
 
-func attach(parent: Node, child: Node): unit {
+func attach(parent: Node, child: Node): void {
     parent.children.push(child)
 }
 

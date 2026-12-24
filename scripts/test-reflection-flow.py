@@ -47,8 +47,8 @@ def reject(source, code):
 
 def benchmark():
     for mode, expr in [
-        ("fused", "Flow.from(data).filter(Even()).map(DoubleValue()).sum()"),
-        ("materialized", "Flow.from(Flow.from(data).filter(Even()).toArray()).map(DoubleValue()).sum()")
+        ("fused", "Flow.from(data).filter(even).map(doubleValue).sum()"),
+        ("materialized", "Flow.from(Flow.from(data).filter(even).toArray()).map(doubleValue).sum()")
     ]:
         path = work / "Bench.moi"
         path.write_text(flow.read_text().split("func main()")[0] + """
@@ -166,12 +166,15 @@ func main(): int {
     source = reflection.read_text()
     reject(source.replace("@Reflect", ""), 4035)
     reject(source.replace("import moilang.library.reflection.Reflection", ""), 4034)
-    reject(source.replace("field.get(value)", "field.get(1)"), 4034)
+    reject(source.replace("let value = User()", "let value = User() comptime for field in value.fieldsOf() {}"), 4043)
+    for operation in ['read_bytes("file")', 'readBytes("file")', 'write_bytes("file", [1])',
+                      'read_dir(".")', 'runProgram("example")', 'taskError(0)', 'fileStat(".")']:
+        reject(f"package mois.compiler\nfunc main(): int {{ {operation} return 0 }}\n", 4043)
     reject(source.replace("Reflection.hasField<User>(key)", "Reflection.hasField<User>(42)"), 4034)
     # Partial declarations used to leave function tables of different lengths.
     broken = work / "Partial.moi"
-    broken.write_text("public static method keys<V>(data: Tree<V>): Flow {}\n"
-                      "public method forEach(sink: IntConsumer): int {}\n")
+    broken.write_text("public static method keys<K, V>(data: Tree<K, V>): Flow<K> {}\n"
+                      "public method forEach(sink: func(T) -> void): int {}\n")
     report = json.loads(run(cli, "analyze", broken, "--schema-version", "4", success=False).stdout)
     assert report["diagnostics"]
     reject("package example\nclass Owner { private var id: int = 0 }\n"

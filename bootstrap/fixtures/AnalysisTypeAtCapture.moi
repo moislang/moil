@@ -22,7 +22,7 @@ func findNth(source: int[], pattern: int[], occurrence: int): int {
     return -1
 }
 
-func copyTypes(result: AnalysisResult, types: AnalysisTypes): unit {
+func copyTypes(result: AnalysisResult, types: AnalysisTypes): void {
     types.reset()
     var index = 0
     while index < result.types.sourceBytes.len() {
@@ -66,6 +66,18 @@ func copyTypes(result: AnalysisResult, types: AnalysisTypes): unit {
     while index < result.types.structureStarts.len() {
         types.structureStarts.push(result.types.structureStarts[index])
         types.structureLengths.push(result.types.structureLengths[index])
+        index = index + 1
+    }
+    index = 0
+    while index < result.types.genericBases.len() {
+        types.genericBases.push(result.types.genericBases[index])
+        types.genericArgStarts.push(result.types.genericArgStarts[index])
+        types.genericArgCounts.push(result.types.genericArgCounts[index])
+        index = index + 1
+    }
+    index = 0
+    while index < result.types.genericArgs.len() {
+        types.genericArgs.push(result.types.genericArgs[index])
         index = index + 1
     }
 }
@@ -138,5 +150,22 @@ func main(): int {
     copyTypes(commentResult, commentTypes)
     let commentDot = findNth(commentSource, [118, 97, 108, 117, 101, 46], 1)
     if commentDot < 0 || commentTypes.typeAt(commentDot + 6) != 0 { return 24 }
+    let genericSource = readBytes("bootstrap/fixtures/AnalysisTypeAtGenericSource.moi")
+    let genericResult = AnalysisResult()
+    if api.analyze(genericSource, genericResult) != 0 { return 25 }
+    let genericTypes = AnalysisTypes()
+    copyTypes(genericResult, genericTypes)
+    let ctor = findNth(genericSource, [66, 111, 120, 60], 2)
+    let outerField = findNth(genericSource, [46, 118, 97, 108, 117, 101], 1)
+    let innerField = findNth(genericSource, [46, 118, 97, 108, 117, 101], 2)
+    if ctor < 0 || outerField < 0 || innerField < 0 { return 26 }
+    let outerType = genericTypes.typeAt(ctor)
+    let innerType = genericTypes.typeAt(outerField + 1)
+    if outerType < 2000000 || innerType < 2000000 { return 27 }
+    if genericTypes.genericArgs[genericTypes.genericArgStarts[outerType - 2000000]] != innerType { return 28 }
+    if genericTypes.genericArgs[genericTypes.genericArgStarts[innerType - 2000000]] != -3 { return 29 }
+    if genericTypes.typeAt(innerField + 1) != -3 { return 30 }
+    let voidName = genericTypes.typeTextBytes(-4)
+    if voidName.len() != 4 || voidName[0] != 118 || voidName[1] != 111 || voidName[2] != 105 || voidName[3] != 100 { return 31 }
     return 42
 }

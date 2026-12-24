@@ -1,6 +1,10 @@
 package mois.compiler.codegen
 import mois.compiler.core
 import mois.compiler.frontend
+import mois.compiler.core.containsValue
+import mois.compiler.core.fail
+import mois.compiler.core.isWord
+import mois.compiler.core.spanEq
 
 func poolEq(bg: CompilerState, idx: int, bytes: int[]): bool {
     if bg.pool_n[idx] != bytes.len() { return false }
@@ -40,7 +44,7 @@ func internSpan(src: int[], s: int, n: int, bg: CompilerState): int {
     return internBytes(tmp, bg)
 }
 
-func decodeString(src: int[], s: int, n: int, out: int[]): unit {
+func decodeString(src: int[], s: int, n: int, out: int[]): void {
     if n < 2 { return }
     var i = s + 1
     let end = s + n - 1
@@ -89,7 +93,7 @@ func findLocal(src: int[], bg: CompilerState, cx: CompilerContext, s: int, n: in
     var i = bg.loc_slot.len() - 1
     while i >= cx.loc_base {
         let sl = bg.loc_slot[i]
-        if sl < cx.locals && hasInt(seen, sl) {
+        if sl < cx.locals && containsValue(seen, sl) {
         } else {
             if sl < cx.locals {
                 if spanEq(src, bg.loc_ns[i], bg.loc_nl[i], s, n) {
@@ -114,7 +118,7 @@ func localTypeOf(bg: CompilerState, cx: CompilerContext, slot: int): int {
     return 0
 }
 
-func setLocalTy(bg: CompilerState, cx: CompilerContext, slot: int, ty: int): unit {
+func setLocalTy(bg: CompilerState, cx: CompilerContext, slot: int, ty: int): void {
     var i = bg.loc_slot.len() - 1
     while i >= cx.loc_base {
         if bg.loc_slot[i] == slot {
@@ -187,7 +191,7 @@ func fieldTypeAt(src: int[], bg: CompilerState, st: int, ns: int, nl: int): int 
     return 0
 }
 
-func emitForward(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, c: int, as_stmt: int): unit {
+func emitForward(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, c: int, as_stmt: int): void {
     if cx.failed != 0 { return }
     if c < 0 { return }
     emitForward(src, bg, cx, code, bg.nc[c], as_stmt)
@@ -198,7 +202,7 @@ func emitForward(src: int[], bg: CompilerState, cx: CompilerContext, code: Stack
     }
 }
 
-func emitAnd(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, lhs: int, rhs: int, start: int): unit {
+func emitAnd(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, lhs: int, rhs: int, start: int): void {
     emitExpr(src, bg, cx, code, lhs)
     let leftType = cx.expr_ty
     let j1 = emitJump(code, 31)
@@ -217,7 +221,7 @@ func emitAnd(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan
     cx.expr_ty = -2
 }
 
-func emitOr(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, lhs: int, rhs: int, start: int): unit {
+func emitOr(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, lhs: int, rhs: int, start: int): void {
     emitExpr(src, bg, cx, code, lhs)
     let leftType = cx.expr_ty
     let j1 = emitJump(code, 32)
@@ -256,7 +260,7 @@ func binOp(op: int): int {
     return -1
 }
 
-func emitDefault(bg: CompilerState, code: StackPlan, ty: int): unit {
+func emitDefault(bg: CompilerState, code: StackPlan, ty: int): void {
     if ty == -2 {
         stackOp(code, 4)
         stackArg(code, 0)
@@ -313,7 +317,7 @@ func namePrint(src: int[], s: int, n: int): int {
     return 0
 }
 
-func emitPrint(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, args: int, which: int): unit {
+func emitPrint(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, args: int, which: int): void {
     if consCount(bg, args) == 0 {
         var empty: int[] = []
         let si = internBytes(empty, bg)
@@ -333,12 +337,12 @@ func emitPrint(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPl
 }
 
 
-func emitTextConstant(bg: CompilerState, code: StackPlan, bytes: int[]): unit {
+func emitTextConstant(bg: CompilerState, code: StackPlan, bytes: int[]): void {
     stackOp(code, 3)
     stackArg(code, internBytes(bytes, bg))
 }
 
-func emitBooleanText(bg: CompilerState, code: StackPlan): unit {
+func emitBooleanText(bg: CompilerState, code: StackPlan): void {
     let otherwise = emitJump(code, 31)
     emitTextConstant(bg, code, [116, 114, 117, 101])
     let done = emitJump(code, 30)
@@ -347,20 +351,20 @@ func emitBooleanText(bg: CompilerState, code: StackPlan): unit {
     patchAt(code, done)
 }
 
-func emitTempStore(code: StackPlan, slot: int): unit {
+func emitTempStore(code: StackPlan, slot: int): void {
     stackOp(code, 9)
     stackArg(code, slot)
     stackOp(code, 6)
 }
 
-func emitTempLoad(code: StackPlan, slot: int): unit {
+func emitTempLoad(code: StackPlan, slot: int): void {
     stackOp(code, 8)
     stackArg(code, slot)
 }
 
 // Use ordinary image operations so the seed VM and both backends agree.
 // Scratch slots live only for this conversion, after operand evaluation.
-func emitDecimalText(bg: CompilerState, cx: CompilerContext, code: StackPlan): unit {
+func emitDecimalText(bg: CompilerState, cx: CompilerContext, code: StackPlan): void {
     let value = cx.locals
     let negative = value + 1
     let digits = value + 2

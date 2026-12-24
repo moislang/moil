@@ -1,0 +1,483 @@
+package mois.compiler.codegen
+import mois.compiler.core
+import mois.compiler.runtime
+import mois.compiler.core.arrayOf
+import mois.compiler.core.findStruct
+import mois.compiler.core.scopeModuleAt
+import mois.compiler.core.classConstructor
+import mois.compiler.core.containsValue
+import mois.compiler.core.elementType
+import mois.compiler.core.genericTypeBase
+import mois.compiler.core.genericTypeArg
+import mois.compiler.core.instanceFunctionIndex
+import mois.compiler.core.instanceParameters
+import mois.compiler.core.internGenericType
+import mois.compiler.core.isArrayType
+import mois.compiler.core.sourceWord
+import mois.compiler.core.spanEq
+import mois.compiler.core.substituteGenericType
+import mois.compiler.runtime.textBytes
+
+// Specialize a field codec using the normal instance cache. Recursive
+// references resolve to the same function instead of expanding the schema.
+func codecChild(bg: CompilerState, cx: CompilerContext, code: StackPlan, ty: int, start: int): void {
+    let fn = instanceFunctionIndex(bg.irInstances[bg.activeInstance])
+    let key = internGenericType(bg, 0 - fn - 1, [ty])
+    specializedCall(bg,cx,code,fn,bg.fn_ar[fn],0,0,key,start)
+}
+
+func codecOp(code: StackPlan, op: int, arg: int): void {
+    stackOp(code,op)
+    stackArg(code,arg)
+}
+
+func codecCall(bg: CompilerState, code: StackPlan, name: string, argc: int): void {
+    codecOp(code,59,internBytes(textBytes(name),bg))
+    stackArg(code,argc)
+}
+
+func codecStep(bg: CompilerState, code: StackPlan, name: string): void {
+    codecOp(code,8,0)
+    codecCall(bg,code,name,1)
+    stackOp(code,6)
+}
+
+func codecFieldKey(src: int[], bg: CompilerState, f: int): int {
+    let index = macroAt(src,bg,bg.fd_ns[f],"Name")
+    if index < 0 { return internSpan(src,bg.fd_ns[f],bg.fd_nl[f],bg) }
+    let start = macroArgument(src,bg,index)
+    var data: int[] = []
+    decodeString(src,start,macroLiteral(src,start,bg.macroEnds[index],1) - start,data)
+    return internBytes(data,bg)
+}
+
+func codecIncluded(src: int[], bg: CompilerState, f: int, read: bool): bool {
+    let name = bg.fd_ns[f]
+    if containsValue(bg.privateFields,f) && macroAt(src,bg,name,"Include") < 0 { return false }
+    if macroAt(src,bg,name,"Ignore") >= 0 { return false }
+    if read { return macroAt(src,bg,name,"IgnoreDecode") < 0 }
+    return macroAt(src,bg,name,"IgnoreEncode") < 0
+}
+
+func codecFallback(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, f: int, ty: int): void {
+    if bg.fd_init[f] >= 0 { emitExpr(src,bg,cx,code,bg.fd_init[f]) }
+    else if isArrayType(ty) { codecOp(code,39,0) }
+    else if ty > 0 { stackOp(code,5) }
+    else { emitDefault(bg,code,ty) }
+}
+
+func codecArray(bg: CompilerState, cx: CompilerContext, code: StackPlan, ty: int, read: bool, start: int): void {
+    let slot = addLocalWith(bg,cx,0,0,ty,1)
+    if read {
+        codecStep(bg,code,"openList")
+        codecOp(code,39,0)
+    } else {
+        codecBegin(bg,code,"beginArray")
+        codecOp(code,1,0)
+    }
+    codecOp(code,9,slot)
+    stackOp(code,6)
+    let loop = stackPosition(code)
+    if read {
+        codecOp(code,8,0)
+        codecCall(bg,code,"moreItems",1)
+    } else {
+        codecOp(code,8,slot)
+        codecOp(code,8,1)
+        stackOp(code,49)
+        stackOp(code,26)
+    }
+    let done = emitJump(code,31)
+    if read { codecOp(code,8,slot) }
+    codecOp(code,8,0)
+    if read == false {
+        codecOp(code,8,1)
+        codecOp(code,8,slot)
+        stackOp(code,40)
+    }
+    codecChild(bg,cx,code,elementType(ty),start)
+    if read { stackOp(code,50) }
+    stackOp(code,6)
+    if read == false {
+        codecOp(code,8,slot)
+        codecOp(code,1,1)
+        stackOp(code,12)
+        codecOp(code,9,slot)
+        stackOp(code,6)
+    }
+    codecOp(code,30,loop)
+    patchAt(code,done)
+    if read { codecOp(code,8,slot) }
+    else { codecStep(bg,code,"endArray"); stackOp(code,5) }
+}
+
+func codecConstruct(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, ty: int, fields: int[], slots: int[]): void {
+    let owner = genericTypeBase(bg,ty)
+    var ctor = classConstructor(bg,owner)
+    var factory = false
+    var fn = 0
+    while fn < bg.fn_ns.len() {
+        if bg.fn_own[fn] == owner && macroAt(src,bg,bg.fn_ns[fn],"Factory") >= 0 {
+            if factory || bg.fn_static[fn] == 0 || containsValue(bg.privateMethods,fn) || bg.fn_async[fn] != 0 || bg.fn_pulsar[fn] != 0 || substituteGenericType(bg,owner,bg.fn_return_ty[fn],ty) != ty { typeFail(src,cx,63,bg.fn_ns[fn]); return }
+            ctor = fn
+            factory = true
+        }
+        fn = fn + 1
+    }
+    codecOp(code,8,0)
+    codecCall(bg,code,"canBuild",1)
+    let invalid = emitJump(code,31)
+    var i = 0
+    if factory == false {
+        while i < slots.len() {
+            if ctor < 0 { codecOp(code,8,slots[i]) }
+            else { codecFallback(src,bg,cx,code,fields[i],substituteGenericType(bg,owner,bg.fd_ty[fields[i]],ty)) }
+            i = i + 1
+        }
+        codecOp(code,36,internSpan(src,bg.st_ns[owner],bg.st_nl[owner],bg))
+        stackArg(code,slots.len())
+        if ctor >= 0 { stackOp(code,7) }
+    }
+    if ctor >= 0 {
+        var used: int[] = []
+        var param = 0
+        while param < bg.par_fn.len() {
+            if bg.par_fn[param] == ctor {
+                i = 0
+                while i < fields.len() && spanEq(src,bg.fd_ns[fields[i]],bg.fd_nl[fields[i]],bg.par_ns[param],bg.par_nl[param]) == false { i = i + 1 }
+                if i == fields.len() || bg.fd_ty[fields[i]] != bg.par_ty[param] || codecIncluded(src,bg,fields[i],true) == false {
+                    typeFail(src,cx,63,bg.par_ns[param])
+                    return
+                }
+                used.push(i)
+                codecOp(code,8,slots[i])
+            }
+            param = param + 1
+        }
+        i = 0
+        while i < fields.len() {
+            if codecIncluded(src,bg,fields[i],true) && containsValue(used,i) == false {
+                typeFail(src,cx,63,bg.fd_ns[fields[i]])
+                return
+            }
+            i = i + 1
+        }
+        specializedCall(bg,cx,code,ctor,bg.fn_ar[ctor],0,ty,0,bg.st_ns[owner])
+        if factory == false { stackOp(code,6) }
+    }
+    let finish = emitJump(code,30)
+    patchAt(code,invalid)
+    stackOp(code,5)
+    patchAt(code,finish)
+}
+
+func codecObject(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, ty: int, read: bool, start: int): void {
+    let owner = genericTypeBase(bg,ty)
+    if owner < 0 || owner >= bg.st_ns.len() { typeFail(src,cx,63,start); return }
+    let name = bg.st_ns[owner]
+    var direction = "Encode"
+    if read { direction = "Decode" }
+    if macroAt(src,bg,name,"Codec") < 0 && macroAt(src,bg,name,direction) < 0 { typeFail(src,cx,63,name); return }
+    if bg.st_kind[owner] == 3 { codecEnum(src,bg,cx,code,owner,read); return }
+    var keys: int[] = []
+    var slots: int[] = []
+    var fields: int[] = []
+    if read { codecStep(bg,code,"openRecord") }
+    else { codecBegin(bg,code,"beginObject") }
+    var f = 0
+    while f < bg.fd_st.len() && cx.failed == 0 {
+        if bg.fd_st[f] == owner {
+            let field = bg.fd_ns[f]
+            let ft = substituteGenericType(bg,owner,bg.fd_ty[f],ty)
+            if codecIncluded(src,bg,f,read) {
+                let key = codecFieldKey(src,bg,f)
+                if containsValue(keys,key) { typeFail(src,cx,62,field); return }
+                keys.push(key)
+                codecOp(code,8,0)
+                codecOp(code,3,key)
+                if read {
+                    let optional = macroAt(src,bg,field,"Default") >= 0
+                    if optional && bg.fd_init[f] < 0 { typeFail(src,cx,63,field); return }
+                    if optional { codecOp(code,4,0) } else { codecOp(code,4,1) }
+                    codecCall(bg,code,"selectKey",3)
+                    let missing = emitJump(code,31)
+                    codecOp(code,8,0)
+                    codecField(src,bg,cx,code,ft,field,read)
+                    let end = emitJump(code,30)
+                    patchAt(code,missing)
+                    codecFallback(src,bg,cx,code,f,ft)
+                    patchAt(code,end)
+                } else {
+                    codecCall(bg,code,"putKey",2)
+                    stackOp(code,6)
+                    codecOp(code,8,0)
+                    codecOp(code,8,1)
+                    codecOp(code,37,fields.len())
+                    codecField(src,bg,cx,code,ft,field,read)
+                    stackOp(code,6)
+                }
+            } else if read { codecFallback(src,bg,cx,code,f,ft) }
+            if read {
+                let slot = addLocalWith(bg,cx,0,0,ft,0)
+                slots.push(slot)
+                codecOp(code,9,slot)
+                stackOp(code,6)
+            }
+            fields.push(f)
+        }
+        f = f + 1
+    }
+    if read {
+        codecOp(code,8,0)
+        if macroAt(src,bg,name,"Strict") >= 0 { codecOp(code,4,1) } else { codecOp(code,4,0) }
+        codecCall(bg,code,"closeRecord",2)
+        stackOp(code,6)
+        codecConstruct(src,bg,cx,code,ty,fields,slots)
+    } else {
+        codecStep(bg,code,"endObject")
+        stackOp(code,5)
+    }
+}
+
+func emitCodecIntrinsic(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, args: int, start: int, length: int): void {
+    if sourceWord(src,start,length,"codecWire") {
+        codecWireCall(src,bg,cx,code,start)
+        cx.expr_ty = -7
+        return
+    }
+    let read = sourceWord(src,start,length,"codecRead")
+    var ty = cx.ret_ty
+    if read == false && bg.activeInstance >= 0 { ty = instanceParameters(bg.irInstances[bg.activeInstance])[1] }
+    if read == false { cx.expr_ty = -4 } else { cx.expr_ty = ty }
+    if bg.activeInstance < 0 || irClosedType(bg,ty,0) == false { stackOp(code,5); return }
+    if isArrayType(ty) { codecArray(bg,cx,code,ty,read,start) }
+    else if ty == -3 || ty == -2 || isIntType(ty) {
+        codecOp(code,8,0)
+        if read {
+            if ty == -3 { codecCall(bg,code,"takeText",1) }
+            else if ty == -2 { codecCall(bg,code,"takeBool",1) }
+            else if ty == -7 { codecCall(bg,code,"takeInteger",1) }
+            else {
+                codecOp(code,1,integerWidth(ty))
+                if isUnsignedIntegerType(ty) { codecOp(code,4,1) } else { codecOp(code,4,0) }
+                codecCall(bg,code,"takeSized",3)
+            }
+        } else {
+            codecOp(code,8,1)
+            if ty == -3 { codecCall(bg,code,"putText",2) }
+            else if ty == -2 { codecCall(bg,code,"writeBoolean",2) }
+            else { codecCall(bg,code,"writeInteger",2) }
+            stackOp(code,6)
+            stackOp(code,5)
+        }
+    } else if codecLibrary(src,bg,ty,"moilang.library.collections.array","Array") {
+        codecCollection(src,bg,cx,code,ty,read,false,start)
+    } else if codecLibrary(src,bg,ty,"moilang.library.collections.map","LinearMap") {
+        codecCollection(src,bg,cx,code,ty,read,true,start)
+    } else { codecObject(src,bg,cx,code,ty,read,start) }
+    if read { cx.expr_ty = ty } else { cx.expr_ty = -4 }
+}
+
+// Stop recursive writers on depth/size errors. The writer retains the error.
+func codecBegin(bg: CompilerState, code: StackPlan, name: string): void {
+    codecOp(code,8,0)
+    codecCall(bg,code,name,1)
+    let valid = emitJump(code,32)
+    stackOp(code,5)
+    stackOp(code,35)
+    patchAt(code,valid)
+}
+
+func codecWireCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, start: int): void {
+    if bg.activeInstance < 0 { codecOp(code,1,-22); return }
+    let ty = instanceParameters(bg.irInstances[bg.activeInstance])[1]
+    var name = "sendJson"
+    if ty == -3 { name = "sendText" }
+    else if isArrayType(ty) && elementType(ty) == -7 { name = "sendBytes" }
+    else {
+        if codecLibrary(src,bg,ty,"moilang.library.binary","ByteBuffer") { name = "sendBuffer" }
+    }
+    var i = 0
+    while i < bg.fn_ns.len() {
+        if bg.fn_own[i] == cx.owner && sourceWord(src,bg.fn_ns[i],bg.fn_nl[i],name) {
+            var key = 0
+            if sourceWord(src,bg.fn_ns[i],bg.fn_nl[i],"sendJson") { key = internGenericType(bg,0 - i - 1,[ty]) }
+            codecOp(code,8,0)
+            codecOp(code,8,1)
+            specializedCall(bg,cx,code,i,2,0,cx.owner + 1,key,start)
+            return
+        }
+        i = i + 1
+    }
+    typeFail(src,cx,63,start)
+}
+
+func codecLibrary(src: int[], bg: CompilerState, ty: int, packageName: string, name: string): bool {
+    let owner = genericTypeBase(bg,ty)
+    if owner < 0 || owner >= bg.st_ns.len() || sourceWord(src,bg.st_ns[owner],bg.st_nl[owner],name) == false { return false }
+    let file = scopeModuleAt(bg,bg.st_ns[owner])
+    return file < bg.scopePackageStarts.len() && sourceWord(bg.scopeBytes,bg.scopePackageStarts[file],bg.scopePackageCounts[file],packageName)
+}
+
+func codecMethod(src: int[], bg: CompilerState, owner: int, name: string): int {
+    var i = 0
+    while i < bg.fn_ns.len() {
+        if bg.fn_own[i] == owner && sourceWord(src,bg.fn_ns[i],bg.fn_nl[i],name) { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+func codecField(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, ty: int, field: int, read: bool): void {
+    let use = macroAt(src,bg,field,"Use")
+    if use < 0 { codecChild(bg,cx,code,ty,field); return }
+    let start = macroArgument(src,bg,use)
+    let owner = findStruct(src,bg,start,macroId(src,start,bg.macroEnds[use]) - start)
+    var methodName = "encode"
+    if read { methodName = "decode" }
+    let methodId = codecMethod(src,bg,owner,methodName)
+    if owner < 0 || methodId < 0 || containsValue(bg.privateMethods,methodId) || bg.fn_static[methodId] == 0 ||
+       bg.fn_pulsar[methodId] != 0 || bg.fn_async[methodId] != 0 ||
+       paramTypeAt(bg,methodId,0) != instanceParameters(bg.irInstances[bg.activeInstance])[0] ||
+       (read && (bg.fn_ar[methodId] != 1 || bg.fn_return_ty[methodId] != ty)) ||
+       (read == false && (bg.fn_ar[methodId] != 2 || paramTypeAt(bg,methodId,1) != ty || bg.fn_return_ty[methodId] != -4)) {
+        typeFail(src,cx,63,start)
+        return
+    }
+    specializedCall(bg,cx,code,methodId,bg.fn_ar[methodId],0,owner + 1,0,start)
+}
+
+func codecEnum(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, owner: int, read: bool): void {
+    var slot = 1
+    if read {
+        slot = addLocalWith(bg,cx,0,0,-3,0)
+        codecOp(code,8,0)
+        codecCall(bg,code,"takeText",1)
+        codecOp(code,9,slot)
+        stackOp(code,6)
+    }
+    var exits: int[] = []
+    var i = 0
+    while i < bg.va_en.len() {
+        if bg.va_en[i] == owner {
+            let key = internSpan(src,bg.va_ns[i],bg.va_nl[i],bg)
+            codecOp(code,8,slot)
+            if read { codecOp(code,3,key); stackOp(code,24) }
+            else { codecOp(code,43,key) }
+            let skip = emitJump(code,31)
+            if read { codecOp(code,42,key); stackArg(code,0) }
+            else {
+                codecOp(code,8,0)
+                codecOp(code,3,key)
+                codecCall(bg,code,"putText",2)
+                stackOp(code,6)
+                stackOp(code,5)
+            }
+            exits.push(emitJump(code,30))
+            patchAt(code,skip)
+        }
+        i = i + 1
+    }
+    if read { codecStep(bg,code,"invalidVariant") }
+    stackOp(code,5)
+    i = 0
+    while i < exits.len() { patchAt(code,exits[i]); i = i + 1 }
+}
+
+// Use each collection's public snapshot and mutation contracts. No storage
+// layout assumptions are required for the collection or its elements.
+func codecCollection(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, ty: int, read: bool, map: bool, start: int): void {
+    let owner = genericTypeBase(bg,ty)
+    var element = genericTypeArg(bg,ty,0)
+    var begin = "beginArray"
+    var end = "endArray"
+    var enter = "openList"
+    var more = "moreItems"
+    var mutation = "append"
+    if map {
+        if element != -3 { typeFail(src,cx,63,start); return }
+        element = genericTypeArg(bg,ty,1)
+        begin = "beginObject"
+        end = "endObject"
+        enter = "openRecord"
+        more = "moreKeys"
+        mutation = "put"
+    }
+    let target = codecMethod(src,bg,owner,mutation)
+    let ctor = classConstructor(bg,owner)
+    let values = addLocalWith(bg,cx,0,0,arrayOf(element),1)
+    let keys = addLocalWith(bg,cx,0,0,arrayOf(-3),1)
+    let counter = addLocalWith(bg,cx,0,0,-7,1)
+    if target < 0 || ctor < 0 { typeFail(src,cx,63,start); return }
+    if read {
+        codecStep(bg,code,enter)
+        scopeEmitCtor(src,bg,cx,code,owner,ty,-1,bg.st_ns[owner],start)
+        codecOp(code,9,values)
+        stackOp(code,6)
+    } else {
+        codecBegin(bg,code,begin)
+        codecOp(code,8,1)
+        codecCall(bg,code,"snapshot",1)
+        if map {
+            codecOp(code,9,keys)
+            stackOp(code,6)
+            codecOp(code,8,1)
+            codecCall(bg,code,"valueSnapshot",1)
+        }
+        codecOp(code,9,values)
+        stackOp(code,6)
+        codecOp(code,1,0)
+        codecOp(code,9,counter)
+        stackOp(code,6)
+    }
+    let loop = stackPosition(code)
+    if read {
+        codecOp(code,8,0)
+        codecCall(bg,code,more,1)
+    } else {
+        codecOp(code,8,counter)
+        codecOp(code,8,values)
+        stackOp(code,49)
+        stackOp(code,26)
+    }
+    let done = emitJump(code,31)
+    if read {
+        codecOp(code,8,values)
+        if map { codecOp(code,8,0); codecCall(bg,code,"nextKey",1) }
+        codecOp(code,8,0)
+        codecChild(bg,cx,code,element,start)
+        specializedCall(bg,cx,code,target,bg.fn_ar[target],0,ty,0,start)
+        stackOp(code,6)
+    } else {
+        if map {
+            codecOp(code,8,0)
+            codecOp(code,8,keys)
+            codecOp(code,8,counter)
+            stackOp(code,40)
+            codecCall(bg,code,"putKey",2)
+            stackOp(code,6)
+        }
+        codecOp(code,8,0)
+        codecOp(code,8,values)
+        codecOp(code,8,counter)
+        stackOp(code,40)
+        codecChild(bg,cx,code,element,start)
+        stackOp(code,6)
+        codecOp(code,8,counter)
+        codecOp(code,1,1)
+        stackOp(code,12)
+        codecOp(code,9,counter)
+        stackOp(code,6)
+    }
+    codecOp(code,30,loop)
+    patchAt(code,done)
+    if read {
+        if map {
+            codecOp(code,8,0)
+            codecOp(code,4,0)
+            codecCall(bg,code,"closeRecord",2)
+            stackOp(code,6)
+        }
+        codecOp(code,8,values)
+    } else { codecStep(bg,code,end); stackOp(code,5) }
+}

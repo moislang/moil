@@ -13,7 +13,7 @@ class LensMutPointer<T> {
         return cell.read()
     }
 
-    public method write(next: T): unit {
+    public method write(next: T): void {
         let cell = storage
         cell.write(next)
     }

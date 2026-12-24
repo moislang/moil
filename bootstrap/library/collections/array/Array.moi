@@ -11,7 +11,7 @@ class Array<T> {
     public method isEmpty(): bool { return data.len() == 0 }
 
     /// Adds one element at the end.
-    public method append(value: T): unit { data.push(value) }
+    public method append(value: T): void { data.push(value) }
 
     /// Returns the element at index or missing when out of bounds.
     public method at(index: int, missing: T): T {
@@ -51,6 +51,21 @@ class Array<T> {
         data.pop()
         return old
     }
+
+    public method removeLast(missing: T): T {
+        if data.len() == 0 { return missing }
+        return data.pop()
+    }
+
+    public method swap(first: int, second: int): bool {
+        if first < 0 || second < 0 || first >= data.len() || second >= data.len() { return false }
+        let saved = data[first]
+        data[first] = data[second]
+        data[second] = saved
+        return true
+    }
+
+    public method snapshot(): T[] { return this.slice(0, data.len()) }
 
     /// Copies elements from first up to but excluding end.
     public method slice(first: int, end: int): T[] {

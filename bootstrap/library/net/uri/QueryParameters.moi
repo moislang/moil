@@ -7,7 +7,7 @@ class QueryParameters {
 
     public method count(): int { return names.len() }
 
-    public method add(name: string, value: string): unit {
+    public method add(name: string, value: string): void {
         names.push(name)
         contents.push(value)
     }

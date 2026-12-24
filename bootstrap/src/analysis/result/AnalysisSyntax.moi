@@ -1,10 +1,7 @@
 package mois.compiler.analysis.result
 import mois.compiler.core
-
-func emptySyntaxIntArray(): int[] {
-    var values: int[] = []
-    return values
-}
+import mois.compiler.core.emptyArray
+import mois.compiler.core.tokenStart
 
 class AnalysisSyntax {
     public var symbolRangeStarts: int[]
@@ -22,22 +19,22 @@ class AnalysisSyntax {
     // The token covering each byte, or -1 for whitespace and other gaps.
     public var offsetTokens: int[]
 
-    public method reset(): unit {
-        symbolRangeStarts = emptySyntaxIntArray()
-        symbolRangeEnds = emptySyntaxIntArray()
-        symbolDocStarts = emptySyntaxIntArray()
-        symbolDocLengths = emptySyntaxIntArray()
-        nodeKinds = emptySyntaxIntArray()
-        nodeStarts = emptySyntaxIntArray()
-        nodeEnds = emptySyntaxIntArray()
-        nodeParents = emptySyntaxIntArray()
-        nodeFirstChildren = emptySyntaxIntArray()
-        nodeNextSiblings = emptySyntaxIntArray()
-        lineStarts = emptySyntaxIntArray()
-        offsetTokens = emptySyntaxIntArray()
+    public method reset(): void {
+        symbolRangeStarts = emptyArray<int>()
+        symbolRangeEnds = emptyArray<int>()
+        symbolDocStarts = emptyArray<int>()
+        symbolDocLengths = emptyArray<int>()
+        nodeKinds = emptyArray<int>()
+        nodeStarts = emptyArray<int>()
+        nodeEnds = emptyArray<int>()
+        nodeParents = emptyArray<int>()
+        nodeFirstChildren = emptyArray<int>()
+        nodeNextSiblings = emptyArray<int>()
+        lineStarts = emptyArray<int>()
+        offsetTokens = emptyArray<int>()
     }
 
-    public method captureIndexes(source: int[], bg: CompilerState): unit {
+    public method captureIndexes(source: int[], bg: CompilerState): void {
         lineStarts.push(0)
         var index = 0
         while index < source.len() {
@@ -78,7 +75,7 @@ class AnalysisSyntax {
         return offsetTokens.len() - 1
     }
 
-    private method addNodeChild(parent: int, child: int): unit {
+    private method addNodeChild(parent: int, child: int): void {
         if child < 0 || child >= nodeKinds.len() { return }
         if nodeParents[child] >= 0 { return }
         nodeParents[child] = parent
@@ -91,7 +88,7 @@ class AnalysisSyntax {
         nodeNextSiblings[current] = child
     }
 
-    public method captureNodes(bg: CompilerState): unit {
+    public method captureNodes(bg: CompilerState): void {
         var index = 0
         while index < bg.nk.len() {
             nodeKinds.push(bg.nk[index])
@@ -212,7 +209,7 @@ class AnalysisSyntax {
         orderBySource()
     }
 
-    private method orderBySource(): unit {
+    private method orderBySource(): void {
         var order: int[] = []
         var inverse: int[] = []
         var index = 0

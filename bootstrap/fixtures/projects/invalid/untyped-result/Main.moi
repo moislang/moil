@@ -3,7 +3,7 @@ package example
 import moilang.library.core.Failure
 
 func main(): int {
-    let result = Failure<string, int>(1)
+    let result = Failure<void, int>(1)
     if result.isSuccess() { return 1 }
     return 0
 }

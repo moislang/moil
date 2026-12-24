@@ -1,5 +1,17 @@
 package mois.compiler.ir
 import mois.compiler.core
+import mois.compiler.core.containsValue
+import mois.compiler.core.fail
+import mois.compiler.core.findFunc
+import mois.compiler.core.findStruct
+import mois.compiler.core.genericInstanceSatisfiesBounds
+import mois.compiler.core.genericTypeBase
+import mois.compiler.core.integerLiteralType
+import mois.compiler.core.isGenericTypeCode
+import mois.compiler.core.isWord
+import mois.compiler.core.spanEq
+import mois.compiler.core.substituteGenericType
+import mois.compiler.core.tokenStart
 
 // A first backend-independent IR slice. Each integer literal is lowered once
 // to a typed constant and verified before any bytecode is emitted.
@@ -528,12 +540,12 @@ func cfgFunctionCount(function: TypedCfgFunction): int { return function.blockCo
 func cfgFunctionLocals(function: TypedCfgFunction): int { return function.localCount }
 func cfgFunctionIndex(function: TypedCfgFunction): int { return function.functionIndex }
 
-func cfgAppend(block: TypedCfgBlock, first: int): unit {
+func cfgAppend(block: TypedCfgBlock, first: int): void {
     if block.count == 0 { block.first = first }
     block.count = block.count + 1
 }
 
-func cfgTerminate(block: TypedCfgBlock, kind: int, yes: int, no: int, ty: int): unit {
+func cfgTerminate(block: TypedCfgBlock, kind: int, yes: int, no: int, ty: int): void {
     block.terminator = kind
     block.trueTarget = yes
     block.falseTarget = no
@@ -546,7 +558,7 @@ func cfgNewBlock(bg: CompilerState): int {
     return index
 }
 
-func cfgAddOp(bg: CompilerState, block: int, kind: int, operand: int, ty: int, start: int): unit {
+func cfgAddOp(bg: CompilerState, block: int, kind: int, operand: int, ty: int, start: int): void {
     cfgAppend(bg.cfg_blocks[block], bg.cfg_ops.len())
     bg.cfg_ops.push(TypedCfgOp(kind, operand, ty, start, -1))
 }
@@ -872,7 +884,7 @@ func cfgEligibleFunction(bg: CompilerState, fi: int): bool {
     if bg.fn_body[fi] < 0 { return false }
     if bg.fn_async[fi] != 0 || bg.fn_pulsar[fi] != 0 { return false }
     if fi >= bg.fn_return_ty.len() { return false }
-    if hasInt(bg.constructors, fi) { return bg.fn_return_ty[fi] == -4 }
+    if containsValue(bg.constructors, fi) { return bg.fn_return_ty[fi] == -4 }
     if bg.fn_own[fi] >= 0 && cfgObjectType(bg, bg.fn_own[fi] + 1) == false { return false }
     return cfgScalarType(bg.fn_return_ty[fi]) || cfgContractType(bg, bg.fn_return_ty[fi])
 }
@@ -910,7 +922,7 @@ func buildTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext): int {
             if env.names.len() != bg.fn_ar[fi] { env.failed = 1 }
             let end = cfgLowerStmt(src, bg, env, entry, bg.fn_body[fi], 0)
             if end >= 0 {
-                if hasInt(bg.constructors, fi) { cfgTerminate(bg.cfg_blocks[end], 5, -1, -1, -4) }
+                if containsValue(bg.constructors, fi) { cfgTerminate(bg.cfg_blocks[end], 5, -1, -1, -4) }
                 else { env.failed = 1 }
             }
             if env.failed == 0 {
@@ -1127,7 +1139,7 @@ func cfgVerifyFunction(src: int[], bg: CompilerState, fi: int, index: int, userE
         } else if term == 4 {
             if depth != 0 { return false }
         } else if term == 5 {
-            if depth != 0 || hasInt(bg.constructors, fi) == false || block + 1 != first + count { return false }
+            if depth != 0 || containsValue(bg.constructors, fi) == false || block + 1 != first + count { return false }
         } else {
             return false
         }

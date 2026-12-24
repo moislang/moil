@@ -1,7 +1,7 @@
 package mois.compiler.vm
 
 // Values of the SnBC executor: each value is a (tag, value) pair.
-// tag 0 unit, 1 int, 2 bool, 3 string (value = handle into strings),
+// tag 0 void, 1 int, 2 bool, 3 string (value = handle into strings),
 // 4 array (value = index into arrays), 5 object (value = index into
 // objectStart), 6 null, 7 unit enum variant (value = string handle of
 // the variant name). The seed subset has no index assignment, so every
@@ -28,7 +28,38 @@ struct VmFrameRecord {
     public var resume: int
 }
 
+// Cooperative execution records share immutable program tables. Mutable
+// argument graphs are cloned at submission, preserving aliases per launch.
+class VmFiber {
+    public var pc: int
+    public var fn: int
+    public var base: int
+    public var floor: int
+    public var depth: int
+    public var top: int
+    public var stack: VmCell[]
+    public var frames: VmFrameRecord[]
+    public var parent: int
+    public var pending: int
+    public var state: int
+    public var observed: int
+    public var error: int
+    public var detail: int
+    public var tag: int
+    public var value: int
+}
+
 struct VmState {
+    public var fibers: VmFiber[]
+    public var shared: int[]
+    public var failedChildren: int[]
+    public var leases: int[]
+    public var leaseTypes: int[]
+    public var current: int
+    public var progressed: bool
+    public var paused: int
+    public var active: int
+    public var lastTask: int
     public var data: int[]
     public var functionFirst: int[]
     public var functionLength: int[]
@@ -69,24 +100,24 @@ struct VmState {
     public var mainIndex: int
 }
 
-func cellSet(cell: VmCell, tag: int, value: int): unit {
+func cellSet(cell: VmCell, tag: int, value: int): void {
     cell.tag = tag
     cell.value = value
 }
 
-func cellCopy(target: VmCell, source: VmCell): unit {
+func cellCopy(target: VmCell, source: VmCell): void {
     target.tag = source.tag
     target.value = source.value
 }
 
-func frameSave(record: VmFrameRecord, functionIndex: int, base: int, floor: int, resume: int): unit {
+func frameSave(record: VmFrameRecord, functionIndex: int, base: int, floor: int, resume: int): void {
     record.functionIndex = functionIndex
     record.base = base
     record.floor = floor
     record.resume = resume
 }
 
-func frameRestore(record: VmFrameRecord, vm: VmState): unit {
+func frameRestore(record: VmFrameRecord, vm: VmState): void {
     vm.resumeFunction = record.functionIndex
     vm.resumeBase = record.base
     vm.resumeFloor = record.floor
@@ -101,18 +132,18 @@ func cellValue(cell: VmCell): int {
     return cell.value
 }
 
-func vmFail(vm: VmState, failureCode: int, failureDetail: int): unit {
+func vmFail(vm: VmState, failureCode: int, failureDetail: int): void {
     if vm.failed == 0 {
         vm.failed = failureCode
         vm.failureDetail = failureDetail
     }
 }
 
-func vmGrow(vm: VmState): unit {
+func vmGrow(vm: VmState): void {
     vm.stack.push(VmCell { tag: 0, value: 0 })
 }
 
-func vmPush(vm: VmState, tag: int, value: int): unit {
+func vmPush(vm: VmState, tag: int, value: int): void {
     if vm.stackTop == vm.stack.len() {
         vm.stack.push(VmCell { tag: tag, value: value })
     } else {
@@ -151,7 +182,7 @@ func arrayValue(array: VmArray, index: int): int {
     return array.values[index]
 }
 
-func arrayPush(array: VmArray, tag: int, value: int): unit {
+func arrayPush(array: VmArray, tag: int, value: int): void {
     if array.mixed == 0 && tag != 1 {
         var index = 0
         while index < array.values.len() {
@@ -320,7 +351,7 @@ func vmSortFunctionOrder(vm: VmState, indexes: int[]): int[] {
     return vmMergeFunctionOrder(vm, sortedLeft, sortedRight)
 }
 
-func vmIndexFunctionNames(vm: VmState): unit {
+func vmIndexFunctionNames(vm: VmState): void {
     var indexes: int[] = []
     var index = 0
     while index < vm.functionName.len() {

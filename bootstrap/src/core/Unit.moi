@@ -8,7 +8,7 @@ import moilang.library.runtime.Runtime
 //
 // It reads a source path and writes canonical SnBC. The lowering matches
 // emit-snbc: source order of functions, local high-water, first-use string
-// pool, short-circuit jumps, and the const-unit epilogue. A program outside
+// pool, short-circuit jumps, and the void epilogue. A program outside
 // the slice returns 1 and writes no image.
 //
 // Token kinds are internal. They are not SnBC opcodes.
@@ -152,6 +152,8 @@ class CompilerScope {
     public var importFiles: int[]
     public var importStarts: int[]
     public var importCounts: int[]
+    public var compilerBuild: bool
+    public var hostModules: int[]
 
     public method store(value: int[]): int {
         let start = bytes.len()
@@ -175,13 +177,13 @@ class CompilerScope {
         return -1
     }
 
-    public method addModule(start: int, packageName: int[]): unit {
+    public method addModule(start: int, packageName: int[]): void {
         moduleStarts.push(start)
         packageStarts.push(store(packageName))
         packageCounts.push(packageName.len())
     }
 
-    public method addImport(file: int, name: int[]): unit {
+    public method addImport(file: int, name: int[]): void {
         importFiles.push(file)
         importStarts.push(store(name))
         importCounts.push(name.len())
@@ -194,6 +196,8 @@ struct CompilerState {
     // root cannot lower a method call through `bg.scope`, nor a borrowed
     // local alias of that nested class field (MOISL0400/MOISL0251).
     // Replace these arrays with one module object when the root supports it.
+    public var compilerBuild: bool
+    public var hostModules: int[]
     public var scopeBytes: int[]
     public var scopeModuleStarts: int[]
     public var scopePackageStarts: int[]
@@ -273,7 +277,7 @@ struct CompilerState {
     public var fn_ns: int[]
     public var fn_nl: int[]
     public var fn_ar: int[]
-    // Declared return type (0 if omitted or unknown). unit is -4.
+    // Declared return type (0 if omitted or unknown). void is -4.
     public var fn_ty: int[]
     public var fn_body: int[]
     public var fn_off: int[]
@@ -319,9 +323,13 @@ struct CompilerState {
     public var ti_arg: int[]
     public var impl_owner: int[]
     public var inlineContract: bool[]
+    public var contractTypes: int[]
     public var impl_ns: int[]
     public var impl_nl: int[]
     public var fd_init: int[]
+    public var macroDefinitions: int[]
+    public var macroEnds: int[]
+    public var macroTargets: int[]
     public var annotationTokens: int[]
     public var annotationStarts: int[]
     public var annotationLengths: int[]
@@ -342,6 +350,11 @@ struct CompilerState {
     public var brk_lv: int[]
     public var cont_at: int[]
     public var cont_lv: int[]
+    public var currentTask: int
+    public var taskAccess: int[]
+    public var taskLaunches: int[]
+    public var pulsarType: int
+    public var pulsarName: int
     public var warningCodes: int[]
     public var warningLines: int[]
 }
@@ -402,7 +415,7 @@ struct LexerCursor {
     public var docEndLines: int[]
 }
 
-func fail(cx: CompilerContext): unit {
+func fail(cx: CompilerContext): void {
     if cx.failed == 0 {
         cx.failed = 1
         cx.error_phase = cx.phase
@@ -411,7 +424,7 @@ func fail(cx: CompilerContext): unit {
     }
 }
 
-func recordAnalysisError(cx: CompilerContext): unit {
+func recordAnalysisError(cx: CompilerContext): void {
     if cx.failed == 0 || cx.analysisMode == 0 { return }
     // Negative phase marks a dependent use of an already-invalid value.
     if cx.error_phase < 0 { return }
@@ -445,7 +458,7 @@ func recordAnalysisError(cx: CompilerContext): unit {
     cx.analysisErrorExpected.push(cx.error_expected)
 }
 
-func clearAnalysisError(cx: CompilerContext): unit {
+func clearAnalysisError(cx: CompilerContext): void {
     cx.failed = 0
     cx.error_phase = 0
     cx.error_token = -1
@@ -458,7 +471,7 @@ func clearAnalysisError(cx: CompilerContext): unit {
 // Outside the concrete, array, parameter and instantiated type-code ranges.
 func analysisErrorType(): int { return 6000000 }
 
-func analysisDependentError(cx: CompilerContext): unit {
+func analysisDependentError(cx: CompilerContext): void {
     cx.failed = 1
     cx.error_phase = -1
 }
@@ -469,7 +482,12 @@ func isBoolType(ty: int): bool {
 
 func callResultType(bg: CompilerState, fn: int): int {
     if fn < 0 || fn >= bg.fn_return_ty.len() { return 0 }
-    if bg.fn_pulsar[fn] != 0 { return -4 }
+    if bg.fn_pulsar[fn] != 0 {
+        if bg.pulsarType == 0 { return -4 }
+        var payload = bg.fn_return_ty[fn]
+        if payload == 0 { payload = -4 }
+        return internGenericType(bg, bg.pulsarType - 1, [payload])
+    }
     return bg.fn_return_ty[fn]
 }
 
@@ -536,7 +554,7 @@ func classConstructor(bg: CompilerState, owner: int): int {
     return -1
 }
 
-func hasInt(xs: int[], v: int): bool {
+func containsValue<T>(xs: T[], v: T): bool {
     var i = 0
     while i < xs.len() {
         if xs[i] == v { return true }
@@ -545,7 +563,7 @@ func hasInt(xs: int[], v: int): bool {
     return false
 }
 
-func pushTok(bg: CompilerState, k: int, s: int, n: int, v: int, line: int): unit {
+func pushTok(bg: CompilerState, k: int, s: int, n: int, v: int, line: int): void {
     bg.tk.push(k)
     bg.ts.push(s)
     bg.tn.push(n)
@@ -590,14 +608,14 @@ class CallableBody {
 }
 
 // Give each caller independent storage even when the seed cannot infer [].
-func emptyIndices(): int[] {
-    var values: int[] = []
+func emptyArray<T>(): T[] {
+    var values: T[] = []
     return values
 }
 
 // The seed resolves fields on typed parameters but loses the element type
 // when lowering a field access directly after an array subscript.
-func setCallableSignature(item: CallableBody, signature: int): unit { item.signature = signature }
+func setCallableSignature(item: CallableBody, signature: int): void { item.signature = signature }
 func callableCompiled(item: CallableBody): int[] { return item.compiled }
 func callableLocals(item: CallableBody): int { return item.locals }
 func callableNames(item: CallableBody): int[] { return item.names }

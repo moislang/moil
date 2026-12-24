@@ -2,6 +2,9 @@ package mois.compiler.project
 
 import moilang.library.runtime.Runtime
 import mois.compiler.runtime
+import mois.compiler.runtime.bytesText
+import mois.compiler.runtime.read_dir
+import mois.compiler.runtime.textBytes
 
 // Keep paths and names as bytes so offsets remain stable across hosts.
 class ProjectText {
@@ -39,7 +42,7 @@ class ProjectText {
         return out
     }
 
-    public method appendBytes(target: int[], source: int[]): unit {
+    public method appendBytes(target: int[], source: int[]): void {
         var index = 0
         while index < source.len() {
             target.push(source[index])
@@ -272,7 +275,7 @@ class ProjectText {
 
     // Manifest format: one relative `.moi` path per line, optionally followed
     // by `|` role fields. Only direct children of `directory` list.
-    private method appendManifestEntry(entries: int[], directory: int[], manifest: int[], start: int, end: int): unit {
+    private method appendManifestEntry(entries: int[], directory: int[], manifest: int[], start: int, end: int): void {
         var pathEnd = start
         while pathEnd < end && manifest[pathEnd] != 124 { pathEnd = pathEnd + 1 }
         if pathEnd <= start + directory.len() + 5 { return }

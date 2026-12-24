@@ -101,7 +101,13 @@ def main() -> None:
     ):
         fail("native build must consume source paths from the shared manifest")
 
-    for source in (ROOT / "bootstrap/src").rglob("*.moi"):
+    sources = list((ROOT / "bootstrap/src").rglob("*.moi"))
+    functions = {}
+    for source in sources:
+        content = source.read_text()
+        for name in re.findall(r"^(?:(?:public|private|pulsar|async) )*func (\w+)[(<]", content, re.MULTILINE):
+            functions[content.split()[1] + "." + name] = content.split()[1]
+    for source in sources:
         content = source.read_text()
         package_match = re.search(r"^package ([^\s]+)", content, re.MULTILINE)
         if package_match is None:
@@ -112,6 +118,12 @@ def main() -> None:
         if package != expected_package:
             fail(f"{source.relative_to(ROOT)} declares {package}; expected {expected_package}")
         imports = set(re.findall(r"^import (mois\.compiler(?:\.[\w]+)*)$", content, re.MULTILINE))
+        body = re.sub(r'//[^\n]*|"(?:\\.|[^"\\])*"', "", content)
+        calls = set(re.findall(r"(?<![\w.])(\w+)(?:<\w+>)?\s*\(", body))
+        for path, owner in functions.items():
+            if owner != package and owner in imports and path.rsplit(".", 1)[1] in calls and path not in imports:
+                fail(f"{source.name} needs an explicit function import for {path}")
+        imports = {functions.get(path, path) for path in imports}
         unexpected = imports - ALLOWED_IMPORTS.get(package, set())
         # Without HostShim the portable image would emit native-only byte conversions.
         if package in {"mois.compiler.core", "mois.compiler.codegen", "mois.compiler.source"} or source.name == "LinuxX64.moi":

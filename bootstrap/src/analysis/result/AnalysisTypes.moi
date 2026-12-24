@@ -1,10 +1,9 @@
 package mois.compiler.analysis.result
 import mois.compiler.core
-
-func emptyTypeInts(): int[] {
-    var values: int[] = []
-    return values
-}
+import mois.compiler.core.emptyArray
+import mois.compiler.core.genericTypeBase
+import mois.compiler.core.isGenericTypeCode
+import mois.compiler.core.substituteGenericType
 
 func analysisIntegerType(value: TypedIrInteger): int { return value.ty }
 
@@ -42,40 +41,40 @@ class AnalysisTypes {
     public var localScopes: int[]
     public var dotStarts: int[]
 
-    public method reset(): unit {
-        sourceBytes = emptyTypeInts()
-        structureStarts = emptyTypeInts()
-        structureLengths = emptyTypeInts()
-        parameterTypeStarts = emptyTypeInts()
-        parameterTypeLengths = emptyTypeInts()
-        genericBases = emptyTypeInts()
-        genericArgStarts = emptyTypeInts()
-        genericArgCounts = emptyTypeInts()
-        genericArgs = emptyTypeInts()
-        functionStarts = emptyTypeInts()
-        functionLengths = emptyTypeInts()
-        functionReturns = emptyTypeInts()
-        functionStatic = emptyTypeInts()
-        parameterStarts = emptyTypeInts()
-        parameterLengths = emptyTypeInts()
-        parameterTypes = emptyTypeInts()
-        parameterFunctions = emptyTypeInts()
-        fieldStarts = emptyTypeInts()
-        fieldLengths = emptyTypeInts()
-        fieldTypes = emptyTypeInts()
-        localStarts = emptyTypeInts()
-        localLengths = emptyTypeInts()
-        localTypes = emptyTypeInts()
-        expressionStarts = emptyTypeInts()
-        expressionEnds = emptyTypeInts()
-        expressionTypes = emptyTypeInts()
-        scopeStarts = emptyTypeInts()
-        scopeEnds = emptyTypeInts()
-        localScopes = emptyTypeInts()
-        dotStarts = emptyTypeInts()
+    public method reset(): void {
+        sourceBytes = emptyArray<int>()
+        structureStarts = emptyArray<int>()
+        structureLengths = emptyArray<int>()
+        parameterTypeStarts = emptyArray<int>()
+        parameterTypeLengths = emptyArray<int>()
+        genericBases = emptyArray<int>()
+        genericArgStarts = emptyArray<int>()
+        genericArgCounts = emptyArray<int>()
+        genericArgs = emptyArray<int>()
+        functionStarts = emptyArray<int>()
+        functionLengths = emptyArray<int>()
+        functionReturns = emptyArray<int>()
+        functionStatic = emptyArray<int>()
+        parameterStarts = emptyArray<int>()
+        parameterLengths = emptyArray<int>()
+        parameterTypes = emptyArray<int>()
+        parameterFunctions = emptyArray<int>()
+        fieldStarts = emptyArray<int>()
+        fieldLengths = emptyArray<int>()
+        fieldTypes = emptyArray<int>()
+        localStarts = emptyArray<int>()
+        localLengths = emptyArray<int>()
+        localTypes = emptyArray<int>()
+        expressionStarts = emptyArray<int>()
+        expressionEnds = emptyArray<int>()
+        expressionTypes = emptyArray<int>()
+        scopeStarts = emptyArray<int>()
+        scopeEnds = emptyArray<int>()
+        localScopes = emptyArray<int>()
+        dotStarts = emptyArray<int>()
     }
 
-    private method appendSpan(output: int[], start: int, length: int): unit {
+    private method appendSpan(output: int[], start: int, length: int): void {
         if start < 0 || length <= 0 || start + length > sourceBytes.len() { output.push(63); return }
         var index = 0
         while index < length {
@@ -84,12 +83,12 @@ class AnalysisTypes {
         }
     }
 
-    private method appendPrimitive(output: int[], ty: int): unit {
+    private method appendPrimitive(output: int[], ty: int): void {
         var word: int[] = [63]
         if ty == -1 { word = [105, 110, 116, 54, 52] }
         if ty == -2 { word = [98, 111, 111, 108] }
         if ty == -3 { word = [115, 116, 114, 105, 110, 103] }
-        if ty == -4 { word = [117, 110, 105, 116] }
+        if ty == -4 { word = [118, 111, 105, 100] }
         if ty == -5 { word = [105, 110, 116, 56] }
         if ty == -6 { word = [105, 110, 116, 49, 54] }
         if ty == -7 { word = [105, 110, 116, 51, 50] }
@@ -101,7 +100,7 @@ class AnalysisTypes {
         while index < word.len() { output.push(word[index]); index = index + 1 }
     }
 
-    private method appendType(output: int[], ty: int, depth: int): unit {
+    private method appendType(output: int[], ty: int, depth: int): void {
         if depth >= 16 { output.push(63); return }
         if ty <= -21 {
             appendType(output, ty + 20, depth + 1)
@@ -187,7 +186,7 @@ class AnalysisTypes {
         return result
     }
 
-    private method captureScopes(bg: CompilerState): unit {
+    private method captureScopes(bg: CompilerState): void {
         scopeStarts.push(0)
         scopeEnds.push(sourceBytes.len())
         var stack: int[] = []
@@ -288,17 +287,26 @@ class AnalysisTypes {
             let receiver = bg.nb[nodeIndex]
             if receiver < 0 || receiver >= expressionTypes.len() { return 0 }
             let receiverType = expressionTypes[receiver]
-            if receiverType <= 0 || receiverType >= 10000 { return 0 }
+            let owner = genericTypeBase(bg, receiverType)
+            if owner < 0 || owner >= bg.st_ns.len() { return 0 }
             var field = 0
             while field < bg.fd_st.len() {
-                if bg.fd_st[field] + 1 == receiverType &&
-                   sameSpan(bg.nc[nodeIndex], bg.nd[nodeIndex], fieldStarts[field], fieldLengths[field]) { return fieldTypes[field] }
+                if bg.fd_st[field] == owner &&
+                   sameSpan(bg.nc[nodeIndex], bg.nd[nodeIndex], fieldStarts[field], fieldLengths[field]) {
+                    return substituteGenericType(bg, owner, fieldTypes[field], receiverType)
+                }
                 field = field + 1
             }
         }
         if kind == 7 {
             let callee = bg.nb[nodeIndex]
-            if callee < 0 || bg.nk[callee] != 4 { return 0 }
+            if callee < 0 { return 0 }
+            if bg.nk[callee] == 18 {
+                let instance = bg.nc[callee]
+                if isGenericTypeCode(instance) && genericTypeBase(bg, instance) >= 0 { return instance }
+                return 0
+            }
+            if bg.nk[callee] != 4 { return 0 }
             var matches = 0
             var result = 0
             var functionIndex = 0
@@ -315,7 +323,7 @@ class AnalysisTypes {
         return 0
     }
 
-    private method captureExpressions(bg: CompilerState): unit {
+    private method captureExpressions(bg: CompilerState): void {
         var nodeIndex = 0
         while nodeIndex < bg.nk.len() {
             let kind = bg.nk[nodeIndex]
@@ -327,7 +335,7 @@ class AnalysisTypes {
             if kind == 11 { start = bg.na[nodeIndex]; end = start + bg.nb[nodeIndex] }
             if kind == 7 {
                 let callee = bg.nb[nodeIndex]
-                if callee >= 0 && bg.nk[callee] == 4 {
+                if callee >= 0 && (bg.nk[callee] == 4 || bg.nk[callee] == 18) {
                     start = bg.na[callee]
                     end = start + bg.nb[callee]
                 }
@@ -399,7 +407,7 @@ class AnalysisTypes {
         return result
     }
 
-    private method orderLocals(): unit {
+    private method orderLocals(): void {
         var index = 1
         while index < localStarts.len() {
             var at = index
@@ -422,7 +430,7 @@ class AnalysisTypes {
         }
     }
 
-    public method capture(source: int[], bg: CompilerState): unit {
+    public method capture(source: int[], bg: CompilerState): void {
         reset()
         var index = 0
         while index < source.len() { sourceBytes.push(source[index]); index = index + 1 }
@@ -444,15 +452,6 @@ class AnalysisTypes {
             parameterTypeLengths.push(bg.tp_nl[index])
             index = index + 1
         }
-        index = 0
-        while index < bg.ti_base.len() {
-            genericBases.push(bg.ti_base[index])
-            genericArgStarts.push(bg.ti_arg_start[index])
-            genericArgCounts.push(bg.ti_arg_count[index])
-            index = index + 1
-        }
-        index = 0
-        while index < bg.ti_arg.len() { genericArgs.push(bg.ti_arg[index]); index = index + 1 }
         index = 0
         while index < bg.fn_ns.len() {
             functionStarts.push(bg.fn_ns[index])
@@ -491,5 +490,15 @@ class AnalysisTypes {
         }
         orderLocals()
         captureExpressions(bg)
+        // Projecting a nested field can intern another generic application.
+        index = 0
+        while index < bg.ti_base.len() {
+            genericBases.push(bg.ti_base[index])
+            genericArgStarts.push(bg.ti_arg_start[index])
+            genericArgCounts.push(bg.ti_arg_count[index])
+            index = index + 1
+        }
+        index = 0
+        while index < bg.ti_arg.len() { genericArgs.push(bg.ti_arg[index]); index = index + 1 }
     }
 }

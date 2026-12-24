@@ -12,7 +12,7 @@ PORTABLE = {"core", "math", "binary", "collections", "algorithms", "embedded"}
 HOST = {"runtime", "io", "system", "net", "concurrency", "cli", "logging"}
 # Existing modules containing implementation helpers in addition to the entry type.
 HELPERS = {
-    "flow.Flow": {"IntFlow", "FlowBatch", "IntIdentity", "IntNonzero", "IntDiscard", "IntSum"},
+    "flow.Flow": {"FlowBatch"},
     "text.Regex": {"RegexProgram"},
 }
 
@@ -35,6 +35,10 @@ def check(root):
         types = set(re.findall(r"^(?:public +)?(?:class|trait|interface|enum|struct) +(\w+)", text, re.M))
         if stem not in types or not re.fullmatch("[A-Z][a-zA-Z0-9]*", stem):
             errors.append(f"{path}: expected PascalCase declaration matching filename")
+        if domain in {"collections", "algorithms", "flow"}:
+            for declaration in sorted(types):
+                if re.match(r"Int[A-Z]", declaration):
+                    errors.append(f"{path}: use a generic type instead of {declaration}")
         for extra in sorted(types - {stem} - HELPERS.get(name, set())):
             errors.append(f"{path}: move {extra} to its own module")
         for target in re.findall(r"^\s*import\s+([^\s;]+)", text, re.M):
@@ -99,6 +103,17 @@ def test():
                     raise
             else:
                 raise AssertionError(expected)
+        module("text")
+        duplicate = root / "collections" / "IntStack.moi"
+        duplicate.parent.mkdir()
+        duplicate.write_text("package moilang.library.collections\nclass IntStack {}\n")
+        try:
+            check(root)
+        except ValueError as error:
+            if "generic type" not in str(error):
+                raise
+        else:
+            raise AssertionError("accepted an integer-only collection")
 
 
 if __name__ == "__main__":

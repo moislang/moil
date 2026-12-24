@@ -16,7 +16,7 @@ class Runtime {
         return true
     }
 
-    public static method outputByte(descriptor: int, value: int): unit {
+    public static method outputByte(descriptor: int, value: int): void {
         let scratch = Primitive.state() + 96
         Primitive.storeByte(scratch, value)
         Runtime.output(descriptor, scratch, 1)
@@ -31,11 +31,11 @@ class Runtime {
         return Primitive.tagged(1, value)
     }
 
-    public static method outputString(text: string): unit {
+    public static method outputString(text: string): void {
         Runtime.outputStringTo(1, text)
     }
 
-    public static method outputStringTo(descriptor: int, text: string): unit {
+    public static method outputStringTo(descriptor: int, text: string): void {
         let address = Runtime.address(text)
         Runtime.output(descriptor, address + 8, Primitive.load(address))
     }
@@ -43,17 +43,17 @@ class Runtime {
     // Writes a native string handle (address of `[length:8][bytes]`),
     // already tagged as int. Used when display() prints a string or
     // variant payload that is not a language string value.
-    public static method outputHandle(text: int): unit {
+    public static method outputHandle(text: int): void {
         Runtime.output(1, text + 8, Primitive.load(text))
     }
 
-    public static method outputInteger(value: int): unit {
+    public static method outputInteger(value: int): void {
         Runtime.outputIntegerTo(1, value)
     }
 
     // Signed decimal, including the smallest 64-bit integer: digits are taken
     // from the value without negating it first.
-    public static method outputIntegerTo(descriptor: int, value: int): unit {
+    public static method outputIntegerTo(descriptor: int, value: int): void {
         let buffer = Primitive.state() + 64
         var position = 32
         var rest = value
@@ -76,7 +76,7 @@ class Runtime {
     }
 
     // Prints the runtime error and exits with status 70.
-    public static method fail(code: int, detail: int): unit {
+    public static method fail(code: int, detail: int): void {
         let state = Primitive.state()
         // A worker owns its packet until join. Save the error before
         // transferring control to the worker epilogue through System.exit.
@@ -111,7 +111,7 @@ class Runtime {
     // Called by _main after the program's main returns; exits with status.
     // With MOIS_MEMORY_REPORT set (non-empty), writes the live and peak
     // counters to stderr; the gate requires zero live blocks.
-    public static method finish(status: int): unit {
+    public static method finish(status: int): void {
         let state = Primitive.state()
         let failure = Primitive.load(state + 120)
         if failure > 0 { Runtime.fail(failure % 256, failure / 256) }

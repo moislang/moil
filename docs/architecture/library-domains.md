@@ -13,7 +13,7 @@ tracked separately in [#81](https://github.com/moislang/moil/issues/81).
 
 | Domain | Contract and migration | Executable project |
 | --- | --- | --- |
-| Core | `Result<T, E>` requires `E: Error`, where `Error` exposes `code(): int` and `message(): string`. Construct `Success<T, E>(value)` or `Failure<T, E>(reason)`; inspect the branch with `isSuccess()` and retrieve payloads with `valueOr`/`errorOr`. Use `load()!` to propagate a compatible error, or exhaustively match `Success(value)` and `Failure(error)`. Errors are returned values, not exceptions. | [applications](../../bootstrap/fixtures/projects/applications/Main.moi), [resultMatch](../../bootstrap/fixtures/projects/resultMatch/Main.moi) |
+| Core | A `Result<T, E>` holds `Success<T, void>(value)` or `Failure<void, E>(reason)`. A present error implements `Error` with `code(): int` and `message(): string`. Use `load()!` to propagate a compatible error, or match `Success(value)` and `Failure(error)`. | [applications](../../bootstrap/fixtures/projects/applications/Main.moi), [resultMatch](../../bootstrap/fixtures/projects/resultMatch/Main.moi) |
 | Core errors | `HexError` codes: 1 invalid buffer, 2 invalid digit, 3 missing digit. `CsvError` codes: 1 invalid UTF-8, 2 unterminated quoted field, 3 malformed field. Both expose a zero-based byte `offset`; JSON errors expose their parser offset and one-based line. | [applications](../../bootstrap/fixtures/projects/applications/Main.moi), [jsonReader](../../bootstrap/fixtures/projects/jsonReader/Main.moi) |
 | CLI status | Compiler success returns 0, build failure 1, usage error 2. `run` returns the program status; runtime traps return 70. | [CLI status checks](../../scripts/test-native-cli.sh) |
 | Collections | Construct `LinearMap<K,V>()` instead of `Map<K,V>()`. Use `Map` and `List` for read-only parameters and `MutableMap` and `MutableList` for mutation. The concrete implementations implement both contracts. Read-only views do not freeze elements. | [PolymorphicCollections](../../bootstrap/fixtures/PolymorphicCollections.moi) |
@@ -21,6 +21,7 @@ tracked separately in [#81](https://github.com/moislang/moil/issues/81).
 | Math | Construct `Int128()` or `UInt128()` then call `initialize` with eight 16-bit limbs, least significant first. Both wrap modulo 2^128. Signed comparison uses bit 127. Decimal division truncates toward zero. | [decimalContracts](../../bootstrap/fixtures/projects/decimalContracts/Main.moi) |
 | Binary and network | Replace `net.bytes.ByteBuffer` with `binary.ByteBuffer(values)`. An invalid octet makes the whole copy invalid. `at` returns -1 outside bounds. Use `Octet.fromSigned` to convert legacy signed bytes first. | [portableLibrary](../../bootstrap/fixtures/projects/portableLibrary/Main.moi) |
 | Text and JSON | `Utf8.errorOffset` gives -1 on success or a zero-based byte offset. Truncation reports the missing byte. Invalid keys and strings invalidate the writer until reinitialization. | [portableLibrary](../../bootstrap/fixtures/projects/portableLibrary/Main.moi) |
+| [Typed JSON](codecs.md) | `Json.toString(value)` and `Json.from<T>(text)` use compile-time Macros and typed results. | [codec](../../bootstrap/fixtures/projects/codec/Main.moi) |
 | JSON reader | `JsonReader(maxBytes, maxDepth).parse(bytes)` returns `Result<JsonToken[], JsonError>`. It preserves duplicate keys and exact number spellings as spans into the original bytes. | [jsonReader](../../bootstrap/fixtures/projects/jsonReader/Main.moi) |
 | Data and serialization | `CsvRecord` handles one UTF-8 record without a terminator. Empty input represents one empty field. `Hex.decode` and `CsvRecord.decode` return typed results with byte offsets. `MemoryTable` replaces a row by key and selects over an insertion-ordered snapshot. | [applications](../../bootstrap/fixtures/projects/applications/Main.moi) |
 | CLI and automation | `Arguments` accepts option/value pairs. `Settings` decouples consumers from CLI parsing. `Logger` filters by minimum level before calling a sink. `Workflow<T>` executes sequential steps until a nonzero status. | [applications](../../bootstrap/fixtures/projects/applications/Main.moi) |
@@ -33,6 +34,15 @@ Removing an element replaces its slot with the supplied vacant value. The
 simulation uses managed arrays and an expanding serial capture. It establishes
 bounded queue behavior on the host. Allocation-free execution, hardware
 interrupts and bare-metal boot remain unqualified.
+
+### Absent result branches
+
+`void` is the return type for a routine with no value. In a generic result
+it also marks an absent payload. A successful validation returns
+`Success<void, void>()` as a `Result<void, HexError>`. A failed validation
+returns `Failure<void, HexError>(reason)`. Calling `Failure(reason)` infers
+the same type. An infallible computation can return `Result<int, void>`
+and the caller can extract its value with `!` without propagating an error.
 
 ### JSON token contract
 
@@ -85,6 +95,14 @@ above. For memory types replace the prefix `builtin.memory` with
 `moilang.library.memory` and keep the rest of the path.
 
 ## Metaprogramming (preview)
+
+Applications can build an AST with `moilang.library.meta.SyntaxTree<T>`.
+The first call to `add(-1, start, end, payload)` creates the root. Pass its
+index as the parent when adding a child. Spans use UTF-8 byte offsets and
+exclude the end position. An invalid child returns -1 and leaves the tree
+unchanged. This tree belongs to the application and has no access to compiler
+state. For timing, use `moilang.library.time.MonotonicClock` and
+`moilang.library.time.Interval`.
 
 Add the directory containing the standard library's `moislang.properties`
 to your project's `library.paths`. The [generator example](../../bootstrap/fixtures/projects/meta/Main.moi)
@@ -157,49 +175,48 @@ Braces are literal. The matcher uses active states and a visit stamp per
 input position. For pattern length m and input length n it uses O(m + 1)
 working space and O((m + 1)(n + 1)) time, including nullable loops.
 
-## Original bootstrap aggregates
+## Generic collections and algorithms
 
-- `BinarySearch`, `LinearSearch`, and `Sorting` are stateless domain services
-  with instance APIs.
-- `IntArray` owns its logical size and its cell storage. `IntCell` encapsulates
-  each mutable integer slot.
-- `BinaryHeap` is a collection aggregate that owns an `IntArray` and enforces
-  the heap ordering through its public operations.
-- `BinaryTree` is the tree aggregate root. It owns a node arena, while
-  `TreeNode` encapsulates node state. Links are arena indexes, which keeps the
-  structure acyclic and avoids nullable object references.
-- `IntMap` is the map aggregate root. It owns bucket heads and an entry arena;
-  `MapEntry` encapsulates each chain entry. Keys and payloads are integer
-  values in this first library slice.
-- `IntStack` and `IntQueue` are LIFO/FIFO integer structures. `IntSet` builds
-  on `IntMap` and supports insertion, lookup and removal.
-- `JsonWriter` emits JSON into byte arrays. `FileSystem` wraps the runtime's
-  current byte/text file operations. `Assertions` records outcomes for test
-  programs. `Ipv4Address` validates and packs octets; it does not open sockets.
+Use the [typed collections project](../../bootstrap/fixtures/projects/typedCollections/Main.moi)
+for an executable example with a struct as the key and priority, class values,
+nested collections and generic verification. This is a preview API change.
 
-Clients create aggregates with positional constructors and call their public
-methods. Mutable state is held in non-public fields, and the internal entities
-are not shared between aggregates. The transitional
-root cannot invoke methods directly on fields or array elements, so aggregate
-methods pass an entity or owned collaborator to a private helper with a typed
-parameter. That constraint stays at the implementation boundary; it does not
-change the domain API.
+| Previous client | Current client |
+| --- | --- |
+| `IntCell`, `IntArray` | `Cell<T>(initial)`, `Array<T>()`. Use `snapshot()` for a logical copy, `swap` for checked exchange and `removeLast(missing)` for the last element. |
+| `IntStack`, `IntQueue` | `Stack<T>()`, `Queue<T>()`. Use `peek(missing)`, `pop(missing)` and `dequeue(missing)`. |
+| `IntMap`, `IntSet` | `HashMap<K, V>(hasher)`, `HashSet<T>(hasher)`. Read through `Map<K, V>` and write through `MutableMap<K, V>`. Use `LinearMap<K, V>` or `Set<T>` for insertion order. |
+| `BinaryTree`, `Tree<V>()` | `Tree<K, V>(less)`. Use `put`, `get`, `contains`, `orderedKeys`, `minimumKey`, `maximumKey` and `height`. |
+| `BinaryHeap`, `MinHeap<V>()` | `MinHeap<P, V>(less)`. Insert a priority and a value. For the same priority and value, pass the item twice. |
+| `BinarySearch()`, `Sorting()` | `BinarySearch<T>(less)`, `Sorting<T>(less)` or one `Ordering<T>(less)` for both. |
+| `LinearSearch()` | `LinearSearch<T>()` uses equality. Only `indexOfMinimum(values, less)` needs an ordering. |
+| `IntFlow`, `IntCursor` | `Flow<T>`, `Cursor<T>`. Replace nominal callbacks with [typed functions](reflection-flow.md#pipelines). |
+| `assertEqualInt`, `assertNotEqualInt` | `assertEqual<T>`, `assertNotEqual<T>`. Both arguments must agree on `T`. |
 
-Package examples:
+The generic containers initialize their own storage. Drop the explicit
+backing arrays, bucket counts and calls to `initialize`. For maps replace
+`store`, `lookup` and `containsKey` with `put`, `get` and `contains`.
+For stacks use `pop` in place of `removeTop`. Tree indices are internal.
+Use `contains` for membership and `orderedKeys` for traversal.
 
-- `moilang.library.algorithms.search.BinarySearch`
-- `moilang.library.collections.tree.BinaryTree`
-- `moilang.library.collections.map.IntMap`
-- `moilang.library.serialization.json.JsonWriter`
-- `moilang.library.testing.assertions.Assertions`
-- `moilang.library.io.FileSystem`
-- `moilang.library.net.address.Ipv4Address`
+For the previous integer ordering, pass `(a: int, b: int) -> a < b`.
+The comparator must define a strict weak order that stays consistent during
+use. If neither key precedes the other, the tree retains the first key and
+replaces its value. Binary search reports the first equivalent element or
+-1. Equivalent heap priorities have unspecified relative order. Do not
+mutate ordering or hash fields while a key is stored. The tree is unbalanced.
+A snapshot copies the container and shares its element references.
 
-[Static reflection and Flow](reflection-flow.md) describes the compiler
-intrinsics and integer pipelines. Pulsar provides isolated task submission.
-General thread, atomic, async/await and socket APIs remain separate work.
+Indices, sizes, hashes, UTF-8 bytes, instruction codes and status values
+retain their numeric meaning. The six historical library fixtures now
+import these same generic modules. Their saved outputs and exit codes
+are unchanged. The seed project no longer stages collection or algorithm
+implementations. Its [import adapter](../../bootstrap/seed/compat/imports.sed)
+supplies concrete signatures for `containsValue<T>`
+and `emptyArray<T>`. The self-hosted compiler builds the original generic
+sources in [Unit.moi](../../bootstrap/src/core/Unit.moi).
 
-The source assembly lists in `Makefile` preserve dependency order for the
-bootstrap compiler and fixtures. Once project imports are the normal library
-consumption path, clients should import the package or type they use instead
-of relying on a generated joined source unit.
+See [reflection and Flow](reflection-flow.md) for typed traversal,
+[the object model review](../research/moi-object-model.md) for proposed
+language rules, and [SPEC-0001](../specs/SPEC-0001-library-instance-api.md)
+for the historical bootstrap constraints.

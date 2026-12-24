@@ -1,6 +1,8 @@
 package mois.compiler.pipeline
 import mois.compiler.core
 import mois.compiler.runtime
+import mois.compiler.core.scopeModuleAt
+import mois.compiler.runtime.textBytes
 
 func wasmMatches(data: int[], start: int, count: int, name: string): bool {
     let expected = textBytes(name)
@@ -41,7 +43,7 @@ func wasmRole(src: int[], bg: CompilerState, entry: int, fn: int): int {
     return 0
 }
 
-func collectWasmRoles(src: int[], bg: CompilerState, cx: CompilerContext, roles: int[]): unit {
+func collectWasmRoles(src: int[], bg: CompilerState, cx: CompilerContext, roles: int[]): void {
     var i = 0
     while i < bg.fn_loc.len() {
         roles.push(wasmRole(src,bg,cx.main_idx,i))

@@ -5,6 +5,7 @@ AnalysisNamesSource 0 cfg=2 restricted=0 direct=0 firstDirectStart=-1
 AnalysisSyntaxMatchSource 0 cfg=0 restricted=0 stack=1 direct=0 firstDirectStart=-1
 AnalysisSyntaxSource 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
 AnalysisTypeAtCommentSource 0 cfg=1 restricted=0 direct=0 firstDirectStart=-1
+AnalysisTypeAtGenericSource 0 cfg=0 restricted=0 stack=1 direct=0 firstDirectStart=-1
 AnalysisTypeAtSource 0 cfg=0 restricted=0 stack=2 direct=0 firstDirectStart=-1
 AnalysisTypesSource 0 cfg=3 restricted=0 direct=0 firstDirectStart=-1
 ArgTypes 0 cfg=2 restricted=0 stack=1 direct=0 firstDirectStart=-1

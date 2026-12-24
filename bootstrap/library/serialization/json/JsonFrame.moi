@@ -8,7 +8,7 @@ class JsonFrame {
     var waitingForValue: int
     var parent: int
 
-    public method configure(frameKind: int, parentIndex: int): unit {
+    public method configure(frameKind: int, parentIndex: int): void {
         kind = frameKind
         itemCount = 0
         waitingForValue = 0
@@ -18,7 +18,7 @@ class JsonFrame {
     public method prepareValue(): int {
         if kind == 1 && waitingForValue == 0 { return -1 }
         var comma = 0
-        if itemCount > 0 { comma = 1 }
+        if kind == 2 && itemCount > 0 { comma = 1 }
         itemCount = itemCount + 1
         waitingForValue = 0
         return comma

@@ -8,7 +8,7 @@ struct Counter {
     public var items: int[]
 }
 
-func record(target: Counter, amount: int): unit {
+func record(target: Counter, amount: int): void {
     target.hits = target.hits + amount
     target.items.push(amount)
 }

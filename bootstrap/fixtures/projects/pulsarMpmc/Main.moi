@@ -1,0 +1,48 @@
+package example
+import moilang.library.concurrency.pulsar.Pulsar
+import moilang.library.concurrency.channel.Channel
+import moilang.library.concurrency.channel.Sender
+import moilang.library.concurrency.channel.Receiver
+
+pulsar func post(sender: Sender<int>, start: int): int {
+    var i = 0
+    while i < 25 {
+        if sender.send(start + i) == false { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+pulsar func collect(receiver: Receiver<int>): int {
+    var i = 0
+    var sum = 0
+    while i < 25 {
+        sum = sum + receiver.receive().valueOr(-10000)
+        i = i + 1
+    }
+    return sum
+}
+
+func main(): int {
+    let channel = Channel<int>(3)
+    let tx = channel.sender()
+    let rx = channel.receiver()
+    let left = post(tx, 1)
+    let right = post(tx, 26)
+    tx.release()
+    let first = collect(rx)
+    let second = collect(rx)
+    if first.join().valueOr(-1) + second.join().valueOr(-1) != 1275 { return 1 }
+    if left.join().valueOr(-1) != 0 || right.join().valueOr(-1) != 0 { return 2 }
+    if rx.tryReceive().isSuccess() || channel.isClosed() == false { return 3 }
+    let snapshots = Channel<int[]>(1)
+    let source = snapshots.sender()
+    let sink = snapshots.receiver()
+    var payload: int[] = [42]
+    if source.trySend(payload) == false { return 4 }
+    payload[0] = 1
+    snapshots.close()
+    if source.trySend(payload) { return 5 }
+    let received = sink.receive().valueOr(payload)
+    return received[0]
+}

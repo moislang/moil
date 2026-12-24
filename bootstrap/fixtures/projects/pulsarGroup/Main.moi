@@ -1,0 +1,30 @@
+package example
+import moilang.library.concurrency.pulsar.Pulsar
+import moilang.library.concurrency.pulsar.Supervisor
+import moilang.library.concurrency.pulsar.PulsarGroup
+
+pulsar func divide(value: int): int { return 42 / value }
+
+func main(): int {
+    let supervisor = Supervisor<int>()
+    supervisor.add(divide(0))
+    supervisor.add(divide(1))
+    let results = supervisor.joinAll()
+    if results.len() != 2 || results[0].isSuccess() || results[1].valueOr(0) != 42 { return 1 }
+    let group = PulsarGroup<int>()
+    group.add(divide(2))
+    group.add(divide(3))
+    if group.joinAny().valueOr(0) != 21 { return 2 }
+    if group.pendingCount() != 1 { return 3 }
+    let rest = group.joinAll()
+    if rest[0].valueOr(0) != 14 { return 4 }
+    let cancelled = divide(1)
+    cancelled.cancel()
+    if cancelled.join().isSuccess() || cancelled.isCancelled() == false { return 5 }
+    var attempts: int[] = [0]
+    let fixed = supervisor.restart(() -> {
+        attempts[0] = attempts[0] + 1
+        return divide(attempts[0] - 1)
+    }, 1)
+    return fixed.valueOr(0)
+}

@@ -28,7 +28,7 @@ func projectDiagnosticMessage(code: int): string {
     return "project error"
 }
 
-public func describeProjectDiagnostic(report: ProjectReport, text: ProjectText): unit {
+public func describeProjectDiagnostic(report: ProjectReport, text: ProjectText): void {
     let code = report.diagnosticCode()
     var importName: int[] = []
     let path = report.diagnosticPath()
@@ -82,7 +82,7 @@ public func describeProjectDiagnostic(report: ProjectReport, text: ProjectText):
 }
 
 // Positions use one-based UTF-8 byte columns, matching the stored spans.
-func showProjectLocation(path: int[], line: int, offset: int, text: ProjectText): unit {
+func showProjectLocation(path: int[], line: int, offset: int, text: ProjectText): void {
     let source = text.readFile(path)
     var start = 0
     var current = 1

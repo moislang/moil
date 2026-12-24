@@ -1,0 +1,111 @@
+package example
+import moilang.library.algorithms.search.BinarySearch
+import moilang.library.algorithms.search.LinearSearch
+import moilang.library.algorithms.sorting.Sorting
+import moilang.library.collections.array.Array
+import moilang.library.collections.array.Cell
+import moilang.library.collections.heap.MinHeap
+import moilang.library.collections.map.HashMap
+import moilang.library.collections.queue.Queue
+import moilang.library.collections.set.HashSet
+import moilang.library.collections.stack.Stack
+import moilang.library.collections.tree.Tree
+import moilang.library.flow.Flow
+import moilang.library.testing.assertions.Assertions
+
+struct Rank {
+    var level: int
+    var label: string
+}
+
+class Record {
+    var text: string
+}
+
+func earlier(left: Rank, right: Rank): bool { return left.level < right.level }
+
+func main(): int {
+    let first = Rank(1, "first")
+    let peer = Rank(1, "peer")
+    let last = Rank(2, "last")
+    let input = [last, first, peer]
+    let sorter = Sorting<Rank>(earlier)
+    let binary = BinarySearch<Rank>(earlier)
+    let linear = LinearSearch<string>()
+    let sorted = sorter.sorted(input)
+    if sorter.isSorted(input) || sorter.isSorted(sorted) == false { return 1 }
+    if sorted[0].label != "first" || sorted[1].label != "peer" { return 2 }
+    if binary.indexOf(sorted, peer) != 0 || binary.upperBound(sorted, first) != 2 { return 3 }
+    if binary.contains(sorted, Rank(3, "absent")) || binary.lowerBound([], first) != 0 { return 4 }
+    let words = ["one", "two", "one"]
+    if linear.indexOf(words, "one") != 0 || linear.lastIndexOf(words, "one") != 2 { return 5 }
+    if linear.occurrences(words, "one") != 2 || linear.indexOf([], "absent") != -1 { return 6 }
+    let ranks = LinearSearch<Rank>()
+    if ranks.indexOfMinimum(input, earlier) != 1 || ranks.indexOfMinimum([], earlier) != -1 { return 7 }
+
+    let tree = Tree<Rank, string>(earlier)
+    if tree.contains(first) || tree.minimumKey(last).level != 2 { return 8 }
+    tree.put(last, "B")
+    tree.put(first, "A")
+    if tree.put(peer, "new") || tree.get(first, "") != "new" || tree.count() != 2 { return 9 }
+    if tree.minimumKey(last).label != "first" || tree.maximumKey(first).label != "last" { return 10 }
+    let keys: Flow<Rank> = Flow.fromTreeKeys(tree)
+    if keys.firstOr(last).label != "first" || tree.flow().count() != 2 { return 11 }
+
+    let heap = MinHeap<Rank, Record>(earlier)
+    let absent = Record("empty")
+    if heap.removeMinimum(absent).text != "empty" { return 12 }
+    heap.insert(last, Record("later"))
+    heap.insert(first, Record("now"))
+    let records: Flow<Record> = Flow.fromHeap(heap)
+    if records.firstOr(absent).text != "now" || heap.count() != 2 { return 13 }
+    if heap.peekMinimum(absent).text != "now" || heap.removeMinimum(absent).text != "now" { return 14 }
+    if heap.removeMinimum(absent).text != "later" || heap.isEmpty() == false { return 15 }
+
+    let values = Array<Record>()
+    values.append(Record("a"))
+    values.append(Record("b"))
+    if values.swap(0, 2) || values.swap(0, 1) == false { return 16 }
+    let copy = values.snapshot()
+    if values.removeLast(absent).text != "a" || copy[0].text != "b" || copy.len() != 2 { return 17 }
+    let queue = Queue<Array<Record>>()
+    queue.enqueue(values)
+    if queue.peek(values).count() != 1 || queue.count() != 1 { return 18 }
+    let stack = Stack<Array<Record>>()
+    stack.push(queue.dequeue(values))
+    if stack.pop(values).at(0, absent).text != "b" || queue.isEmpty() == false { return 19 }
+
+    let map = HashMap<string, Record>((key: string) -> -1)
+    map.put("a", Record("one"))
+    map.put("b", Record("two"))
+    if map.remove("a") == false || map.get("b", absent).text != "two" { return 20 }
+    let set = HashSet<Rank>((rank: Rank) -> rank.level)
+    if set.add(first) == false || set.add(first) || set.add(peer) == false { return 21 }
+
+    let cursor = Flow.from(input).sorted(earlier).cursor()
+    if cursor.advance() == false || cursor.value().label != "first" { return 22 }
+    if cursor.advance() == false || cursor.value().label != "peer" { return 23 }
+    if cursor.advance() == false || cursor.value().label != "last" || cursor.advance() { return 24 }
+    let checks = Assertions(0, 0)
+    checks.assertEqual("one", words[0])
+    checks.assertNotEqual(first, peer)
+    checks.assertEqual(true, queue.isEmpty())
+    if checks.passedCount() != 3 || checks.isSuccessful() == false { return 25 }
+    let cell = Cell<Record>(absent)
+    cell.assign(Record("assigned"))
+    if cell.read().text != "assigned" || tree.height() != 2 { return 26 }
+    let reverse = Tree<Rank, bool>((a: Rank, b: Rank) -> a.level > b.level)
+    if reverse.height() != 0 { return 27 }
+    reverse.put(first, true)
+    reverse.put(last, false)
+    if reverse.minimumKey(first).level != 2 || reverse.orderedKeys()[1].level != 1 { return 28 }
+    let tied = MinHeap<Rank, int>(earlier)
+    tied.insert(last, 9)
+    tied.insert(first, 3)
+    tied.insert(peer, 4)
+    let snapshot = tied.snapshot()
+    if snapshot[0] + snapshot[1] != 7 || snapshot[2] != 9 || tied.count() != 3 { return 29 }
+    if tied.removeMinimum(0) != snapshot[0] || tied.removeMinimum(0) != snapshot[1] { return 30 }
+    if tied.removeMinimum(0) != 9 || tied.removeMinimum(-1) != -1 { return 31 }
+    return 42
+}

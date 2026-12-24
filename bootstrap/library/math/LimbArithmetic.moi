@@ -77,7 +77,7 @@ class LimbArithmetic {
         return 0
     }
 
-    private method setLimb(index: int, value: int): unit {
+    private method setLimb(index: int, value: int): void {
         if index == 0 { limb0 = value } else if index == 1 { limb1 = value }
         else if index == 2 { limb2 = value } else if index == 3 { limb3 = value }
         else if index == 4 { limb4 = value } else if index == 5 { limb5 = value }

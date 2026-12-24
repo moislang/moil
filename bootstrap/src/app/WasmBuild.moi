@@ -5,6 +5,8 @@ import mois.compiler.backend
 import mois.compiler.backend.native
 import mois.compiler.project
 import mois.compiler.runtime
+import mois.compiler.runtime.bytesText
+import mois.compiler.runtime.writeImageFile
 
 class WasmBuild {
     private method save(path: string, out: int[], text: ProjectText): int {
@@ -27,7 +29,7 @@ class WasmBuild {
         let at = backend.failedName
         if at > 0 { Console.print(bytesText(text.slice(request.image,at+4,image.u32(at)))) }
         if backend.failedOpcode > 0 { Console.print(" at opcode "); Console.print(backend.failedOpcode) }
-        Console.printline(" (use int32, bool, or unit)")
+        Console.printline(" (use int32, bool, or void)")
         return 1
     }
 }

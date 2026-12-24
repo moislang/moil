@@ -1,5 +1,6 @@
 package mois.compiler.project
 import mois.compiler.runtime
+import mois.compiler.runtime.bytesText
 
 // SHA-256 over raw source bytes. Mask additions to unsigned 32-bit words.
 class PackageDigest {

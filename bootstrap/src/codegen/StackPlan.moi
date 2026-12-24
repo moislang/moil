@@ -1,11 +1,15 @@
 package mois.compiler.codegen
 import mois.compiler.core
+import mois.compiler.core.emptyArray
+import mois.compiler.core.instanceParameters
+import mois.compiler.core.instanceResult
+import mois.compiler.core.isGenericTypeCode
 
 func newStackPlan(): StackPlan {
-    return StackPlan(emptyIndices(), emptyIndices(), emptyIndices(), emptyIndices(), emptyIndices(), emptyIndices(), 0)
+    return StackPlan(emptyArray<int>(), emptyArray<int>(), emptyArray<int>(), emptyArray<int>(), emptyArray<int>(), emptyArray<int>(), 0)
 }
 
-func stackOp(plan: StackPlan, kind: int): unit {
+func stackOp(plan: StackPlan, kind: int): void {
     plan.kinds.push(kind)
     plan.origins.push(plan.origin)
     plan.results.push(0)
@@ -14,7 +18,7 @@ func stackOp(plan: StackPlan, kind: int): unit {
     plan.arities.push(0)
 }
 
-func stackArg(plan: StackPlan, value: int): unit {
+func stackArg(plan: StackPlan, value: int): void {
     let i = plan.kinds.len() - 1
     let count = plan.arities[i]
     if count == 0 { plan.first[i] = value } else { plan.second[i] = value }
@@ -28,7 +32,7 @@ func emitJump(code: StackPlan, op: int): int {
     return at
 }
 
-func patchAt(code: StackPlan, at: int): unit {
+func patchAt(code: StackPlan, at: int): void {
     code.first[at] = code.kinds.len()
 }
 
@@ -195,7 +199,7 @@ func verifyStackPlan(bg: CompilerState, plan: StackPlan, locals: int): bool {
     return true
 }
 
-func pushU32(bytes: int[], n: int): unit {
+func pushU32(bytes: int[], n: int): void {
     var value = n
     var i = 0
     while i < 4 {
@@ -242,4 +246,4 @@ func serializePlan(bg: CompilerState, locals: int, plan: StackPlan, output: int[
 }
 
 func stackPosition(plan: StackPlan): int { return plan.kinds.len() }
-func stackOrigin(plan: StackPlan, start: int): unit { plan.origin = start }
+func stackOrigin(plan: StackPlan, start: int): void { plan.origin = start }

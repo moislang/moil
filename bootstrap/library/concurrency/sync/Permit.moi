@@ -1,0 +1,19 @@
+package moilang.library.concurrency.sync
+import moilang.library.concurrency.sync.PermitPool
+import moilang.library.memory.contract.LocalOnly
+import moilang.library.memory.contract.Releasable
+
+class Permit {
+    private var pool: PermitPool
+    private var active: bool
+    public constructor(target: PermitPool, wait: bool) {
+        pool = target
+        active = this.pool.enter(wait)
+    }
+    public method acquired(): bool { return active }
+    public method release(): void {
+        if active { active = false; this.pool.leave() }
+    }
+}
+impl LocalOnly for Permit {}
+impl Releasable for Permit {}

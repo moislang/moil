@@ -10,6 +10,13 @@ import mois.compiler.runtime
 import mois.compiler.backend
 import mois.compiler.source
 import mois.compiler.core
+import mois.compiler.pipeline.compileForTarget
+import mois.compiler.runtime.textBytes
+import mois.compiler.runtime.writeImageFile
+import mois.compiler.source.appendNativeRuntime
+import mois.compiler.source.runtimeFiles
+import mois.compiler.vm.runImage
+import mois.compiler.vm.validateImage
 
 // Project commands (SPEC-0003):
 //   moil run <entry> [--root-package <package>] [args...]
@@ -184,7 +191,7 @@ class ProjectCommand {
     }
 
     // Maps the line of a compile error in the spelling store back to its file.
-    private method printLocation(model: Project, failure: int[], text: ProjectText): unit {
+    private method printLocation(model: Project, failure: int[], text: ProjectText): void {
         if failure.len() == 0 || model.orderCount() == 0 { return }
         let line = failure[0]
         var position = model.unitPosition(line)
@@ -215,7 +222,7 @@ class ProjectCommand {
         }
     }
 
-    private method printCommandUsage(): unit {
+    private method printCommandUsage(): void {
         Console.printline("usage: moil run <entry> [--root-package <package>] [args...] | moil build <entry> [--root-package <package>] [--native | --emit-asm <triple> | --wasm] [-o <path>] | moil index <entry> [--root-package <package>]")
     }
 }

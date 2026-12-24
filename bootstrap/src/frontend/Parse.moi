@@ -1,5 +1,20 @@
 package mois.compiler.frontend
 import mois.compiler.core
+import mois.compiler.core.arrayOf
+import mois.compiler.core.callableType
+import mois.compiler.core.clearAnalysisError
+import mois.compiler.core.emptyArray
+import mois.compiler.core.fail
+import mois.compiler.core.findFunc
+import mois.compiler.core.findStruct
+import mois.compiler.core.genericTypeArgCount
+import mois.compiler.core.genericTypeBase
+import mois.compiler.core.internGenericType
+import mois.compiler.core.isWord
+import mois.compiler.core.node
+import mois.compiler.core.recordAnalysisError
+import mois.compiler.core.spanEq
+import mois.compiler.core.tokenStart
 
 func kindOf(bg: CompilerState, cx: CompilerContext): int {
     if cx.pos < 0 { return 0 }
@@ -12,11 +27,11 @@ func atTok(bg: CompilerState, cx: CompilerContext, k: int): bool {
     return false
 }
 
-func bump(cx: CompilerContext): unit {
+func bump(cx: CompilerContext): void {
     cx.pos = cx.pos + 1
 }
 
-func expectTok(bg: CompilerState, cx: CompilerContext, k: int): unit {
+func expectTok(bg: CompilerState, cx: CompilerContext, k: int): void {
     if cx.failed != 0 { return }
     // Only type argument lists expect a closing angle. Leave the second
     // byte of >> for the outer list. Expression shifts keep their token.
@@ -48,7 +63,7 @@ func analysisStatementStart(k: int): bool {
 
 // Stop at a boundary at the same brace depth. The caller resumes the shared
 // parser; no separate editor grammar is involved.
-func recoverAnalysis(src: int[], bg: CompilerState, cx: CompilerContext, statement: int, origin: int): unit {
+func recoverAnalysis(src: int[], bg: CompilerState, cx: CompilerContext, statement: int, origin: int): void {
     recordAnalysisError(cx)
     cx.failed = 0
     cx.error_expected = 0
@@ -71,7 +86,7 @@ func recoverAnalysis(src: int[], bg: CompilerState, cx: CompilerContext, stateme
     }
 }
 
-func acceptTok(bg: CompilerState, cx: CompilerContext, k: int): unit {
+func acceptTok(bg: CompilerState, cx: CompilerContext, k: int): void {
     if atTok(bg, cx, k) {
         bump(cx)
     }
@@ -477,7 +492,6 @@ func checkAmbiguousCalls(src: int[], bg: CompilerState, cx: CompilerContext): in
 }
 
 func typeCode(src: int[], bg: CompilerState, s: int, n: int): int {
-    if isWord(src, s, n, 4, 117, 110, 105, 116, 0, 0, 0, 0, 0, 0, 0, 0) { return -4 }
     if n >= 3 && src[s] == 105 && src[s + 1] == 110 && src[s + 2] == 116 {
         if n == 3 { return -7 }
         if n == 4 && src[s + 3] == 56 { return -5 }
@@ -494,7 +508,7 @@ func typeCode(src: int[], bg: CompilerState, s: int, n: int): int {
     }
     if isWord(src, s, n, 4, 98, 111, 111, 108, 0, 0, 0, 0, 0, 0, 0, 0) { return -2 }
     if isWord(src, s, n, 6, 115, 116, 114, 105, 110, 103, 0, 0, 0, 0, 0, 0) { return -3 }
-    if isWord(src, s, n, 4, 117, 110, 105, 116, 0, 0, 0, 0, 0, 0, 0, 0) { return -4 }
+    if isWord(src, s, n, 4, 118, 111, 105, 100, 0, 0, 0, 0, 0, 0, 0, 0) { return -4 }
     let st = findStruct(src, bg, s, n)
     if st >= 0 { return st + 1 }
     return 0
@@ -624,11 +638,11 @@ func parseLambda(src: int[], bg: CompilerState, cx: CompilerContext): int {
         i = i + 1
     }
     let signature = callableType(bg, parameters, 0)
-    bg.lambdas.push(CallableBody(signature, body, -1, names, first, cx.pos, emptyIndices(), emptyIndices(), emptyIndices(), 0))
+    bg.lambdas.push(CallableBody(signature, body, -1, names, first, cx.pos, emptyArray<int>(), emptyArray<int>(), emptyArray<int>(), 0))
     return node(bg, 61, start, bg.lambdas.len() - 1, -1, -1)
 }
 
-func constrainLambda(src: int[], bg: CompilerState, names: int[], types: int[], lhs: int, rhs: int): unit {
+func constrainLambda(src: int[], bg: CompilerState, names: int[], types: int[], lhs: int, rhs: int): void {
     if lhs < 0 || rhs < 0 || bg.nk[lhs] != 4 { return }
     var ty = 0
     if bg.nk[rhs] == 1 { ty = -7 }

@@ -2,10 +2,10 @@ package bootstrap.fixture
 
 class Box<T> {
     var value: T
-    public pulsar method publish(): unit {}
+    public pulsar method publish(): void {}
 }
 
-func forward<T>(box: Box<T>): unit {
+func forward<T>(box: Box<T>): void {
     box.publish()
 }
 

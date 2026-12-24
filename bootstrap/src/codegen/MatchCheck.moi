@@ -2,6 +2,31 @@ package mois.compiler.codegen
 import mois.compiler.core
 import mois.compiler.frontend
 import mois.compiler.runtime
+import mois.compiler.core.containsValue
+import mois.compiler.core.scopeModuleAt
+import mois.compiler.core.callResultType
+import mois.compiler.core.callableSignature
+import mois.compiler.core.callableTypes
+import mois.compiler.core.elementType
+import mois.compiler.core.findStruct
+import mois.compiler.core.genericArgumentSatisfiesBounds
+import mois.compiler.core.genericInstanceSatisfiesBounds
+import mois.compiler.core.genericTypeArg
+import mois.compiler.core.genericTypeArgCount
+import mois.compiler.core.genericTypeBase
+import mois.compiler.core.implementsContract
+import mois.compiler.core.internGenericType
+import mois.compiler.core.isArrayType
+import mois.compiler.core.isBoolType
+import mois.compiler.core.isGenericTypeCode
+import mois.compiler.core.isWord
+import mois.compiler.core.signatureParameters
+import mois.compiler.core.signatureResult
+import mois.compiler.core.spanEq
+import mois.compiler.core.substituteGenericType
+import mois.compiler.core.tokenStart
+import mois.compiler.core.typeParameterIndex
+import mois.compiler.runtime.textBytes
 
 // Match exhaustiveness (MOISL4004), the rule of moisc's
 // sn_check_match_exhaustiveness: a match whose subject has a known enum type
@@ -89,7 +114,7 @@ func matchHasResultPattern(bg: CompilerState, arms: int): bool {
     return false
 }
 
-func matchFail(src: int[], bg: CompilerState, cx: CompilerContext, phase: int, matchToken: int): unit {
+func matchFail(src: int[], bg: CompilerState, cx: CompilerContext, phase: int, matchToken: int): void {
     cx.failed = 1
     cx.error_phase = phase
     cx.error_token = matchToken
@@ -98,7 +123,7 @@ func matchFail(src: int[], bg: CompilerState, cx: CompilerContext, phase: int, m
     cx.error_line = sourceLine(src, cx.error_start, cx.user_end)
 }
 
-func matchCheckExhaustive(src: int[], bg: CompilerState, cx: CompilerContext, subjectType: int, arms: int, matchToken: int): unit {
+func matchCheckExhaustive(src: int[], bg: CompilerState, cx: CompilerContext, subjectType: int, arms: int, matchToken: int): void {
     if cx.failed != 0 || subjectType <= 0 || arms < 0 { return }
     if isArrayType(subjectType) { return }
     let st = genericTypeBase(bg, subjectType)
@@ -159,7 +184,7 @@ func sourceLine(src: int[], start: int, userEnd: int): int {
     return line
 }
 
-func arityFail(src: int[], cx: CompilerContext, expected: int, found: int, nameStart: int): unit {
+func arityFail(src: int[], cx: CompilerContext, expected: int, found: int, nameStart: int): void {
     cx.failed = 1
     cx.error_phase = 9
     cx.error_expected = expected
@@ -172,7 +197,7 @@ func arityFail(src: int[], cx: CompilerContext, expected: int, found: int, nameS
 // MOISL4007: an argument's known type does not match the parameter (or
 // constructor field, or `push` element type). Corresponds to MOISL0132.
 // The span is the opening `(` of the call, the column `moil check` reports.
-func typeFail(src: int[], cx: CompilerContext, phase: int, start: int): unit {
+func typeFail(src: int[], cx: CompilerContext, phase: int, start: int): void {
     if cx.failed != 0 { return }
     cx.failed = 1
     cx.error_phase = phase
@@ -329,13 +354,13 @@ func checkArgType(src: int[], bg: CompilerState, cx: CompilerContext, want: int,
     return 0
 }
 
-func checkTaskArgument(src: int[], bg: CompilerState, cx: CompilerContext, argument: int): unit {
+func checkTaskArgument(src: int[], bg: CompilerState, cx: CompilerContext, argument: int): void {
     var length = 1
     if bg.nk[argument] == 4 { length = bg.nb[argument] }
     checkTaskCapture(src, bg, cx, cx.expr_ty, exprStart(bg, argument), length)
 }
 
-func emitArgsChecked(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, args: int, fn: int, start: int, launch: int): unit {
+func emitArgsChecked(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, args: int, fn: int, start: int, launch: int): void {
     let argc = consCount(bg, args)
     var i = 0
     while i < argc {
@@ -386,6 +411,12 @@ func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerConte
         contextualConstructor(src, bg, arg, wanted)
         emitExpr(src, bg, cx, code, arg)
         if cx.failed != 0 { return 0 }
+        // Unknown or null values cannot witness a bounded type parameter.
+        let declared = paramTypeAt(bg, fn, i)
+        if cx.expr_ty == 0 && declared >= 1000000 && declared < 2000000 && bg.tp_bound[declared - 1000000] > 0 {
+            typeFail(src, cx, 10, exprStart(bg, arg))
+            return 0
+        }
         if genericCount > 0 && explicitTypes == 0 {
             if inferGenericType(src, bg, methodScope, wanted, cx.expr_ty, keys, inferredValues) == 0 {
                 typeFail(src, cx, 10, start)
@@ -633,7 +664,9 @@ func exprStart(bg: CompilerState, nd: int): int {
     if nd < 0 { return 0 }
     let k = bg.nk[nd]
     if k == 1 || k == 2 { return bg.nb[nd] }
-    if k == 3 || k == 4 || k == 61 || k == 62 { return bg.na[nd] }
+    // Explicit type arguments replace a name (4) with a type application
+    // (18). Both store the name offset, including nested constructor calls.
+    if k == 3 || k == 4 || k == 15 || k == 18 || k == 61 || k == 62 { return bg.na[nd] }
     if k == 5 { return tokenStart(bg, bg.nd[nd]) }
     if k == 6 { return exprStart(bg, bg.nb[nd]) }
     if k == 7 { return exprStart(bg, bg.nb[nd]) }
@@ -655,13 +688,13 @@ func checkBoolCondition(src: int[], bg: CompilerState, cx: CompilerContext, cond
 }
 
 // MOISL4011: a return's known type does not match the function's declared
-// return type (moil check MOISL0136). A bare `return` has type unit. The
+// return type (moil check MOISL0136). A bare `return` has type void. The
 // span is the `return` keyword, or the expression of a function shorthand.
 func checkReturnType(src: int[], bg: CompilerState, cx: CompilerContext, nd: int, got: int): int {
     if cx.failed != 0 { return 1 }
     if cx.ret_ty == 0 { return 0 }
     if isArrayType(cx.ret_ty) && isIntType(elementType(cx.ret_ty)) && integerArrayLiteralFits(src, exprStart(bg, bg.nb[nd]), elementType(cx.ret_ty)) { return 0 }
-    if integerWidth(cx.ret_ty) > 0 && got == 0 {
+    if got == 0 && (integerWidth(cx.ret_ty) > 0 || cx.ret_ty == -4 || matchResultType(src, bg, cx.ret_ty) != 0) {
         cx.error_expected = cx.ret_ty
         cx.error_found = got
         typeFail(src, cx, 14, exprStart(bg, bg.nb[nd]))
@@ -716,10 +749,13 @@ func taskSnapshotSafe(src: int[], bg: CompilerState, ty: int): bool {
                 let owner = genericTypeBase(bg, current)
                 if owner < 0 || owner >= bg.st_kind.len() { return false }
                 let kind = bg.st_kind[owner]
+                let endpoint = containsValue(bg.hostModules, scopeModuleAt(bg, bg.st_ns[owner])) &&
+                    (reflectionWord(src, bg.st_ns[owner], bg.st_nl[owner], "Sender") ||
+                     reflectionWord(src, bg.st_ns[owner], bg.st_nl[owner], "Receiver"))
                 var localRule = 0
                 while localRule < bg.impl_owner.len() {
                     if bg.impl_owner[localRule] == owner &&
-                       (reflectionWord(src, bg.impl_ns[localRule], bg.impl_nl[localRule], "LocalOnly") || reflectionWord(src, bg.impl_ns[localRule], bg.impl_nl[localRule], "Exclusive") || reflectionWord(src, bg.impl_ns[localRule], bg.impl_nl[localRule], "Releasable")) { return false }
+                       (reflectionWord(src, bg.impl_ns[localRule], bg.impl_nl[localRule], "LocalOnly") || reflectionWord(src, bg.impl_ns[localRule], bg.impl_nl[localRule], "Exclusive") || (endpoint == false && reflectionWord(src, bg.impl_ns[localRule], bg.impl_nl[localRule], "Releasable"))) { return false }
                     localRule = localRule + 1
                 }
                 if kind == 2 || kind == 4 {
@@ -752,14 +788,14 @@ func taskSnapshotSafe(src: int[], bg: CompilerState, ty: int): bool {
     return true
 }
 
-func checkTaskCapture(src: int[], bg: CompilerState, cx: CompilerContext, ty: int, start: int, length: int): unit {
+func checkTaskCapture(src: int[], bg: CompilerState, cx: CompilerContext, ty: int, start: int, length: int): void {
     if cx.failed != 0 { return }
     bg.taskProofs.push(ty)
     bg.taskProofs.push(start)
     bg.taskProofs.push(length)
 }
 
-func validateTaskProofs(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+func validateTaskProofs(src: int[], bg: CompilerState, cx: CompilerContext): void {
     var i = 0
     while i < bg.taskProofs.len() && cx.failed == 0 {
         if taskSnapshotSafe(src, bg, bg.taskProofs[i]) == false {
@@ -769,5 +805,117 @@ func validateTaskProofs(src: int[], bg: CompilerState, cx: CompilerContext): uni
             return
         }
         i = i + 3
+    }
+}
+
+func taskWarning(src: int[], bg: CompilerState, cx: CompilerContext, code: int, offset: int): void {
+    let line = sourceLine(src, offset, cx.user_end)
+    var i = 0
+    while i < bg.warningCodes.len() {
+        if bg.warningCodes[i] == code && bg.warningLines[i] == line { return }
+        i = i + 1
+    }
+    bg.warningCodes.push(code)
+    bg.warningLines.push(line)
+}
+
+func taskParameter(src: int[], bg: CompilerState, fn: int, name: int): int {
+    if name < 0 || bg.nk[name] != 4 { return -1 }
+    var index = 0
+    var position = 0
+    while index < bg.par_fn.len() {
+        if bg.par_fn[index] == fn {
+            if spanEq(src, bg.par_ns[index], bg.par_nl[index], bg.na[name], bg.nb[name]) { return position }
+            position = position + 1
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+func checkCopyWrite(src: int[], bg: CompilerState, cx: CompilerContext, lhs: int): void {
+    if bg.compilerBuild || lhs < 0 || (bg.nk[lhs] != 9 && bg.nk[lhs] != 10) { return }
+    let name = bg.nb[lhs]
+    if taskParameter(src, bg, bg.currentTask, name) >= 0 {
+        taskWarning(src, bg, cx, 3, exprStart(bg, name))
+    }
+}
+
+func taskStatement(bg: CompilerState, statement: int): int {
+    let kind = bg.nk[statement]
+    if kind == 20 || kind == 23 { return bg.nb[statement] }
+    if kind == 21 || kind == 36 { return bg.nc[statement] }
+    return -1
+}
+
+// Resolve only unconditional FileSystem operations with literal resources or
+// direct parameters bound to literal resources. Unknown paths stay warnings.
+func taskResource(src: int[], bg: CompilerState, launch: int, access: int): int {
+    let fn = bg.taskAccess[access]
+    let body = bg.fn_body[fn]
+    if body < 0 || bg.nk[body] != 26 { return -1 }
+    let call = bg.taskAccess[access + 1]
+    var list = bg.nc[body]
+    while list >= 0 {
+        if taskStatement(bg, bg.nb[list]) == call {
+            if bg.nc[call] < 0 { return -1 }
+            let path = scopeArgAt(bg, bg.nc[call], 0)
+            if bg.nk[path] == 3 { return path }
+            let position = taskParameter(src, bg, fn, path)
+            if position < 0 || position >= consCount(bg, bg.nc[launch]) { return -1 }
+            let arg = scopeArgAt(bg, bg.nc[launch], position)
+            if bg.nk[arg] == 3 { return arg }
+            return -1
+        }
+        list = bg.nc[list]
+    }
+    return -1
+}
+
+// A control-flow boundary or a non-launch statement ends the proven region.
+// In particular a join separates two accesses to the same resource.
+func checkTaskResources(src: int[], bg: CompilerState, cx: CompilerContext): void {
+    if bg.taskAccess.len() == 0 || cx.failed != 0 { return }
+    var fn = 0
+    while fn < bg.fn_body.len() {
+        let body = bg.fn_body[fn]
+        if body >= 0 && bg.nk[body] == 26 {
+            var resources: int[] = []
+            var first = 0
+            var list = bg.nc[body]
+            while list >= 0 {
+                let launch = taskStatement(bg, bg.nb[list])
+                var i = 0
+                while i < bg.taskLaunches.len() && bg.taskLaunches[i] != launch { i = i + 2 }
+                if i == bg.taskLaunches.len() { first = resources.len() }
+                else {
+                    let previous = resources.len()
+                    var access = 0
+                    while access < bg.taskAccess.len() {
+                        if bg.taskAccess[access] == bg.taskLaunches[i + 1] {
+                            let path = taskResource(src, bg, launch, access)
+                            if path >= 0 {
+                                let write = bg.taskAccess[access + 2]
+                                var j = first
+                                while j < previous {
+                                    let other = resources[j]
+                                    if (write != 0 || resources[j + 1] != 0) && spanEq(src, bg.na[path], bg.nb[path], bg.na[other], bg.nb[other]) {
+                                        typeFail(src, cx, 61, exprStart(bg, resources[j + 2]))
+                                        return
+                                    }
+                                    j = j + 3
+                                }
+                                resources.push(path)
+                                resources.push(write)
+                                resources.push(launch)
+                            }
+                        }
+                        access = access + 3
+                    }
+                }
+                list = bg.nc[list]
+            }
+        }
+        fn = fn + 1
     }
 }

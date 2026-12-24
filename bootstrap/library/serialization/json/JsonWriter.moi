@@ -3,24 +3,30 @@ package moilang.library.serialization.json
 import moilang.library.serialization.json.JsonFrame
 import moilang.library.serialization.json.JsonString
 import moilang.library.text.Utf8
+import moilang.library.serialization.Writer
 
 // Streaming JSON encoder backed by UTF-8 bytes. Call initialize once, then
 // emit one root value with writeKey/writeString/writeInteger/writeBoolean/
 // writeNull and balanced begin/end object or array calls.
-class JsonWriter {
+class JsonWriter : Writer {
+    private var nesting: int = 0
+    public method putText(value: string): bool { return writeString(textBytes(value)) }
+    public method putKey(key: string): bool { return writeKey(textBytes(key)) }
+
     var output: int[]
     var frames: JsonFrame[]
     var currentFrame: int
     var rootWritten: int
     var valid: int
 
-    public method initialize(): unit {
+    public method initialize(): void {
         var emptyOutput: int[] = []
         var emptyFrames: JsonFrame[] = []
         output = emptyOutput
         frames = emptyFrames
         currentFrame = -1
         rootWritten = 0
+        nesting = 0
         valid = 1
     }
 
@@ -78,7 +84,9 @@ class JsonWriter {
     }
 
     public method beginObject(): bool {
+        if nesting >= 64 { valid = 0; return false }
         if beforeValue() {
+            nesting = nesting + 1
             output.push(123)
             let frame = JsonFrame()
             frame.configure(1, currentFrame)
@@ -92,6 +100,7 @@ class JsonWriter {
     public method endObject(): bool {
         if canClose(1) {
             output.push(125)
+            nesting = nesting - 1
             currentFrame = parentOf(frameAt(currentFrame))
             return true
         }
@@ -99,7 +108,9 @@ class JsonWriter {
     }
 
     public method beginArray(): bool {
+        if nesting >= 64 { valid = 0; return false }
         if beforeValue() {
+            nesting = nesting + 1
             output.push(91)
             let frame = JsonFrame()
             frame.configure(2, currentFrame)
@@ -113,6 +124,7 @@ class JsonWriter {
     public method endArray(): bool {
         if canClose(2) {
             output.push(93)
+            nesting = nesting - 1
             currentFrame = parentOf(frameAt(currentFrame))
             return true
         }
@@ -120,7 +132,7 @@ class JsonWriter {
     }
 
     public method isValid(): bool {
-        if valid == 0 || rootWritten == 0 || currentFrame >= 0 { return false }
+        if output.len() > 1048576 || valid == 0 || rootWritten == 0 || currentFrame >= 0 { return false }
         return true
     }
 
@@ -135,6 +147,7 @@ class JsonWriter {
     }
 
     private method beforeValue(): bool {
+        if output.len() >= 1048576 { valid = 0 }
         if valid == 0 { return false }
         if currentFrame < 0 {
             if rootWritten != 0 {
@@ -156,17 +169,17 @@ class JsonWriter {
 
     private method validText(value: int[]): bool {
         let utf8 = Utf8()
-        if utf8.errorOffset(value) < 0 { return true }
+        if value.len() <= 1048576 && utf8.errorOffset(value) < 0 { return true }
         valid = 0
         return false
     }
 
-    private method appendQuoted(value: int[]): unit {
+    private method appendQuoted(value: int[]): void {
         let encoder = JsonString()
         encoder.appendQuoted(output, value)
     }
 
-    private method appendInteger(value: int): unit {
+    private method appendInteger(value: int): void {
         var digits: int[] = []
         var rest = value
         if rest == 0 { digits.push(48) }
@@ -184,7 +197,7 @@ class JsonWriter {
         }
     }
 
-    private method appendAscii(value: int[]): unit {
+    private method appendAscii(value: int[]): void {
         var index = 0
         while index < value.len() {
             output.push(value[index])

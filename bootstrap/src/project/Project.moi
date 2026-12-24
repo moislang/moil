@@ -44,7 +44,7 @@ class Project {
         return out
     }
 
-    public method addRoot(name: PackageName, directory: ProjectPath, library: int): unit {
+    public method addRoot(name: PackageName, directory: ProjectPath, library: int): void {
         let packageBytes = name.bytes()
         let directoryBytes = directory.bytes()
         rootPackageStart.push(store(packageBytes))
@@ -142,7 +142,7 @@ class Project {
         return true
     }
 
-    public method appendOrder(file: int): unit {
+    public method appendOrder(file: int): void {
         order.push(file)
     }
 
@@ -154,7 +154,7 @@ class Project {
         return order[position]
     }
 
-    public method recordUnit(start: int, line: int): unit {
+    public method recordUnit(start: int, line: int): void {
         unitStart.push(start)
         unitLine.push(line)
     }

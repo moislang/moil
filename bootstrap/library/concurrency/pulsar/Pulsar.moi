@@ -1,0 +1,28 @@
+package moilang.library.concurrency.pulsar
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.concurrency.pulsar.PulsarError
+
+/// A single-consumption handle. Copies refer to the same task.
+class Pulsar<T> {
+    private var taskId: int
+
+    public method join(): Result<T, PulsarError> {
+        let status = vmAwait(taskId)
+        if status != 0 { return Failure<void, PulsarError>(PulsarError(status)) }
+        return Success<T, void>(vmPayload(taskId))
+    }
+
+    public method tryJoin(): Result<T, PulsarError> {
+        let status = vmPollTask(taskId)
+        if status != 0 { return Failure<void, PulsarError>(PulsarError(status)) }
+        return Success<T, void>(vmPayload(taskId))
+    }
+
+    public method cancel(): void { vmCancel(taskId) }
+    public method isRunning(): bool { return vmStatus(taskId) < 2 }
+    public method isCompleted(): bool { return vmStatus(taskId) == 2 }
+    public method isFailed(): bool { return vmStatus(taskId) == 3 }
+    public method isCancelled(): bool { return vmStatus(taskId) == 4 }
+}

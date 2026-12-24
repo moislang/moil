@@ -1,6 +1,8 @@
 package mois.compiler.backend.native
 
 import mois.compiler.runtime
+import mois.compiler.runtime.bytesText
+import mois.compiler.runtime.textBytes
 
 // The bootstrap host compares strings by identity. Keep tokens as bytes
 // until a label or immediate actually needs to be written as text.
@@ -126,6 +128,15 @@ class LinuxX64 {
 
     private method syscallId(id: int): int {
         return match id {
+            20 -> 291,
+            21 -> 233,
+            22 -> 281,
+            198 -> 41,
+            200 -> 49,
+            201 -> 50,
+            206 -> 44,
+            208 -> 54,
+            242 -> 288,
             24 -> 33,
             25 -> 72,
             32 -> 73,

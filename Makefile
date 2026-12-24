@@ -34,12 +34,10 @@ LIBRARY_ROOT := bootstrap/library
 # Keep the predecessor source subset separate from self-hosted contracts.
 # The latter use interface clauses, closures and constructors unsupported by the seed.
 SEED_LIBRARY_FILES = find $(LIBRARY_ROOT) -type f -name '*.moi' \
-    \( -path '$(LIBRARY_ROOT)/algorithms/search/*' -o -path '$(LIBRARY_ROOT)/algorithms/sorting/*' \
-    -o -path '$(LIBRARY_ROOT)/math/*' -o -path '$(LIBRARY_ROOT)/testing/*' \
-    -o -path '$(LIBRARY_ROOT)/serialization/json/Json*.moi' -o -path '$(LIBRARY_ROOT)/io/FileSystem.moi' \
-    -o -path '$(LIBRARY_ROOT)/text/*' -o -path '$(LIBRARY_ROOT)/collections/*/Int*.moi' \
-    -o -name HexDigit.moi -o -name BinaryHeap.moi -o -name BinaryTree.moi -o -name TreeNode.moi -o -name MapEntry.moi \) -print
-LIBRARY_ROOT_FIXTURES := LibrarySearch LibrarySorting LibraryIntArray LibraryBinaryHeap LibraryBinaryTree LibraryIntMap
+    \( -path '$(LIBRARY_ROOT)/math/*' \
+    -o -path '$(LIBRARY_ROOT)/serialization/json/JsonWriter.moi' -o -path '$(LIBRARY_ROOT)/serialization/json/JsonFrame.moi' -o -path '$(LIBRARY_ROOT)/serialization/json/JsonString.moi' -o -path '$(LIBRARY_ROOT)/io/FileSystem.moi' \
+    -o -path '$(LIBRARY_ROOT)/text/*' -o -name HexDigit.moi \) -print
+LIBRARY_FIXTURES := LibrarySearch LibrarySorting LibraryArray LibraryHeap LibraryTree LibraryMap
 ROOT_PROJECT := $(BUILD_DIR)/root-project
 RESULT_PROJECTS := applications jsonReader resultMatch
 
@@ -137,7 +135,7 @@ bootstrap-analysis-recovery:
 	cp bootstrap/fixtures/AnalysisRecovery.moi $(BUILD_DIR)/analysis-recovery/root-project/Main.moi
 	$(MOIL) build --project $(BUILD_DIR)/analysis-recovery/root-project -o $(BUILD_DIR)/analysis-recovery/analysis-recovery
 	@$(BUILD_DIR)/analysis-recovery/analysis-recovery; test "$$?" -eq 42
-	cp bootstrap/fixtures/AnalysisIndependent.moi $(BUILD_DIR)/analysis-recovery/root-project/Main.moi
+	sed -E -f bootstrap/seed/compat/imports.sed bootstrap/fixtures/AnalysisIndependent.moi > $(BUILD_DIR)/analysis-recovery/root-project/Main.moi
 	$(MOIL) build --project $(BUILD_DIR)/analysis-recovery/root-project -o $(BUILD_DIR)/analysis-recovery/analysis-independent
 	@$(BUILD_DIR)/analysis-recovery/analysis-independent; test "$$?" -eq 42
 	$(MAKE) bootstrap-root-project BUILD_DIR=$(BUILD_DIR)/analysis-recovery/cli
@@ -211,7 +209,7 @@ ifdef BOOTSTRAP_TRIPLE
 	$(MOIL) build --project $(ROOT_PROJECT) -o $(BUILD_DIR)/bootstrap-seed
 	printf 'package mois.compiler\nimport moilang.library.io.Console\nimport moilang.library.runtime.Runtime\n\n' > $(BUILD_DIR)/bootstrap-host.moi
 	@for source in $(NATIVE_COMPILER_SOURCES); do sed '/^package /d; /^import /d' $$source >> $(BUILD_DIR)/bootstrap-host.moi; done
-	$(PRIVATE_SEED) $(BUILD_DIR)/bootstrap-seed $(BUILD_DIR)/bootstrap-host.moi $(BUILD_DIR)/bootstrap-host.s --target $(BOOTSTRAP_TRIPLE)
+	$(PRIVATE_SEED) MOIS_NATIVE_SELF_BUILD=1 $(BUILD_DIR)/bootstrap-seed $(BUILD_DIR)/bootstrap-host.moi $(BUILD_DIR)/bootstrap-host.s --target $(BOOTSTRAP_TRIPLE)
 ifeq ($(BOOTSTRAP_HOST),Darwin-arm64)
 	@fixture=bootstrap-host; $(NATIVE_LINK)
 else
@@ -495,8 +493,8 @@ bootstrap-diagnostics: bootstrap-build bootstrap-type-applications bootstrap-ir-
 	@$(COMPILER_BUNDLE) $(BUILD_DIR)/returnTypes.mlbc run; test "$$?" -eq 42
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidReturnType.moi $(BUILD_DIR)/invalidReturnType.mlbc > $(BUILD_DIR)/return-type-error.txt; then echo "expected return type failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/return-type-error.txt | grep -Fqx "error[MOISL4011]: returned type does not match the function's declared return type at line 4, span 50..51"
-	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidReturnInUnit.moi $(BUILD_DIR)/invalidReturnInUnit.mlbc > $(BUILD_DIR)/return-unit-error.txt; then echo "expected unit return type failure"; exit 1; fi
-	tr '\r' '\n' < $(BUILD_DIR)/return-unit-error.txt | grep -Fqx "error[MOISL4011]: returned type does not match the function's declared return type at line 4, span 51..52"
+	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidReturnInVoid.moi $(BUILD_DIR)/invalidReturnInVoid.mlbc > $(BUILD_DIR)/return-void-error.txt; then echo "expected void return type failure"; exit 1; fi
+	tr '\r' '\n' < $(BUILD_DIR)/return-void-error.txt | grep -Fqx "error[MOISL4011]: returned type does not match the function's declared return type at line 4, span 51..52"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidBareReturn.moi $(BUILD_DIR)/invalidBareReturn.mlbc > $(BUILD_DIR)/bare-return-error.txt; then echo "expected bare return type failure"; exit 1; fi
 	tr '\r' '\n' < $(BUILD_DIR)/bare-return-error.txt | grep -Fqx "error[MOISL4011]: returned type does not match the function's declared return type at line 4, span 50..51"
 	@if $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidMethodReturnType.moi $(BUILD_DIR)/invalidMethodReturnType.mlbc > $(BUILD_DIR)/method-return-error.txt; then echo "expected method return type failure"; exit 1; fi
@@ -741,14 +739,14 @@ bootstrap-native-self: bootstrap-build
 	mkdir -p $(BUILD_DIR)
 	printf 'package mois.compiler\nimport moilang.library.io.Console\nimport moilang.library.runtime.Runtime\n\n' > $(NATIVE_COMPILER_SOURCE)
 	@for source in $(NATIVE_COMPILER_SOURCES); do sed '/^package /d; /^import /d' $$source >> $(NATIVE_COMPILER_SOURCE); done
-	$(COMPILER_BUNDLE) $(NATIVE_COMPILER_SOURCE) $(NATIVE_COMPILER_ASSEMBLY) native
+	MOIS_NATIVE_SELF_BUILD=1 $(COMPILER_BUNDLE) $(NATIVE_COMPILER_SOURCE) $(NATIVE_COMPILER_ASSEMBLY) native
 	as -arch arm64 $(NATIVE_COMPILER_ASSEMBLY) -o $(BUILD_DIR)/compiler-native.o
 	ld -arch arm64 -platform_version macos $(SDK_VERSION) $(SDK_VERSION) -syslibroot $(SDK_PATH) -lSystem -e _main $(BUILD_DIR)/compiler-native.o -o $(NATIVE_COMPILER_BINARY)
-	$(NATIVE_COMPILER_BINARY) $(NATIVE_COMPILER_SOURCE) $(BUILD_DIR)/compiler-native-stage2.s native
+	MOIS_NATIVE_SELF_BUILD=1 $(NATIVE_COMPILER_BINARY) $(NATIVE_COMPILER_SOURCE) $(BUILD_DIR)/compiler-native-stage2.s native
 	cmp $(NATIVE_COMPILER_ASSEMBLY) $(BUILD_DIR)/compiler-native-stage2.s
 	as -arch arm64 $(BUILD_DIR)/compiler-native-stage2.s -o $(BUILD_DIR)/compiler-native-stage2.o
 	ld -arch arm64 -platform_version macos $(SDK_VERSION) $(SDK_VERSION) -syslibroot $(SDK_PATH) -lSystem -e _main $(BUILD_DIR)/compiler-native-stage2.o -o $(BUILD_DIR)/compiler-native-stage2
-	$(BUILD_DIR)/compiler-native-stage2 $(NATIVE_COMPILER_SOURCE) $(BUILD_DIR)/compiler-native-stage3.s native
+	MOIS_NATIVE_SELF_BUILD=1 $(BUILD_DIR)/compiler-native-stage2 $(NATIVE_COMPILER_SOURCE) $(BUILD_DIR)/compiler-native-stage3.s native
 	cmp $(BUILD_DIR)/compiler-native-stage2.s $(BUILD_DIR)/compiler-native-stage3.s
 
 LINUX_ARM64_IMAGE ?= mois-linux-aarch64:ci
@@ -882,14 +880,14 @@ bootstrap-native-self-emit: bootstrap-build
 	mkdir -p $(NATIVE_TARGET_DIR)
 	printf 'package mois.compiler\nimport moilang.library.io.Console\nimport moilang.library.runtime.Runtime\n\n' > $(NATIVE_TARGET_DIR)/compiler-joined.moi
 	@for source in $(NATIVE_COMPILER_SOURCES); do sed '/^package /d; /^import /d' $$source >> $(NATIVE_TARGET_DIR)/compiler-joined.moi; done
-	$(COMPILER_BUNDLE) $(NATIVE_TARGET_DIR)/compiler-joined.moi $(NATIVE_TARGET_DIR)/stage1.s --target $(NATIVE_TARGET)
+	MOIS_NATIVE_SELF_BUILD=1 $(COMPILER_BUNDLE) $(NATIVE_TARGET_DIR)/compiler-joined.moi $(NATIVE_TARGET_DIR)/stage1.s --target $(NATIVE_TARGET)
 
 bootstrap-native-self-run:
 	@test -n '$(call native_link,in,out)' || { echo "native compiler build for $(NATIVE_TARGET) is not available"; exit 1; }
 	@test -f $(NATIVE_TARGET_DIR)/stage1.s || { echo "missing $(NATIVE_TARGET_DIR)/stage1.s; run bootstrap-native-self-emit first"; exit 1; }
 	$(call native_assemble,$(NATIVE_TARGET_DIR)/stage1.s,$(NATIVE_TARGET_DIR)/stage1.o)
 	$(call native_link,$(NATIVE_TARGET_DIR)/stage1.o,$(NATIVE_TARGET_DIR)/snl-stage1)
-	$(NATIVE_TARGET_DIR)/snl-stage1 $(NATIVE_TARGET_DIR)/compiler-joined.moi $(NATIVE_TARGET_DIR)/stage2.s --target $(NATIVE_TARGET)
+	MOIS_NATIVE_SELF_BUILD=1 $(NATIVE_TARGET_DIR)/snl-stage1 $(NATIVE_TARGET_DIR)/compiler-joined.moi $(NATIVE_TARGET_DIR)/stage2.s --target $(NATIVE_TARGET)
 	@if cmp -s $(NATIVE_TARGET_DIR)/stage1.s $(NATIVE_TARGET_DIR)/stage2.s; then \
 		echo "stage1.s == stage2.s"; \
 	elif [ "$(NATIVE_STAGE1_CHECK)" = report ]; then \
@@ -899,7 +897,7 @@ bootstrap-native-self-run:
 	fi
 	$(call native_assemble,$(NATIVE_TARGET_DIR)/stage2.s,$(NATIVE_TARGET_DIR)/stage2.o)
 	$(call native_link,$(NATIVE_TARGET_DIR)/stage2.o,$(NATIVE_TARGET_DIR)/snl)
-	$(NATIVE_TARGET_DIR)/snl $(NATIVE_TARGET_DIR)/compiler-joined.moi $(NATIVE_TARGET_DIR)/stage3.s --target $(NATIVE_TARGET)
+	MOIS_NATIVE_SELF_BUILD=1 $(NATIVE_TARGET_DIR)/snl $(NATIVE_TARGET_DIR)/compiler-joined.moi $(NATIVE_TARGET_DIR)/stage3.s --target $(NATIVE_TARGET)
 	cmp $(NATIVE_TARGET_DIR)/stage2.s $(NATIVE_TARGET_DIR)/stage3.s
 	@echo "native snl ok for $(NATIVE_TARGET): $(NATIVE_TARGET_DIR)/snl"
 
@@ -916,31 +914,10 @@ bootstrap-prerelease:
 	done
 	python3 scripts/package-prerelease.py $(MOIS_RELEASE_VERSION)
 
-# Mois data-structure library (bootstrap/library): each fixture is joined
-# with the library in dependency order (the seed resolves a field type only
-# when its class was declared earlier) and must match `moil run-mlbc`. Every
-# library module uses an instance API and is staged for the root build. Each
-# fixture also runs natively and must free every block before exit.
-LIBRARY_FIXTURES := LibrarySearch LibrarySorting LibraryIntArray LibraryBinaryHeap LibraryBinaryTree LibraryIntMap
-
-# The predecessor reads builtin imports only in the module header. Local
-# library imports resolve to declarations in this single fixture unit.
-JOIN_LIBRARY_FIXTURE = { \
-	awk '{print} /^package / {print "import moilang.library.runtime.Runtime"}' bootstrap/fixtures/$$fixture.moi && \
-	for source in $$($(SEED_LIBRARY_FILES) | sort); do \
-		printf '\n'; grep -Ev '^(package|import) ' "$$source" || exit 1; \
-	done; \
-} > "$$joined"
-
-# Only the predecessor sees the historical intrinsic import spellings.
-# Keep the same declarations and body for the self-hosted image.
-PREPARE_LIBRARY_REFERENCE = sed -e 's/^import moilang.library.runtime.Runtime$$/import builtin.runtime/' \
-    -e 's/^import moilang.library.io.Console$$/import builtin.io.console/' "$$joined" > "$$joined.reference.moi"
-
 # textBytes belongs to the self-hosted compiler. Keep this fixture out of
 # the predecessor source checker and compare the two supporting backends.
 bootstrap-regex: bootstrap-build
-	@{ cat bootstrap/fixtures/LibraryRegex.moi && grep -hEv '^(package|import) ' $(LIBRARY_ROOT)/collections/array/IntCell.moi $(LIBRARY_ROOT)/text/Regex.moi; } > $(BUILD_DIR)/LibraryRegex.joined.moi
+	@{ cat bootstrap/fixtures/LibraryRegex.moi && grep -hEv '^(package|import) ' $(LIBRARY_ROOT)/text/Regex.moi; } > $(BUILD_DIR)/LibraryRegex.joined.moi
 	$(COMPILER_BUNDLE) $(BUILD_DIR)/LibraryRegex.joined.moi $(BUILD_DIR)/LibraryRegex.mlbc
 	$(COMPILER_BUNDLE) $(BUILD_DIR)/LibraryRegex.mlbc run > $(BUILD_DIR)/LibraryRegex.vm.txt
 	tr -d '\r' < $(BUILD_DIR)/LibraryRegex.vm.txt | grep -Fxq 'regex ok'
@@ -950,7 +927,7 @@ bootstrap-meta:
 	$(MOIL) run bootstrap/fixtures/projects/meta/Main.moi > $(BUILD_DIR)/GeneratedMeta.moi
 	@result=0; $(MOIL) run $(BUILD_DIR)/GeneratedMeta.moi || result=$$?; test "$$result" -eq 42
 
-bootstrap-library: bootstrap-build bootstrap-regex
+bootstrap-library: bootstrap-library-root bootstrap-regex
 	$(MAKE) bootstrap-meta MOIL="$(COMPILER_BUNDLE)"
 	@fixture=LibraryRegex; \
 		$(COMPILER_BUNDLE) $(BUILD_DIR)/LibraryRegex.joined.moi $(BUILD_DIR)/LibraryRegex.s native && \
@@ -959,17 +936,8 @@ bootstrap-library: bootstrap-build bootstrap-regex
 		cmp $(BUILD_DIR)/LibraryRegex.vm.txt $(BUILD_DIR)/LibraryRegex.native.txt && \
 		grep -q "live blocks 0, live bytes 0" $(BUILD_DIR)/LibraryRegex.memory.txt
 	@for fixture in $(LIBRARY_FIXTURES); do \
-		joined=$(BUILD_DIR)/$$fixture.joined.moi; \
-		$(JOIN_LIBRARY_FIXTURE) || exit 1; \
-		$(PREPARE_LIBRARY_REFERENCE) || exit 1; \
-		$(MOIL) check "$$joined.reference.moi" > /dev/null || exit 1; \
-		$(COMPILER_BUNDLE) $$joined $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
-		$(MOIL) run-mlbc $(BUILD_DIR)/$$fixture.mlbc > $(BUILD_DIR)/$$fixture.ref.txt; referenceExit=$$?; \
-		$(COMPILER_BUNDLE) $(BUILD_DIR)/$$fixture.mlbc run > $(BUILD_DIR)/$$fixture.vm.txt; vmExit=$$?; \
-		test "$$referenceExit" -eq "$$vmExit" || { echo "$$fixture: exit $$vmExit != $$referenceExit"; exit 1; }; \
-		cmp $(BUILD_DIR)/$$fixture.ref.txt $(BUILD_DIR)/$$fixture.vm.txt || exit 1; \
-		echo "library ok: $$fixture (exit $$vmExit)"; \
-		$(COMPILER_BUNDLE) $$joined $(BUILD_DIR)/$$fixture.s native || exit 1; \
+		vmExit=$$(cat bootstrap/fixtures/expected/$$fixture.status); \
+		$(COMPILER_BUNDLE) build bootstrap/fixtures/$$fixture.moi --emit-asm aarch64-apple-darwin -o $(BUILD_DIR)/$$fixture.s || exit 1; \
 		$(NATIVE_LINK) || exit 1; \
 		MOIS_MEMORY_REPORT=1 $(BUILD_DIR)/$$fixture.native > $(BUILD_DIR)/$$fixture.native.txt 2> $(BUILD_DIR)/$$fixture.memory.txt; nativeExit=$$?; \
 		test "$$nativeExit" -eq "$$vmExit" || { echo "$$fixture: native exit $$nativeExit != $$vmExit"; exit 1; }; \
@@ -978,31 +946,25 @@ bootstrap-library: bootstrap-build bootstrap-regex
 		echo "library native ok: $$fixture (exit $$nativeExit, zero live blocks)"; \
 	done
 
-# Library modules with an instance API (ADR-0007), which `moil build` v0.3.0,
-# the current root, can build. Each fixture is joined with these modules only.
-# The `moil build` executable, `moil run-mlbc` and the Mois executor must agree
-# on stdout and exit status for the image compiled by the Mois compiler, and
-# match bootstrap/fixtures/expected/<fixture>.stdout and .status, captured from
-# the fixture before its migration (SPEC-0001). Needs no native toolchain, so
-# it runs on every host with `moil`. LIBRARY_ROOT and LIBRARY_ROOT_FIXTURES
-# are defined at the top, next to the root project.
+# Generic library modules need the self-hosted frontend and VM. Compare
+# direct project execution and saved images against the original SPEC-0001
+# output and exit status. bootstrap-library also checks the native backend.
+bootstrap-library bootstrap-library-root: export MOIL_LIBRARY_ROOT := $(abspath $(LIBRARY_ROOT))
+bootstrap-library bootstrap-library-root: export MOIL_COLLECTIONS_ROOT := $(abspath $(LIBRARY_ROOT))/collections
 bootstrap-library-root: bootstrap-build
-	@for fixture in $(LIBRARY_ROOT_FIXTURES); do \
-		joined=$(BUILD_DIR)/$$fixture.root.moi; \
-		$(JOIN_LIBRARY_FIXTURE) || exit 1; \
-		$(PREPARE_LIBRARY_REFERENCE) || exit 1; \
-		$(MOIL) check "$$joined.reference.moi" > /dev/null || exit 1; \
-		$(MOIL) build "$$joined.reference.moi" -o $(BUILD_DIR)/$$fixture.root > /dev/null || exit 1; \
-		$(BUILD_DIR)/$$fixture.root > $(BUILD_DIR)/$$fixture.root.txt; rootExit=$$?; \
-		$(COMPILER_BUNDLE) $$joined $(BUILD_DIR)/$$fixture.root.mlbc || exit 1; \
-		$(MOIL) run-mlbc $(BUILD_DIR)/$$fixture.root.mlbc > $(BUILD_DIR)/$$fixture.root.ref.txt; referenceExit=$$?; \
-		$(COMPILER_BUNDLE) $(BUILD_DIR)/$$fixture.root.mlbc run > $(BUILD_DIR)/$$fixture.root.vm.txt; vmExit=$$?; \
-		test "$$rootExit" -eq "$$referenceExit" -a "$$rootExit" -eq "$$vmExit" || { echo "$$fixture: root $$rootExit ref $$referenceExit vm $$vmExit"; exit 1; }; \
-		cmp $(BUILD_DIR)/$$fixture.root.txt $(BUILD_DIR)/$$fixture.root.ref.txt || exit 1; \
-		cmp $(BUILD_DIR)/$$fixture.root.txt $(BUILD_DIR)/$$fixture.root.vm.txt || exit 1; \
-		test "$$rootExit" -eq "$$(cat bootstrap/fixtures/expected/$$fixture.status)" || { echo "$$fixture: exit $$rootExit != expected $$(cat bootstrap/fixtures/expected/$$fixture.status)"; exit 1; }; \
-		cmp bootstrap/fixtures/expected/$$fixture.stdout $(BUILD_DIR)/$$fixture.root.txt || { echo "$$fixture: stdout differs from expected"; exit 1; }; \
-		echo "library root ok: $$fixture (exit $$rootExit, matches expected)"; \
+	@for fixture in $(LIBRARY_FIXTURES); do \
+		source=bootstrap/fixtures/$$fixture.moi; \
+		expected=bootstrap/fixtures/expected/$$fixture; \
+		$(COMPILER_BUNDLE) build $$source -o $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
+		$(COMPILER_BUNDLE) $(BUILD_DIR)/$$fixture.mlbc run > $(BUILD_DIR)/$$fixture.vm.txt; vmExit=$$?; \
+		$(COMPILER_BUNDLE) run $$source > $(BUILD_DIR)/$$fixture.project.txt; projectExit=$$?; \
+		test "$$vmExit" -eq "$$projectExit" && test "$$vmExit" -eq "$$(cat $$expected.status)" || \
+			{ echo "$$fixture: project $$projectExit, VM $$vmExit, expected $$(cat $$expected.status)"; exit 1; }; \
+		output=$(BUILD_DIR)/$$fixture.vm.txt; \
+		cmp "$$output" $(BUILD_DIR)/$$fixture.project.txt || exit 1; \
+		if test -n "$(WINDOWS_HOST)"; then sed 's/\r$$//' "$$output" > "$$output.lf" || exit 1; output=$$output.lf; fi; \
+		cmp $$expected.stdout "$$output" || { echo "$$fixture: stdout differs from expected"; exit 1; }; \
+		echo "library ok: $$fixture (project and image match expected, exit $$vmExit)"; \
 	done
 
 # Exercise the same compiler in four processes. Two independent project
@@ -1088,6 +1050,13 @@ install-native-cli:
 		target="$(abspath $(DESTDIR)$(PREFIX))/libexec/moil/bootstrap/library/$$file"; \
 		install -d "$${target%/*}" && install -m 644 "$$file" "$$target" || exit 1; \
 	done
+	# Avoid stale integer collections when upgrading an existing installation.
+	@for old in array/IntCell array/IntArray heap/BinaryHeap tree/BinaryTree tree/TreeNode map/IntMap map/MapEntry set/IntSet queue/IntQueue stack/IntStack; do \
+		$(RM) "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/library/collections/$$old.moi" || exit 1; \
+	done
+	@for old in IntCursor IntMapper IntPredicate IntReducer IntConsumer; do \
+		$(RM) "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/library/flow/$$old.moi" || exit 1; \
+	done
 	# Retire the browser adapter and legacy descriptor modules on upgrades.
 	$(RM) "$(DESTDIR)$(PREFIX)/libexec/moil/bootstrap/library/webassembly/WebAssembly.moi"
 	@for old in KClass KProperty0 KProperty1 KProperty2; do \
@@ -1118,6 +1087,6 @@ library-embedded-sim:
 	python3 scripts/test-library-contracts.py "$(LIBRARY_CLI)" --library "$(LIBRARY_ROOT)" --case telemetry $(LIBRARY_NATIVE)
 
 library-all: library-architecture library-contracts
-	MOIL_COLLECTIONS_ROOT="$(abspath $(LIBRARY_ROOT))/collections" MOIL_FLOW_ROOT="$(abspath $(LIBRARY_ROOT))/flow" \
+	MOIL_LIBRARY_ROOT="$(abspath $(LIBRARY_ROOT))" MOIL_COLLECTIONS_ROOT="$(abspath $(LIBRARY_ROOT))/collections" MOIL_FLOW_ROOT="$(abspath $(LIBRARY_ROOT))/flow" \
 	MOIL_REFLECTION_ROOT="$(abspath $(LIBRARY_ROOT))/reflection" MOIL_MEMORY_ROOT="$(abspath $(LIBRARY_ROOT))/memory" \
 	python3 scripts/test-reflection-flow.py "$(LIBRARY_CLI)" $(LIBRARY_NATIVE)

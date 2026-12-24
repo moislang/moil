@@ -1,0 +1,99 @@
+package mois.runtime
+
+// Private runtime ABI shared with HttpSockets. No pointer crosses this boundary.
+// All descriptors are nonblocking and close-on-exec from the creation syscall.
+class Sockets {
+    private static method listen(port: int, backlog: int): int {
+        if port < 1 || port > 65535 || backlog < 1 || backlog > 65535 { return -22 }
+        let fd = System.registry(9, 2, 526337, 0)
+        if fd < 0 { return fd }
+        let address = Heap.allocate(16)
+        Primitive.store(address, 2)
+        Primitive.store(address + 8, 0)
+        Primitive.storeByte(address + 2, port / 256)
+        Primitive.storeByte(address + 3, port % 256)
+        Primitive.storeByte(address + 4, 127)
+        Primitive.storeByte(address + 7, 1)
+        var status = System.registry(10, fd, address, 16)
+        Heap.free(address)
+        if status == 0 { status = System.registry(11, fd, backlog, 0) }
+        if status == 0 { return fd }
+        System.close(fd)
+        return status
+    }
+
+    private static method watch(queue: int, fd: int, token: int, flags: int): int {
+        if fd < 0 || token < 0 || token > 2147483647 || flags < 0 || flags > 3 { return -22 }
+        let event = Heap.allocate(24)
+        // Write the same low 32-bit token for both epoll_event layouts.
+        Primitive.store(event, (token << 32) + 1 + (flags % 2) * 3)
+        Primitive.store(event + 8, token)
+        Primitive.store(event + 16, 1 + (flags / 2) * 2)
+        let result = System.registry(15, queue, fd, event)
+        Heap.free(event)
+        return result
+    }
+
+    private static method poll(queue: int, timeout: int, tokens: int): int {
+        if timeout < -1 || timeout > 2147483647 || Primitive.load(tokens) != 64 { return -22 }
+        let events = Heap.allocate(1032)
+        let count = System.registry(16, queue, events, timeout)
+        let stride = Primitive.load(events + 1024)
+        var i = 0
+        while i < count {
+            let slot = Container.slot(tokens, i)
+            if Primitive.load(slot + 8) != 1 { Heap.free(events); return -22 }
+            let data = events + (i + 1) * stride - 8
+            Primitive.store(slot, Primitive.load(data) & 2147483647)
+            i = i + 1
+        }
+        Heap.free(events)
+        return count
+    }
+
+    private static method command(request: int, fd: int, first: int, second: int): int {
+        let op = Primitive.load(request + 16)
+        if op == 1 { return Sockets.listen(first, second) }
+        if op == 5 { return System.registry(14, 524288, 0, 0) }
+        if fd < 0 { return -9 }
+        if op == 2 { return System.registry(12, fd, 0, 0) }
+        if op == 3 {
+            if Primitive.load(request + 88) != 3 { return -22 }
+            let data = Primitive.load(request + 80)
+            let length = Text.byteCount(data)
+            if first < 0 || first > length { return -22 }
+            if length > 1048576 { return -90 }
+            Primitive.store(request + 64, length)
+            return System.registry(13, fd, data + 8 + first, length - first)
+        }
+        if op == 4 { return System.close(fd) }
+        if op == 8 { return System.registry(17, fd, 6, request + 48) }
+        if op == 6 {
+            if Primitive.load(request + 104) != 1 { return -22 }
+            return Sockets.watch(fd, first, second, Primitive.load(request + 96))
+        }
+        if op == 7 {
+            if Primitive.load(request + 120) != 4 { return -22 }
+            return Sockets.poll(fd, first, Primitive.load(request + 112))
+        }
+        return -22
+    }
+
+    public static method dispatch(callId: int, request: int): int {
+        if Container.fieldCount(request) < 7 || Primitive.load(request + 24) != 1 ||
+           Primitive.load(request + 40) != 1 || Primitive.load(request + 56) != 1 ||
+           Primitive.load(request + 72) != 1 { return Host.invalidCall() }
+        let fd = Primitive.load(request + 32)
+        let first = Primitive.load(request + 48)
+        if callId == 35 {
+            if fd < 0 || first < 1 || first > 65504 { return Host.invalidCall() }
+            let data = Text.create(first)
+            let result = System.read(fd, data + 8, first)
+            Primitive.store(request + 64, result)
+            if result > 0 { Primitive.store(data, result) }
+            else { Primitive.store(data, 0) }
+            return Primitive.tagged(3, data)
+        }
+        return Primitive.tagged(1, Sockets.command(request, fd, first, Primitive.load(request + 64)))
+    }
+}

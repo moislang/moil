@@ -1,0 +1,13 @@
+package moilang.library.serialization
+
+interface Writer {
+    method beginObject(): bool;
+    method endObject(): bool;
+    method beginArray(): bool;
+    method endArray(): bool;
+    method putKey(key: string): bool;
+    method putText(value: string): bool;
+    method writeBoolean(value: bool): bool;
+    method writeInteger(value: int): bool;
+    method isValid(): bool;
+}

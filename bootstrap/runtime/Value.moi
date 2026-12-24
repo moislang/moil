@@ -5,7 +5,7 @@ package mois.runtime
 // differential oracle for this runtime. Operands are borrowed.
 class Value {
     // PRINT (45).
-    public static method display(tag: int, payload: int, newline: int): unit {
+    public static method display(tag: int, payload: int, newline: int): void {
         if tag == 1 {
             Runtime.outputInteger(payload)
         } else if tag == 2 {

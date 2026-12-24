@@ -6,7 +6,7 @@ class Workflow<T> {
     private var steps: Step<T>[] = []
 
     public constructor() {}
-    public method add(step: Step<T>): unit { steps.push(step) }
+    public method add(step: Step<T>): void { steps.push(step) }
 
     public method run(context: T): int {
         var i = 0

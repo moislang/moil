@@ -2,10 +2,12 @@ package moilang.library.core
 import moilang.library.core.Result
 import moilang.library.core.Error
 
-class Failure<T, E: Error> : Result {
+/// Failure carries only an error. Its success branch has no payload.
+class Failure<Absent, E: Error> : Result<void, E> {
     private var error: E
     public constructor(reason: E) { error = reason }
     public method isSuccess(): bool { return false }
-    public method valueOr(fallback: T): T { return fallback }
+    public method valueOr<T>(fallback: T): T { return fallback }
+    public method reason(): E { return error }
     public method errorOr(fallback: E): E { return error }
 }

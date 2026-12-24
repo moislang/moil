@@ -6,8 +6,8 @@ interface MutableList<T> {
     method count(): int;
     method isEmpty(): bool;
     /// Appends one element to the list.
-    method add(value: T): unit;
-    method append(value: T): unit;
+    method add(value: T): void;
+    method append(value: T): void;
     /// Returns missing for an invalid zero-based index.
     method get(index: int, missing: T): T;
     method at(index: int, missing: T): T;

@@ -19,7 +19,7 @@ class SourceHeader {
     public var mainLine: int
     public var mainStart: int
 
-    public method scan(source: int[]): unit {
+    public method scan(source: int[]): void {
         var line = 1
         var position = 0
         var reading = true
@@ -92,7 +92,7 @@ class SourceHeader {
             }
             first = false
         }
-        mainLine = topLevelMain(source)
+        mainLine = topLevelFunction(source, [109, 97, 105, 110], false)
     }
 
     // 1 for `package `, 2 for `import `, 0 otherwise.
@@ -123,7 +123,8 @@ class SourceHeader {
     // Scan lexer-level tokens at brace depth zero. This accepts indentation,
     // modifiers, annotations and comments without mistaking text inside a
     // string or comment for a declaration.
-    private method topLevelMain(source: int[]): int {
+    public method topLevelFunction(source: int[], wanted: int[], exported: bool): int {
+        var hidden = false
         var line = 1
         var position = 0
         var braces = 0
@@ -154,17 +155,18 @@ class SourceHeader {
                 let start = position
                 position = position + 1
                 while position < source.len() && isIdentifierPart(source[position]) { position = position + 1 }
+                if braces == 0 && wordEquals(source, start, position - start, [112, 114, 105, 118, 97, 116, 101]) { hidden = true }
                 if braces == 0 && wordEquals(source, start, position - start, [102, 117, 110, 99]) {
                     let nameStart = skipTrivia(source, position)
                     let nameEnd = identifierEnd(source, nameStart)
                     let openParen = skipTrivia(source, nameEnd)
-                    if wordEquals(source, nameStart, nameEnd - nameStart, [109, 97, 105, 110]) && openParen < source.len() && source[openParen] == 40 {
+                    if (!exported || !hidden) && wordEquals(source, nameStart, nameEnd - nameStart, wanted) && openParen < source.len() && (source[openParen] == 40 || source[openParen] == 60) {
                         mainStart = start
                         return line
                     }
                 }
             } else {
-                if code == 123 { braces = braces + 1 }
+                if code == 123 { hidden = false; braces = braces + 1 }
                 if code == 125 && braces > 0 { braces = braces - 1 }
                 position = position + 1
             }

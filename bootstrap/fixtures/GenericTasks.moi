@@ -5,7 +5,7 @@ import moilang.library.io.Console
 import moilang.library.collections.array.Array
 
 class Entry { public var label: string }
-func show(s: string): unit { Console.println(s) }
+func show(s: string): void { Console.println(s) }
 
 func main(): int {
     if FlowPartitions.count(32, 100, false) != 16 { return 5 }
@@ -25,7 +25,7 @@ func main(): int {
     rows.append(Entry("b"))
     rows.append(Entry("c"))
     let prefix = ["ok"]
-    let consume: func(Entry) -> unit = (row) -> {
+    let consume: func(Entry) -> void = (row) -> {
         Console.println(prefix[0] + row.label)
         row.label = "worker"
     }

@@ -1,5 +1,5 @@
 package moilang.library.memory.contract
 
 trait Releasable {
-    method release(): unit
+    method release(): void
 }

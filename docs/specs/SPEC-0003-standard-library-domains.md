@@ -13,12 +13,11 @@ the package path. Each new public type has its own PascalCase file. Use generic
 contracts for reusable operations and preserve concrete element types across
 dispatch and diagnostics.
 
-## Original bootstrap slice
+## Package responsibilities
 
-- `collections.queue.IntQueue`, `collections.stack.IntStack`, and
-  `collections.set.IntSet` store integers and report explicit empty/missing
-  results (`dequeue`, `removeTop`). `IntMap` gains removal so the set can
-  preserve its invariant.
+- `Queue<T>`, `Stack<T>` and `Set<T>` retain the element type. For empty
+  queues and stacks, `dequeue` and `pop` return a caller-supplied fallback.
+  `HashSet<T>` uses `HashMap<T, bool>` to store membership.
 - `serialization.json.JsonWriter` writes valid JSON tokens into UTF-8 bytes,
   escaping quotes, backslashes and control bytes.
 - `testing.assertions.Assertions` records passed/failed checks without
@@ -31,8 +30,8 @@ dispatch and diagnostics.
 ## Capability gates
 
 The self-hosted compiler supports generic collections, callable pipelines and
-isolated Pulsar submissions. The integer aggregates remain in use for bootstrap
-compatibility and integer cursors. General threads, atomics, async cancellation
+isolated Pulsar submissions. The library uses `Cursor<T>` for snapshots
+and function values for typed callbacks. General threads, atomics, async cancellation
 and sockets need separate execution and ownership evidence. HTTP data models
 do not provide a transport. JSON encoding checks UTF-8. A preview reader emits validated token spans.
 Typed JSON decoding is tracked separately in [#141](https://github.com/moislang/moil/issues/141).

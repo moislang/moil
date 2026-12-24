@@ -3,6 +3,18 @@ package mois.compiler.vm
 import moilang.library.runtime.Runtime
 import moilang.library.io.Console
 import mois.compiler.runtime
+import mois.compiler.runtime.bytesText
+import mois.compiler.runtime.envChange
+import mois.compiler.runtime.envChecked
+import mois.compiler.runtime.fileStat
+import mois.compiler.runtime.readChecked
+import mois.compiler.runtime.read_dir
+import mois.compiler.runtime.readln
+import mois.compiler.runtime.runProgram
+import mois.compiler.runtime.stderrWrite
+import mois.compiler.runtime.stdinChecked
+import mois.compiler.runtime.stdoutWrite
+import mois.compiler.runtime.textBytes
 
 // Frame limit equal to SN_VM_FRAMES_MAX of the reference runtime.
 func vmFrameLimit(): int {
@@ -20,7 +32,7 @@ func vmConstInt(data: int[], at: int): int {
     return high * 65536 * 65536 + low
 }
 
-func vmEnterLocals(vm: VmState, callee: int, argumentCount: int): unit {
+func vmEnterLocals(vm: VmState, callee: int, argumentCount: int): void {
     var slot = argumentCount
     while slot < vm.functionLocals[callee] {
         vmPush(vm, 0, 0)
@@ -28,7 +40,7 @@ func vmEnterLocals(vm: VmState, callee: int, argumentCount: int): unit {
     }
 }
 
-func vmSaveFrame(vm: VmState, functionIndex: int, base: int, floor: int, resume: int): unit {
+func vmSaveFrame(vm: VmState, functionIndex: int, base: int, floor: int, resume: int): void {
     if vm.frames.len() == vm.depth - 1 {
         vm.frames.push(VmFrameRecord { functionIndex: functionIndex, base: base, floor: floor, resume: resume })
     } else {
@@ -68,7 +80,13 @@ func vmNamedArgument(vm: VmState, key: string): string {
     return ""
 }
 
-func vmRuntimeCall(vm: VmState, callId: int): unit {
+func vmRuntimeCall(vm: VmState, callId: int): void {
+    if callId == 34 || callId == 35 {
+        vmPop(vm)
+        if callId == 34 { vmPush(vm, 1, -38) }
+        else { vmPush(vm, 3, vmNewString(vm, "")) }
+        return
+    }
     if callId == 13 {
         vmPush(vm, 3, vmNewString(vm, readln()))
         return
@@ -121,7 +139,17 @@ func vmRuntimeCall(vm: VmState, callId: int): unit {
         return
     }
     if callId == 10 && argumentTag == 3 {
-        vmPush(vm, 4, vmBytesArray(vm, textBytes(vm.strings[argumentValue])))
+        // The host text may be NUL-terminated. Guest strings have exact
+        // byte spans, including embedded zeroes and concatenated suffixes.
+        let start = vmStringStart(vm, argumentValue)
+        let length = vmStringLength(vm, argumentValue)
+        var copy: int[] = []
+        var index = 0
+        while index < length {
+            copy.push(vm.stringBytes[start + index])
+            index = index + 1
+        }
+        vmPush(vm, 4, vmBytesArray(vm, copy))
         return
     }
     if callId == 11 && argumentTag == 4 {
@@ -176,7 +204,7 @@ func vmHostBytes(vm: VmState, array: VmArray): int[] {
     return bytes
 }
 
-func vmSetIndex(vm: VmState): unit {
+func vmSetIndex(vm: VmState): void {
     let valueTag = vmTopTag(vm)
     let value = vmPop(vm)
     let indexTag = vmTopTag(vm)
@@ -213,7 +241,7 @@ func arrayRemoveLast(array: VmArray): VmCell {
     return result
 }
 
-func vmArrayOp(vm: VmState, opcode: int): unit {
+func vmArrayOp(vm: VmState, opcode: int): void {
     if opcode == 58 {
         let targetTag = vmTopTag(vm)
         let targetHandle = vmPop(vm)

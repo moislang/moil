@@ -1,0 +1,28 @@
+package example
+import moilang.library.concurrency.pulsar.Pulsar
+import moilang.library.concurrency.sync.Mutex
+import moilang.library.concurrency.sync.ConditionVariable
+import moilang.library.concurrency.sync.Semaphore
+
+pulsar func writeValue(shared: Mutex<int>, ready: ConditionVariable<int>, gate: Semaphore): int {
+    let permit = gate.acquire()
+    let guard = shared.lock()
+    guard.set(42)
+    ready.notifyOne()
+    return 1
+}
+
+func main(): int {
+    let shared = Mutex<int>(0)
+    let ready = ConditionVariable<int>()
+    let gate = Semaphore(1)
+    let task = writeValue(shared, ready, gate)
+    let guard = shared.lock()
+    ready.waitWhile(guard, (value) -> { return value == 0 })
+    let result = guard.get()
+    guard.release()
+    if task.join().valueOr(0) != 1 { return 1 }
+    let permit = gate.tryAcquire()
+    if permit.acquired() == false { return 2 }
+    return result
+}

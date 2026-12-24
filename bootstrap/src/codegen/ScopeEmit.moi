@@ -2,6 +2,33 @@ package mois.compiler.codegen
 import mois.compiler.core
 import mois.compiler.frontend
 import mois.compiler.ir
+import mois.compiler.core.analysisErrorType
+import mois.compiler.core.callResultType
+import mois.compiler.core.callableType
+import mois.compiler.core.classConstructor
+import mois.compiler.core.containsValue
+import mois.compiler.core.coreResultVariant
+import mois.compiler.core.elementType
+import mois.compiler.core.fail
+import mois.compiler.core.findFunc
+import mois.compiler.core.findStruct
+import mois.compiler.core.genericInstanceSatisfiesBounds
+import mois.compiler.core.genericTypeArg
+import mois.compiler.core.genericTypeArgCount
+import mois.compiler.core.genericTypeBase
+import mois.compiler.core.instanceArguments
+import mois.compiler.core.instanceFunctionIndex
+import mois.compiler.core.instanceReceiver
+import mois.compiler.core.internGenericType
+import mois.compiler.core.isArrayType
+import mois.compiler.core.isGenericTypeCode
+import mois.compiler.core.isWord
+import mois.compiler.core.scopeModuleAt
+import mois.compiler.core.spanEq
+import mois.compiler.core.substituteGenericType
+import mois.compiler.core.tokenStart
+import mois.compiler.core.typeParameterIndex
+import mois.compiler.frontend.scopeVariantEn
 
 func scopeCur(bg: CompilerState, which: int): int {
     var n = bg.lp_id.len()
@@ -11,7 +38,7 @@ func scopeCur(bg: CompilerState, which: int): int {
     return bg.lp_pos[n - 1]
 }
 
-func scopeLoopEnter(bg: CompilerState, cx: CompilerContext, pos: int, known: int): unit {
+func scopeLoopEnter(bg: CompilerState, cx: CompilerContext, pos: int, known: int): void {
     bg.loopLocals.push(cx.locals)
     bg.lp_id.push(cx.seq)
     bg.lp_known.push(known)
@@ -19,7 +46,7 @@ func scopeLoopEnter(bg: CompilerState, cx: CompilerContext, pos: int, known: int
     cx.seq = cx.seq + 1
 }
 
-func scopeLoopLeave(bg: CompilerState): unit {
+func scopeLoopLeave(bg: CompilerState): void {
     var savedLocals: int[] = []
     var ids: int[] = []
     var ks: int[] = []
@@ -38,7 +65,7 @@ func scopeLoopLeave(bg: CompilerState): unit {
     bg.lp_pos = ps
 }
 
-func scopePatchTagged(code: StackPlan, at: int[], lv: int[], id: int): unit {
+func scopePatchTagged(code: StackPlan, at: int[], lv: int[], id: int): void {
     var i = 0
     while i < lv.len() {
         if lv[i] == id { patchAt(code, at[i]) }
@@ -46,15 +73,15 @@ func scopePatchTagged(code: StackPlan, at: int[], lv: int[], id: int): unit {
     }
 }
 
-func scopePatchBrk(code: StackPlan, bg: CompilerState): unit {
+func scopePatchBrk(code: StackPlan, bg: CompilerState): void {
     scopePatchTagged(code, bg.brk_at, bg.brk_lv, scopeCur(bg, 0))
 }
 
-func scopePatchCont(code: StackPlan, bg: CompilerState): unit {
+func scopePatchCont(code: StackPlan, bg: CompilerState): void {
     scopePatchTagged(code, bg.cont_at, bg.cont_lv, scopeCur(bg, 0))
 }
 
-func scopeEmitBreak(bg: CompilerState, cx: CompilerContext, code: StackPlan): unit {
+func scopeEmitBreak(bg: CompilerState, cx: CompilerContext, code: StackPlan): void {
     if bg.lp_id.len() == 0 {
         fail(cx)
         return
@@ -64,7 +91,7 @@ func scopeEmitBreak(bg: CompilerState, cx: CompilerContext, code: StackPlan): un
     bg.brk_lv.push(scopeCur(bg, 0))
 }
 
-func scopeEmitContinue(bg: CompilerState, cx: CompilerContext, code: StackPlan): unit {
+func scopeEmitContinue(bg: CompilerState, cx: CompilerContext, code: StackPlan): void {
     if bg.lp_id.len() == 0 {
         fail(cx)
         return
@@ -83,7 +110,7 @@ func scopeEmitContinue(bg: CompilerState, cx: CompilerContext, code: StackPlan):
 func scopeFindMethod(src: int[], bg: CompilerState, owner: int, s: int, n: int): int {
     var i = 0
     while i < bg.fn_ns.len() {
-        if bg.fn_own[i] == owner && hasInt(bg.constructors, i) == false {
+        if bg.fn_own[i] == owner && containsValue(bg.constructors, i) == false {
             if spanEq(src, bg.fn_ns[i], bg.fn_nl[i], s, n) { return i }
         }
         i = i + 1
@@ -118,19 +145,29 @@ func scopeFieldTy(src: int[], bg: CompilerState, st: int, s: int, n: int): int {
     return 0
 }
 
-func scopeEmitVariant(src: int[], bg: CompilerState, code: StackPlan, s: int, n: int): unit {
+func scopeEmitVariant(src: int[], bg: CompilerState, code: StackPlan, s: int, n: int): void {
     let si = internSpan(src, s, n, bg)
     stackOp(code, 42)
     stackArg(code, si)
     stackArg(code, 0)
 }
 
-func scopeCallOp(bg: CompilerState, code: StackPlan, fn: int, argc: int, launch: int): unit {
+func emitTaskHandle(bg: CompilerState, code: StackPlan): void {
+    if bg.pulsarType == 0 { stackOp(code, 5); return }
+    stackOp(code, 57)
+    stackArg(code, 23)
+    stackArg(code, 0)
+    stackOp(code, 36)
+    stackArg(code, bg.pulsarName)
+    stackArg(code, 1)
+}
+
+func scopeCallOp(bg: CompilerState, code: StackPlan, fn: int, argc: int, launch: int): void {
     if launch != 0 || bg.fn_pulsar[fn] != 0 {
         stackOp(code, 54)
         stackArg(code, fn)
         stackArg(code, argc)
-        stackOp(code, 5)
+        emitTaskHandle(bg, code)
         return
     }
     if bg.fn_async[fn] != 0 {
@@ -142,13 +179,13 @@ func scopeCallOp(bg: CompilerState, code: StackPlan, fn: int, argc: int, launch:
     stackArg(code, argc)
 }
 
-func specializedCall(bg: CompilerState, cx: CompilerContext, code: StackPlan, fn: int, argc: int, launch: int, receiver: int, types: int, start: int): unit {
-    if launch != 0 {
-        let worker = irInstanceTarget(bg, cx, fn, receiver, types, start)
-        scopeCallOp(bg, code, worker, argc, launch)
+func specializedCall(bg: CompilerState, cx: CompilerContext, code: StackPlan, fn: int, argc: int, launch: int, receiver: int, types: int, start: int): void {
+    let target = irInstanceTarget(bg, cx, fn, receiver, types, start)
+    if launch != 0 || bg.fn_pulsar[fn] != 0 {
+        // A specialized worker has an instance id outside the declaration table.
+        scopeCallOp(bg, code, target, argc, 1)
         return
     }
-    let target = irInstanceTarget(bg, cx, fn, receiver, types, start)
     if target == fn { scopeCallOp(bg, code, fn, argc, launch); return }
     stackOp(code, 33)
     stackArg(code, target)
@@ -166,13 +203,25 @@ func scopeArgAt(bg: CompilerState, c: int, k: int): int {
     return bg.nb[cur]
 }
 
-func scopeEmitCtor(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, st: int, requested: int, args: int, nameStart: int, parenStart: int): unit {
+func scopeEmitCtor(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, st: int, requested: int, args: int, nameStart: int, parenStart: int): void {
+    if containsValue(bg.hostModules, scopeModuleAt(bg, bg.st_ns[st])) && consCount(bg, args) == 1 {
+        let argument = scopeArgAt(bg, args, 0)
+        let kind = bg.nk[argument]
+        let semaphore = reflectionWord(src, bg.st_ns[st], bg.st_nl[st], "Semaphore")
+        let channel = reflectionWord(src, bg.st_ns[st], bg.st_nl[st], "Channel")
+        if (semaphore || channel) && ((kind == 5 && bg.na[argument] == 35 && bg.nk[bg.nb[argument]] == 1 && bg.na[bg.nb[argument]] > 0) ||
+           (semaphore && kind == 1 && bg.na[argument] == 0)) {
+            typeFail(src, cx, 60, exprStart(bg, argument))
+            return
+        }
+    }
     var resultType = requested
     if isGenericTypeCode(requested) && genericTypeArgCount(bg, requested) != bg.st_tp_count[st] {
         typeFail(src, cx, 46, nameStart)
         cx.error_end = parenStart
         return
     }
+    if st + 1 == bg.pulsarType { typeFail(src, cx, 60, nameStart); return }
     let infer = bg.st_tp_count[st] > 0 && isGenericTypeCode(requested) == false
     if infer == false && bg.st_tp_count[st] > 0 && genericInstanceSatisfiesBounds(src, bg, st, resultType) == false {
         typeFail(src, cx, 17, parenStart)
@@ -183,7 +232,14 @@ func scopeEmitCtor(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
     var nfields = 0
     let ctor = classConstructor(bg, st)
     var argc = consCount(bg, args)
+    // A sole payload parameter specialized to void has no source argument.
+    var emptyPayload = false
     if ctor >= 0 {
+        if infer == false && argc == 0 && bg.fn_ar[ctor] == 2 {
+            let payload = paramTypeAt(bg, ctor, 0)
+            emptyPayload = typeParameterIndex(bg, st, payload) >= 0 && substituteGenericType(bg, st, payload, resultType) == -4
+            if emptyPayload { argc = 1 }
+        }
         if arityMismatch(src, bg, cx, ctor, argc + 1, 1, nameStart) != 0 { return }
         argc = 0
     }
@@ -194,6 +250,10 @@ func scopeEmitCtor(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
     if infer {
         var keys: int[] = []
         var values: int[] = []
+        if bg.st_tp_count[st] == 2 && bg.st_nl[st] == 7 {
+            if coreResultVariant(src, bg, st, "Failure") { keys.push(0); values.push(-4) }
+            if coreResultVariant(src, bg, st, "Success") { keys.push(1); values.push(-4) }
+        }
         var index = 0
         let count = consCount(bg, args)
         if ctor < 0 {
@@ -260,9 +320,11 @@ func scopeEmitCtor(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
     stackArg(code, nfields)
     if ctor >= 0 {
         // DUP keeps the object below the receiver and arguments. Drop only
-        // the unit result, leaving the initialized object on the stack.
+        // the void result, leaving the initialized object on the stack.
         stackOp(code, 7)
-        if infer {
+        if emptyPayload {
+            stackOp(code, 5)
+        } else if infer {
             var slot = base
             while slot < cx.locals {
                 stackOp(code, 8)
@@ -320,6 +382,15 @@ func emitInstanceMethod(src: int[], bg: CompilerState, cx: CompilerContext, code
     var rs = bg.na[recv]
     var rn = bg.nb[recv]
     if onStack { rs = ns; rn = nl }
+    if bg.currentTask >= 0 && bg.activeInstance < 0 && reflectionWord(src, bg.st_ns[st], bg.st_nl[st], "FileSystem") {
+        let write = reflectionWord(src, ns, nl, "writeText") || reflectionWord(src, ns, nl, "writeBytes")
+        if write || reflectionWord(src, ns, nl, "readText") || reflectionWord(src, ns, nl, "readBytes") {
+            taskWarning(src, bg, cx, 2, ns)
+            bg.taskAccess.push(bg.currentTask)
+            bg.taskAccess.push(nd)
+            if write { bg.taskAccess.push(1) } else { bg.taskAccess.push(0) }
+        }
+    }
     // A static method is called through its type.
     if bg.fn_static[m] != 0 {
         fail(cx)
@@ -339,7 +410,7 @@ func emitInstanceMethod(src: int[], bg: CompilerState, cx: CompilerContext, code
         // The uninstantiated library template has no provable element type.
         // Never emit a task there. Closed instances emit the real launch
         // and validate the whole batch including the callback environment.
-        if launch != 0 && bg.activeInstance < 0 && irClosedType(bg, ty, 0) == false &&
+        if bg.activeInstance < 0 && irClosedType(bg, ty, 0) == false &&
            flowLibraryType(src, bg, cx, st, "FlowBatch") && cx.owner >= 0 &&
            flowLibraryType(src, bg, cx, cx.owner, "Flow") {
             stackOp(code, 52)
@@ -357,7 +428,7 @@ func emitInstanceMethod(src: int[], bg: CompilerState, cx: CompilerContext, code
         if launch != 0 || bg.fn_pulsar[m] != 0 { stackOp(code, 60) } else { stackOp(code, 59) }
         stackArg(code, internSpan(src, ns, nl, bg))
         stackArg(code, consCount(bg, args) + 1)
-        if launch != 0 || bg.fn_pulsar[m] != 0 { stackOp(code, 5) }
+        if launch != 0 || bg.fn_pulsar[m] != 0 { emitTaskHandle(bg, code) }
         let result = substituteGenericType(bg, st, callResultType(bg, m), ty)
         cx.expr_ty = substituteGenericType(bg, 0 - m - 1, result, methodInstance)
         return 1
@@ -466,7 +537,7 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
                     }
                     if st >= 0 && st < bg.st_kind.len() {
                         let methodId = flowOverload(src, bg, cx, st, ns, nl, args, m)
-                        if emitIntegerFlow(src, bg, cx, code, nd, launch, ty, st, false) { return 1 }
+                        if emitNumericFlow(src, bg, cx, code, nd, launch, ty, st, false) { return 1 }
                         if methodId >= 0 { return emitInstanceMethod(src, bg, cx, code, nd, launch, ty, st, methodId, false) }
                         let factory = flowFactory(src, bg, ty, ns, nl)
                         if factory >= 0 && args < 0 && launch == 0 {
@@ -487,7 +558,7 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
                 let m = scopeFindMethod(src, bg, st, ns, nl)
                 if st >= 0 && st < bg.st_kind.len() {
                     let methodId = flowOverload(src, bg, cx, st, ns, nl, args, m)
-                    if emitIntegerFlow(src, bg, cx, code, nd, launch, ty, st, true) { return 1 }
+                    if emitNumericFlow(src, bg, cx, code, nd, launch, ty, st, true) { return 1 }
                     if methodId >= 0 { return emitInstanceMethod(src, bg, cx, code, nd, launch, ty, st, methodId, true) }
                     let factory = flowFactory(src, bg, ty, ns, nl)
                     if factory >= 0 && args < 0 && launch == 0 {
@@ -541,10 +612,15 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
     if fn >= 0 {
         if bg.fn_async[fn] == 0 && bg.fn_pulsar[fn] == 0 && launch == 0 { return 0 }
         if arityMismatch(src, bg, cx, fn, consCount(bg, args), 0, ns) != 0 { return 1 }
-        emitArgsCheckedForInstance(src, bg, cx, code, args, fn, parenStart, 0, launch, 0)
+        if bg.fn_pulsar[fn] != 0 && bg.activeInstance < 0 {
+            bg.taskLaunches.push(nd)
+            bg.taskLaunches.push(fn)
+            if bg.loopLocals.len() > 0 && bg.compilerBuild == false { taskWarning(src, bg, cx, 5, ns) }
+        }
+        let inferred = emitArgsCheckedForInstance(src, bg, cx, code, args, fn, parenStart, 0, launch, 0)
         if cx.failed != 0 { return 1 }
-        scopeCallOp(bg, code, fn, consCount(bg, args), launch)
-        cx.expr_ty = callResultType(bg, fn)
+        specializedCall(bg, cx, code, fn, consCount(bg, args), launch, 0, inferred, parenStart)
+        cx.expr_ty = substituteGenericType(bg, 0 - fn - 1, callResultType(bg, fn), inferred)
         return 1
     }
     let st = findStruct(src, bg, ns, nl)
@@ -636,8 +712,8 @@ func releaseSource(src: int[], bg: CompilerState, cx: CompilerContext, nd: int):
 }
 
 // Release in reverse declaration order. A transferred binding contains
-// unit. Preserve any return value already below the cleanup calls.
-func releaseBindings(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, first: int, returned: int): unit {
+// void. Preserve any return value already below the cleanup calls.
+func releaseBindings(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, first: int, returned: int): void {
     if bg.impl_owner.len() == 0 { return }
     var slot = cx.locals
     while slot > first {
@@ -685,8 +761,8 @@ func irActiveType(bg: CompilerState, ty: int): int {
 func irInstanceTarget(bg: CompilerState, cx: CompilerContext, fn: int, receiver: int, instance: int, start: int): int {
     // Field reads inside a comptime loop must be validated on closed
     // instances even for analysis-only requests.
-    if cx.analysisMode != 0 && bg.hasFieldLoops == false && bg.hasFlowTasks == false { return fn }
-    if bg.fn_async[fn] != 0 || bg.fn_pulsar[fn] != 0 { return fn }
+    if cx.analysisMode != 0 && bg.hasFieldLoops == false && bg.hasFlowTasks == false && bg.macroTargets.len() == 0 { return fn }
+    if bg.fn_async[fn] != 0 { return fn }
     if isGenericTypeCode(receiver) == false && isGenericTypeCode(instance) == false { return fn }
     if receiver != 0 && irClosedType(bg, receiver, 0) == false { return fn }
     if instance != 0 && irClosedType(bg, instance, 0) == false { return fn }
@@ -736,7 +812,7 @@ func flowFactory(src: int[], bg: CompilerState, ty: int, ns: int, nl: int): int 
         let owner = bg.fn_own[fn]
         if owner >= 0 && bg.fn_static[fn] != 0 && bg.fn_ar[fn] == 1 && reflectionWord(src, bg.st_ns[owner], bg.st_nl[owner], "Flow") {
             let param = paramTypeAt(bg, fn, 0)
-            if genericTypeBase(bg, param) == st && genericTypeBase(bg, callResultType(bg, fn)) == owner {
+            if st != owner && genericTypeBase(bg, param) == st && genericTypeBase(bg, callResultType(bg, fn)) == owner {
                 if reflectionWord(src, bg.fn_ns[fn], bg.fn_nl[fn], "fromKeys") == false { return fn }
             }
         }
@@ -746,7 +822,7 @@ func flowFactory(src: int[], bg: CompilerState, ty: int, ns: int, nl: int): int 
 }
 
 func flowOverload(src: int[], bg: CompilerState, cx: CompilerContext, st: int, ns: int, nl: int, args: int, original: int): int {
-    if consCount(bg, args) != 1 || (reflectionWord(src, bg.st_ns[st], bg.st_nl[st], "Flow") == false && reflectionWord(src, bg.st_ns[st], bg.st_nl[st], "IntFlow") == false) { return original }
+    if consCount(bg, args) != 1 || flowLibraryType(src, bg, cx, st, "Flow") == false { return original }
     var target = ""
     if reflectionWord(src, ns, nl, "count") { target = "countIf" }
     if reflectionWord(src, ns, nl, "anymatch") { target = "anyMatch" }
@@ -768,7 +844,7 @@ func flowOverload(src: int[], bg: CompilerState, cx: CompilerContext, st: int, n
     return original
 }
 
-func emitFlowFactory(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, factory: int, ty: int, ns: int): unit {
+func emitFlowFactory(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, factory: int, ty: int, ns: int): void {
     let owner = 0 - factory - 1
     var keys: int[] = []
     var values: int[] = []
@@ -782,38 +858,22 @@ func emitFlowFactory(src: int[], bg: CompilerState, cx: CompilerContext, code: S
     cx.expr_ty = substituteGenericType(bg, owner, callResultType(bg, factory), instance)
 }
 
-// Bridge the original nominal callbacks and numeric operations only on Flow<int>.
-func emitIntegerFlow(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int, launch: int, ty: int, st: int, onStack: bool): bool {
-    if reflectionWord(src, bg.st_ns[st], bg.st_nl[st], "Flow") == false || genericTypeArg(bg, ty, 0) != -7 { return false }
+// Numeric conveniences delegate to ordinary reductions and comparators.
+func emitNumericFlow(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int, launch: int, ty: int, st: int, onStack: bool): bool {
+    if bg.nc[nd] >= 0 || launch != 0 || bg.st_nl[st] != 4 || flowLibraryType(src, bg, cx, st, "Flow") == false { return false }
     let callee = bg.nb[nd]
     let ns = bg.nc[callee]
     let nl = bg.nd[callee]
-    let args = bg.nc[nd]
-    var adapt = reflectionWord(src, ns, nl, "sum") || reflectionWord(src, ns, nl, "sorted") || reflectionWord(src, ns, nl, "cursor")
-    if adapt == false && args >= 0 {
-        let arg = scopeArgAt(bg, args, consCount(bg, args) - 1)
-        if bg.nk[arg] == 7 {
-            let head = bg.nb[arg]
-            if bg.nk[head] == 4 { adapt = findStruct(src, bg, bg.na[head], bg.nb[head]) >= 0 }
-        }
-        if bg.nk[arg] == 4 {
-            let slot = findLocal(src, bg, cx, bg.na[arg], bg.nb[arg])
-            if slot >= 0 {
-                let local = localTypeOf(bg, cx, slot)
-                adapt = local > 0 && local <= bg.st_ns.len()
-            }
-        }
-    }
-    if adapt == false { return false }
+    var target = ""
+    if reflectionWord(src, ns, nl, "sum") { target = "sumIntegers" }
+    if reflectionWord(src, ns, nl, "sorted") { target = "sortIntegers" }
+    if target == "" { return false }
     var fn = 0
     while fn < bg.fn_own.len() {
-        let owner = bg.fn_own[fn]
-        if owner >= 0 && reflectionWord(src, bg.fn_ns[fn], bg.fn_nl[fn], "fromFlow") && reflectionWord(src, bg.st_ns[owner], bg.st_nl[owner], "IntFlow") && paramTypeAt(bg, fn, 0) == ty {
-            let target = flowOverload(src, bg, cx, owner, ns, nl, args, scopeFindMethod(src, bg, owner, ns, nl))
-            if target < 0 { return false }
+        if bg.fn_own[fn] == st && bg.fn_static[fn] != 0 && bg.fn_ar[fn] == 1 && reflectionWord(src, bg.fn_ns[fn], bg.fn_nl[fn], target) && paramTypeAt(bg, fn, 0) == ty {
             if onStack == false { emitExpr(src, bg, cx, code, bg.nb[callee]) }
             scopeCallOp(bg, code, fn, 1, 0)
-            emitInstanceMethod(src, bg, cx, code, nd, launch, callResultType(bg, fn), owner, target, true)
+            cx.expr_ty = callResultType(bg, fn)
             return true
         }
         fn = fn + 1

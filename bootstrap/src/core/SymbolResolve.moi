@@ -1,5 +1,7 @@
 package mois.compiler.core
 import mois.compiler.runtime
+import mois.compiler.runtime.bytesText
+import mois.compiler.runtime.textBytes
 
 func scopeModuleAt(bg: CompilerState, offset: int): int {
     var found = 0
@@ -26,11 +28,22 @@ func scopeSamePackage(bg: CompilerState, left: int, right: int): bool {
     return scopeSameBytes(bg, bg.scopePackageStarts[left], bg.scopePackageCounts[left], bg.scopePackageStarts[right], bg.scopePackageCounts[right])
 }
 
+// File imports are contiguous and ordered by module.
+func firstScopeImport(bg: CompilerState, file: int): int {
+    var low = 0
+    var high = bg.scopeImportFiles.len()
+    while low < high {
+        let mid = (low + high) / 2
+        if bg.scopeImportFiles[mid] < file { low = mid + 1 } else { high = mid }
+    }
+    return low
+}
+
 func scopeHasImport(bg: CompilerState, offset: int, path: int[]): bool {
     let file = scopeModuleAt(bg, offset)
-    var i = 0
-    while i < bg.scopeImportFiles.len() {
-        if bg.scopeImportFiles[i] == file && bg.scopeImportCounts[i] == path.len() {
+    var i = firstScopeImport(bg, file)
+    while i < bg.scopeImportFiles.len() && bg.scopeImportFiles[i] == file {
+        if bg.scopeImportCounts[i] == path.len() {
             var j = 0
             while j < path.len() && bg.scopeBytes[bg.scopeImportStarts[i] + j] == path[j] { j = j + 1 }
             if j == path.len() { return true }
@@ -40,16 +53,16 @@ func scopeHasImport(bg: CompilerState, offset: int, path: int[]): bool {
     return false
 }
 
-func scopeImported(bg: CompilerState, useFile: int, declFile: int, source: int[], nameStart: int, nameCount: int): bool {
+func scopeImported(bg: CompilerState, useFile: int, declFile: int, source: int[], nameStart: int, nameCount: int, allowPackage: bool): bool {
     if bg.scopeModuleStarts.len() == 0 { return true }
     let packageStart = bg.scopePackageStarts[declFile]
     let packageCount = bg.scopePackageCounts[declFile]
-    var index = 0
-    while index < bg.scopeImportFiles.len() {
+    var index = firstScopeImport(bg, useFile)
+    while index < bg.scopeImportFiles.len() && bg.scopeImportFiles[index] == useFile {
         if bg.scopeImportFiles[index] == useFile {
             let start = bg.scopeImportStarts[index]
             let count = bg.scopeImportCounts[index]
-            if scopeSameBytes(bg, start, count, packageStart, packageCount) { return true }
+            if allowPackage && scopeSameBytes(bg, start, count, packageStart, packageCount) { return true }
             if count == packageCount + 1 + nameCount {
                 var matches = true
                 var at = 0
@@ -90,7 +103,7 @@ func findStruct(src: int[], bg: CompilerState, s: int, n: int): int {
     var index = 0
     while index < bg.st_ns.len() {
         if spanEq(src, bg.st_ns[index], bg.st_nl[index], s, n) &&
-           scopeImported(bg, file, scopeModuleAt(bg, bg.st_ns[index]), src, bg.st_ns[index], bg.st_nl[index]) {
+           scopeImported(bg, file, scopeModuleAt(bg, bg.st_ns[index]), src, bg.st_ns[index], bg.st_nl[index], true) {
             if found >= 0 { return -1 }
             found = index
         }
@@ -104,7 +117,9 @@ func findLocalFunc(src: int[], bg: CompilerState, s: int, n: int): int {
     var index = 0
     while index < bg.fn_ns.len() {
         if bg.fn_own[index] < 0 && spanEq(src, bg.fn_ns[index], bg.fn_nl[index], s, n) &&
-           scopeSamePackage(bg, file, scopeModuleAt(bg, bg.fn_ns[index])) { return index }
+           scopeSamePackage(bg, file, scopeModuleAt(bg, bg.fn_ns[index])) {
+            if file == scopeModuleAt(bg, bg.fn_ns[index]) || containsValue(bg.privateMethods, index) == false { return index }
+        }
         index = index + 1
     }
     return -1
@@ -119,13 +134,24 @@ func findFunc(src: int[], bg: CompilerState, s: int, n: int): int {
     var index = 0
     while index < bg.fn_ns.len() {
         if bg.fn_own[index] < 0 && spanEq(src, bg.fn_ns[index], bg.fn_nl[index], s, n) &&
-           scopeImported(bg, file, scopeModuleAt(bg, bg.fn_ns[index]), src, bg.fn_ns[index], bg.fn_nl[index]) {
+           scopeImported(bg, file, scopeModuleAt(bg, bg.fn_ns[index]), src, bg.fn_ns[index], bg.fn_nl[index], false) && containsValue(bg.privateMethods, index) == false {
             if found >= 0 { return -2 }
             found = index
         }
         index = index + 1
     }
     return found
+}
+
+func sourceWord(src: int[], start: int, length: int, word: string): bool {
+    let bytes = textBytes(word)
+    if bytes.len() != length { return false }
+    var i = 0
+    while i < length {
+        if src[start + i] != bytes[i] { return false }
+        i = i + 1
+    }
+    return true
 }
 
 func sourceSpanText(src: int[], start: int, length: int): string {

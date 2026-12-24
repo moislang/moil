@@ -11,7 +11,7 @@ class Logger {
         target = destination
     }
 
-    public method log(level: int, message: string): unit {
+    public method log(level: int, message: string): void {
         if level >= threshold { this.target.writeEvent(level, message) }
     }
 }

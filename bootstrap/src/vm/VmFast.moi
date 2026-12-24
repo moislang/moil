@@ -3,7 +3,7 @@ package mois.compiler.vm
 // Fast paths of the execution loop. Each helper receives the stack cells as
 // typed parameters, which lets it read and write fields with a single host
 // call per instruction in the common case.
-func cellLoadField(top: VmCell, vm: VmState, field: int): unit {
+func cellLoadField(top: VmCell, vm: VmState, field: int): void {
     if top.tag == 5 && field < vm.objectFieldCount[top.value] {
         cellCopy(top, vm.fields[vm.objectStart[top.value] + field])
         return
@@ -18,7 +18,7 @@ func cellStoreField(target: VmCell, value: VmCell, vm: VmState, field: int): boo
     return true
 }
 
-func cellFromArray(target: VmCell, array: VmArray, index: int): unit {
+func cellFromArray(target: VmCell, array: VmArray, index: int): void {
     if index < 0 || index >= array.values.len() {
         target.tag = 0
         target.value = 0
@@ -32,7 +32,7 @@ func cellFromArray(target: VmCell, array: VmArray, index: int): unit {
     target.value = array.values[index]
 }
 
-func cellLoadIndex(target: VmCell, index: VmCell, vm: VmState): unit {
+func cellLoadIndex(target: VmCell, index: VmCell, vm: VmState): void {
     if target.tag == 4 && index.tag == 1 {
         cellFromArray(target, vm.arrays[target.value], index.value)
         return

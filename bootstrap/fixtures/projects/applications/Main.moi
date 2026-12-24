@@ -21,7 +21,7 @@ import moilang.library.automation.Step
 class Events : LogSink {
     public var last: string = ""
     public constructor() {}
-    public method writeEvent(level: int, message: string): unit { last = message }
+    public method writeEvent(level: int, message: string): void { last = message }
 }
 
 func checkHex(context: string): int {

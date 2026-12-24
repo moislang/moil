@@ -160,7 +160,7 @@ warning lookup uses binary search. Project cache and one-file reanalysis are
 still pending.
 
 The semantic pass now reports `MOISL4019` before emission when an explicit
-non-`unit` function can finish without returning a value. It follows block
+non-`void` function can finish without returning a value. It follows block
 order and requires both `if` arms to return; loops are treated as possibly
 skipped. Abstract declarations without a body are exempt.
 

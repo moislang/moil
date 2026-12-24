@@ -30,6 +30,24 @@ class Ordering<T> {
         return this.bound(values, target, true)
     }
 
+    public method isSorted(values: T[]): bool {
+        let less = precedes
+        var i = 1
+        while i < values.len() {
+            if less(values[i], values[i - 1]) { return false }
+            i = i + 1
+        }
+        return true
+    }
+
+    /// First equivalent element in a sorted array.
+    public method indexOf(values: T[], target: T): int {
+        let i = this.lowerBound(values, target)
+        let less = precedes
+        if i < values.len() && less(target, values[i]) == false { return i }
+        return -1
+    }
+
     /// Stable bottom-up merge sort. The input remains untouched.
     public method sorted(values: T[]): T[] {
         let less = precedes

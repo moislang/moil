@@ -7,7 +7,7 @@ class SimulatedSerial : SerialWriter {
     private var ready: bool = true
 
     public constructor() {}
-    public method setReady(enabled: bool): unit { ready = enabled }
+    public method setReady(enabled: bool): void { ready = enabled }
     public method writeByte(value: int): bool {
         let octet = Octet()
         if ready == false || octet.valid(value) == false { return false }

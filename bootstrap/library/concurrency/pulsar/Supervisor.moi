@@ -1,0 +1,27 @@
+package moilang.library.concurrency.pulsar
+import moilang.library.concurrency.pulsar.Pulsar
+import moilang.library.concurrency.pulsar.PulsarError
+import moilang.library.concurrency.pulsar.PulsarGroup
+import moilang.library.core.Result
+
+/// Isolates failures by collecting every result before returning.
+/// Retry factories must start fresh tasks and tolerate repeated execution.
+class Supervisor<T> {
+    private var children: PulsarGroup<T>
+    public constructor() { children = PulsarGroup<T>() }
+    public method add(task: Pulsar<T>): void { this.children.add(task) }
+    public method joinAll(): Result<T, PulsarError>[] { return this.children.joinAll() }
+    public method cancelAll(): void { this.children.cancelAll() }
+    public method restart(factory: func() -> Pulsar<T>, retries: int): Result<T, PulsarError> {
+        vmRequire(retries >= 0)
+        var attempt = 0
+        var task = factory()
+        var result = task.join()
+        while result.isSuccess() == false && task.isFailed() && attempt < retries {
+            attempt = attempt + 1
+            task = factory()
+            result = task.join()
+        }
+        return result
+    }
+}

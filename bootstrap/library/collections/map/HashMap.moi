@@ -32,7 +32,7 @@ class HashMap<K, V> : MutableMap, Map {
         return select(key, heads)
     }
 
-    private method rebuild(size: int): unit {
+    private method rebuild(size: int): void {
         while heads.len() < size { heads.push(-1) }
         var i = 0
         while i < heads.len() { heads[i] = -1; i = i + 1 }
@@ -79,7 +79,7 @@ class HashMap<K, V> : MutableMap, Map {
     }
 
     // Repair the incoming link to a removed or relocated dense entry.
-    private method redirect(i: int, target: int): unit {
+    private method redirect(i: int, target: int): void {
         let slot = this.bucket(keys[i])
         if heads[slot] == i { heads[slot] = target; return }
         var p = heads[slot]

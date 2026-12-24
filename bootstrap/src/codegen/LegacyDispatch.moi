@@ -3,7 +3,7 @@ import mois.compiler.core
 
 // The predecessor has no invoke instruction. Legacy images prepend a type
 // discriminator to each object. Spill once to preserve argument evaluation.
-func legacySpill(plan: StackPlan, base: int, count: int): unit {
+func legacySpill(plan: StackPlan, base: int, count: int): void {
     var i = count
     while i > 0 {
         i = i - 1
@@ -13,7 +13,7 @@ func legacySpill(plan: StackPlan, base: int, count: int): unit {
     }
 }
 
-func legacyReload(plan: StackPlan, base: int, count: int): unit {
+func legacyReload(plan: StackPlan, base: int, count: int): void {
     var i = 0
     while i < count {
         stackOp(plan, 8)

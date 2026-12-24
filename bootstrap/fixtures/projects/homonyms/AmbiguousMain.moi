@@ -1,6 +1,6 @@
 package demo
 
-import demo.left
-import demo.right
+import demo.left.value
+import demo.right.value
 
 func main(): int { return value() }

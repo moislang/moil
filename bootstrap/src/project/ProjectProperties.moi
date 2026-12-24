@@ -21,7 +21,7 @@ class ProjectProperties {
     public var seen: int[]
 
     // Reads `<folder>/moislang.properties` when it exists.
-    public method load(folder: int[], text: ProjectText, report: ProjectReport): unit {
+    public method load(folder: int[], text: ProjectText, report: ProjectReport): void {
         let path = text.joinPath(folder, text.propertiesName())
         if text.negate(text.fileExists(path)) { return }
         text.appendBytes(directory, folder)
@@ -33,7 +33,7 @@ class ProjectProperties {
         return found != 0
     }
 
-    public method parse(source: int[], path: int[], text: ProjectText, report: ProjectReport): unit {
+    public method parse(source: int[], path: int[], text: ProjectText, report: ProjectReport): void {
         var line = 1
         var start = 0
         while start <= source.len() && report.passing() {
@@ -48,7 +48,7 @@ class ProjectProperties {
         }
     }
 
-    private method parseLine(source: int[], lineStart: int, lineEnd: int, line: int, path: int[], text: ProjectText, report: ProjectReport): unit {
+    private method parseLine(source: int[], lineStart: int, lineEnd: int, line: int, path: int[], text: ProjectText, report: ProjectReport): void {
         var start = lineStart
         var end = lineEnd
         while start < end && text.isSpace(source[start]) { start = start + 1 }

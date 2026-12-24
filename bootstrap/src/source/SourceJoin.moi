@@ -3,6 +3,8 @@ package mois.compiler.source
 import moilang.library.io.Console
 import moilang.library.runtime.Runtime
 import mois.compiler.runtime
+import mois.compiler.runtime.bytesText
+import mois.compiler.runtime.textBytes
 
 func runtimePath(path: string): string {
     let root = Runtime.environment("MOIL_RUNTIME_ROOT")
@@ -42,7 +44,7 @@ public func runtimeFiles(): string[] {
     return files
 }
 
-func startBuildProgress(files: string[]): unit {
+func startBuildProgress(files: string[]): void {
     Console.printline("Build inputs:")
     var index = 0
     while index < files.len() {
@@ -53,7 +55,7 @@ func startBuildProgress(files: string[]): unit {
     Console.print("Progress [                    ] 0%")
 }
 
-func updateBuildProgress(completed: int, total: int, file: string): unit {
+func updateBuildProgress(completed: int, total: int, file: string): void {
     let percent = completed * 100 / total
     let filled = percent / 5
     Console.print("\r")

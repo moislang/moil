@@ -18,8 +18,8 @@ A receiver with side effects, such as `create().typeOf()`, runs once.
 The value comes from the object at runtime. The fallback is evaluated
 once and used for a missing, private or incompatible field. A dynamic
 key in `user.get<int>(key, -1)` or `user.hasField(key)` requires `@Reflect`.
-A local or parameter supports `comptime for field in user.fieldsOf()` as
-shown below.
+
+Use typed reads to select fields from a public object.
 
 ```moi
 package example
@@ -30,24 +30,16 @@ class User {
 }
 
 func describe<T>(value: T): string {
-    var result = ""
-    comptime for field in value.fieldsOf() {
-        result = result + field.name + "=" + "${field.get(value)}" + ";"
-    }
-    return result
+    let name = value.get<string>("name", "")
+    let age = value.get<int>("age", -1)
+    return "name=${name};age=${age};"
 }
+
 func main(): int {
     if describe(User()) == "name=Ana;age=42;" { return 0 }
     return 1
 }
 ```
-
-The loop expands in a synchronous function for each public field of the
-specialized type in declaration order. The body runs at runtime. Names and
-`field.typeName` are constants and `field.get(value)` becomes a typed field
-load. No descriptor array or string lookup is required. This preview supports
-one active field binding, without nested comptime loops, a general comptime
-interpreter or compile-time I/O.
 
 | Expression | Result |
 | --- | --- |
@@ -119,19 +111,12 @@ The descriptors provide read access only.
 ```moi
 package example
 import moilang.library.flow.Flow
-import moilang.library.flow.IntPredicate
-import moilang.library.flow.IntMapper
 
-class Even {}
-impl IntPredicate for Even {
-    method test(value: int): bool { return value % 2 == 0 }
-}
-class DoubleValue {}
-impl IntMapper for DoubleValue {
-    method apply(value: int): int { return value * 2 }
-}
+func even(value: int): bool { return value % 2 == 0 }
+func doubleValue(value: int): int { return value * 2 }
+
 func main(): int {
-    let values = Flow.from([1,2,3,4,5,6]).filter(Even()).map(DoubleValue())
+    let values = Flow.from([1,2,3,4,5,6]).filter(even).map(doubleValue)
     if values.skip(1).limit(1).sum() != 8 { return 1 }
     return 0
 }
@@ -144,15 +129,19 @@ sink stops the traversal. Each traversal creates its own counters and sets. Map 
 `forEach` are synchronous. Negative skips do nothing and nonpositive limits
 yield no values.
 
-Use pure mappers and predicates for repeatability. The legacy integer
-adapter remains available for nominal callbacks, `sum`, `cursor` and `sorted`.
+Use pure mappers and predicates for repeatability. Pass a named function or a
+closure for each callback. A mapper has type `func(T) -> U`, a predicate
+`func(T) -> bool`, a reducer `func(A, T) -> A` and a consumer `func(T) -> void`.
 
 ### Isolated generic terminals
 
-`Flow<T>.forEachAsync(consumer)` accepts a `func(T) -> unit` and schedules
+`Flow<T>.forEachAsync(consumer)` accepts a `func(T) -> void` and schedules
 one task for nonempty output. `parallelForEach(workers, consumer)` returns
 the task count, bounded by the output length, the requested count and 16.
 Nonpositive worker counts and empty inputs submit nothing.
+Each batch calls its declared `pulsar method run(): void` once. Producers
+finish ordered stages before scheduling the batches. Within one batch the
+consumer processes items in order. Output from different batches may interleave.
 
 ```moi
 let plan = Flow.from(["one", "two", "three"]).limit(2)
@@ -188,12 +177,6 @@ during snapshot creation. The snapshot is shallow. Objects referenced by the ele
 package example
 import moilang.library.collections.array.Array
 import moilang.library.flow.Flow
-import moilang.library.flow.IntPredicate
-
-class Positive {}
-impl IntPredicate for Positive {
-    method test(value: int): bool { return value > 0 }
-}
 
 func main(): int {
     let source = Array<int>()
@@ -201,7 +184,7 @@ func main(): int {
     source.append(-1)
     source.append(2)
     source.append(3)
-    let result = Flow.fromList(source).filter(Positive()).distinct().sorted().toList()
+    let result = Flow.fromList(source).filter((value) -> value > 0).distinct().sorted().toList()
     if result.count() != 2 || result.at(0, 0) != 2 { return 1 }
     return 0
 }
@@ -209,15 +192,15 @@ func main(): int {
 
 | Factory | Source | Order |
 | --- | --- | --- |
-| fromList / fromIntArray | Array&lt;T&gt; / IntArray | Index |
+| fromList | Array&lt;T&gt; | Index |
 | fromSet | Set&lt;T&gt; | Insertion |
 | fromQueue / fromStack | Queue&lt;T&gt; / Stack&lt;T&gt; | Dequeue / pop |
-| fromHeap | MinHeap&lt;T&gt; | Removal by priority |
+| fromHeap | MinHeap&lt;P, T&gt; | Removal by priority |
 | fromKeys / fromValues | Map&lt;K, V&gt; | Implementation snapshot order |
-| fromTreeKeys | Tree&lt;V&gt; | Ascending key |
+| fromTreeKeys | Tree&lt;K, V&gt; | Key comparator |
 
 `distinct()` retains the first occurrence using a traversal-local `Set<T>`.
-For integer pipelines, `sorted()`
+`sorted(less)`
 is an eager barrier that consumes the preceding stages once in O(n log n)
 time and returns a reusable sorted snapshot. A heap snapshot also takes
 O(n log n) time. Other source snapshots take linear time.
@@ -231,8 +214,17 @@ lookups, so collecting many unique keys can take quadratic time. This cost also 
 ## Function values and collection pipelines
 
 Import `moilang.library.flow.Flow` alongside the collection. Calling
-`.flow()` on `Array<T>`, `Set<T>`, `Stack<T>`, `Queue<T>` or `MinHeap<T>` creates
-a `Flow<T>`. A `LinearMap<K, V>` produces a `Flow<V>`. Pass a read-only `Map<K, V>` parameter to `Flow.fromKeys` or `Flow.fromValues` to project either snapshot from any map implementation. An `IntArray` or the keys of a `Tree<V>` produce a `Flow<int>`.
+`.flow()` on `Array<T>`, `Set<T>`, `Stack<T>`, `Queue<T>` or `MinHeap<P, T>` creates
+a `Flow<T>`. A `LinearMap<K, V>` produces a `Flow<V>`. Pass a read-only `Map<K, V>` parameter to `Flow.fromKeys` or `Flow.fromValues` to project either snapshot from any map implementation. A `Tree<K, V>` produces a `Flow<K>` in comparator order.
+Use `Flow.fromList(array)` or `array.flow()` in place of the old integer array factory.
+
+`Flow<T>.sorted(less)` returns a stable snapshot in the specified order.
+`cursor()` materializes one traversal into a `Cursor<T>`. Call `value()`
+only after a successful `advance()`. Use `limit(n)` before taking a cursor
+to bound materialization. On `Flow<int>`, `sum()` delegates to `reduce` with
+zero and addition. The no-argument `sorted()` uses ascending numeric order.
+Other types supply an accumulator or ordering explicitly.
+
 The mapper result determines the next element type. The initial value
 determines the accumulator type of `reduce<A>`.
 
@@ -266,8 +258,8 @@ func main(): int {
 `limit(n)` takes up to n elements. `limit(predicate)` ends the traversal
 before the first rejected element. `count()` counts all elements.
 `filter`, `anyMatch` and `count(predicate)` use boolean predicates.
-`forEach` accepts a callback returning unit. A zero-argument block such
-as `() -> {}` has type `func() -> unit`. Lambda parameters take their types from the
+`forEach` accepts a callback returning void. A zero-argument block such
+as `() -> {}` has type `func() -> void`. Lambda parameters take their types from the
 expected signature, including type arguments inferred from earlier arguments.
 Without context, binary operations with literals can constrain a parameter.
 Annotate ambiguous parameters such as `(x: string) -> x` or provide a typed
@@ -286,11 +278,11 @@ available. The query `Reflection.implements<T, U>()` retains its method name.
 
 ## Partition policy
 
-Both integer and generic pipelines use `FlowPartitions` to cap parallel
-execution at 16 tasks and split contiguous ranges. Integer windows that
-still require encounter order run on a single task. A generic pipeline
-finishes ordered processing before dispatching its snapshot. The compiler
-checks task captures at the launch sites in Flow.
+`Flow<T>` finishes ordered processing before dispatching its snapshot.
+`FlowPartitions` caps parallel execution at 16 tasks and splits contiguous
+ranges. This applies to integers as well. Side effects of mappers and
+predicates occur in the caller. The compiler checks task captures at the
+launch sites in Flow.
 
 ## Polymorphic collections
 
@@ -319,7 +311,7 @@ func namesById(): MutableMap<int, string> {
     return HashMap<int, string>((id: int) -> id)
 }
 
-func fill(items: MutableList<string>): unit {
+func fill(items: MutableList<string>): void {
     items.add("Ana")
 }
 ```

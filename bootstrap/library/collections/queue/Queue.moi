@@ -9,7 +9,13 @@ class Queue<T> {
     public method count(): int { return incoming.len() + outgoing.len() }
     public method isEmpty(): bool { return incoming.len() + outgoing.len() == 0 }
 
-    public method enqueue(value: T): unit { incoming.push(value) }
+    public method enqueue(value: T): void { incoming.push(value) }
+    public method peek(missing: T): T {
+        if outgoing.len() > 0 { return outgoing[outgoing.len() - 1] }
+        if incoming.len() > 0 { return incoming[0] }
+        return missing
+    }
+
     public method dequeue(missing: T): T {
         if outgoing.len() == 0 {
             while incoming.len() > 0 { outgoing.push(incoming.pop()) }

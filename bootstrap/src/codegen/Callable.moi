@@ -2,6 +2,23 @@ package mois.compiler.codegen
 import mois.compiler.core
 import mois.compiler.frontend
 import mois.compiler.runtime
+import mois.compiler.core.analysisErrorType
+import mois.compiler.core.callResultType
+import mois.compiler.core.callableType
+import mois.compiler.core.containsValue
+import mois.compiler.core.elementType
+import mois.compiler.core.emptyArray
+import mois.compiler.core.fail
+import mois.compiler.core.genericTypeBase
+import mois.compiler.core.internGenericType
+import mois.compiler.core.isArrayType
+import mois.compiler.core.signatureParameters
+import mois.compiler.core.signatureResult
+import mois.compiler.core.spanEq
+import mois.compiler.core.substituteGenericType
+import mois.compiler.frontend.pointerReceiver
+import mois.compiler.runtime.bytesText
+import mois.compiler.runtime.textBytes
 
 // Bind variables already inferred from earlier arguments without forcing a
 // result type for a mapper whose return is still being inferred.
@@ -29,7 +46,7 @@ func namedCallable(bg: CompilerState, fn: int): CallableBody {
     while parameters.len() < bg.fn_ar[fn] { parameters.push(paramTypeAt(bg, fn, parameters.len())) }
     var result = callResultType(bg, fn)
     if result == 0 { result = -4 }
-    return CallableBody(callableType(bg, parameters, result), -1, fn, emptyIndices(), 0, 0, emptyIndices(), emptyIndices(), emptyIndices(), 0)
+    return CallableBody(callableType(bg, parameters, result), -1, fn, emptyArray<int>(), 0, 0, emptyArray<int>(), emptyArray<int>(), emptyArray<int>(), 0)
 }
 
 func closureName(id: int): string {
@@ -85,8 +102,8 @@ func captureAllowed(src: int[], bg: CompilerState, ty: int): bool {
     return true
 }
 
-func emitCallable(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, def: CallableBody): unit {
-    let item = CallableBody(def.signature, def.body, def.named, def.names, def.first, def.end, emptyIndices(), emptyIndices(), emptyIndices(), 0)
+func emitCallable(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, def: CallableBody): void {
+    let item = CallableBody(def.signature, def.body, def.named, def.names, def.first, def.end, emptyArray<int>(), emptyArray<int>(), emptyArray<int>(), 0)
     var p = 0
     while p < signatureParameters(bg.signatures[item.signature - 7000000]).len() {
         if signatureParameters(bg.signatures[item.signature - 7000000])[p] == 0 {
@@ -100,7 +117,7 @@ func emitCallable(src: int[], bg: CompilerState, cx: CompilerContext, code: Stac
     while i < item.end {
         if bg.tk[i] == 1 && bg.tk[i - 1] != 26 {
             let slot = findLocal(src, bg, cx, bg.ts[i], bg.tn[i])
-            if slot >= 0 && hasInt(slots, slot) == false {
+            if slot >= 0 && containsValue(slots, slot) == false {
                 slots.push(slot)
                 var shadow = false
                 var j = 0
@@ -149,7 +166,7 @@ func emitCallable(src: int[], bg: CompilerState, cx: CompilerContext, code: Stac
     cx.expr_ty = item.signature
 }
 
-func emitInvocation(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, slot: int, args: int, start: int): unit {
+func emitInvocation(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, slot: int, args: int, start: int): void {
     let index = localTypeOf(bg, cx, slot) - 7000000
     let count = consCount(bg, args)
     if count != signatureParameters(bg.signatures[index]).len() {
@@ -172,7 +189,7 @@ func emitInvocation(src: int[], bg: CompilerState, cx: CompilerContext, code: St
     cx.expr_ty = signatureResult(bg.signatures[index])
 }
 
-func emitCallableBody(src: int[], bg: CompilerState, cx: CompilerContext, item: CallableBody): unit {
+func emitCallableBody(src: int[], bg: CompilerState, cx: CompilerContext, item: CallableBody): void {
     cx.locals = 0
     cx.water = 0
     cx.loc_base = bg.loc_slot.len()
@@ -227,12 +244,12 @@ func emitCallableBody(src: int[], bg: CompilerState, cx: CompilerContext, item: 
 }
 
 // Isolate nested locals and restore the caller even if emission failed.
-func emitCallableFrame(src: int[], bg: CompilerState, cx: CompilerContext, item: CallableBody, slots: int[], starts: int[], lengths: int[], types: int[], mutations: int[]): unit {
-    bg.loc_slot = emptyIndices()
-    bg.loc_ns = emptyIndices()
-    bg.loc_nl = emptyIndices()
-    bg.loc_ty = emptyIndices()
-    bg.loc_mut = emptyIndices()
+func emitCallableFrame(src: int[], bg: CompilerState, cx: CompilerContext, item: CallableBody, slots: int[], starts: int[], lengths: int[], types: int[], mutations: int[]): void {
+    bg.loc_slot = emptyArray<int>()
+    bg.loc_ns = emptyArray<int>()
+    bg.loc_nl = emptyArray<int>()
+    bg.loc_ty = emptyArray<int>()
+    bg.loc_mut = emptyArray<int>()
     emitCallableBody(src, bg, cx, item)
     bg.loc_slot = slots
     bg.loc_ns = starts

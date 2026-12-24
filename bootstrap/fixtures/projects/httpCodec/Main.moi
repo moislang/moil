@@ -1,0 +1,50 @@
+package example
+import moilang.library.binary.ByteBuffer
+import moilang.library.net.http.HttpSockets
+
+@Codec
+class Message { public var id: int }
+
+func main(): int {
+    let listener = HttpSockets()
+    let queue = HttpSockets()
+    let client = HttpSockets()
+    if listener.listen(0, 1) != -22 { return 1 }
+    let result = listener.listen(18887, 128)
+    if result == -38 { return 38 }
+    if result != 0 { return 2 }
+    if queue.openQueue() != 0 { return 3 }
+    if queue.watch(listener, 11, false, false) != 0 { return 4 }
+    if queue.poll(5000) != 1 || queue.tokenAt(0) != 11 { return 5 }
+    if client.accept(listener) != 0 { return 6 }
+    if client.noDelay(true) != 0 { return 16 }
+    if client.write([256]) != -22 { return 17 }
+    if queue.watch(client, 22, false, false) != 0 { return 7 }
+    if listener.close() != 0 { return 8 }
+    if client.write(Message(42)) != 9 { return 20 }
+    if client.write([0, 255]) != 2 { return 21 }
+    if client.write(ByteBuffer([128, 0])) != 2 { return 22 }
+    var block = "ab"
+    var n = 1
+    while n < 16 {
+        block = block + block
+        n = n + 1
+    }
+    var rounds = 0
+    var resumed = false
+    while rounds < 128 {
+        if client.write(block) != 65536 { return 23 }
+        while client.hasPending() {
+            resumed = true
+            if client.write("unexpected") != -11 { return 24 }
+            if queue.watch(client, 22, true, true) != 0 { return 25 }
+            if queue.poll(5000) != 1 { return 26 }
+            let status = client.flush()
+            if status != 0 && status != -11 { return 27 }
+        }
+        rounds = rounds + 1
+    }
+    if resumed == false { return 28 }
+    if client.close() != 0 { return 29 }
+    return queue.close()
+}

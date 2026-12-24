@@ -1,11 +1,9 @@
 package moilang.library.algorithms.search
 
-// Searches over unsorted int arrays. Stateless instance API (ADR-0007):
-// create it with `LinearSearch()`, so code built by `moil build` v0.3.0 can
-// use it.
-class LinearSearch {
+/// Equality search requires no ordering. Only the minimum needs a comparator.
+class LinearSearch<T> {
     // First index of target, or -1 when it is absent.
-    public method indexOf(values: int[], target: int): int {
+    public method indexOf(values: T[], target: T): int {
         var index = 0
         while index < values.len() {
             if values[index] == target { return index }
@@ -15,7 +13,7 @@ class LinearSearch {
     }
 
     // Last index of target, or -1 when it is absent.
-    public method lastIndexOf(values: int[], target: int): int {
+    public method lastIndexOf(values: T[], target: T): int {
         var index = values.len() - 1
         while index >= 0 {
             if values[index] == target { return index }
@@ -25,7 +23,7 @@ class LinearSearch {
     }
 
     // Number of occurrences of target.
-    public method occurrences(values: int[], target: int): int {
+    public method occurrences(values: T[], target: T): int {
         var found = 0
         var index = 0
         while index < values.len() {
@@ -36,12 +34,12 @@ class LinearSearch {
     }
 
     // Index of the smallest value, or -1 for an empty array.
-    public method indexOfMinimum(values: int[]): int {
+    public method indexOfMinimum(values: T[], less: func(T, T) -> bool): int {
         if values.len() == 0 { return -1 }
         var best = 0
         var index = 1
         while index < values.len() {
-            if values[index] < values[best] { best = index }
+            if less(values[index], values[best]) { best = index }
             index = index + 1
         }
         return best

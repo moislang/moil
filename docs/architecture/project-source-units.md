@@ -20,6 +20,28 @@ package import can have several targets in deterministic order. Builtin imports 
 targets. On resolution failure, `report` keeps the file-local import span and
 the remaining target counts are zero, so the arrays stay aligned.
 
+## Function visibility
+
+A call across packages requires the full function import. For example,
+`import demo.math.identity` makes only `identity` callable from that package.
+`import demo.math` can bring types into scope. Declarations in the same package
+remain visible locally. A private function belongs to its declaring file.
+
+The resolver tries the matching source file and package directory first.
+When a function lives in a differently named file it looks for a top-level
+declaration in the parent package. Hosts without directory listing need
+`MOIS_MODULE_MANIFEST` for this search. Multiple visible functions of the same
+name produce `MOISL4021`.
+
+Inside the compiler, a consumer of the stack emitter imports
+`mois.compiler.codegen.stackOp`. Applications cannot import that function,
+compiler state or backend types. Use the public reflection queries, library
+collections and runtime APIs. The compiler driver sets the internal build
+mode during self-hosting. Declaring a package or supplying a module manifest
+does not enable it.
+
+## Diagnostics
+
 The scanner consumes optional semicolons after package and import names.
 CLI import failures identify the unresolved qualified name and point to the
 import declaration's file, line and UTF-8 byte span. `MOISL6009` suggests

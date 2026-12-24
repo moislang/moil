@@ -12,8 +12,8 @@ class ArrayList<T> : List, MutableList {
     public method count(): int { return this.data.count() }
     public method isEmpty(): bool { return this.data.isEmpty() }
     /// Appends one element to the list.
-    public method add(value: T): unit { this.data.append(value) }
-    public method append(value: T): unit { this.data.append(value) }
+    public method add(value: T): void { this.data.append(value) }
+    public method append(value: T): void { this.data.append(value) }
     /// Reads a zero-based index, returning missing for an invalid index.
     public method get(index: int, missing: T): T { return this.data.at(index, missing) }
     public method at(index: int, missing: T): T { return this.data.at(index, missing) }

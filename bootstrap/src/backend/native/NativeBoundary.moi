@@ -9,7 +9,7 @@ class NativeBoundary {
     // Stub for native role 0..13. On entry argument i of n is at
     // [sp + 16 * (n - 1 - i)]; system stubs build a frame first, so the same
     // argument is at [x29 + 16 + 16 * (n - 1 - i)].
-    public method nativeStub(output: NativeAssembly, functionIndex: int, role: int, symbolPrefix: string, targetKind: int): unit {
+    public method nativeStub(output: NativeAssembly, functionIndex: int, role: int, symbolPrefix: string, targetKind: int): void {
         output.directive(".p2align 2")
         output.label(output.symbol(functionIndex))
         if role == 0 {
@@ -49,7 +49,7 @@ class NativeBoundary {
 
     // System.metadata(path, result). Keep struct stat on the stack and
     // expose only four words: mode, size, mtime seconds and nanoseconds.
-    private method metadataStub(output: NativeAssembly, targetKind: int): unit {
+    private method metadataStub(output: NativeAssembly, targetKind: int): void {
         let done = output.newLabel()
         output.line("stp x29, x30, [sp, #-16]!")
         output.line("mov x29, sp")
@@ -95,7 +95,7 @@ class NativeBoundary {
 
     // Fixed host ABI for descriptor locking, atomic replacement and curl I/O.
     // System.registry(op, a, b, c) returns a signed integer.
-    private method registryStub(output: NativeAssembly, targetKind: int): unit {
+    private method registryStub(output: NativeAssembly, targetKind: int): void {
         output.line("stp x29, x30, [sp, #-16]!")
         output.line("mov x29, sp")
         output.line("ldr x9, [x29, #64]")
@@ -104,7 +104,7 @@ class NativeBoundary {
         output.line("ldr x2, [x29, #16]")
         let done = output.newLabel()
         var operation = 1
-        while operation <= 8 {
+        while operation <= 8 || (targetKind != 1 && operation <= 17) {
             let next = output.newLabel()
             output.line("cmp x9, #" + output.decimal(operation))
             output.line("b.ne " + next)
@@ -128,6 +128,50 @@ class NativeBoundary {
                 if operation == 6 { output.line("mov x8, #221") }
                 if operation == 7 { output.line("mov x3, #0"); output.line("mov x8, #260") }
                 if operation == 8 { output.line("mov x8, #25") }
+                // Linux nonblocking TCP and level-triggered readiness.
+                if operation == 9 { output.line("mov x8, #198") }
+                if operation == 10 { output.line("mov x8, #200") }
+                if operation == 11 { output.line("mov x8, #201") }
+                if operation == 12 {
+                    output.line("mov x3, #2048")
+                    output.line("mov x4, #8")
+                    output.line("lsl x4, x4, #16")
+                    output.line("add x3, x3, x4")
+                    output.line("mov x8, #242")
+                }
+                if operation == 13 {
+                    output.line("mov x3, #16384")
+                    output.line("mov x4, #0")
+                    output.line("mov x5, #0")
+                    output.line("mov x8, #206")
+                }
+                if operation == 14 { output.line("mov x8, #20") }
+                if operation == 15 {
+                    output.line("ldr x3, [x2, #16]")
+                    output.line("mov x8, #21")
+                    output.line("mov x9, x1")
+                    output.line("mov x1, x3")
+                    output.line("mov x3, x2")
+                    output.line("mov x2, x9")
+                }
+                if operation == 16 {
+                    // Linux AMD64 packs epoll_event. AArch64 aligns its data word.
+                    if targetKind == 2 { output.line("mov x9, #12") }
+                    else { output.line("mov x9, #16") }
+                    output.line("str x9, [x1, #1024]")
+                    output.line("mov x3, x2")
+                    output.line("mov x2, #64")
+                    output.line("mov x4, #0")
+                    output.line("mov x5, #8")
+                    output.line("mov x8, #22")
+                }
+                if operation == 17 {
+                    // setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &enabled, 4)
+                    output.line("mov x3, x2")
+                    output.line("mov x2, #1")
+                    output.line("mov x4, #4")
+                    output.line("mov x8, #208")
+                }
                 output.line("svc #0")
             } else {
                 if operation == 1 { output.line("bl _flock") }
@@ -168,7 +212,7 @@ class NativeBoundary {
     // Linux AArch64 uses the kernel syscall ABI directly. Kernel errors are
     // negative errno values; the runtime consistently treats any negative
     // result as failure.
-    private method linuxSystemStub(output: NativeAssembly, role: int): unit {
+    private method linuxSystemStub(output: NativeAssembly, role: int): void {
         output.line("stp x29, x30, [sp, #-16]!")
         output.line("mov x29, sp")
         if role == 6 || role == 7 {
@@ -232,7 +276,7 @@ class NativeBoundary {
         output.line("ret")
     }
 
-    private method systemStub(output: NativeAssembly, role: int, symbolPrefix: string): unit {
+    private method systemStub(output: NativeAssembly, role: int, symbolPrefix: string): void {
         output.line("stp x29, x30, [sp, #-16]!")
         output.line("mov x29, sp")
         if role == 6 || role == 7 || role == 8 {
@@ -298,7 +342,7 @@ class NativeBoundary {
     // program's main and passes its int result (0 for any other tag, as the
     // executor) to Runtime.finish, which reports live memory on request and
     // exits.
-    public method entry(output: NativeAssembly, mainFunction: int, symbolPrefix: string, textSection: string, targetKind: int): unit {
+    public method entry(output: NativeAssembly, mainFunction: int, symbolPrefix: string, textSection: string, targetKind: int): void {
         output.directive(textSection)
         if targetKind != 1 {
             output.directive(".globl _start")
@@ -336,7 +380,7 @@ class NativeBoundary {
     // String constants in the runtime string layout [length][bytes], after a
     // header whose negative owner count marks them as never counted or
     // freed; then the zeroed state block.
-    public method data(output: NativeAssembly, image: NativeImage, constSection: string, bssSection: string, targetKind: int): unit {
+    public method data(output: NativeAssembly, image: NativeImage, constSection: string, bssSection: string, targetKind: int): void {
         output.directive(constSection)
         var offset = 16
         var poolIndex = 0
@@ -370,7 +414,7 @@ class NativeBoundary {
         }
     }
 
-    private method threads(output: NativeAssembly, targetKind: int): unit {
+    private method threads(output: NativeAssembly, targetKind: int): void {
         var packetSize = 16384
         if targetKind != 1 { packetSize = 8404992 }
         // Each parent owns its child list at +224. Child packets contain

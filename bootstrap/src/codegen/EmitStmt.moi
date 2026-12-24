@@ -2,8 +2,79 @@ package mois.compiler.codegen
 import mois.compiler.core
 import mois.compiler.frontend
 import mois.compiler.ir
+import mois.compiler.core.analysisDependentError
+import mois.compiler.core.analysisErrorType
+import mois.compiler.core.arrayOf
+import mois.compiler.core.callResultType
+import mois.compiler.core.callableCompiled
+import mois.compiler.core.callableLocals
+import mois.compiler.core.callableNames
+import mois.compiler.core.callableSignature
+import mois.compiler.core.callableType
+import mois.compiler.core.clearAnalysisError
+import mois.compiler.core.elementType
+import mois.compiler.core.fail
+import mois.compiler.core.findFunc
+import mois.compiler.core.findStruct
+import mois.compiler.core.genericTypeBase
+import mois.compiler.core.genericTypeArg
+import mois.compiler.core.internGenericType
+import mois.compiler.core.sourceWord
+import mois.compiler.core.containsValue
+import mois.compiler.core.scopeModuleAt
+import mois.compiler.core.instanceFunctionIndex
+import mois.compiler.core.instanceParameters
+import mois.compiler.core.instanceReceiver
+import mois.compiler.core.instanceResult
+import mois.compiler.core.isArrayType
+import mois.compiler.core.isBoolType
+import mois.compiler.core.isGenericTypeCode
+import mois.compiler.core.recordAnalysisError
+import mois.compiler.core.setCallableSignature
+import mois.compiler.core.signatureParameters
+import mois.compiler.core.tokenStart
+import mois.compiler.ir.cfgBlockCount
+import mois.compiler.ir.cfgBlockFalse
+import mois.compiler.ir.cfgBlockFirst
+import mois.compiler.ir.cfgBlockTerm
+import mois.compiler.ir.cfgBlockTrue
+import mois.compiler.ir.cfgFieldType
+import mois.compiler.ir.cfgFunctionCount
+import mois.compiler.ir.cfgFunctionFirst
+import mois.compiler.ir.cfgFunctionLocals
+import mois.compiler.ir.cfgLayoutField
+import mois.compiler.ir.cfgLayoutSize
+import mois.compiler.ir.cfgOpKind
+import mois.compiler.ir.cfgOpOperand
+import mois.compiler.ir.irBinaryLeft
+import mois.compiler.ir.irBinaryOp
+import mois.compiler.ir.irBinaryRight
+import mois.compiler.ir.irBinaryType
+import mois.compiler.ir.irCallTarget
+import mois.compiler.ir.irCallType
+import mois.compiler.ir.irIfBinding
+import mois.compiler.ir.irIfElse
+import mois.compiler.ir.irIfThen
+import mois.compiler.ir.irIfValue
+import mois.compiler.ir.irLocalBinding
+import mois.compiler.ir.irLocalInitializer
+import mois.compiler.ir.irLocalType
+import mois.compiler.ir.irReturnExpression
+import mois.compiler.ir.irType
+import mois.compiler.ir.irValue
+import mois.compiler.ir.irWhileExit
+import mois.compiler.ir.irWhileLoop
+import mois.compiler.ir.irWhileValue
+import mois.compiler.ir.typedCfgFunctionAt
+import mois.compiler.ir.typedIrDirectCallAt
+import mois.compiler.ir.typedIrIfReturnBlockAt
+import mois.compiler.ir.typedIrIntegerAt
+import mois.compiler.ir.typedIrIntegerBinaryAt
+import mois.compiler.ir.typedIrLocalReturnBlockAt
+import mois.compiler.ir.typedIrReturnBlockAt
+import mois.compiler.ir.typedIrWhileReturnBlockAt
 
-func emitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): unit {
+func emitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): void {
     let previous = code.origin
     let before = code.kinds.len()
     if nd >= 0 { code.origin = exprStart(bg, nd) }
@@ -17,7 +88,7 @@ func emitExpr(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
     }
 }
 
-func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): unit {
+func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): void {
     if cx.failed != 0 { return }
     if nd < 0 {
         fail(cx)
@@ -194,13 +265,14 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
         return
     }
     if k == 12 {
+        if bg.currentTask >= 0 { checkCopyWrite(src, bg, cx, bg.nb[nd]) }
         emitAssign(src, bg, cx, code, bg.nb[nd], bg.nc[nd])
         return
     }
     fail(cx)
 }
 
-func emitStmt(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): unit {
+func emitStmt(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): void {
     if cx.analysisMode != 0 {
         var index = 0
         while index < cx.analysisInvalidNodes.len() {
@@ -225,7 +297,7 @@ func emitStmt(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
 
 // Both a binding and a return annotation can constrain an otherwise
 // underdetermined constructor. Never replace explicit type arguments.
-func contextualConstructor(src: int[], bg: CompilerState, init: int, expected: int): unit {
+func contextualConstructor(src: int[], bg: CompilerState, init: int, expected: int): void {
     if init >= 0 && bg.nk[init] == 61 && expected > 0 && expected <= bg.st_kind.len() && (bg.st_kind[expected - 1] == 2 || bg.st_kind[expected - 1] == 4) {
         var fn = 0
         while fn < bg.fn_own.len() {
@@ -253,6 +325,20 @@ func contextualConstructor(src: int[], bg: CompilerState, init: int, expected: i
     }
     if init < 0 || bg.nk[init] != 7 { return }
     let callee = bg.nb[init]
+    if callee >= 0 && bg.nk[callee] == 10 && bg.na[callee] == 0 && isGenericTypeCode(expected) &&
+       codecLibrary(src,bg,expected,"moilang.library.core","Result") {
+        let receiver = bg.nb[callee]
+        if receiver < 0 || bg.nk[receiver] != 4 { return }
+        let owner = findStruct(src,bg,bg.na[receiver],bg.nb[receiver])
+        let start = bg.nc[callee]
+        let size = bg.nd[callee]
+        if codecLibrary(src,bg,owner + 1,"moilang.library.serialization.json","Json") &&
+           (sourceWord(src,start,size,"from") || sourceWord(src,start,size,"decode")) {
+            let methodId = scopeFindMethod(src,bg,owner,start,size)
+            if methodId >= 0 { bg.na[callee] = internGenericType(bg,0 - methodId - 1,[genericTypeArg(bg,expected,0)]) }
+        }
+        return
+    }
     if callee < 0 || bg.nk[callee] != 4 { return }
     bg.nc[callee] = -1
     bg.nd[callee] = expected
@@ -261,7 +347,7 @@ func contextualConstructor(src: int[], bg: CompilerState, init: int, expected: i
     }
 }
 
-func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): unit {
+func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): void {
     if cx.failed != 0 { return }
     if nd < 0 {
         fail(cx)
@@ -278,6 +364,9 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: StackP
     if scopeEmitStmt(src, bg, cx, code, nd) != 0 { return }
     if k == 20 {
         emitExpr(src, bg, cx, code, bg.nb[nd])
+        if bg.nk[bg.nb[nd]] == 7 && bg.pulsarType > 0 && genericTypeBase(bg, cx.expr_ty) + 1 == bg.pulsarType && genericTypeArg(bg, cx.expr_ty, 0) != -4 {
+            taskWarning(src, bg, cx, 4, exprStart(bg, bg.nb[nd]))
+        }
         stackOp(code, 6)
         return
     }
@@ -391,7 +480,7 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: StackP
 }
 
 // This vertical slice emits a complete single-return block from validated IR.
-func emitTypedIrIntegerExpression(bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): unit {
+func emitTypedIrIntegerExpression(bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): void {
     let integer = typedIrIntegerAt(bg, nd)
     if integer >= 0 {
         stackOp(code, 1)
@@ -425,7 +514,7 @@ func emitTypedIrIntegerExpression(bg: CompilerState, cx: CompilerContext, code: 
 
 // CFG blocks are already typed and verified. Emit operations, then resolve
 // both forward and backward edges from block IDs to byte offsets.
-func emitCfgReference(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, op: TypedCfgOp): unit {
+func emitCfgReference(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, op: TypedCfgOp): void {
     let target = op.operand
     if op.kind == 26 {
         stackOp(code, 8)
@@ -469,7 +558,7 @@ func emitCfgReference(src: int[], bg: CompilerState, cx: CompilerContext, code: 
     }
 }
 
-func emitTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, fi: int): unit {
+func emitTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, fi: int): void {
     let index = typedCfgFunctionAt(bg, fi)
     if index < 0 { fail(cx); return }
     let first = cfgFunctionFirst(bg.cfg_functions[index])
@@ -581,12 +670,42 @@ func emitTypedCfg(src: int[], bg: CompilerState, cx: CompilerContext, code: Stac
     }
 }
 
-func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit {
+// The compact CFG constructor route omits the source-level checks on
+// capability construction. Keep those functions on the checked route.
+func needsCheckedConstructor(bg: CompilerState, op: TypedCfgOp): bool {
+    if op.kind != 23 { return false }
+    let owner = genericTypeBase(bg, op.ty)
+    return owner >= 0 && owner < bg.st_ns.len() && containsValue(bg.hostModules, scopeModuleAt(bg, bg.st_ns[owner]))
+}
+
+func useTypedCfg(bg: CompilerState, fi: int): bool {
+    let index = typedCfgFunctionAt(bg, fi)
+    if index < 0 || bg.fn_pulsar[fi] != 0 { return false }
+    if bg.hostModules.len() == 0 { return true }
+    let first = cfgFunctionFirst(bg.cfg_functions[index])
+    let count = cfgFunctionCount(bg.cfg_functions[index])
+    var block = first
+    while block < first + count {
+        let start = cfgBlockFirst(bg.cfg_blocks[block])
+        let size = cfgBlockCount(bg.cfg_blocks[block])
+        var i = 0
+        while i < size {
+            if needsCheckedConstructor(bg, bg.cfg_ops[start + i]) { return false }
+            i = i + 1
+        }
+        block = block + 1
+    }
+    return true
+}
+
+func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): void {
     cx.locals = 0
     cx.water = 0
     cx.loc_base = bg.loc_slot.len()
     cx.expr_ty = 0
-    cx.ret_ty = irActiveType(bg, callResultType(bg, fi))
+    bg.currentTask = -1
+    if bg.fn_pulsar[fi] != 0 { bg.currentTask = fi }
+    cx.ret_ty = irActiveType(bg, bg.fn_return_ty[fi])
     cx.owner = bg.fn_own[fi]
     // Static methods retain class access without an implicit receiver.
     cx.decl_owner = cx.owner
@@ -618,7 +737,7 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
     if cx.analysisMode != 0 {
         // Visit every source statement, including ones omitted by optimized IR.
         if bg.fn_body[fi] >= 0 { emitStmt(src, bg, cx, code, bg.fn_body[fi]) }
-    } else if typedCfgFunctionAt(bg, fi) >= 0 {
+    } else if useTypedCfg(bg, fi) {
         bg.emittedCfg = bg.emittedCfg + 1
         emitTypedCfg(src, bg, cx, code, fi)
     } else if returnBlock >= 0 {
@@ -707,7 +826,7 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit
     }
 }
 
-func emitUnit(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+func emitUnit(src: int[], bg: CompilerState, cx: CompilerContext): void {
     while bg.irExpressionTypes.len() < bg.nk.len() { bg.irExpressionTypes.push(0) }
     var fi = 0
     while fi < bg.fn_ns.len() {
@@ -738,6 +857,7 @@ func emitUnit(src: int[], bg: CompilerState, cx: CompilerContext): unit {
     }
     bg.activeInstance = -1
     validateTaskProofs(src, bg, cx)
+    checkTaskResources(src, bg, cx)
     bg.emittingClosure = true
     var closure = 0
     while closure < bg.closures.len() && cx.failed == 0 {

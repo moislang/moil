@@ -1,5 +1,17 @@
 package mois.compiler.ir
 import mois.compiler.core
+import mois.compiler.core.classConstructor
+import mois.compiler.core.containsValue
+import mois.compiler.core.findStruct
+import mois.compiler.core.genericInstanceSatisfiesBounds
+import mois.compiler.core.genericTypeArgCount
+import mois.compiler.core.genericTypeBase
+import mois.compiler.core.implementsContract
+import mois.compiler.core.isGenericTypeCode
+import mois.compiler.core.isWord
+import mois.compiler.core.spanEq
+import mois.compiler.core.substituteGenericType
+import mois.compiler.core.typeParameterIndex
 
 // Declaration IDs are global to the unit. Field offsets are local to a layout.
 func cfgBuildLayouts(bg: CompilerState): bool {
@@ -100,7 +112,7 @@ func cfgFieldAccess(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int,
     if field < 0 { env.failed = 1; return 0 }
     let fieldType = cfgFieldType(bg, ty, field)
     if cfgValueType(bg, fieldType) == false { env.failed = 1; return 0 }
-    if ty != env.declType && hasInt(bg.privateFields, field) { env.failed = 1; return 0 }
+    if ty != env.declType && containsValue(bg.privateFields, field) { env.failed = 1; return 0 }
     if valueType == 0 {
         cfgAddOp(bg, block, 18, field, fieldType, start)
     } else {
@@ -177,8 +189,8 @@ func cfgMethodTarget(src: int[], bg: CompilerState, ty: int, start: int, length:
 func cfgMethodAllowed(bg: CompilerState, callerType: int, target: int, start: int, userEnd: int): bool {
     if target < 0 || target >= bg.fn_ns.len() { return false }
     if cfgEligibleFunction(bg, target) == false || bg.fn_own[target] < 0 { return false }
-    if hasInt(bg.constructors, target) { return false }
-    if callerType != bg.fn_own[target] + 1 && hasInt(bg.privateMethods, target) { return false }
+    if containsValue(bg.constructors, target) { return false }
+    if callerType != bg.fn_own[target] + 1 && containsValue(bg.privateMethods, target) { return false }
     if start < userEnd && bg.fn_ns[target] >= userEnd { return false }
     var p = 0
     while p < bg.tp_scope.len() {
@@ -250,7 +262,7 @@ func cfgVerifyObject(bg: CompilerState, fi: int, op: TypedCfgOp, stack: int[], o
     let owner = bg.fd_st[field]
     let receiver = stack[depth - 1]
     if genericTypeBase(bg, receiver) != owner || owners[depth - 1] == 0 { return -1 }
-    if bg.fn_own[fi] != owner && hasInt(bg.privateFields, field) { return -1 }
+    if bg.fn_own[fi] != owner && containsValue(bg.privateFields, field) { return -1 }
     if cfgValueType(bg, op.ty) == false || op.ty != cfgFieldType(bg, receiver, field) { return -1 }
     if op.kind == 19 {
         if depth < 2 || cfgSlotMatches(bg, stack, owners, depth - 2, op.ty) == false { return -1 }
@@ -264,7 +276,7 @@ func cfgVerifyObject(bg: CompilerState, fi: int, op: TypedCfgOp, stack: int[], o
 func cfgLayoutSize(layout: TypedObjectLayout): int { return layout.fields.len() }
 func cfgLayoutOwner(layout: TypedObjectLayout): int { return layout.owner }
 func cfgLayoutField(layout: TypedObjectLayout, slot: int): int { return layout.fields[slot] }
-func cfgAppendField(layout: TypedObjectLayout, field: int): unit { layout.fields.push(field) }
+func cfgAppendField(layout: TypedObjectLayout, field: int): void { layout.fields.push(field) }
 
 func cfgResultOwnership(bg: CompilerState, ty: int): int {
     if cfgReferenceType(bg, ty) { return 1 }
@@ -281,7 +293,7 @@ func cfgDynamicMethod(bg: CompilerState, target: int): bool {
     if target < 0 || target >= bg.fn_ns.len() { return false }
     if cfgContractType(bg, cfgReceiver(bg, target)) == false { return false }
     if bg.fn_async[target] != 0 || bg.fn_pulsar[target] != 0 { return false }
-    if hasInt(bg.tp_scope, 0 - target - 1) { return false }
+    if containsValue(bg.tp_scope, 0 - target - 1) { return false }
     return cfgScalarType(bg.fn_return_ty[target])
 }
 
@@ -358,7 +370,7 @@ func cfgVerifyReference(src: int[], bg: CompilerState, op: TypedCfgOp, stack: in
 // instantiation. Only exact type identity permits this transfer.
 func cfgParameterAllowed(bg: CompilerState, fi: int, ty: int): bool {
     if cfgValueType(bg, ty) { return true }
-    return hasInt(bg.constructors, fi) && typeParameterIndex(bg, bg.fn_own[fi], ty) >= 0
+    return containsValue(bg.constructors, fi) && typeParameterIndex(bg, bg.fn_own[fi], ty) >= 0
 }
 
 func cfgTransfer(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, lhs: int, rhs: int): bool {
@@ -390,7 +402,7 @@ func cfgTransfer(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, lh
 }
 
 func cfgVerifyTransfer(bg: CompilerState, fi: int, op: TypedCfgOp): bool {
-    if hasInt(bg.constructors, fi) == false || cfgReceiver(bg, fi) == 0 { return false }
+    if containsValue(bg.constructors, fi) == false || cfgReceiver(bg, fi) == 0 { return false }
     if op.sourceSlot < 1 || op.sourceSlot >= bg.fn_ar[fi] { return false }
     if op.operand < 0 || op.operand >= bg.fd_ty.len() { return false }
     if bg.fd_st[op.operand] != bg.fn_own[fi] || bg.fd_ty[op.operand] != op.ty { return false }

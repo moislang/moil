@@ -1,6 +1,6 @@
 package demo
 
-import demo.left
-import demo.right
+import demo.left.leftCaller
+import demo.right.rightCaller
 
 func main(): int { return leftCaller() + rightCaller() }

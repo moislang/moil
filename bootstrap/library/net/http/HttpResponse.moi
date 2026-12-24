@@ -6,7 +6,7 @@ class HttpResponse {
     var responseHeaders: HttpHeaders
     var responseBody: HttpBody
 
-    public method initialize(status: HttpStatus, headers: HttpHeaders, body: HttpBody): unit {
+    public method initialize(status: HttpStatus, headers: HttpHeaders, body: HttpBody): void {
         responseStatus = status
         responseHeaders = headers
         responseBody = body

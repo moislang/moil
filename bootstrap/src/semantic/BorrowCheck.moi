@@ -5,6 +5,28 @@ import mois.compiler.frontend
 // This pass runs before emission, but phase isolation requires moving those
 // helpers into a shared semantic type module.
 import mois.compiler.codegen
+import mois.compiler.codegen.binaryExprType
+import mois.compiler.codegen.exprStart
+import mois.compiler.codegen.fieldTypeAt
+import mois.compiler.codegen.scopeFindMethod
+import mois.compiler.codegen.sourceLine
+import mois.compiler.core.analysisDependentError
+import mois.compiler.core.analysisErrorType
+import mois.compiler.core.arrayOf
+import mois.compiler.core.callResultType
+import mois.compiler.core.clearAnalysisError
+import mois.compiler.core.elementType
+import mois.compiler.core.findFunc
+import mois.compiler.core.findStruct
+import mois.compiler.core.genericTypeBase
+import mois.compiler.core.integerLiteralType
+import mois.compiler.core.isArrayType
+import mois.compiler.core.isBoolType
+import mois.compiler.core.isWord
+import mois.compiler.core.recordAnalysisError
+import mois.compiler.core.spanEq
+import mois.compiler.core.tokenStart
+import mois.compiler.frontend.pointerReceiver
 
 // Frontend borrow checker (SPEC-0002, slices B1 and B2). A separate pass
 // after parsing and before emission; the emitters are not changed.
@@ -59,7 +81,7 @@ func joinMoveState(a: int, b: int): int {
     return 2
 }
 
-func borrowFail(src: int[], cx: CompilerContext, phase: int, start: int): unit {
+func borrowFail(src: int[], cx: CompilerContext, phase: int, start: int): void {
     if cx.failed != 0 { return }
     cx.failed = 1
     cx.error_phase = phase
@@ -70,7 +92,7 @@ func borrowFail(src: int[], cx: CompilerContext, phase: int, start: int): unit {
 
 // snl v0.3.0 cannot lower `xs[i] = ...`, so slots are rewritten by
 // copying into a new array, the way setLocalTy shadows a type.
-func borrowPush(frame: BorrowLocals, ns: int, nl: int, ty: int): unit {
+func borrowPush(frame: BorrowLocals, ns: int, nl: int, ty: int): void {
     if frame.n == frame.ns.len() {
         frame.ns.push(ns)
         frame.nl.push(nl)
@@ -102,7 +124,7 @@ func borrowPush(frame: BorrowLocals, ns: int, nl: int, ty: int): unit {
     frame.n = frame.n + 1
 }
 
-func borrowSetState(frame: BorrowLocals, idx: int, state: int): unit {
+func borrowSetState(frame: BorrowLocals, idx: int, state: int): void {
     var sts: int[] = []
     var i = 0
     while i < frame.n {
@@ -116,7 +138,7 @@ func borrowSetState(frame: BorrowLocals, idx: int, state: int): unit {
     frame.st = sts
 }
 
-func borrowSetType(frame: BorrowLocals, idx: int, ty: int): unit {
+func borrowSetType(frame: BorrowLocals, idx: int, ty: int): void {
     var tys: int[] = []
     var i = 0
     while i < frame.n {
@@ -149,7 +171,7 @@ func borrowSnapshot(frame: BorrowLocals): int[] {
     return out
 }
 
-func borrowRestore(frame: BorrowLocals, saved: int[], n: int): unit {
+func borrowRestore(frame: BorrowLocals, saved: int[], n: int): void {
     var sts: int[] = []
     var i = 0
     while i < n {
@@ -162,7 +184,7 @@ func borrowRestore(frame: BorrowLocals, saved: int[], n: int): unit {
     frame.n = n
 }
 
-func borrowJoinInto(frame: BorrowLocals, first: int[], second: int[], n: int): unit {
+func borrowJoinInto(frame: BorrowLocals, first: int[], second: int[], n: int): void {
     var sts: int[] = []
     var i = 0
     while i < n {
@@ -215,7 +237,7 @@ func arrayLiteralType(src: int[], bg: CompilerState, cx: CompilerContext, frame:
     return arrayOf(elem)
 }
 
-func loanFailure(src: int[], bg: CompilerState, cx: CompilerContext, name: int): unit {
+func loanFailure(src: int[], bg: CompilerState, cx: CompilerContext, name: int): void {
     borrowFail(src, cx, 37, bg.na[name])
     cx.error_end = bg.na[name] + bg.nb[name]
 }
@@ -228,7 +250,7 @@ func conflictsWithLoan(frame: BorrowLocals, loan: PointerLoan, slot: int, access
     return loan.slot == slot && access < 2
 }
 
-func checkLoanAccess(src: int[], bg: CompilerState, cx: CompilerContext, frame: BorrowLocals, nd: int, slot: int, access: int): unit {
+func checkLoanAccess(src: int[], bg: CompilerState, cx: CompilerContext, frame: BorrowLocals, nd: int, slot: int, access: int): void {
     var index = 0
     while index < frame.loans.len() {
         if conflictsWithLoan(frame, frame.loans[index], slot, access) {
@@ -305,7 +327,7 @@ func exclusiveArgument(src: int[], bg: CompilerState, frame: BorrowLocals, nd: i
 
 // Arguments are stored in reverse source order. Check them in evaluation
 // order so that a second occurrence observes the first transfer.
-func borrowArguments(src: int[], bg: CompilerState, cx: CompilerContext, frame: BorrowLocals, head: int, swapping: bool): unit {
+func borrowArguments(src: int[], bg: CompilerState, cx: CompilerContext, frame: BorrowLocals, head: int, swapping: bool): void {
     if head < 0 || cx.failed != 0 { return }
     borrowArguments(src, bg, cx, frame, bg.nc[head], swapping)
     if cx.failed != 0 { return }
@@ -449,7 +471,7 @@ func borrowExpr(src: int[], bg: CompilerState, cx: CompilerContext, frame: Borro
     return 0
 }
 
-func borrowAssign(src: int[], bg: CompilerState, cx: CompilerContext, frame: BorrowLocals, lhs: int, rhs: int): unit {
+func borrowAssign(src: int[], bg: CompilerState, cx: CompilerContext, frame: BorrowLocals, lhs: int, rhs: int): void {
     if cx.failed != 0 { return }
     if lhs < 0 {
         borrowExpr(src, bg, cx, frame, rhs, 0)
@@ -481,7 +503,7 @@ func borrowAssign(src: int[], bg: CompilerState, cx: CompilerContext, frame: Bor
     borrowExpr(src, bg, cx, frame, lhs, 0)
 }
 
-func borrowWalkCons(src: int[], bg: CompilerState, cx: CompilerContext, frame: BorrowLocals, head: int, asStmt: int): unit {
+func borrowWalkCons(src: int[], bg: CompilerState, cx: CompilerContext, frame: BorrowLocals, head: int, asStmt: int): void {
     if cx.failed != 0 { return }
     if head < 0 { return }
     // Cons lists are prepended, so the first source item is at the end of
@@ -511,7 +533,7 @@ func borrowWalkCons(src: int[], bg: CompilerState, cx: CompilerContext, frame: B
     }
 }
 
-func borrowStmt(src: int[], bg: CompilerState, cx: CompilerContext, frame: BorrowLocals, nd: int): unit {
+func borrowStmt(src: int[], bg: CompilerState, cx: CompilerContext, frame: BorrowLocals, nd: int): void {
     if cx.failed != 0 { return }
     if nd < 0 { return }
     let k = bg.nk[nd]
@@ -619,7 +641,7 @@ func borrowStmt(src: int[], bg: CompilerState, cx: CompilerContext, frame: Borro
     }
 }
 
-func borrowCheckFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): unit {
+func borrowCheckFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): void {
     var frame = BorrowLocals { loans: [], initializer: -1, binding: -1, ns: [], nl: [], ty: [], st: [], n: 0 }
     if bg.fn_own[fi] >= 0 && bg.fn_static[fi] == 0 {
         borrowPush(frame, 0, 0, bg.fn_own[fi] + 1)

@@ -1,26 +1,61 @@
 package example
 
+import moilang.library.core.Error
 import moilang.library.core.Result
 import moilang.library.core.Success
 import moilang.library.core.Failure
 import moilang.library.encoding.HexError
 
 func load(value: int): Result<int, HexError> {
-    if value < 0 { return Failure<int, HexError>(HexError(1, 0, "invalid value")) }
-    return Success<int, HexError>(value)
+    if value < 0 { return Failure<void, HexError>(HexError(1, 0, "invalid value")) }
+    return Success<int, void>(value)
 }
 
 func propagated(value: int): Result<int, HexError> {
     let user = load(value)!
-    return Success<int, HexError>(user)
+    return Success<int, void>(user)
 }
 
+func validate(ok: bool): Result<void, HexError> {
+    if ok { return Success<void, void>() }
+    return Failure(HexError(42, 0, "failed"))
+}
+
+func asNumber(ok: bool): Result<int, HexError> {
+    validate(ok)!
+    return Success<int, void>(7)
+}
+
+func asError(): Result<void, Error> {
+    return Failure(HexError(42, 0, "failed"))
+}
+
+func infallible(): Result<int, void> {
+    let success: Success<int, void> = Success(42)
+    return success
+}
+
+func answer(): int { return infallible()! }
+
 func main(): int {
+    if answer() != 42 { return 8 }
     let value = propagated(42)!
     let failureCode = match load(-1) {
         Success(success) -> 0,
         Failure(error) -> error.code()
     }
     if value != 42 || failureCode != 1 { return 1 }
+    if validate(true).isSuccess() == false { return 2 }
+    let code = match validate(false) {
+        Success(_) -> 0,
+        Failure(reason) -> reason.code()
+    }
+    if code != 42 || asNumber(true).valueOr(0) != 7 { return 3 }
+    let failed = asNumber(false)
+    if failed.isSuccess() || failed.valueOr(99) != 99 { return 4 }
+    if failed.errorOr(HexError(0, 0, "")).code() != 42 { return 5 }
+    if asError().errorOr(HexError(0, 0, "")).code() != 42 { return 6 }
+    let onlyError: Failure<void, HexError> = Failure(HexError(42, 0, "failed"))
+    if onlyError.reason().message() != "failed" { return 7 }
     return 42
 }

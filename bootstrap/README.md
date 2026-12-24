@@ -55,21 +55,14 @@ live blocks at exit (`MOIS_MEMORY_REPORT=1`), constant peak memory in a loop
 and the rejection of strong cycles. Unsupported opcodes fail with
 `unsupported opcode for native backend: N`.
 
-`library/` groups Mois code by domain: `algorithms/search`,
-`algorithms/sorting`, and the collection aggregates under `collections/`
-(`array`, `heap`, `tree`, `map`). `BinaryTree` owns its node arena and
-`IntMap` owns its entry and bucket storage; their entity types keep their
-behavior behind instance methods. `make bootstrap-library`
-runs each fixture on `moil run-snbc`, on the Mois executor and natively.
-The library exposes instance APIs (ADR-0007, SPEC-0001), so
-`make bootstrap-library-root` also builds the root-compatible fixtures with `moil build` and
-compares that executable with `moil run-snbc`, the Mois executor and the
-expected output in `fixtures/expected/` (stdout and exit status captured
-before the migration); it needs no native toolchain. Those modules are also
-copied into the first-stage project: `make bootstrap-build` runs `moil build`
-on `build/bootstrap/root-project/`, staged from `src/*.moi` plus the modules
-in `LIBRARY_ROOT_SOURCES`, preserving each package folder, because `moil` v0.3.0 builds one project directory
-and lowers every module it sees.
+`library/` groups generic [collections and algorithms](../docs/architecture/library-domains.md#generic-collections-and-algorithms)
+by domain. The same modules serve integer, string and user-defined element
+types. `make bootstrap-library-root` compares project execution and saved
+MlBC images with the original stdout and exit statuses in `fixtures/expected/`.
+`make bootstrap-library` adds native execution and checks for live allocations.
+The predecessor cannot compile these generic modules. `make bootstrap-build`
+stages its supported source subset in `build/bootstrap/root-project/` and
+the self-hosted compiler resolves the full library through project imports.
 
 Run `make bootstrap-smoke` to compile and execute the small program in
 `fixtures/Hello.moi` through the generated SnBC image.

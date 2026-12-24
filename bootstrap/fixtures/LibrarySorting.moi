@@ -1,12 +1,10 @@
 package bootstrap.fixture
 
 import moilang.library.io.Console
+import moilang.library.algorithms.sorting.Sorting
 
-// Sorting: merge sort with duplicates and negatives, plus empty and single
-// arrays; the input stays unchanged. `Sorting` is an instance API, so
-// `moil build` v0.3.0 also builds this fixture (`make bootstrap-library-root`).
 func main(): int {
-    let sorting = Sorting()
+    let sorting = Sorting<int>((a: int, b: int) -> a < b)
     let input = [5, -3, 9, 0, 5, 12, -8, 1]
     let output = sorting.sorted(input)
     var index = 0

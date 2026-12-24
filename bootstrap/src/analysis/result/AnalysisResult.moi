@@ -1,15 +1,7 @@
 package mois.compiler.analysis.result
 import mois.compiler.core
-
-func emptyIntArray(): int[] {
-    var values: int[] = []
-    return values
-}
-
-func emptyStringArray(): string[] {
-    var values: string[] = []
-    return values
-}
+import mois.compiler.core.emptyArray
+import mois.compiler.core.sourceSpanText
 
 // Versioned, data-only result returned by the public frontend analysis API.
 // Token kinds follow CompilerState's documented token table in Unit.moi.
@@ -50,19 +42,19 @@ class AnalysisResult {
     public var relatedStarts: int[]
     public var relatedEnds: int[]
 
-    public method reset(): unit {
+    public method reset(): void {
         status = 0
         maxDiagnostics = 100
-        tokenKinds = emptyIntArray()
-        tokenStarts = emptyIntArray()
-        tokenLengths = emptyIntArray()
-        tokenLines = emptyIntArray()
-        symbolKinds = emptyIntArray()
-        symbolPaths = emptyStringArray()
-        symbolStarts = emptyIntArray()
-        symbolLengths = emptyIntArray()
-        symbolOwners = emptyIntArray()
-        symbolArities = emptyIntArray()
+        tokenKinds = emptyArray<int>()
+        tokenStarts = emptyArray<int>()
+        tokenLengths = emptyArray<int>()
+        tokenLines = emptyArray<int>()
+        symbolKinds = emptyArray<int>()
+        symbolPaths = emptyArray<string>()
+        symbolStarts = emptyArray<int>()
+        symbolLengths = emptyArray<int>()
+        symbolOwners = emptyArray<int>()
+        symbolArities = emptyArray<int>()
         let tree = AnalysisSyntax()
         tree.reset()
         syntax = tree
@@ -72,23 +64,23 @@ class AnalysisResult {
         let typeGraph = AnalysisTypes()
         typeGraph.reset()
         types = typeGraph
-        symbolIdentityBytes = emptyIntArray()
-        symbolIdentityStarts = emptyIntArray()
-        symbolIdentityLengths = emptyIntArray()
-        diagnosticCodes = emptyIntArray()
-        diagnosticMessages = emptyStringArray()
-        diagnosticSeverities = emptyIntArray()
-        diagnosticStarts = emptyIntArray()
-        diagnosticEnds = emptyIntArray()
-        diagnosticLines = emptyIntArray()
-        relatedDiagnosticIndexes = emptyIntArray()
-        relatedMessages = emptyStringArray()
-        relatedStarts = emptyIntArray()
-        relatedEnds = emptyIntArray()
+        symbolIdentityBytes = emptyArray<int>()
+        symbolIdentityStarts = emptyArray<int>()
+        symbolIdentityLengths = emptyArray<int>()
+        diagnosticCodes = emptyArray<int>()
+        diagnosticMessages = emptyArray<string>()
+        diagnosticSeverities = emptyArray<int>()
+        diagnosticStarts = emptyArray<int>()
+        diagnosticEnds = emptyArray<int>()
+        diagnosticLines = emptyArray<int>()
+        relatedDiagnosticIndexes = emptyArray<int>()
+        relatedMessages = emptyArray<string>()
+        relatedStarts = emptyArray<int>()
+        relatedEnds = emptyArray<int>()
     }
 
-    public method setSymbolPath(path: string): unit {
-        symbolPaths = emptyStringArray()
+    public method setSymbolPath(path: string): void {
+        symbolPaths = emptyArray<string>()
         var index = 0
         while index < symbolKinds.len() {
             symbolPaths.push(path)
@@ -96,7 +88,7 @@ class AnalysisResult {
         }
     }
 
-    public method capture(source: int[], bg: CompilerState, cx: CompilerContext, lexerCursor: LexerCursor, failure: int): unit {
+    public method capture(source: int[], bg: CompilerState, cx: CompilerContext, lexerCursor: LexerCursor, failure: int): void {
         let requestedLimit = maxDiagnostics
         reset()
         maxDiagnostics = requestedLimit
@@ -230,7 +222,11 @@ class AnalysisResult {
         while index < bg.warningCodes.len() {
             if diagnosticCodes.len() < maxDiagnostics {
                 diagnosticCodes.push(8000 + bg.warningCodes[index])
-                diagnosticMessages.push("comparison between different types")
+                if bg.warningCodes[index] == 2 { diagnosticMessages.push("Pulsar accesses an external file. Coordinate access across tasks") }
+                else if bg.warningCodes[index] == 3 { diagnosticMessages.push("Pulsar mutates an isolated argument. Return the value or send a message") }
+                else if bg.warningCodes[index] == 5 { diagnosticMessages.push("Pulsar launched inside a loop. Bound outstanding work") }
+                else if bg.warningCodes[index] == 4 { diagnosticMessages.push("discarded Pulsar result. Use join()") }
+                else { diagnosticMessages.push("comparison between different types") }
                 diagnosticSeverities.push(2)
                 diagnosticStarts.push(lineStart(bg, bg.warningLines[index]))
                 diagnosticEnds.push(lineEnd(bg, bg.warningLines[index]))
@@ -312,7 +308,7 @@ class AnalysisResult {
         return start
     }
 
-    private method orderDiagnostics(): unit {
+    private method orderDiagnostics(): void {
         var index = 1
         while index < diagnosticCodes.len() {
             var at = index
@@ -341,7 +337,7 @@ class AnalysisResult {
         }
     }
 
-    private method addSymbolIdentity(source: int[], kind: int, ownerStart: int, ownerLength: int, nameStart: int, nameLength: int, arity: int): unit {
+    private method addSymbolIdentity(source: int[], kind: int, ownerStart: int, ownerLength: int, nameStart: int, nameLength: int, arity: int): void {
         let start = symbolIdentityBytes.len()
         symbolIdentityBytes.push(kind)
         var index = 0
@@ -389,7 +385,7 @@ class AnalysisResult {
         return -1
     }
 
-    private method addFailure(source: int[], bg: CompilerState, cx: CompilerContext): unit {
+    private method addFailure(source: int[], bg: CompilerState, cx: CompilerContext): void {
         if diagnosticCodes.len() >= maxDiagnostics { return }
         var code = 3001
         if cx.error_phase == 1 { code = 1001 }
@@ -441,6 +437,11 @@ class AnalysisResult {
         if cx.error_phase == 56 { code = 4040 }
         if cx.error_phase == 57 { code = 4041 }
         if cx.error_phase == 58 { code = 4042 }
+        if cx.error_phase == 59 { code = 4043 }
+        if cx.error_phase == 60 { code = 5008 }
+        if cx.error_phase == 61 { code = 5006 }
+        if cx.error_phase == 62 { code = 4044 }
+        if cx.error_phase == 63 { code = 4045 }
         var start = cx.error_start
         var end = cx.error_end
         var line = cx.error_line
@@ -498,6 +499,11 @@ class AnalysisResult {
 
     private method errorMessage(code: int): string {
         if code == 4041 { return "non-exhaustive match on Result; handle Success and Failure or add a catch-all" }
+        if code == 4044 { return "invalid Macro arguments, target or duplicate declaration" }
+        if code == 4045 { return "missing or incompatible codec, field or constructor" }
+        if code == 5006 { return "conflicting Pulsar accesses to the same file. Join before reusing it" }
+        if code == 5008 { return "invalid Pulsar configuration or unsupported execution target" }
+        if code == 4043 { return "compiler-only operation. Use a public moilang.library API" }
         if code == 4042 { return "Result patterns must use Success(value) or Failure(error)" }
         if code == 4025 { return "missing import moilang.library.io.Console for console I/O" }
         if code == 4026 { return "missing import moilang.library.runtime.Runtime for Runtime" }

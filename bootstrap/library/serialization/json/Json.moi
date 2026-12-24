@@ -1,0 +1,36 @@
+package moilang.library.serialization.json
+import moilang.library.serialization.Codec
+import moilang.library.serialization.EncodingError
+import moilang.library.serialization.DecodingError
+import moilang.library.serialization.json.JsonWriter
+import moilang.library.serialization.json.JsonInput
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+
+class Json {
+    public static method encode<T>(value: T): Result<int[], EncodingError> {
+        let writer = JsonWriter()
+        writer.initialize()
+        Codec.write(writer, value)
+        if writer.isValid() == false { return Failure<void, EncodingError>(EncodingError(0, "invalid or excessive JSON output")) }
+        return Success<int[], void>(writer.bytes())
+    }
+
+    public static method toString<T>(value: T): Result<string, EncodingError> {
+        let output = Json.encode(value)!
+        return Success<string, void>(bytesText(output))
+    }
+
+    public static method decode<T>(data: int[]): Result<T, DecodingError> {
+        let input = JsonInput(data)
+        if input.canBuild() == false { return Failure<void, DecodingError>(input.error()) }
+        let decoded = Codec.read<T>(input)
+        if input.canBuild() == false { return Failure<void, DecodingError>(input.error()) }
+        return Success<T, void>(decoded)
+    }
+
+    public static method from<T>(text: string): Result<T, DecodingError> {
+        return Json.decode<T>(textBytes(text))
+    }
+}

@@ -1,0 +1,31 @@
+package moilang.library.concurrency.sync
+
+class LockState<T> {
+    private var owner: int
+    private var value: T
+    public constructor(initial: T) {
+        owner = -1
+        value = vmSnapshot(initial)
+        vmShare(this)
+    }
+    public method acquire(wait: bool): bool {
+        while owner != -1 {
+            if wait == false { return false }
+            vmPause()
+        }
+        owner = vmCurrent()
+        return true
+    }
+    public method release(): void {
+        if owner == vmCurrent() { owner = -1; vmProgress() }
+    }
+    public method get(): T {
+        vmRequire(owner == vmCurrent())
+        return vmSnapshot(value)
+    }
+    public method set(next: T): bool {
+        if owner != vmCurrent() { return false }
+        value = vmSnapshot(next)
+        return true
+    }
+}

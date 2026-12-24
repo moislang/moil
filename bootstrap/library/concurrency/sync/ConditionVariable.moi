@@ -1,0 +1,28 @@
+package moilang.library.concurrency.sync
+import moilang.library.concurrency.sync.MutexGuard
+
+class ConditionVariable<T> {
+    private var generation: int = 0
+    private var waiting: int = 0
+    private var tickets: int = 0
+    public constructor() { vmShare(this) }
+    public method waitWhile(guard: MutexGuard<T>, predicate: func(T) -> bool): void {
+        while guard.isLocked() && predicate(guard.get()) {
+            let before = generation
+            waiting = waiting + 1
+            guard.release()
+            while before == generation && tickets == 0 { vmPause() }
+            if before == generation { tickets = tickets - 1 }
+            waiting = waiting - 1
+            guard.reacquire()
+        }
+    }
+    public method notifyOne(): void {
+        if tickets < waiting { tickets = tickets + 1; vmProgress() }
+    }
+    public method notifyAll(): void {
+        generation = generation + 1
+        tickets = 0
+        vmProgress()
+    }
+}

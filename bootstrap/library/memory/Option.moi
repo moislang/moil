@@ -14,7 +14,7 @@ class Option<T> {
         if cleanup.len() > 0 { cleanup.pop() }
         return values.pop()
     }
-    public method release(): unit {
+    public method release(): void {
         if cleanup.len() > 0 {
             let owned: Releasable = cleanup.pop()
             owned.release()

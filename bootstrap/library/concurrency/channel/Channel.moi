@@ -1,0 +1,13 @@
+package moilang.library.concurrency.channel
+import moilang.library.concurrency.channel.ChannelState
+import moilang.library.concurrency.channel.Sender
+import moilang.library.concurrency.channel.Receiver
+
+class Channel<T> {
+    private var state: ChannelState<T>
+    public constructor(capacity: int) { state = ChannelState<T>(capacity) }
+    public method sender(): Sender<T> { return Sender<T>(state) }
+    public method receiver(): Receiver<T> { return Receiver<T>(state) }
+    public method close(): void { this.state.close() }
+    public method isClosed(): bool { return this.state.isClosed() }
+}

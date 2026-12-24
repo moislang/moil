@@ -1,0 +1,14 @@
+package moilang.library.concurrency.sync
+import moilang.library.concurrency.sync.MutexGuard
+import moilang.library.concurrency.sync.LockState
+
+class Mutex<T> {
+    private var state: LockState<T>
+    public constructor(initial: T) { state = LockState<T>(initial) }
+    public method lock(): MutexGuard<T> { return MutexGuard<T>(state, true) }
+    public method tryLock(): MutexGuard<T> { return MutexGuard<T>(state, false) }
+    public method update(transform: func(T) -> T): void {
+        let guard = lock()
+        guard.set(transform(guard.get()))
+    }
+}

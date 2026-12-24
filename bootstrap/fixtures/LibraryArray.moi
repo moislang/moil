@@ -1,0 +1,37 @@
+package bootstrap.fixture
+
+import moilang.library.io.Console
+import moilang.library.collections.array.Array
+
+func main(): int {
+    let numbers = Array<int>()
+    Console.printline(numbers.isEmpty())
+    Console.printline(numbers.removeLast(-1))
+    Console.printline(numbers.at(0, -2))
+    Console.printline(numbers.put(0, 5))
+    numbers.append(4)
+    numbers.append(9)
+    numbers.append(2)
+    Console.printline(numbers.count())
+    Console.printline(numbers.at(1, -1))
+    Console.printline(numbers.at(3, -1))
+    Console.printline(numbers.at(-1, -1))
+    Console.printline(numbers.put(3, 1))
+    Console.printline(numbers.put(0, 7))
+    numbers.swap(0, 2)
+    Console.printline(numbers.at(0, -1))
+    Console.printline(numbers.removeLast(-1))
+    Console.printline(numbers.count())
+    numbers.append(11)
+    numbers.append(13)
+    let copy = numbers.snapshot()
+    var index = 0
+    while index < copy.len() {
+        Console.print(copy[index])
+        Console.print(" ")
+        index = index + 1
+    }
+    Console.printline("")
+    Console.printline(numbers.isEmpty())
+    return numbers.count() * 10 + numbers.at(3, -1)
+}

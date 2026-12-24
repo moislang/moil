@@ -1,0 +1,18 @@
+package example
+import moilang.library.concurrency.pulsar.Pulsar
+
+pulsar func calculate(x: int): int { return x * 2 }
+
+pulsar func nested(x: int): int {
+    let child = calculate(x)
+    return child.join().valueOr(0)
+}
+
+func main(): int {
+    let first = nested(10)
+    let second = calculate(11)
+    if first.tryJoin().isSuccess() { return 1 }
+    let total = first.join().valueOr(0) + second.join().valueOr(0)
+    if second.tryJoin().isSuccess() { return 2 }
+    return total
+}

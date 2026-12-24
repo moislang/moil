@@ -72,7 +72,7 @@ func emptyProjectExports(): ProjectExports {
 // the package that its folder implies. Folders that start with `.` and
 // folders with their own moislang.properties (nested projects) are skipped.
 class ProjectIndexer {
-    public method listProject(model: Project, text: ProjectText, report: ProjectReport): unit {
+    public method listProject(model: Project, text: ProjectText, report: ProjectReport): void {
         let exports = emptyProjectExports()
         var root = 0
         while root < model.rootCount() {
@@ -105,7 +105,7 @@ class ProjectIndexer {
         }
     }
 
-    private method walk(name: int[], folder: int[], valid: bool, text: ProjectText, report: ProjectReport, exports: ProjectExports): unit {
+    private method walk(name: int[], folder: int[], valid: bool, text: ProjectText, report: ProjectReport, exports: ProjectExports): void {
         let entries = text.listing(folder)
         if entries[0] == 2 {
             report.fail(6010, folder, 0, 0, 0)
@@ -150,7 +150,7 @@ class ProjectIndexer {
         }
     }
 
-    private method checkFile(name: int[], path: int[], text: ProjectText, report: ProjectReport): unit {
+    private method checkFile(name: int[], path: int[], text: ProjectText, report: ProjectReport): void {
         let source = text.readFile(path)
         var starts: int[] = []
         var counts: int[] = []
@@ -181,7 +181,7 @@ class ProjectIndexer {
         return exports
     }
 
-    public method printExports(exports: ProjectExports, text: ProjectText): unit {
+    public method printExports(exports: ProjectExports, text: ProjectText): void {
         let listing = ProjectListing()
         let order = listing.sortedOrder(exports.pool, exports.qualifiedStart, exports.qualifiedCount, text)
         var position = 0
@@ -195,7 +195,7 @@ class ProjectIndexer {
         }
     }
 
-    private method collectFileExports(name: int[], path: int[], text: ProjectText, report: ProjectReport, exports: ProjectExports): unit {
+    private method collectFileExports(name: int[], path: int[], text: ProjectText, report: ProjectReport, exports: ProjectExports): void {
         let source = text.readFile(path)
         var starts: int[] = []
         var counts: int[] = []

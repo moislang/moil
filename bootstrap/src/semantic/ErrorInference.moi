@@ -2,6 +2,19 @@ package mois.compiler.semantic
 import mois.compiler.core
 import mois.compiler.frontend
 import mois.compiler.codegen
+import mois.compiler.codegen.errorResultType
+import mois.compiler.codegen.scopeFindMethod
+import mois.compiler.codegen.sourceLine
+import mois.compiler.core.callResultType
+import mois.compiler.core.emptyArray
+import mois.compiler.core.fail
+import mois.compiler.core.findFunc
+import mois.compiler.core.findStruct
+import mois.compiler.core.genericTypeBase
+import mois.compiler.core.implementsContract
+import mois.compiler.core.isWord
+import mois.compiler.core.spanEq
+import mois.compiler.core.tokenStart
 
 func errorEffectHas(bg: CompilerState, functionIndex: int, errorType: int): bool {
     var index = 0
@@ -72,7 +85,7 @@ func errorEffectCallTarget(src: int[], bg: CompilerState, functionIndex: int, ca
     return -1
 }
 
-func errorEffectAddEdge(bg: CompilerState, caller: int, callee: int): unit {
+func errorEffectAddEdge(bg: CompilerState, caller: int, callee: int): void {
     if caller < 0 || callee < 0 { return }
     var index = 0
     while index < bg.errorCallFrom.len() {
@@ -83,7 +96,7 @@ func errorEffectAddEdge(bg: CompilerState, caller: int, callee: int): unit {
     bg.errorCallTo.push(callee)
 }
 
-func errorEffectAddCallTargets(src: int[], bg: CompilerState, caller: int, target: int): unit {
+func errorEffectAddCallTargets(src: int[], bg: CompilerState, caller: int, target: int): void {
     if target < 0 || target >= bg.fn_own.len() { return }
     let owner = bg.fn_own[target]
     if owner < 0 || owner >= bg.st_kind.len() || (bg.st_kind[owner] != 2 && bg.st_kind[owner] != 4) {
@@ -115,10 +128,10 @@ func errorEffectAddCallTargets(src: int[], bg: CompilerState, caller: int, targe
 // postfix propagation. Call edges are then closed transitively, including
 // mutually recursive methods.
 func inferFunctionErrorEffects(src: int[], bg: CompilerState, cx: CompilerContext): int {
-    bg.errorEffectFunction = emptyIndices()
-    bg.errorEffectType = emptyIndices()
-    bg.errorCallFrom = emptyIndices()
-    bg.errorCallTo = emptyIndices()
+    bg.errorEffectFunction = emptyArray<int>()
+    bg.errorEffectType = emptyArray<int>()
+    bg.errorCallFrom = emptyArray<int>()
+    bg.errorCallTo = emptyArray<int>()
     var functionIndex = 0
     while functionIndex < bg.fn_return_ty.len() {
         let declaredError = errorResultType(src, bg, bg.fn_return_ty[functionIndex])
@@ -137,7 +150,7 @@ func inferFunctionErrorEffects(src: int[], bg: CompilerState, cx: CompilerContex
                 errorEffectAddCallTargets(src, bg, caller, target)
                 let resultType = callResultType(bg, target)
                 let errorType = errorResultType(src, bg, resultType)
-                if errorType != 0 {
+                if errorType != 0 && errorType != -4 {
                     if caller != cx.main_idx {
                         let acceptedType = errorResultType(src, bg, bg.fn_return_ty[caller])
                         if acceptedType == 0 || errorTypeCanPropagate(src, bg, acceptedType, errorType) == false {

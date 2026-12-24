@@ -1,0 +1,6 @@
+package moilang.library.serialization
+import moilang.library.serialization.Reader
+
+interface Decoder<T> {
+    method decode(reader: Reader): T;
+}

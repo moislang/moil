@@ -8,7 +8,7 @@ enum Signal {
     Go
 }
 
-func show(signal: Signal): unit {
+func show(signal: Signal): void {
     match signal {
         Stop -> Console.printline("stop")
         Wait -> Console.printline("wait")

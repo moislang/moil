@@ -2,6 +2,8 @@ package mois.compiler.vm
 
 import moilang.library.io.Console
 import mois.compiler.runtime
+import mois.compiler.runtime.invalidUtf8
+import mois.compiler.runtime.taskError
 
 func vmPoolText(vm: VmState, start: int, size: int): string {
     let invalid = invalidUtf8(vm.data, start, size)
@@ -22,7 +24,7 @@ func vmSamePoolBytes(data: int[], left: int, right: int, size: int): bool {
 }
 
 // String constants with the same content share one handle.
-func vmLoadPool(vm: VmState, cursor: ImageCursor): unit {
+func vmLoadPool(vm: VmState, cursor: ImageCursor): void {
     let count = cursor.readU32(vm.data)
     var starts: int[] = []
     var sizes: int[] = []
@@ -48,7 +50,7 @@ func vmLoadPool(vm: VmState, cursor: ImageCursor): unit {
     }
 }
 
-func vmLoadFunctions(vm: VmState, cursor: ImageCursor): unit {
+func vmLoadFunctions(vm: VmState, cursor: ImageCursor): void {
     let count = cursor.readU32(vm.data)
     var index = 0
     while index < count {
@@ -78,10 +80,12 @@ func vmErrorText(failureCode: int): string {
     if failureCode == 11 { return "pop from empty array" }
     if failureCode == 12 { return "method not found for concrete type " }
     if failureCode == 14 { return "division by zero" }
+    if failureCode == 18 { return "invalid concurrency configuration or inactive guard" }
+    if failureCode == 16 { return "Pulsar deadlock: no runnable task" }
     return "invalid SnBC image"
 }
 
-func vmReportError(vm: VmState): unit {
+func vmReportError(vm: VmState): void {
     Console.print("runtime error: ")
     Console.print(vmErrorText(vm.failed))
     if vm.failed == 2 || vm.failed == 4 || vm.failed == 6 || vm.failed == 8 || vm.failed == 12 {
@@ -95,6 +99,7 @@ func vmReportError(vm: VmState): unit {
 // Returns the program's exit status, or 70 on a runtime error.
 public func runImage(data: int[], argumentBase: int): int {
     var vm = VmState {
+        fibers: [], shared: [], failedChildren: [], leases: [], leaseTypes: [], current: 0, progressed: false, paused: 0, active: 0, lastTask: 0,
         data: data, functionFirst: [], functionLength: [], instructionOpcode: [], instructionOperand: [], instructionSecondOperand: [], functionArity: [], functionLocals: [], functionName: [], functionOrder: [],
         poolHandles: [], strings: [], stringSpans: [], stringBytes: [], stack: [], frames: [], arrays: [],
         resumeFunction: 0, resumeBase: 0, resumeFloor: 0, resumeInstruction: 0,
@@ -119,7 +124,7 @@ public func runImage(data: int[], argumentBase: int): int {
         vmPush(vm, 0, 0)
         index = index + 1
     }
-    vmRun(vm, vm.mainIndex)
+    vmSchedule(vm)
     if vm.failed != 0 {
         // Submit the main failure before join so a child cannot report a
         // second diagnostic. The seed has no completion channel.

@@ -1,0 +1,23 @@
+package example
+import moilang.library.concurrency.pulsar.Pulsar
+import moilang.library.concurrency.channel.Channel
+import moilang.library.concurrency.channel.Sender
+
+pulsar func produce(tx: Sender<string>): int {
+    if tx.send("first") == false { return 1 }
+    if tx.send("second") == false { return 2 }
+    return 42
+}
+
+func main(): int {
+    let messages = Channel<string>(0)
+    let tx = messages.sender()
+    let rx = messages.receiver()
+    if tx.trySend("blocked") { return 3 }
+    let worker = produce(tx)
+    tx.release()
+    if rx.receive().valueOr("") != "first" { return 4 }
+    if rx.receive().valueOr("") != "second" { return 5 }
+    if rx.receive().isSuccess() { return 6 }
+    return worker.join().valueOr(0)
+}

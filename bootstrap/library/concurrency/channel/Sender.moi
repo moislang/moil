@@ -1,0 +1,25 @@
+package moilang.library.concurrency.channel
+import moilang.library.concurrency.channel.ChannelState
+import moilang.library.concurrency.channel.ChannelCount
+import moilang.library.memory.contract.Releasable
+
+class Sender<T> {
+    private var state: ChannelState<T>
+    private var released: bool = false
+    private var counter: ChannelCount
+
+    public constructor(shared: ChannelState<T>) {
+        state = shared
+        counter = this.state.attach(true)
+        vmLease(this)
+    }
+
+    public method release(): void {
+        if released == false { released = true; this.counter.drop() }
+    }
+
+    public method send(value: T): bool { return released == false && this.state.offer(value, true) }
+    public method trySend(value: T): bool { return released == false && this.state.offer(value, false) }
+}
+
+impl Releasable for Sender<T> {}

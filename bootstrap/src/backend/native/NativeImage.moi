@@ -37,7 +37,7 @@ class NativeImage {
         return functionOffset
     }
 
-    public method indexPool(): unit {
+    public method indexPool(): void {
         var offset = 16
         var poolIndex = 0
         while poolIndex < poolCount() {
@@ -68,7 +68,7 @@ class NativeImage {
         return result
     }
 
-    private method appendBytes(target: int[], source: int[]): unit {
+    private method appendBytes(target: int[], source: int[]): void {
         var position = 0
         while position < source.len() {
             target.push(source[position])

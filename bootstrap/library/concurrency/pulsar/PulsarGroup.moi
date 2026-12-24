@@ -1,0 +1,54 @@
+package moilang.library.concurrency.pulsar
+import moilang.library.concurrency.pulsar.Pulsar
+import moilang.library.concurrency.pulsar.PulsarError
+import moilang.library.core.Result
+import moilang.library.core.Failure
+
+class PulsarGroup<T> {
+    private var tasks: Pulsar<T>[] = []
+    private var pending: bool[] = []
+    private var remaining: int = 0
+    public constructor() {}
+    public method add(task: Pulsar<T>): void {
+        tasks.push(task)
+        pending.push(true)
+        remaining = remaining + 1
+    }
+    public method count(): int { return tasks.len() }
+    public method pendingCount(): int { return remaining }
+    public method cancelAll(): void {
+        var i = 0
+        while i < tasks.len() {
+            if pending[i] { tasks[i].cancel() }
+            i = i + 1
+        }
+    }
+    public method joinAny(): Result<T, PulsarError> {
+        while remaining > 0 {
+            var i = 0
+            while i < tasks.len() {
+                if pending[i] && tasks[i].isRunning() == false {
+                    pending[i] = false
+                    remaining = remaining - 1
+                    return tasks[i].join()
+                }
+                i = i + 1
+            }
+            vmPause()
+        }
+        return Failure<void, PulsarError>(PulsarError(2))
+    }
+    public method joinAll(): Result<T, PulsarError>[] {
+        var results: Result<T, PulsarError>[] = []
+        var i = 0
+        while i < tasks.len() {
+            if pending[i] {
+                results.push(tasks[i].join())
+                pending[i] = false
+                remaining = remaining - 1
+            }
+            i = i + 1
+        }
+        return results
+    }
+}

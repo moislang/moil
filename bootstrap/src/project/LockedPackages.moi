@@ -2,6 +2,8 @@ package mois.compiler.project
 
 import moilang.library.runtime.Runtime
 import mois.compiler.runtime
+import mois.compiler.runtime.bytesText
+import mois.compiler.runtime.textBytes
 
 // Translate verified mpkg cache entries into compiler roots. Compilation
 // never writes dependency files, downloads packages or executes mpkg.
@@ -10,7 +12,7 @@ class LockedPackages {
         if Runtime.fileExists(path) { return bytesText(readBytes(path)) }
         return ""
     }
-    public method loadLocked(model: Project, directory: int[], text: ProjectText, report: ProjectReport): unit {
+    public method loadLocked(model: Project, directory: int[], text: ProjectText, report: ProjectReport): void {
         if directory.len() == 0 { return }
         let manifest = text.joinPath(directory,textBytes("mod.deps"))
         if text.negate(text.fileExists(manifest)) { return }

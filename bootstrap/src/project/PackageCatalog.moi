@@ -1,5 +1,7 @@
 package mois.compiler.project
 import mois.compiler.runtime
+import mois.compiler.runtime.bytesText
+import mois.compiler.runtime.textBytes
 
 // Adapted from moislang/moil. The resolver has no filesystem or network dependencies.
 class PackageCatalog {

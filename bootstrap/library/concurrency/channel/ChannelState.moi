@@ -1,0 +1,70 @@
+package moilang.library.concurrency.channel
+import moilang.library.concurrency.channel.ChannelCount
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.concurrency.channel.ChannelError
+
+// Only the VM shares this object. Every payload is snapshotted on entry.
+class ChannelState<T> {
+    private var incoming: T[] = []
+    private var outgoing: T[] = []
+    private var limit: int
+    private var closed: bool = false
+    private var readers: int = 0
+    private var producers: ChannelCount
+    private var consumers: ChannelCount
+
+    public constructor(capacity: int) {
+        producers = ChannelCount()
+        consumers = ChannelCount()
+        limit = capacity
+        vmRequire(capacity >= 0)
+        vmShare(this)
+    }
+
+    public method attach(producer: bool): ChannelCount {
+        if isClosed() { close() }
+        if producer { this.producers.retain(); return producers }
+        this.consumers.retain()
+        return consumers
+    }
+
+    public method close(): void {
+        if closed == false { closed = true; vmProgress() }
+    }
+
+    public method isClosed(): bool { return closed || this.producers.ended() || this.consumers.ended() }
+
+    public method offer(value: T, wait: bool): bool {
+        while isClosed() == false {
+            let size = incoming.len() + outgoing.len()
+            if size < limit || (limit == 0 && size < readers) {
+                incoming.push(vmSnapshot(value))
+                vmProgress()
+                return true
+            }
+            if wait == false { return false }
+            vmPause()
+        }
+        return false
+    }
+
+    public method take(wait: bool): Result<T, ChannelError> {
+        if wait && incoming.len() == 0 && outgoing.len() == 0 && isClosed() == false {
+            readers = readers + 1
+            vmProgress()
+            while incoming.len() == 0 && outgoing.len() == 0 && isClosed() == false { vmPause() }
+            readers = readers - 1
+        }
+        if outgoing.len() == 0 {
+            while incoming.len() > 0 { outgoing.push(incoming.pop()) }
+        }
+        if outgoing.len() > 0 {
+            vmProgress()
+            return Success<T, void>(outgoing.pop())
+        }
+        if isClosed() { return Failure<void, ChannelError>(ChannelError(2)) }
+        return Failure<void, ChannelError>(ChannelError(1))
+    }
+}

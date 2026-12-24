@@ -50,12 +50,12 @@ func main(): int {
     let hashes = HashSet<int>((key: int) -> key % 2)
     if hashes.add(-3) == false || hashes.add(-1) == false || hashes.add(-3) { return 34 }
     if hashes.remove(-3) == false || hashes.contains(-1) == false || hashes.count() != 1 { return 35 }
-    let heap = MinHeap<string>()
+    let heap = MinHeap<int, string>((a: int, b: int) -> a < b)
     heap.insert(4, "later")
     heap.insert(2, "first")
     heap.insert(3, "next")
     if heap.removeMinimum("") != "first" || heap.removeMinimum("") != "next" { return 8 }
-    let tree = Tree<string>()
+    let tree = Tree<int, string>((a: int, b: int) -> a < b)
     tree.put(2, "two")
     tree.put(1, "one")
     tree.put(3, "three")

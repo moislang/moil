@@ -21,8 +21,8 @@ class Region<T> {
         }
         return true
     }
-    public method reset(): unit { restore(0) }
-    public method release(): unit { reset() }
+    public method reset(): void { restore(0) }
+    public method release(): void { reset() }
 }
 
 impl Releasable for Region<T> {}

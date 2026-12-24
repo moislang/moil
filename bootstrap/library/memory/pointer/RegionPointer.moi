@@ -17,11 +17,11 @@ class RegionPointer<T> {
         slot.push(value)
         return value
     }
-    public method write(next: T): unit {
+    public method write(next: T): void {
         slot.pop()
         slot.push(next)
     }
-    public method release(): unit {
+    public method release(): void {
         if slot.len() == 1 { slot.pop() }
     }
 }

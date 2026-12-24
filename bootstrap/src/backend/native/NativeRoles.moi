@@ -26,7 +26,7 @@ class NativeRoles {
         }
     }
 
-    public method addName(names: int[], bytes: int[]): unit {
+    public method addName(names: int[], bytes: int[]): void {
         var index = 0
         while index < bytes.len() {
             names.push(bytes[index])

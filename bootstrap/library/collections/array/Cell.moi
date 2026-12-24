@@ -1,0 +1,10 @@
+package moilang.library.collections.array
+
+/// Mutable slot shared by clients that need a stable reference.
+class Cell<T> {
+    private var value: T
+
+    public constructor(initial: T) { value = initial }
+    public method assign(newValue: T): void { value = newValue }
+    public method read(): T { return value }
+}

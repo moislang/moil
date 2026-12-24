@@ -37,14 +37,14 @@ needs a recorded regression probe.
 | `MOISL4008` | Binary, comparison or logical operator applied to known incompatible operand types | `MOISL0133` | Operator token | `invalidBinaryType`, `invalidCompareType`, `invalidStringOrder`, `invalidBoolOrder`, `warnMismatch` |
 | `MOISL4009` | Unary operand of a known incompatible type, or a known non-`int` index | `MOISL0134` | Operator or opening `[` | `invalidUnaryNeg`, `invalidUnaryNot`, `invalidIndexType` |
 | `MOISL4010` | `if`/`while` condition of a known non-`bool` type | `MOISL0135` | Start of the condition expression | `invalidIfCondition`, `invalidWhileCondition` |
-| `MOISL4011` | Returned type does not match the function's declared return type (including a value returned from `unit`, or a bare `return` from a non-`unit` function) | `MOISL0136` | `return` keyword (or the expression of a function shorthand) | `InvalidReturnType`, `InvalidReturnInUnit`, `InvalidBareReturn`, `InvalidMethodReturnType` |
+| `MOISL4011` | Returned type does not match the function's declared return type (including a value returned from `void`, or a bare `return` from a non-`void` function) | `MOISL0136` | `return` keyword (or the expression of a function shorthand) | `InvalidReturnType`, `InvalidReturnInVoid`, `InvalidBareReturn`, `InvalidMethodReturnType` |
 | `MOISL4015` | Binding has neither an explicit type nor an initializer | `MOISL0100` | Binding name | `InvalidUninitializedBinding` |
 | `MOISL4016` | Inferred or explicit type argument does not satisfy a declared trait bound, including an additional bound | No reference differential: the pinned `moil` rejects the generic declaration | Opening `(` of the call or the type name in an annotation | `InvalidGenericTraitBound`, `InvalidGenericExplicitBound`, `InvalidGenericMultiBound`, `InvalidGenericMultiBoundForward`, `InvalidRepeatedBounds` |
 | `MOISL4030` | Wrong number of explicit type arguments in a call | Self-hosted | Call site | `InvalidGenericCallArity` |
 | `MOISL4031` | Type arguments cannot be determined from inputs | Self-hosted | Opening `(` of the call | `InvalidGenericMissingType` |
 | `MOISL4017` | Method call through a generic type parameter without a trait bound | No reference differential: the pinned `moil` rejects the generic declaration | Method name | `InvalidGenericUnboundMethod` |
 | `MOISL4018` | Duplicate implementation of the same trait for one class, including a mixed `:`/`impl` declaration | No reference differential: the pinned `moil` does not check this compiler subset | Trait name in the later declaration | `InvalidDuplicateImpl`, `InvalidMixedImpl` |
-| `MOISL4019` | A function with an explicit non-`unit` return type can finish without a value; loops may run zero times and both `if` arms must return | `MOISL0142` | Function name | `InvalidMissingReturn` |
+| `MOISL4019` | A function with an explicit non-`void` return type can finish without a value; loops may run zero times and both `if` arms must return | `MOISL0142` | Function name | `InvalidMissingReturn` |
 | `MOISL4020` | Duplicate method name in one type, including a class method repeated in an `impl` | No reference differential for this compiler subset | Later method name | `InvalidDuplicateGenericMethod`, `InvalidClassImplMethod` |
 | `MOISL4021` | A top-level call names multiple imported functions with no local-package winner | No reference differential for package-scoped function lookup | Called name, mapped to its file | `homonyms/AmbiguousMain.moi` |
 | `MOISL4022` | Method name appears in more than one trait bound of a type parameter | No reference differential for this compiler subset | Method name at the call | `InvalidGenericAmbiguousBoundMethod` |
@@ -58,14 +58,15 @@ needs a recorded regression probe.
 | `MOISL4036` | Expected `:` before a class contract | New | Obsolete declaration keyword | `test-reflection-flow.py` |
 | `MOISL4038` | Invalid class or property reference, inaccessible member or missing descriptor import | New | Referenced member | `test-reflection-flow.py` |
 | `MOISL4037` | Unsafe capture of an exclusive, pointer or releasable value in a lambda | New | Captured identifier | `test-reflection-flow.py` |
-| `MOISL4013` | Reserved for a missing, duplicated, or parameterized entry. Not emitted | No seed diagnostic | — | none |
+| `MOISL4043` | Compiler-only operation used in application code | Self-hosted | Operation token | `test-reflection-flow.py` |
+| `MOISL4013` | Reserved for a missing, duplicated, or parameterized entry. Not emitted | No seed diagnostic | â€” | none |
 | `MOISL4014` | Reserved for a duplicate top-level function. Not emitted: phase 16 prints `MOISL3001` | `MOISL0120` | Duplicate name | none |
 | `MOISL6017` | Nested library dependencies exceed the 16-level limit | No reference diagnostic | Project properties path | nested library graph |
 | `MOISL6018` | Duplicate type export with the same package-qualified name | No reference differential for the project index | Type name in the later file | `homonyms/Duplicate.moi` |
 | `MOISL6019` | Invalid mod.deps or stale mod.lock | Preview package resolver | Manifest or lock | Run `mpkg update` |
 | `MOISL6020` | Missing or corrupt locked source | Preview package cache | Cached file | Run `mpkg fetch` |
 | `MOISL7001` | Unsupported WebAssembly signature or instruction | Preview Wasm target | Function name and optional bytecode opcode | Use the [Wasm subset](../webassembly.md) |
-| `MOISW0001` | (unused) Was a warning for `==`/`!=` between known, different types; those cases are now `MOISL4008` | `MOISL0133` rejects them as errors | — | — |
+| `MOISW0001` | (unused) Was a warning for `==`/`!=` between known, different types; those cases are now `MOISL4008` | `MOISL0133` rejects them as errors | â€” | â€” |
 
 In native mode the Mois runtime is appended to the user source. Line
 numbers and the `invalidArgType` span stay relative to the user file
@@ -93,31 +94,31 @@ formatter prints `MOISL3001` for phase 16.
 
 | Case | Reference | Seed now | Gap | Priority |
 |---|---|---|---|---|
-| Call with the wrong argument count | `MOISL0131` | `MOISL4006` (it used to emit an invalid image) | Closed | — |
-| Constructor with extra argument | `MOISL0131` | `MOISL4006` (it used to be accepted) | Closed | — |
-| Argument of known wrong type (function, constructor, method, `push`) | `MOISL0132` | `MOISL4007` | Closed | — |
-| `if`/`while` condition of known non-`bool` type | `MOISL0135` | `MOISL4010` | Closed | — |
-| Unary `-` on `string`, `!` on `int` | `MOISL0134` | `MOISL4009` | Closed | — |
-| Binary or ordering operator on known different types, or `<`/`>`/`<=`/`>=` on strings or bools | `MOISL0133` | `MOISL4008` (it used to warn with `MOISW0001` only for `==`/`!=`) | Closed | — |
-| Index of known non-`int` type | `MOISL0134` | `MOISL4009` | Closed | — |
-| `return` type mismatch, value returned from `unit` function | `MOISL0136` | Accepted | Function return types are not tracked | 3 |
+| Call with the wrong argument count | `MOISL0131` | `MOISL4006` (it used to emit an invalid image) | Closed | â€” |
+| Constructor with extra argument | `MOISL0131` | `MOISL4006` (it used to be accepted) | Closed | â€” |
+| Argument of known wrong type (function, constructor, method, `push`) | `MOISL0132` | `MOISL4007` | Closed | â€” |
+| `if`/`while` condition of known non-`bool` type | `MOISL0135` | `MOISL4010` | Closed | â€” |
+| Unary `-` on `string`, `!` on `int` | `MOISL0134` | `MOISL4009` | Closed | â€” |
+| Binary or ordering operator on known different types, or `<`/`>`/`<=`/`>=` on strings or bools | `MOISL0133` | `MOISL4008` (it used to warn with `MOISW0001` only for `==`/`!=`) | Closed | â€” |
+| Index of known non-`int` type | `MOISL0134` | `MOISL4009` | Closed | â€” |
+| `return` type mismatch, value returned from `void` function | `MOISL0136` | Accepted | Function return types are not tracked | 3 |
 | Initializer from a call of known return type | `MOISL0138` | Accepted | Same: return types; also blocks `match f()` in `MOISL4004` | 3 |
-| Missing return on some path | `MOISL0142` | `MOISL4019` | Closed for explicit non-`unit` functions with blocks and `if` branches; loops conservatively may finish | — |
+| Missing return on some path | `MOISL0142` | `MOISL4019` | Closed for explicit non-`void` functions with blocks and `if` branches; loops conservatively may finish | â€” |
 | Undefined name or function | `MOISL0023` | `MOISL3001` at the statement line | Generic code | 4 |
 | Unknown field, method or enum member | `MOISL0028` | `MOISL3001` (field, method); enum member accepted | Generic code; enum member missing | 4 |
 | Call of a non-function | `MOISL0137` | `MOISL3001` at the statement line | Generic code | 4 |
 | `break`/`continue` outside a loop | `MOISL0139`/`MOISL0140` | `MOISL3001` at the statement line | Generic code | 4 |
-| Duplicate top-level function | `MOISL0120` | `MOISL4014` | Closed | — |
+| Duplicate top-level function | `MOISL0120` | `MOISL4014` | Closed | â€” |
 | Private field read outside its class | `MOISL0143` | Accepted | Missing check | 4 |
 | Unknown type in an annotation | `MOISL0027` | Accepted (unknown type) | Missing check | 4 |
-| `var x` with no type and no initializer | `MOISL0100` | `MOISL4015` | Closed; seed points to the binding name | — |
+| `var x` with no type and no initializer | `MOISL0100` | `MOISL4015` | Closed; seed points to the binding name | â€” |
 | Array literal with mixed element types | `MOISL0149` | Accepted | Array element types not tracked | 5 |
 | `for x: T` with the wrong element type | `MOISL0150` | Accepted | Same | 5 |
 | Empty `while true {}` (warning) | `MOISL0216` | No warning | Warning not implemented | 5 |
 | Move out of an array element (`let cell = cells[0]`) | `MOISL0251` at the index expression | `MOISL3001` on the next statement that uses `cell` (the field access on an unknown type), not on the move | Borrow checker: future `MOISL5002` (SPEC-0002) | Borrow checker |
 | Method call through a local alias of a field (`let local = counter; local.bump()`) | Accepted by `moil check`; `moil build` fails with `MOISL0400` (cannot lower call to SnBC) | Accepted and lowered | Not a seed gap: `MOISL0400` is a reference back-end limit. The ownership side belongs to the borrow checker (SPEC-0002) | Borrow checker |
 | Instance method called through its type | Accepted by `moil check`; `moil build` fails with `MOISL0400` | `MOISL3001` at the statement line | Seed rejects earlier; a specific code is optional | 5 |
-| Duplicate `let` in one scope | Accepted | Accepted | None | — |
+| Duplicate `let` in one scope | Accepted | Accepted | None | â€” |
 
 Reference borrow codes found in `moisc` `src/sema/borrow.h` (tag `v0.3.0`),
 for SPEC-0002: `MOISL0240` use after move, `0241` use after drop, `0242`

@@ -18,7 +18,7 @@ class JsonScanner {
         index = index + 1
         return true
     }
-    public method whitespace(): unit {
+    public method whitespace(): void {
         while index < data.len() {
             let c = data[index]
             if c != 32 && c != 9 && c != 10 && c != 13 { return }

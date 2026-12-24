@@ -12,7 +12,7 @@ class NativeInstructionEmitter {    public var functionIndex: int
     // Program functions count their depth in the state block; past 256
     // frames (SN_VM_FRAMES_MAX of the reference VM) the program stops with
     // "Stack overflow". Runtime methods do not count, as in the executor.
-    public method prologue(output: NativeAssembly, stack: NativeOwnership, arity: int): unit {
+    public method prologue(output: NativeAssembly, stack: NativeOwnership, arity: int): void {
         output.directive(".p2align 2")
         output.label(output.symbol(functionIndex))
         // Native emission uses x19..x24 as value stashes across calls. Keep
@@ -51,7 +51,7 @@ class NativeInstructionEmitter {    public var functionIndex: int
 
     // RETURN (35): the result leaves as an owner; leftover owned temporaries
     // and every local are released before the frame goes away.
-    private method returnValue(output: NativeAssembly, stack: NativeOwnership): unit {
+    private method returnValue(output: NativeAssembly, stack: NativeOwnership): void {
         let resultOrigin = stack.popSlot()
         output.popPair("x0", "x1")
         if runtimeCode == false {
@@ -94,13 +94,13 @@ class NativeInstructionEmitter {    public var functionIndex: int
     }
 
     // Branches to slow when the tag register is neither int (1) nor bool (2).
-    private method requireNumeric(output: NativeAssembly, stack: NativeOwnership, tag: string, slow: string): unit {
+    private method requireNumeric(output: NativeAssembly, stack: NativeOwnership, tag: string, slow: string): void {
         output.line("sub x9, " + tag + ", #1")
         output.line("cmp x9, #1")
         output.line("b.hi " + slow)
     }
 
-    private method arithmetic(output: NativeAssembly, stack: NativeOwnership, opcode: int): unit {
+    private method arithmetic(output: NativeAssembly, stack: NativeOwnership, opcode: int): void {
         if opcode == 12 { output.line("add x0, x0, x1") }
         if opcode == 13 { output.line("sub x0, x0, x1") }
         if opcode == 14 { output.line("mul x0, x0, x1") }
@@ -130,7 +130,7 @@ class NativeInstructionEmitter {    public var functionIndex: int
     // other pair calls Value.binary, which borrows both operands; owned
     // operands are released after the call. Division and remainder by zero
     // call the common runtime failure path before the target instruction.
-    private method binary(output: NativeAssembly, stack: NativeOwnership, opcode: int, label: string): unit {
+    private method binary(output: NativeAssembly, stack: NativeOwnership, opcode: int, label: string): void {
         let rightOrigin = stack.popSlot()
         let leftOrigin = stack.popSlot()
         output.popPair("x1", "x3")
@@ -176,7 +176,7 @@ class NativeInstructionEmitter {    public var functionIndex: int
         stack.pushSlot(-1)
     }
 
-    private method pushConstant(output: NativeAssembly, stack: NativeOwnership, payload: int, tag: int): unit {
+    private method pushConstant(output: NativeAssembly, stack: NativeOwnership, payload: int, tag: int): void {
         output.loadConstant("x0", payload)
         output.line("mov x1, #" + output.decimal(tag))
         output.pushPair()
@@ -186,7 +186,7 @@ class NativeInstructionEmitter {    public var functionIndex: int
     // STORE_LOCAL (9): the value stays on the stack and the local becomes
     // one more owner; borrows of the old value own it first, then it is
     // released.
-    private method storeLocal(output: NativeAssembly, stack: NativeOwnership, slot: int): unit {
+    private method storeLocal(output: NativeAssembly, stack: NativeOwnership, slot: int): void {
         stack.upgradeOrigin(output, slot)
         output.line("ldp x0, x1, [sp]")
         stack.retain(output, "x0", "x1")
@@ -198,7 +198,7 @@ class NativeInstructionEmitter {    public var functionIndex: int
 
     // JUMP (30), JUMP_IF_FALSE (31), JUMP_IF_TRUE (32): slots that cross the
     // jump are owners, so the target sees the same model on every edge.
-    private method jump(output: NativeAssembly, stack: NativeOwnership, opcode: int, target: int): unit {
+    private method jump(output: NativeAssembly, stack: NativeOwnership, opcode: int, target: int): void {
         let label = output.codeLabel(functionIndex, target)
         if opcode == 30 {
             stack.upgradeAll(output)
@@ -217,7 +217,7 @@ class NativeInstructionEmitter {    public var functionIndex: int
     }
 
     // CALL (33): arguments move into the callee, which owns its parameters.
-    private method spawn(output: NativeAssembly, stack: NativeOwnership, count: int): unit {
+    private method spawn(output: NativeAssembly, stack: NativeOwnership, count: int): void {
         output.loadConstant("x16", count)
         output.line("bl Lmois_spawn")
         var remaining = count
@@ -227,7 +227,7 @@ class NativeInstructionEmitter {    public var functionIndex: int
         }
     }
 
-    private method call(output: NativeAssembly, stack: NativeOwnership, callee: int, argumentCount: int): unit {
+    private method call(output: NativeAssembly, stack: NativeOwnership, callee: int, argumentCount: int): void {
         stack.upgradeRange(output, 0, argumentCount)
         output.line("bl " + output.symbol(callee))
         if argumentCount > 0 { output.offset("sp", "sp", 16 * argumentCount, false) }
@@ -243,7 +243,7 @@ class NativeInstructionEmitter {    public var functionIndex: int
     // CALL_INTERFACE (59): each call site owns a jump table indexed by the
     // concrete type pool id stored in the object's native header. Dispatch is
     // O(1) at runtime; table construction resolves methods while compiling.
-    private method virtualCall(output: NativeAssembly, stack: NativeOwnership, image: NativeImage, methodIndex: int, argumentCount: int, label: string, launch: bool): unit {
+    private method virtualCall(output: NativeAssembly, stack: NativeOwnership, image: NativeImage, methodIndex: int, argumentCount: int, label: string, launch: bool): void {
         stack.upgradeRange(output, 0, argumentCount)
         let receiverOffset = 16 * (argumentCount - 1)
         output.line("ldr x9, [sp, #" + output.decimal(receiverOffset) + "]")
@@ -294,14 +294,14 @@ class NativeInstructionEmitter {    public var functionIndex: int
         }
     }
 
-    private method loadLocal(output: NativeAssembly, stack: NativeOwnership, slot: int): unit {
+    private method loadLocal(output: NativeAssembly, stack: NativeOwnership, slot: int): void {
         output.localAddress(slot)
         output.line("ldp x0, x1, [x10]")
         output.pushPair()
         stack.pushSlot(slot)
     }
 
-    private method duplicate(output: NativeAssembly, stack: NativeOwnership): unit {
+    private method duplicate(output: NativeAssembly, stack: NativeOwnership): void {
         let origin = stack.origin(0)
         output.line("ldp x0, x1, [sp]")
         if origin < 0 { stack.retain(output, "x0", "x1") }
@@ -309,12 +309,12 @@ class NativeInstructionEmitter {    public var functionIndex: int
         stack.pushSlot(origin)
     }
 
-    private method stopWith(output: NativeAssembly, stack: NativeOwnership, code: int, detail: int): unit {
+    private method stopWith(output: NativeAssembly, stack: NativeOwnership, code: int, detail: int): void {
         output.callFail(code, detail)
         stack.stop()
     }
 
-    private method halt(output: NativeAssembly, stack: NativeOwnership): unit {
+    private method halt(output: NativeAssembly, stack: NativeOwnership): void {
         output.beginArguments()
         output.line("mov x0, #0")
         output.pushInteger("x0")

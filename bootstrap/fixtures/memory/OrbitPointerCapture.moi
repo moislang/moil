@@ -2,7 +2,7 @@ package memory
 
 import moilang.library.memory.pointer.OrbitPointer
 
-func process(value: OrbitPointer<int>): unit {}
+func process(value: OrbitPointer<int>): void {}
 
 func main(): int {
     let owner = OrbitPointer.new(42)

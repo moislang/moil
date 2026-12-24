@@ -3,6 +3,7 @@ import mois.compiler.analysis.result
 import mois.compiler.runtime
 
 import moilang.library.io.Console
+import mois.compiler.runtime.readSource
 
 // CLI adapter for external editor processes. The in-process AnalysisApi stays
 // data-only; this adapter owns JSON serialization and process exit status.
@@ -16,7 +17,7 @@ class AnalysisCommand {
         return result.status
     }
 
-    private method printJson(result: AnalysisResult, schemaVersion: int): unit {
+    private method printJson(result: AnalysisResult, schemaVersion: int): void {
         Console.print("{\"schemaVersion\":")
         Console.print(schemaVersion)
         Console.print(",\"status\":")

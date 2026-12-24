@@ -1,4 +1,5 @@
 package example
+import moilang.library.meta.SyntaxTree
 import moilang.library.text.Utf8
 import moilang.library.serialization.json.JsonWriter
 import moilang.library.binary.ByteBuffer
@@ -58,5 +59,12 @@ func main(): int {
     if writer.writeString([255]) || writer.isValid() { return 19 }
     writer.initialize()
     if writer.beginObject() == false || writer.writeKey([128]) || writer.endObject() { return 20 }
+    let tree = SyntaxTree<string>()
+    let root = tree.add(-1, 0, 12, "call")
+    let arg = tree.add(root, 3, 7, "name")
+    if root != 0 || arg != 1 || tree.parentOf(arg) != root { return 21 }
+    if tree.startOf(arg) != 3 || tree.endOf(arg) != 7 || tree.payloadOr(arg, "") != "name" { return 22 }
+    if tree.add(arg, 4, 8, "pastEnd") != -1 || tree.add(-1, 0, 1, "secondRoot") != -1 { return 23 }
+    if tree.add(2, 4, 4, "self") != -1 || tree.count() != 2 || tree.payloadOr(2, "missing") != "missing" { return 24 }
     return 42
 }

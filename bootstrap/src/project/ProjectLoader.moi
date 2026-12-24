@@ -117,7 +117,7 @@ class ProjectLoader {
 
     // Nearest moislang.properties from the entry folder upward, at most 32
     // folders; absent properties are allowed for a single-root application.
-    private method findProperties(props: ProjectProperties, start: int[], text: ProjectText, report: ProjectReport): unit {
+    private method findProperties(props: ProjectProperties, start: int[], text: ProjectText, report: ProjectReport): void {
         var folder = text.slice(start, 0, start.len())
         var level = 0
         while level < 32 {
@@ -148,7 +148,7 @@ class ProjectLoader {
 
     // Library roots from library.paths, depth-first, at most 16 levels. A
     // root package seen before is the same library reached again.
-    private method loadLibraries(model: Project, props: ProjectProperties, text: ProjectText, report: ProjectReport, depth: int): unit {
+    private method loadLibraries(model: Project, props: ProjectProperties, text: ProjectText, report: ProjectReport, depth: int): void {
         if depth == 0 && props.isFound() {
             let packages = LockedPackages()
             packages.loadLocked(model, props.directory, text, report)

@@ -2,10 +2,15 @@ package mois.compiler.semantic
 import mois.compiler.core
 import mois.compiler.frontend
 import mois.compiler.codegen
+import mois.compiler.codegen.typeFail
+import mois.compiler.core.clearAnalysisError
+import mois.compiler.core.genericInstanceSatisfiesBounds
+import mois.compiler.core.genericTypeBase
+import mois.compiler.core.recordAnalysisError
 
 // A signature, field or nested type can violate a bound even when its
 // constructor is never called. Direct calls keep their own diagnostics.
-func checkTypeApplications(src: int[], bg: CompilerState, cx: CompilerContext): unit {
+func checkTypeApplications(src: int[], bg: CompilerState, cx: CompilerContext): void {
     var i = 0
     while i < bg.typeApplications.len() {
         let instance = bg.typeApplications[i]

@@ -1,11 +1,10 @@
 package moilang.library.core
 import moilang.library.core.Result
-import moilang.library.core.Error
 
-class Success<T, E: Error> : Result {
+class Success<T, Absent> : Result<T, void> {
     private var value: T
     public constructor(payload: T) { value = payload }
     public method isSuccess(): bool { return true }
     public method valueOr(fallback: T): T { return value }
-    public method errorOr(fallback: E): E { return fallback }
+    public method errorOr<F>(fallback: F): F { return fallback }
 }

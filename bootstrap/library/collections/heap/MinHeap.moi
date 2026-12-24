@@ -1,21 +1,30 @@
 package moilang.library.collections.heap
 
-class MinHeap<T> {
-    private var priorities: int[] = []
+/// Priority and payload are independent. The comparator defines removal order.
+/// Equivalent priorities have no guaranteed insertion order.
+class MinHeap<P, T> {
+    private var precedes: func(P, P) -> bool
+    private var priorities: P[] = []
     private var data: T[] = []
 
-    public constructor() {}
+    public constructor(less: func(P, P) -> bool) { precedes = less }
 
     public method count(): int { return priorities.len() }
     public method isEmpty(): bool { return priorities.len() == 0 }
 
-    public method insert(priority: int, value: T): unit {
+    public method peekMinimum(missing: T): T {
+        if data.len() == 0 { return missing }
+        return data[0]
+    }
+
+    public method insert(priority: P, value: T): void {
+        let less = precedes
         var i = data.len()
         priorities.push(priority)
         data.push(value)
         while i > 0 {
             let parent = (i - 1) / 2
-            if priorities[parent] <= priority { break }
+            if less(priority, priorities[parent]) == false { break }
             priorities[i] = priorities[parent]
             data[i] = data[parent]
             i = parent
@@ -26,6 +35,7 @@ class MinHeap<T> {
 
     public method removeMinimum(missing: T): T {
         if data.len() == 0 { return missing }
+        let less = precedes
         let result = data[0]
         let last = data.pop()
         let priority = priorities.pop()
@@ -33,8 +43,8 @@ class MinHeap<T> {
         var i = 0
         while i * 2 + 1 < data.len() {
             var child = i * 2 + 1
-            if child + 1 < data.len() && priorities[child + 1] < priorities[child] { child = child + 1 }
-            if priorities[child] >= priority { break }
+            if child + 1 < data.len() && less(priorities[child + 1], priorities[child]) { child = child + 1 }
+            if less(priorities[child], priority) == false { break }
             priorities[i] = priorities[child]
             data[i] = data[child]
             i = child
@@ -46,7 +56,7 @@ class MinHeap<T> {
 
     /// Returns a copy in removal order without mutating the source.
     public method snapshot(): T[] {
-        let copy = MinHeap<T>()
+        let copy = MinHeap<P, T>(precedes)
         var result: T[] = []
         var i = 0
         while i < data.len() {

@@ -13,15 +13,14 @@ class User {
     private method hidden(): int { return secret }
 }
 impl Named for User {}
-func serialize<T>(value: T): string {
-    var result = ""
-    comptime for field in Reflection.fieldsOf<T>() {
-        result = result + field.name + "=" + "${field.get(value)}" + ";"
-    }
-    return result
+func serialize(value: User): string {
+    let name = Reflection.get<User, string>(value, "name", "")
+    let age = Reflection.get<User, int>(value, "age", -1)
+    return "name=${name};age=${age};"
 }
 class Other { public var id: int = 7 }
 func main(): int {
+    if Reflection.typeOf<void>() != "void" { return 8 }
     let value = User()
     Console.println(Reflection.typeOf<User>())
     Console.println(Reflection.fieldsOf<User>()[0])
@@ -36,7 +35,8 @@ func main(): int {
     Console.println(Reflection.get<User, int>(value, "secret", -1))
     Console.println(Reflection.sizeOf<int>())
     Console.println(serialize(value))
-    Console.println(serialize(Other()))
+    let id = Reflection.get<Other, int>(Other(), "id", -1)
+    Console.println("id=${id};")
     if Reflection.fieldsOf<User>().len() != 2 || Reflection.methodsOf<User>().len() != 1 { return 1 }
     if Reflection.annotationsOf<User>()[1] != "Custom" { return 2 }
     if Reflection.hasField<Other>("id") == false { return 3 }

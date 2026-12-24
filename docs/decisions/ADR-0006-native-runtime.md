@@ -22,7 +22,7 @@ paths.
 
 ## Decision
 
-1. **Values.** Native code keeps the SnBC executor's tags (0 unit, 1 int,
+1. **Values.** Native code keeps the SnBC executor's tags (0 void, 1 int,
    2 bool, 3 string, 4 array, 5 object, 6 null, 7 unit enum variant). A
    variant's payload is the address of its name in the constant pool, which
    interns names by content; it is never counted or freed, compares by

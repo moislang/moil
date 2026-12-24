@@ -1,26 +1,11 @@
 package example
 import moilang.library.flow.Flow
 import moilang.library.collections.array.Array
-import moilang.library.flow.IntConsumer
 import moilang.library.runtime.Runtime
 
 // Both tasks have to run before either can finish successfully.
 class Peer {
     public var initial: int = 42
-}
-impl IntConsumer for Peer {
-    method accept(value: int): unit {
-        let other = 3 - value
-        Runtime.writeText("${value}.ready", "1")
-        var attempts = 0
-        while attempts < 20000 {
-            if Runtime.fileExists("${other}.ready") {
-                Runtime.writeText("${value}.ok", "${initial}")
-                return
-            }
-            attempts = attempts + 1
-        }
-    }
 }
 func main(): int {
     let peer = Peer()
@@ -29,7 +14,18 @@ func main(): int {
     data.append(2)
     let plan = Flow.fromList(data)
     data.put(0, 9)
-    let jobs = plan.parallelForEach(2, peer)
+    let jobs = plan.parallelForEach(2, (value) -> {
+        let other = 3 - value
+        Runtime.writeText("${value}.ready", "1")
+        var attempts = 0
+        while attempts < 20000 {
+            if Runtime.fileExists("${other}.ready") {
+                Runtime.writeText("${value}.ok", "${peer.initial}")
+                return
+            }
+            attempts = attempts + 1
+        }
+    })
     peer.initial = 9
     if jobs != 2 { return 1 }
     return 0

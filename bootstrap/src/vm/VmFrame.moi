@@ -1,19 +1,26 @@
 package mois.compiler.vm
 
 import mois.compiler.runtime
+import mois.compiler.runtime.taskError
 
 // Runs the predecoded image iteratively. The current function's locals take
 // stack[base .. base + locals - 1] and the operand stack starts right above.
 // CALL saves the calling frame in vm.frames; RETURN restores it. Depth is
 // limited by vmFrameLimit(), independent of the host call stack. The most
 // frequent opcodes come first.
-func vmRun(vm: VmState, entryFunction: int): unit {
+func vmRun(vm: VmState, entryFunction: int): void {
     var functionIndex = entryFunction
     var base = 0
     var floor = vm.functionLocals[functionIndex]
     vm.floor = floor
     var instruction = vm.functionFirst[functionIndex]
     var end = instruction + vm.functionLength[functionIndex]
+    if vm.active > 0 {
+        vmResume(vm, vm.fibers[vm.current])
+        base = vm.resumeBase
+        floor = vm.floor
+        instruction = vm.resumeInstruction
+    }
     while instruction < end {
         let opcode = vm.instructionOpcode[instruction]
         let operand = vm.instructionOperand[instruction]
@@ -43,8 +50,18 @@ func vmRun(vm: VmState, entryFunction: int): unit {
                 if target < 0 { vmFail(vm, 12, operand); return }
             }
             if vm.functionArity[target] != argc { vmFail(vm, 2, opcode); return }
-            pulsar vmTask(vm, target, first, argc)
+            if vm.active > 0 { vmSubmit(vm, target, first, argc) }
+            else {
+                vmTask(vm, target, first, argc)
+            }
             vm.stackTop = first
+        } else if opcode == 57 && ((operand >= 23 && operand <= 33) || operand == 36 || operand == 37) {
+            vmSchedulerCall(vm, operand)
+            if vm.paused > 0 {
+                if vm.paused == 2 { instruction = instruction - 1 }
+                vmSuspend(vm.fibers[vm.current], instruction, functionIndex, floor, base, vm.depth, vm.stackTop)
+                return
+            }
         } else if opcode == 33 {
             let calleeBase = vm.stackTop - vm.instructionSecondOperand[instruction - 1]
             if vm.depth >= vmFrameLimit() {
@@ -162,7 +179,7 @@ func vmRun(vm: VmState, entryFunction: int): unit {
 }
 
 // Less frequent opcodes, outside the main loop.
-func vmOther(vm: VmState, opcode: int, operand: int, secondOperand: int, functionIndex: int): unit {
+func vmOther(vm: VmState, opcode: int, operand: int, secondOperand: int, functionIndex: int): void {
     if opcode == 47 || opcode == 48 || opcode == 49 || opcode == 50 || opcode == 58 {
         vmArrayOp(vm, opcode)
     } else if opcode == 17 || opcode == 18 {
@@ -205,7 +222,7 @@ func vmOther(vm: VmState, opcode: int, operand: int, secondOperand: int, functio
 
 // SPAWN snapshots the guest arenas before scheduling. Handles stay valid
 // within that snapshot. Only the arguments enter the worker's first frame.
-func vmTask(vm: VmState, target: int, first: int, argc: int): unit {
+pulsar func vmTask(vm: VmState, target: int, first: int, argc: int): void {
     var index = 0
     while index < argc {
         cellCopy(vm.stack[index], vm.stack[first + index])
@@ -222,3 +239,269 @@ func vmTask(vm: VmState, target: int, first: int, argc: int): unit {
         vmReportError(vm)
     }
 }
+
+// Memo entries are triples of tag, source index and cloned index.
+func vmClone(vm: VmState, tag: int, value: int, memo: int[]): int {
+    if tag != 4 && tag != 5 { return value }
+    var i = 0
+    if tag == 5 {
+        while i < vm.shared.len() {
+            if vm.shared[i] == value { return value }
+            i = i + 1
+        }
+    }
+    i = 0
+    while i < memo.len() {
+        if memo[i] == tag && memo[i + 1] == value { return memo[i + 2] }
+        i = i + 3
+    }
+    memo.push(tag)
+    memo.push(value)
+    i = 0
+    if tag == 4 {
+        let source = borrowVmArray(vm.arrays[value])
+        let target = vmNewArray(vm, 0)
+        memo.push(target)
+        while i < arrayLen(source) {
+            let kind = arrayTag(source, i)
+            let copied = vmClone(vm, kind, arrayValue(source, i), memo)
+            arrayPush(vm.arrays[target], kind, copied)
+            i = i + 1
+        }
+        return target
+    }
+    let size = vm.objectFieldCount[value]
+    while i < size { vmPush(vm, 0, 0); i = i + 1 }
+    let start = vm.fields.len()
+    let target = vmNewObject(vm, vm.objectType[value], size)
+    memo.push(target)
+    i = 0
+    while i < size {
+        let source = borrowVmCell(vm.fields[vm.objectStart[value] + i])
+        let copied = vmClone(vm, cellTag(source), cellValue(source), memo)
+        cellSet(vm.fields[start + i], cellTag(source), copied)
+        i = i + 1
+    }
+    i = 0
+    while i < vm.leaseTypes.len() {
+        if vm.leaseTypes[i] == vm.objectType[value] {
+            vmLeaseChange(vm, target, 1)
+            vm.leases.push(vm.fibers.len())
+            vm.leases.push(target)
+            break
+        }
+        i = i + 1
+    }
+    return target
+}
+
+// Sender/Receiver fields are state, released and shared ChannelCount.
+func vmLeaseChange(vm: VmState, endpoint: int, delta: int): void {
+    if vm.objectFieldCount[endpoint] != 3 { vmFail(vm, 2, 36); return }
+    let start = vm.objectStart[endpoint]
+    if cellValue(vm.fields[start + 1]) != 0 { return }
+    if cellTag(vm.fields[start + 2]) != 5 { vmFail(vm, 2, 36); return }
+    let counter = cellValue(vm.fields[start + 2])
+    if vm.objectFieldCount[counter] != 2 { vmFail(vm, 2, 36); return }
+    let index = vm.objectStart[counter]
+    cellSet(vm.fields[index], 1, cellValue(vm.fields[index]) + delta)
+    if delta < 0 { cellSet(vm.fields[start + 1], 2, 1) }
+}
+
+func vmSubmit(vm: VmState, target: int, first: int, argc: int): void {
+    var slots: VmCell[] = []
+    var frames: VmFrameRecord[] = []
+    var memo: int[] = []
+    var i = 0
+    while i < argc {
+        let arg = borrowVmCell(vm.stack[first + i])
+        let payload = vmClone(vm, cellTag(arg), cellValue(arg), memo)
+        slots.push(VmCell { tag: cellTag(arg), value: payload })
+        i = i + 1
+    }
+    let floor = vm.functionLocals[target]
+    while i < floor { slots.push(VmCell { tag: 0, value: 0 }); i = i + 1 }
+    let parent = vm.current
+    if vm.active > 0 {
+        vmPending(vm.fibers[parent], 1)
+    }
+    vm.lastTask = vm.fibers.len()
+    vm.fibers.push(VmFiber(vm.functionFirst[target], target, 0, floor, 1, floor, slots, frames, parent, 0, 0, 0, 0, 0, 0, 0))
+    vm.progressed = true
+    vm.active = vm.active + 1
+}
+
+func vmSchedulerCall(vm: VmState, op: int): void {
+    if op == 23 { vmPush(vm, 1, vm.lastTask); return }
+    if op == 32 { vmPush(vm, 1, vm.current); return }
+    if op == 33 { vm.progressed = true; vmPush(vm, 0, 0); return }
+    if op == 29 { vmPush(vm, 0, 0); vm.paused = 1; return }
+    let tag = vmTopTag(vm)
+    let id = vmPop(vm)
+    if vm.failed != 0 { return }
+    if op == 37 {
+        if tag != 2 || id == 0 { vmFail(vm, 18, 0); return }
+        vmPush(vm, 0, 0)
+        return
+    }
+    if op == 36 {
+        if tag != 5 { vmFail(vm, 2, op); return }
+        var i = 0
+        while i < vm.leaseTypes.len() && vm.leaseTypes[i] != vm.objectType[id] { i = i + 1 }
+        if i == vm.leaseTypes.len() { vm.leaseTypes.push(vm.objectType[id]) }
+        vm.leases.push(vm.current)
+        vm.leases.push(id)
+        vmPush(vm, 0, 0)
+        return
+    }
+    if op == 30 {
+        if tag != 5 { vmFail(vm, 2, op); return }
+        vm.shared.push(id)
+        vmPush(vm, 0, 0)
+        return
+    }
+    if op == 31 {
+        var memo: int[] = []
+        let copy = vmClone(vm, tag, id, memo)
+        vmPush(vm, tag, copy)
+        return
+    }
+    if tag != 1 || id <= 0 || id >= vm.fibers.len() { vmFail(vm, 2, op); return }
+    vmHandle(vm, vm.fibers[id], op, id)
+}
+
+func vmHandle(vm: VmState, task: VmFiber, op: int, id: int): void {
+    if op == 28 { vmPush(vm, 1, task.state); return }
+    if op == 27 {
+        if task.state == 0 { task.error = 17 }
+        vmPush(vm, 0, 0)
+        return
+    }
+    if op == 25 {
+        if task.observed != 1 || task.error != 0 { vmFail(vm, 2, op); return }
+        task.observed = 2
+        vmPush(vm, task.tag, task.value)
+        return
+    }
+    if task.state < 2 {
+        if op == 26 { vmPush(vm, 1, 1); return }
+        vmPush(vm, 1, id)
+        vm.paused = 2
+        return
+    }
+    if task.observed != 0 { vmPush(vm, 1, 2); return }
+    task.observed = 1
+    if task.error == 17 { vmPush(vm, 1, 3); return }
+    if task.error != 0 { vmPush(vm, 1, 100 + task.error); return }
+    vmPush(vm, 1, 0)
+}
+
+func vmPending(task: VmFiber, delta: int): void { task.pending = task.pending + delta }
+
+func vmResume(vm: VmState, task: VmFiber): void {
+    vm.resumeBase = task.base
+    vm.floor = task.floor
+    vm.resumeInstruction = task.pc
+}
+
+func vmSuspend(task: VmFiber, pc: int, fn: int, floor: int, base: int, depth: int, top: int): void {
+    task.pc = pc
+    task.fn = fn
+    task.floor = floor
+    task.base = base
+    task.depth = depth
+    task.top = top
+}
+
+func vmChildError(task: VmFiber, other: VmFiber, id: int): void {
+    if other.parent == id && other.observed == 0 && other.error != 0 && other.error != 17 {
+        task.error = other.error
+        task.detail = other.detail
+    }
+}
+
+// A task publishes completion only after all descendants finish.
+func vmComplete(vm: VmState, task: VmFiber, id: int): int {
+    if task.pending > 0 || task.state != 1 { return -1 }
+    // The successful path is constant time, independent of sibling count.
+    var child = 0
+    while task.error == 0 && child < vm.failedChildren.len() {
+        vmChildError(task, vm.fibers[vm.failedChildren[child]], id)
+        child = child + 1
+    }
+    if task.error != 0 && task.error != 17 { vm.failedChildren.push(id) }
+    task.state = 2
+    if task.error != 0 { task.state = 3 }
+    if task.error == 17 { task.state = 4 }
+    vm.active = vm.active - 1
+    if id == 0 { return -1 }
+    vmPending(vm.fibers[task.parent], -1)
+    return task.parent
+}
+
+func vmTick(vm: VmState, task: VmFiber, i: int): bool {
+    if task.state != 0 { return false }
+    vm.current = i
+    vm.stack = borrowVmCellList(task.stack)
+    vm.frames = borrowVmFrameRecordList(task.frames)
+    vm.stackTop = task.top
+    vm.depth = task.depth
+    vm.paused = 0
+    vm.failed = task.error
+    vm.failureDetail = 0
+    vm.halted = 0
+    vm.returnTag = 0
+    vm.returnValue = 0
+    if vm.failed == 0 { vmRun(vm, task.fn) }
+    if vm.paused != 0 { return false }
+    var lease = 0
+    while lease < vm.leases.len() {
+        if vm.leases[lease] == i { vmLeaseChange(vm, vm.leases[lease + 1], -1) }
+        lease = lease + 2
+    }
+    task.tag = vm.returnTag
+    task.value = vm.returnValue
+    task.error = vm.failed
+    task.detail = vm.failureDetail
+    task.state = 1
+    var id = i
+    while id >= 0 { id = vmComplete(vm, vm.fibers[id], id) }
+    return true
+}
+
+func vmSchedule(vm: VmState): void {
+    var i = 0
+    var managed = false
+    while i < vm.instructionOpcode.len() && !managed {
+        if vm.instructionOpcode[i] == 57 && ((vm.instructionOperand[i] >= 23 && vm.instructionOperand[i] <= 33) || vm.instructionOperand[i] == 36 || vm.instructionOperand[i] == 37) { managed = true }
+        i = i + 1
+    }
+    if !managed { vmRun(vm, vm.mainIndex); return }
+    vmSubmit(vm, vm.mainIndex, 0, 0)
+    while vm.active > 0 {
+        vm.progressed = false
+        i = 0
+        while i < vm.fibers.len() {
+            if vmTick(vm, vm.fibers[i], i) { vm.progressed = true }
+            i = i + 1
+        }
+        if vm.progressed == false && vm.active > 0 { vmFail(vm, 16, 0); return }
+    }
+    vmRoot(vm, vm.fibers[0])
+}
+
+func vmRoot(vm: VmState, root: VmFiber): void {
+    vm.failed = root.error
+    vm.failureDetail = root.detail
+    vm.returnTag = root.tag
+    vm.returnValue = root.value
+}
+
+
+func borrowVmCell(item: VmCell): VmCell { return item }
+
+func borrowVmArray(item: VmArray): VmArray { return item }
+
+func borrowVmCellList(items: VmCell[]): VmCell[] { return items }
+
+func borrowVmFrameRecordList(items: VmFrameRecord[]): VmFrameRecord[] { return items }

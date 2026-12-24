@@ -11,6 +11,19 @@ import mois.compiler.vm
 
 import mois.compiler.runtime
 import mois.compiler.backend
+import mois.compiler.pipeline.compileLegacy
+import mois.compiler.pipeline.compileStandalone
+import mois.compiler.pipeline.measureEmission
+import mois.compiler.runtime.cliArgumentCount
+import mois.compiler.runtime.imagePath
+import mois.compiler.runtime.readSource
+import mois.compiler.runtime.sourcePath
+import mois.compiler.runtime.textBytes
+import mois.compiler.runtime.writeImageFile
+import mois.compiler.source.appendNativeRuntime
+import mois.compiler.source.runtimeFiles
+import mois.compiler.vm.runImage
+import mois.compiler.vm.validateImage
 // Run mode is recognized by the MlBC magic of the first argument. The
 // second argument is the reserved word `run`; the rest belong to the program.
 func isImageBytes(data: int[]): bool {
@@ -19,7 +32,7 @@ func isImageBytes(data: int[]): bool {
         (data[0] == 83 && data[1] == 78 && data[2] == 66 && data[3] == 67)
 }
 
-func printUsage(): unit {
+func printUsage(): void {
     Console.printline("usage: moil --help | -h")
     Console.printline("       moil <command> <entry> [options]")
     Console.printline("       moil --ir-coverage <single-file.moi>")
@@ -205,7 +218,10 @@ func compilerMain(): int {
     var image: int[] = []
     var failure: int[] = []
     let analysis = AnalysisResult()
-    if compileSource(src, image, userEnd, failure, 0, analysis) != 0 {
+    // Joined native self-builds have no project manifest.
+    let mode = textBytes(Runtime.environment("MOIS_NATIVE_SELF_BUILD"))
+    let compilerBuild = argc >= 3 && mode.len() == 1 && mode[0] == 49
+    if compileStandalone(src, image, userEnd, failure, analysis, compilerBuild) != 0 {
         return 1
     }
     if validateImage(image) == 0 {

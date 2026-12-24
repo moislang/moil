@@ -1,0 +1,50 @@
+package moilang.library.meta
+
+/// Application-owned syntax nodes in insertion order. Each node has a typed
+/// payload and a half-open UTF-8 byte span. Node indexes stay stable.
+class SyntaxTree<T> {
+    private var payloads: T[] = []
+    private var parents: int[] = []
+    private var starts: int[] = []
+    private var ends: int[] = []
+
+    public method count(): int { return payloads.len() }
+
+    /// The root has parent -1. A child must fit inside an existing parent.
+    /// Returns -1 on rejection without modifying the tree.
+    public method add(parent: int, start: int, end: int, payload: T): int {
+        let index = payloads.len()
+        if start < 0 || end < start { return -1 }
+        if index == 0 {
+            if parent != -1 { return -1 }
+        } else {
+            if parent < 0 || parent >= index { return -1 }
+            if start < starts[parent] || end > ends[parent] { return -1 }
+        }
+        payloads.push(payload)
+        parents.push(parent)
+        starts.push(start)
+        ends.push(end)
+        return index
+    }
+
+    public method payloadOr(index: int, fallback: T): T {
+        if index < 0 || index >= payloads.len() { return fallback }
+        return payloads[index]
+    }
+
+    public method parentOf(index: int): int {
+        if index < 0 || index >= parents.len() { return -1 }
+        return parents[index]
+    }
+
+    public method startOf(index: int): int {
+        if index < 0 || index >= starts.len() { return -1 }
+        return starts[index]
+    }
+
+    public method endOf(index: int): int {
+        if index < 0 || index >= ends.len() { return -1 }
+        return ends[index]
+    }
+}
