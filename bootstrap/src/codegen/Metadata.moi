@@ -1,0 +1,105 @@
+package mois.compiler.codegen
+import mois.compiler.core
+import mois.compiler.runtime
+import mois.compiler.core.containsValue
+import mois.compiler.core.genericTypeArg
+import mois.compiler.core.genericTypeArgCount
+import mois.compiler.core.genericTypeBase
+import mois.compiler.core.instanceArguments
+import mois.compiler.core.instanceFunctionIndex
+import mois.compiler.core.implementsContract
+import mois.compiler.core.isArrayType
+import mois.compiler.core.sourceWord
+import mois.compiler.core.substituteGenericType
+import mois.compiler.runtime.textBytes
+
+func metaMarkers(bg: CompilerState, code: StackPlan, src: int[], offset: int): void {
+    var count = 0
+    var i = 0
+    while i < bg.macroTargets.len() {
+        if bg.macroTargets[i] == offset {
+            codecOp(code,3,internSpan(src,bg.annotationStarts[i],bg.annotationLengths[i],bg))
+            count = count + 1
+        }
+        i = i + 1
+    }
+    codecOp(code,39,count)
+}
+
+func metaFields(src: int[], bg: CompilerState, code: StackPlan, owner: int, ty: int): void {
+    var f = 0
+    var count = 0
+    while f < bg.fd_st.len() {
+        if bg.fd_st[f] == owner && containsValue(bg.privateFields,f) == false {
+            let fieldType = substituteGenericType(bg,owner,bg.fd_ty[f],ty)
+            codecOp(code,3,internSpan(src,bg.fd_ns[f],bg.fd_nl[f],bg))
+            emitTextConstant(bg,code,textBytes(reflectionType(src,bg,fieldType,0)))
+            codecOp(code,3,codecFieldKey(src,bg,f,false))
+            codecOp(code,3,codecFieldKey(src,bg,f,true))
+            if bg.fd_init[f] >= 0 { codecOp(code,4,1) } else { codecOp(code,4,0) }
+            metaMarkers(bg,code,src,bg.fd_ns[f])
+            codecOp(code,36,internBytes(textBytes("FieldInfo"),bg))
+            stackArg(code,6)
+            count = count + 1
+        }
+        f = f + 1
+    }
+    codecOp(code,39,count)
+}
+
+func emitMetadata(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, start: int): void {
+    cx.expr_ty = cx.ret_ty
+    if bg.activeInstance < 0 { stackOp(code,5); return }
+    let instance = bg.activeInstance
+    let fn = instanceFunctionIndex(bg.irInstances[instance])
+    let key = instanceArguments(bg.irInstances[instance])
+    let ty = genericTypeArg(bg,key,0)
+    let other = genericTypeArg(bg,key,1)
+    let s = bg.fn_ns[fn]
+    let n = bg.fn_nl[fn]
+    var owner = genericTypeBase(bg,ty)
+    var kind = 5
+    var offset = -1
+    if owner >= 0 && owner < bg.st_kind.len() {
+        kind = bg.st_kind[owner]
+        offset = bg.st_ns[owner]
+    } else { owner = -1 }
+    if isArrayType(ty) { kind = 6 }
+    if sourceWord(src,s,n,"nameOf") { emitTextConstant(bg,code,textBytes(reflectionType(src,bg,ty,0))) }
+    else if sourceWord(src,s,n,"kindOf") {
+        let labels = ["struct","class","trait","enum","interface","primitive","array"]
+        emitTextConstant(bg,code,textBytes(labels[kind]))
+    } else if sourceWord(src,s,n,"sizeOf") { codecOp(code,1,reflectedSize(ty)) }
+    else if sourceWord(src,s,n,"fieldsOf") { metaFields(src,bg,code,owner,ty) }
+    else if sourceWord(src,s,n,"methodsOf") { reflectionList(src,bg,code,owner,4,-1) }
+    else if sourceWord(src,s,n,"macrosOf") { metaMarkers(bg,code,src,offset) }
+    else if sourceWord(src,s,n,"argumentsOf") {
+        var i = 0
+        while i < genericTypeArgCount(bg,ty) {
+            emitTextConstant(bg,code,textBytes(reflectionType(src,bg,genericTypeArg(bg,ty,i),0)))
+            i = i + 1
+        }
+        codecOp(code,39,i)
+    } else if sourceWord(src,s,n,"contractsOf") {
+        var count = 0
+        var i = 0
+        while i < bg.impl_owner.len() {
+            if owner >= 0 && bg.impl_owner[i] == owner {
+                codecOp(code,3,internSpan(src,bg.impl_ns[i],bg.impl_nl[i],bg))
+                count = count + 1
+            }
+            i = i + 1
+        }
+        codecOp(code,39,count)
+    } else {
+        var result = false
+        if sourceWord(src,s,n,"isGeneric") { result = genericTypeArgCount(bg,ty) > 0 }
+        else if sourceWord(src,s,n,"implements") { result = implementsContract(src,bg,other,ty) }
+        else if sourceWord(src,s,n,"isAssignable") { result = incompatibleTypes(src,bg,other,ty) == false }
+        else {
+            let queries = ["isStruct","isClass","isTrait","isEnum","isInterface"]
+            if kind < queries.len() { result = sourceWord(src,s,n,queries[kind]) }
+        }
+        if result { codecOp(code,4,1) } else { codecOp(code,4,0) }
+    }
+}

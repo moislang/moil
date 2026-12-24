@@ -368,6 +368,7 @@ func emitArgsChecked(src: int[], bg: CompilerState, cx: CompilerContext, code: S
         let wanted = paramTypeAt(bg, fn, i)
         contextualConstructor(src, bg, arg, wanted)
         emitExpr(src, bg, cx, code, arg)
+        emitImplicit(src,bg,cx,code,wanted,exprStart(bg,arg))
         if cx.failed != 0 { return }
         if checkArgType(src, bg, cx, wanted, cx.expr_ty, exprStart(bg, arg)) != 0 { return }
         if launch != 0 || bg.fn_pulsar[fn] != 0 {
@@ -410,6 +411,7 @@ func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerConte
         if explicitTypes == 0 && wanted >= 7000000 { wanted = partialSignature(bg, methodScope, wanted, keys, inferredValues) }
         contextualConstructor(src, bg, arg, wanted)
         emitExpr(src, bg, cx, code, arg)
+        emitImplicit(src,bg,cx,code,wanted,exprStart(bg,arg))
         if cx.failed != 0 { return 0 }
         // Unknown or null values cannot witness a bounded type parameter.
         let declared = paramTypeAt(bg, fn, i)

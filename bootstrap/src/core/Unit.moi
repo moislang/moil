@@ -154,6 +154,8 @@ class CompilerScope {
     public var importCounts: int[]
     public var compilerBuild: bool
     public var hostModules: int[]
+    public var optimization: int
+    public var reporting: int
 
     public method store(value: int[]): int {
         let start = bytes.len()
@@ -198,6 +200,8 @@ struct CompilerState {
     // Replace these arrays with one module object when the root supports it.
     public var compilerBuild: bool
     public var hostModules: int[]
+    public var optimization: int
+    public var reporting: int
     public var scopeBytes: int[]
     public var scopeModuleStarts: int[]
     public var scopePackageStarts: int[]
@@ -287,6 +291,8 @@ struct CompilerState {
     public var par_ns: int[]
     public var par_nl: int[]
     public var par_ty: int[]
+    public var poolBuckets: int[]
+    public var poolLinks: int[]
     public var pool_b: int[]
     public var pool_s: int[]
     public var pool_n: int[]
@@ -327,6 +333,8 @@ struct CompilerState {
     public var impl_ns: int[]
     public var impl_nl: int[]
     public var fd_init: int[]
+    public var processorRanges: int[]
+    public var macroBindings: int[]
     public var macroDefinitions: int[]
     public var macroEnds: int[]
     public var macroTargets: int[]

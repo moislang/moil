@@ -1,7 +1,6 @@
 package moilang.library.serialization.json
 
-// Internal writer scope. A frame is retained for the writer's lifetime so
-// nested siblings can refer back to their parent without array mutation.
+// Reusable writer scope. configure resets all state between siblings.
 class JsonFrame {
     var kind: int
     var itemCount: int

@@ -26,6 +26,11 @@ func vmSamePoolBytes(data: int[], left: int, right: int, size: int): bool {
 // String constants with the same content share one handle.
 func vmLoadPool(vm: VmState, cursor: ImageCursor): void {
     let count = cursor.readU32(vm.data)
+    var buckets: int[] = []
+    var links: int[] = []
+    var capacity = 8
+    while capacity < count && capacity < 65536 { capacity = capacity * 2 }
+    while buckets.len() < capacity { buckets.push(-1) }
     var starts: int[] = []
     var sizes: int[] = []
     var index = 0
@@ -35,14 +40,23 @@ func vmLoadPool(vm: VmState, cursor: ImageCursor): void {
         sizes.push(size)
         cursor.skip(vm.data, size)
         var shared = -1
-        var previousIndex = 0
-        while previousIndex < index && shared < 0 {
+        var offset = cursor.position() - size
+        var hash = size
+        while offset < cursor.position() {
+            hash = (hash * 31 + vm.data[offset]) & 2147483647
+            offset = offset + 1
+        }
+        let bucket = hash & (capacity - 1)
+        var previousIndex = buckets[bucket]
+        links.push(previousIndex)
+        while previousIndex >= 0 && shared < 0 {
             if sizes[previousIndex] == size && vmSamePoolBytes(vm.data, starts[previousIndex], cursor.position() - size, size) {
                 shared = vm.poolHandles[previousIndex]
             }
-            previousIndex = previousIndex + 1
+            previousIndex = links[previousIndex]
         }
         if shared < 0 {
+            buckets[bucket] = index
             shared = vmNewStringFrom(vm, vmPoolText(vm, cursor.position() - size, size), vm.data, cursor.position() - size, size)
         }
         vm.poolHandles.push(shared)

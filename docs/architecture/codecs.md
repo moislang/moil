@@ -11,7 +11,7 @@ import moilang.library.serialization.json.Json
 @Codec
 class User {
     public var id: int
-    @Name("full_name")
+    @Field(produce: "full_name", receive: "full_name")
     public var name: string
     private var password: string = ""
 }
@@ -50,12 +50,14 @@ rejects them after unescaping, including keys inside skipped objects.
 - `@Codec` enables both directions. Choose `@Encode` or `@Decode` for one.
 - Public fields appear in declaration order. Use `@Include` for a private
   field. Use `@Ignore`, `@IgnoreEncode` or `@IgnoreDecode` to omit fields.
-- `@Name("full_name")` sets the wire key. Keys must be unique per direction.
+- `@Field(produce: "name", receive: "full_name")` writes `name` and reads
+  `full_name`. An omitted direction uses the declared field name. Keys
+  must be unique per direction. Replace an old `@Name` with both keys set
+  to the old wire name.
 - Fields are required by default. `@Default` uses the field initializer
   when the key is absent. `@Strict` on the model rejects extra keys.
 - An explicit constructor must accept every decoded field by its Moi name
-  and type. A public synchronous static `@Factory` method returning the
-  same type takes precedence. It must use the same parameter mapping.
+  and type. The compiler calls this constructor directly.
 - `@Use(Change)` selects a field adapter. For an integer field, provide
   public static methods `encode(writer: Writer, data: int): void` and
   `decode(reader: Reader): int` for the enabled directions.
@@ -65,13 +67,17 @@ The format-independent entry points are `Codec.write(writer, value)` and
 interfaces. Check `reader.canBuild()` or `writer.isValid()` after traversal
 when using these APIs directly. The compiler specializes closed types in
 its existing instance cache. Generated code accesses fields directly.
-There is no runtime reflection or cross-build processor cache.
+The JSON encoder reuses a frame per nesting level. `Json.encode` takes
+ownership of the completed output buffer. Low-level users can choose
+`writer.bytes()` for a snapshot or `writer.takeBytes()` to transfer the
+buffer and invalidate the writer until `initialize()`.
 
 Library authors can declare typed metadata in Moi. For example,
 `macro Table(name: string, archived: bool = false) on class, struct`
-allows `@Table("users")` on a model. Arguments are positional constants
-of type string, int or bool. A declaration ends at the end of its line.
-Custom Macros validate metadata only. The compiler controls code generation.
+allows `@Table("users")` on a model. Arguments are named or positional
+constants of type string, int or bool. A declaration ends at the end of
+its line. See [static metadata](metaprogramming.md) for typed processors,
+mapping and generated method inspection.
 Legacy bare markers still work. Diagnostic `MOISL4044` covers malformed
 Macros, targets and duplicates. `MOISL4045` covers missing directions,
 incompatible fields, adapters and constructors. Single-file analysis

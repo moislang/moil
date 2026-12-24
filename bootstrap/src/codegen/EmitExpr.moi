@@ -204,6 +204,11 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
             return
         }
     }
+    if ck == 4 && nl == 11 && src[ns] == 109 && sourceWord(src,ns,nl,"metaInspect") &&
+       containsValue(bg.hostModules,scopeModuleAt(bg,ns)) && codecLibrary(src,bg,cx.decl_owner + 1,"moilang.library.meta","Meta") {
+        emitMetadata(src,bg,cx,code,ns)
+        return
+    }
     if ck == 4 && nl >= 8 && src[ns] == 99 && containsValue(bg.hostModules, scopeModuleAt(bg, ns)) &&
        (sourceWord(src, ns, nl, "codecWrite") || sourceWord(src, ns, nl, "codecRead") || sourceWord(src, ns, nl, "codecWire")) {
         var expectedOwner = "Codec"
@@ -429,6 +434,7 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: StackP
         if target >= 0 { contextualConstructor(src, bg, rhs, localTypeOf(bg, cx, target)) }
         emitExpr(src, bg, cx, code, rhs)
         if cx.failed != 0 { return }
+        if target >= 0 { emitImplicit(src,bg,cx,code,localTypeOf(bg,cx,target),exprStart(bg,rhs)) }
         let rhs_ty = cx.expr_ty
         let slot = findLocal(src, bg, cx, bg.na[lhs], bg.nb[lhs])
         if slot < 0 {

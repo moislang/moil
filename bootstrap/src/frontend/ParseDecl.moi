@@ -425,11 +425,24 @@ func parseRoutine(src: int[], bg: CompilerState, cx: CompilerContext, initializi
 // Register top-level type names before parsing signatures and bodies. A
 // project exposes all file declarations before parsing any function body.
 // Duplicate checks use the file package; lookup also checks explicit imports.
+func afterProcessor(bg: CompilerState, start: int): int {
+    var i = 0
+    while i < bg.processorRanges.len() {
+        if bg.processorRanges[i] == start { return bg.processorRanges[i + 1] }
+        i = i + 3
+    }
+    return start
+}
+
 func predeclareTypes(src: int[], bg: CompilerState, cx: CompilerContext): void {
     var depth = 0
     var index = 0
     while index < bg.tk.len() {
         let kind = bg.tk[index]
+        if kind == 50 && bg.processorRanges.len() > 0 {
+            let next = afterProcessor(bg,index)
+            if next > index { index = next; continue }
+        }
         if kind == 0 { depth = 0 }
         if depth == 0 && index + 1 < bg.tk.len() && bg.tk[index + 1] == 1 {
             var typeKind = -1
@@ -556,6 +569,10 @@ func parseFileDeclarations(src: int[], bg: CompilerState, cx: CompilerContext): 
             } else {
                 let origin = cx.pos
                 scopeTakeMods(src, bg, cx)
+                if bg.processorRanges.len() > 0 {
+                    let next = afterProcessor(bg,cx.pos)
+                    if next > cx.pos { cx.pos = next; continue }
+                }
                 if atTok(bg, cx, 8) {
                     if peekKind(bg, cx, 2) == 30 {
                         scopeParseClass(src, bg, cx, 0)

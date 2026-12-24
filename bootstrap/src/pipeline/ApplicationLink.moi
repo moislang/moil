@@ -1,0 +1,136 @@
+package mois.compiler.pipeline
+import mois.compiler.core
+import mois.compiler.codegen.stackWidth
+import mois.compiler.core.sourceSpanText
+import moilang.library.io.Console
+
+// Only application images are linked. Keep the seed, Wasm role tables
+// and legacy images in their original declaration order.
+func linkIndex(bytes: int[], offset: int): int {
+    return bytes[offset] + 256 * bytes[offset + 1] + 65536 * bytes[offset + 2] + 16777216 * bytes[offset + 3]
+}
+
+func linkPatch(bytes: int[], offset: int, index: int): void {
+    var i = 0
+    while i < 4 {
+        bytes[offset + i] = (index >> (8 * i)) & 255
+        i = i + 1
+    }
+}
+
+func linkConstant(op: int): bool {
+    return op == 3 || op == 36 || op == 42 || op == 43 || op == 59 || op == 60
+}
+
+func linkCall(op: int): bool { return op == 33 || op == 53 || op == 54 || op == 55 }
+
+func linkKeep(functions: int[], queue: int[], index: int): void {
+    if functions[index] < 0 {
+        functions[index] = 0
+        queue.push(index)
+    }
+}
+
+func linkSelector(src: int[], bg: CompilerState, functions: int[], queue: int[], key: int): void {
+    // Preserve every possible receiver for this selector. The VM resolves
+    // by receiver and name before checking arity, including error paths.
+    var i = 0
+    while i < bg.fn_ns.len() {
+        if bg.fn_own[i] >= 0 && bg.fn_nl[i] == bg.pool_n[key] {
+            var j = 0
+            while j < bg.fn_nl[i] && src[bg.fn_ns[i] + j] == bg.pool_b[bg.pool_s[key] + j] { j = j + 1 }
+            if j == bg.fn_nl[i] { linkKeep(functions,queue,i) }
+        }
+        i = i + 1
+    }
+}
+
+func countLinked(table: int[]): int {
+    var count = 0
+    var i = 0
+    while i < table.len() {
+        if table[i] >= 0 { table[i] = count; count = count + 1 }
+        i = i + 1
+    }
+    return count
+}
+
+func linkApplication(src: int[], bg: CompilerState, cx: CompilerContext, functions: int[], constants: int[]): int {
+    var queue: int[] = []
+    var i = 0
+    while i < bg.fn_loc.len() {
+        functions.push(-1)
+        if bg.optimization == 0 { functions[i] = i }
+        else if i == cx.main_idx || i >= bg.fn_ns.len() + bg.irInstances.len() ||
+                (i < bg.fn_ns.len() && cx.user_end > 0 && bg.fn_ns[i] >= cx.user_end) { linkKeep(functions,queue,i) }
+        i = i + 1
+    }
+    var selectors: bool[] = []
+    while constants.len() < bg.pool_n.len() {
+        if bg.optimization == 0 { constants.push(constants.len()) } else { constants.push(-1) }
+        selectors.push(false)
+    }
+    if bg.optimization == 0 { return functions.len() }
+    i = 0
+    while i < queue.len() {
+        let fn = queue[i]
+        var pos = bg.fn_off[fn]
+        let end = pos + bg.fn_len[fn]
+        while pos < end {
+            let op = bg.allc[pos]
+            if linkCall(op) { linkKeep(functions,queue,linkIndex(bg.allc,pos + 1)) }
+            if linkConstant(op) {
+                let key = linkIndex(bg.allc,pos + 1)
+                constants[key] = 0
+                if (op == 59 || op == 60) && selectors[key] == false {
+                    selectors[key] = true
+                    linkSelector(src,bg,functions,queue,key)
+                }
+            }
+            pos = pos + stackWidth(op)
+        }
+        i = i + 1
+    }
+    let count = countLinked(functions)
+    countLinked(constants)
+    // Operand widths and relative branch displacements stay unchanged.
+    i = 0
+    while i < queue.len() {
+        let fn = queue[i]
+        var pos = bg.fn_off[fn]
+        let end = pos + bg.fn_len[fn]
+        while pos < end {
+            let op = bg.allc[pos]
+            if linkCall(op) { linkPatch(bg.allc,pos + 1,functions[linkIndex(bg.allc,pos + 1)]) }
+            if linkConstant(op) { linkPatch(bg.allc,pos + 1,constants[linkIndex(bg.allc,pos + 1)]) }
+            pos = pos + stackWidth(op)
+        }
+        i = i + 1
+    }
+    if (bg.reporting & 1) != 0 {
+        Console.print("retained functions ")
+        Console.print(count)
+        Console.print(" of ")
+        Console.printline(functions.len())
+    }
+    return count
+}
+
+func reportGeneration(src: int[], bg: CompilerState, image: int[]): void {
+    if (bg.reporting & 1) != 0 {
+        Console.print("MLBC bytes ")
+        Console.printline(image.len())
+        Console.print("generic instances ")
+        Console.printline(bg.irInstances.len())
+    }
+    if (bg.reporting & 2) != 0 {
+        var i = 0
+        while i < bg.macroTargets.len() {
+            Console.print("@")
+            Console.print(sourceSpanText(src,bg.annotationStarts[i],bg.annotationLengths[i]))
+            Console.print(" target byte ")
+            Console.printline(bg.macroTargets[i])
+            i = i + 1
+        }
+    }
+}

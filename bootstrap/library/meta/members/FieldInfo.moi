@@ -1,0 +1,11 @@
+package moilang.library.meta.members
+
+/// Resolved public field, with independent output and input names.
+class FieldInfo {
+    public var name: string
+    public var typeName: string
+    public var produce: string
+    public var receive: string
+    public var hasInitializer: bool
+    public var macros: string[]
+}

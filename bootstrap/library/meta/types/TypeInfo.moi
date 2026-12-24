@@ -1,0 +1,34 @@
+package moilang.library.meta.types
+import moilang.library.meta.members.FieldInfo
+
+/// A snapshot for one closed T. Its arrays are local to this query.
+class TypeInfo<T> {
+    private var label: string
+    private var category: string
+    private var width: int
+    private var arguments: string[]
+    private var properties: FieldInfo[]
+    private var operations: string[]
+    private var markers: string[]
+    private var contracts: string[]
+
+    public constructor(name: string, kind: string, size: int, params: string[], fields: FieldInfo[], methods: string[], macros: string[], bases: string[]) {
+        label = name
+        category = kind
+        width = size
+        arguments = params
+        properties = fields
+        operations = methods
+        markers = macros
+        contracts = bases
+    }
+
+    public method name(): string { return label }
+    public method kind(): string { return category }
+    public method size(): int { return width }
+    public method genericArguments(): string[] { return arguments }
+    public method fields(): FieldInfo[] { return properties }
+    public method methods(): string[] { return operations }
+    public method macros(): string[] { return markers }
+    public method contracts(): string[] { return contracts }
+}

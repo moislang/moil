@@ -440,6 +440,7 @@ class AnalysisResult {
         if cx.error_phase == 59 { code = 4043 }
         if cx.error_phase == 60 { code = 5008 }
         if cx.error_phase == 61 { code = 5006 }
+        if cx.error_phase == 64 { code = 4046 }
         if cx.error_phase == 62 { code = 4044 }
         if cx.error_phase == 63 { code = 4045 }
         var start = cx.error_start
@@ -499,6 +500,7 @@ class AnalysisResult {
 
     private method errorMessage(code: int): string {
         if code == 4041 { return "non-exhaustive match on Result; handle Success and Failure or add a catch-all" }
+        if code == 4046 { return "invalid generated member, unsafe conversion or incompatible field" }
         if code == 4044 { return "invalid Macro arguments, target or duplicate declaration" }
         if code == 4045 { return "missing or incompatible codec, field or constructor" }
         if code == 5006 { return "conflicting Pulsar accesses to the same file. Join before reusing it" }

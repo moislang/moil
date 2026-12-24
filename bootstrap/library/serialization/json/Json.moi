@@ -14,7 +14,7 @@ class Json {
         writer.initialize()
         Codec.write(writer, value)
         if writer.isValid() == false { return Failure<void, EncodingError>(EncodingError(0, "invalid or excessive JSON output")) }
-        return Success<int[], void>(writer.bytes())
+        return Success<int[], void>(writer.takeBytes())
     }
 
     public static method toString<T>(value: T): Result<string, EncodingError> {

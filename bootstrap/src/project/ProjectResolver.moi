@@ -84,7 +84,7 @@ class ProjectResolver {
                 }
             }
             if sourceImport(name, text) {
-                if (text.underPackage(name,textBytes("moilang.library.serialization")) || text.underPackage(name,textBytes("moilang.library.concurrency")) || text.underPackage(name,textBytes("moilang.library.net")) || text.same(name,textBytes("moilang.library.io.FileSystem")) || text.underPackage(name,textBytes("moilang.library.runtime")) ||
+                if (text.underPackage(name,textBytes("moilang.library.meta")) || text.underPackage(name,textBytes("moilang.library.serialization")) || text.underPackage(name,textBytes("moilang.library.concurrency")) || text.underPackage(name,textBytes("moilang.library.net")) || text.same(name,textBytes("moilang.library.io.FileSystem")) || text.underPackage(name,textBytes("moilang.library.runtime")) ||
                     text.underPackage(name,textBytes("moilang.library.core")) || text.underPackage(name,textBytes("moilang.library.binary")) ||
                     text.underPackage(name,textBytes("moilang.library.algorithms")) || text.underPackage(name,textBytes("moilang.library.testing")) ||
                     text.same(name,textBytes("moilang.library.text.Utf8"))) && model.longestRoot(name,text) < 0 {
@@ -358,7 +358,7 @@ class ProjectResolver {
         var importStarts: int[] = []
         var importCounts: int[] = []
         var hostModules: int[] = []
-        let scope = CompilerScope(files, bytes, moduleStarts, packageStarts, packageCounts, importFiles, importStarts, importCounts, text.manifestPath != "", hostModules)
+        let scope = CompilerScope(files, bytes, moduleStarts, packageStarts, packageCounts, importFiles, importStarts, importCounts, text.manifestPath != "", hostModules, 0, 0)
         var line = 1
         var position = 0
         while position < model.orderCount() {
@@ -373,6 +373,7 @@ class ProjectResolver {
             if root >= 0 && model.isLibrary(root) && model.isLockedSource(root) == false {
                 let filename = text.lastName(path)
                 if text.underPackage(packageName.bytes(), textBytes("moilang.library.concurrency")) ||
+                   (text.same(packageName.bytes(), textBytes("moilang.library.meta")) && text.same(filename, textBytes("Meta.moi"))) ||
                    (text.same(packageName.bytes(), textBytes("moilang.library.serialization")) && text.same(filename, textBytes("Codec.moi"))) ||
                    (text.same(packageName.bytes(), textBytes("moilang.library.net.http")) && text.same(filename, textBytes("HttpSockets.moi"))) ||
                    (text.same(packageName.bytes(), textBytes("moilang.library.runtime.files")) && text.same(filename, textBytes("CheckedFiles.moi"))) ||

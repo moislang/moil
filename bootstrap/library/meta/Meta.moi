@@ -1,0 +1,28 @@
+package moilang.library.meta
+import moilang.library.meta.types.TypeInfo
+import moilang.library.meta.members.FieldInfo
+
+/// Static queries specialize for the concrete type. Only requested
+/// descriptors are materialized, without a runtime type registry.
+class Meta {
+    public static method typeOf<T>(): TypeInfo<T> {
+        return TypeInfo<T>(Meta.nameOf<T>(), Meta.kindOf<T>(), Meta.sizeOf<T>(), Meta.argumentsOf<T>(), Meta.fieldsOf<T>(), Meta.methodsOf<T>(), Meta.macrosOf<T>(), Meta.contractsOf<T>())
+    }
+
+    public static method nameOf<T>(): string { return metaInspect() }
+    public static method kindOf<T>(): string { return metaInspect() }
+    public static method sizeOf<T>(): int { return metaInspect() }
+    public static method argumentsOf<T>(): string[] { return metaInspect() }
+    public static method methodsOf<T>(): string[] { return metaInspect() }
+    public static method macrosOf<T>(): string[] { return metaInspect() }
+    public static method contractsOf<T>(): string[] { return metaInspect() }
+    public static method fieldsOf<T>(): FieldInfo[] { return metaInspect() }
+    public static method isClass<T>(): bool { return metaInspect() }
+    public static method isStruct<T>(): bool { return metaInspect() }
+    public static method isTrait<T>(): bool { return metaInspect() }
+    public static method isInterface<T>(): bool { return metaInspect() }
+    public static method isEnum<T>(): bool { return metaInspect() }
+    public static method isGeneric<T>(): bool { return metaInspect() }
+    public static method implements<T, U>(): bool { return metaInspect() }
+    public static method isAssignable<T, U>(): bool { return metaInspect() }
+}

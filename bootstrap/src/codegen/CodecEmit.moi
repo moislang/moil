@@ -42,10 +42,10 @@ func codecStep(bg: CompilerState, code: StackPlan, name: string): void {
     stackOp(code,6)
 }
 
-func codecFieldKey(src: int[], bg: CompilerState, f: int): int {
-    let index = macroAt(src,bg,bg.fd_ns[f],"Name")
-    if index < 0 { return internSpan(src,bg.fd_ns[f],bg.fd_nl[f],bg) }
-    let start = macroArgument(src,bg,index)
+func codecFieldKey(src: int[], bg: CompilerState, f: int, read: bool): int {
+    let index = macroAt(src,bg,bg.fd_ns[f],"Field")
+    let start = fieldArgument(src,bg,index,read)
+    if start < 0 { return internSpan(src,bg.fd_ns[f],bg.fd_nl[f],bg) }
     var data: int[] = []
     decodeString(src,start,macroLiteral(src,start,bg.macroEnds[index],1) - start,data)
     return internBytes(data,bg)
@@ -113,31 +113,19 @@ func codecArray(bg: CompilerState, cx: CompilerContext, code: StackPlan, ty: int
 
 func codecConstruct(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, ty: int, fields: int[], slots: int[]): void {
     let owner = genericTypeBase(bg,ty)
-    var ctor = classConstructor(bg,owner)
-    var factory = false
-    var fn = 0
-    while fn < bg.fn_ns.len() {
-        if bg.fn_own[fn] == owner && macroAt(src,bg,bg.fn_ns[fn],"Factory") >= 0 {
-            if factory || bg.fn_static[fn] == 0 || containsValue(bg.privateMethods,fn) || bg.fn_async[fn] != 0 || bg.fn_pulsar[fn] != 0 || substituteGenericType(bg,owner,bg.fn_return_ty[fn],ty) != ty { typeFail(src,cx,63,bg.fn_ns[fn]); return }
-            ctor = fn
-            factory = true
-        }
-        fn = fn + 1
-    }
+    let ctor = classConstructor(bg,owner)
     codecOp(code,8,0)
     codecCall(bg,code,"canBuild",1)
     let invalid = emitJump(code,31)
     var i = 0
-    if factory == false {
-        while i < slots.len() {
-            if ctor < 0 { codecOp(code,8,slots[i]) }
-            else { codecFallback(src,bg,cx,code,fields[i],substituteGenericType(bg,owner,bg.fd_ty[fields[i]],ty)) }
-            i = i + 1
-        }
-        codecOp(code,36,internSpan(src,bg.st_ns[owner],bg.st_nl[owner],bg))
-        stackArg(code,slots.len())
-        if ctor >= 0 { stackOp(code,7) }
+    while i < slots.len() {
+        if ctor < 0 { codecOp(code,8,slots[i]) }
+        else { codecFallback(src,bg,cx,code,fields[i],substituteGenericType(bg,owner,bg.fd_ty[fields[i]],ty)) }
+        i = i + 1
     }
+    codecOp(code,36,internSpan(src,bg.st_ns[owner],bg.st_nl[owner],bg))
+    stackArg(code,slots.len())
+    if ctor >= 0 { stackOp(code,7) }
     if ctor >= 0 {
         var used: int[] = []
         var param = 0
@@ -163,7 +151,7 @@ func codecConstruct(src: int[], bg: CompilerState, cx: CompilerContext, code: St
             i = i + 1
         }
         specializedCall(bg,cx,code,ctor,bg.fn_ar[ctor],0,ty,0,bg.st_ns[owner])
-        if factory == false { stackOp(code,6) }
+        stackOp(code,6)
     }
     let finish = emitJump(code,30)
     patchAt(code,invalid)
@@ -190,7 +178,7 @@ func codecObject(src: int[], bg: CompilerState, cx: CompilerContext, code: Stack
             let field = bg.fd_ns[f]
             let ft = substituteGenericType(bg,owner,bg.fd_ty[f],ty)
             if codecIncluded(src,bg,f,read) {
-                let key = codecFieldKey(src,bg,f)
+                let key = codecFieldKey(src,bg,f,read)
                 if containsValue(keys,key) { typeFail(src,cx,62,field); return }
                 keys.push(key)
                 codecOp(code,8,0)

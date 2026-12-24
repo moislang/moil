@@ -1,0 +1,215 @@
+package mois.compiler.codegen
+import mois.compiler.core
+import mois.compiler.core.containsValue
+import mois.compiler.core.node
+import mois.compiler.core.scopeModuleAt
+import mois.compiler.core.scopeSamePackage
+import mois.compiler.core.scopeImported
+import mois.compiler.core.sourceSpanText
+import mois.compiler.core.sourceWord
+import mois.compiler.core.spanEq
+import moilang.library.io.Console
+
+// A closed, bounded processor language. Nothing in a processor body is
+// compiled as a guest function or dispatched to a host operation.
+func processorWord(src: int[], bg: CompilerState, t: int, word: string): bool {
+    return t < bg.tk.len() && sourceWord(src,bg.ts[t],bg.tn[t],word)
+}
+
+func registerProcessor(src: int[], bg: CompilerState, use: int, start: int): bool {
+    let end = bg.macroEnds[use] - 1
+    let name = macroArgument(src,bg,use)
+    let stop = macroId(src,name,end)
+    if stop <= name || macroSpace(src,stop,end) != end || src[end] != 41 { return false }
+    if start + 3 >= bg.tk.len() || bg.tk[start] != 50 || bg.tk[start + 1] != 1 || bg.tk[start + 2] != 19 { return false }
+    var declared = false
+    var d = 0
+    while d < bg.macroDefinitions.len() {
+        let limit = bg.macroDefinitions[d + 1]
+        let other = macroSpace(src,bg.macroDefinitions[d] + 5,limit)
+        if spanEq(src,name,stop - name,other,macroId(src,other,limit) - other) &&
+            scopeSamePackage(bg,scopeModuleAt(bg,name),scopeModuleAt(bg,other)) { declared = true }
+        d = d + 2
+    }
+    if declared == false { return false }
+    var i = 0
+    while i < bg.processorRanges.len() {
+        let prior = bg.processorRanges[i + 2]
+        let arg = macroArgument(src,bg,prior)
+        if spanEq(src,name,stop - name,arg,macroId(src,arg,bg.macroEnds[prior]) - arg) &&
+           scopeSamePackage(bg,scopeModuleAt(bg,name),scopeModuleAt(bg,arg)) { return false }
+        i = i + 3
+    }
+    i = start + 3
+    var depth = 1
+    while i < bg.tk.len() && depth > 0 {
+        if i - start > 2048 || bg.tk[i] == 0 { return false }
+        if bg.tk[i] == 19 { depth = depth + 1 }
+        if bg.tk[i] == 20 { depth = depth - 1 }
+        i = i + 1
+    }
+    if depth != 0 { return false }
+    bg.processorRanges.push(start)
+    bg.processorRanges.push(i)
+    bg.processorRanges.push(use)
+    return true
+}
+
+func processorArgument(src: int[], bg: CompilerState, use: int, token: int, ty: int): int {
+    var i = 0
+    while i < bg.macroBindings.len() {
+        if bg.macroBindings[i] == use && spanEq(src,bg.ts[token],bg.tn[token],bg.macroBindings[i + 1],bg.macroBindings[i + 2]) {
+            let value = bg.macroBindings[i + 4]
+            let kind = bg.macroBindings[i + 3]
+            let end = macroLiteral(src,value,src.len(),kind)
+            if end <= value { return -1 }
+            if kind == 1 && ty == -3 { return node(bg,3,value,end - value,-1,-1) }
+            if kind == 3 && ty == -2 {
+                var flag = 0
+                if sourceWord(src,value,end - value,"true") { flag = 1 }
+                return node(bg,2,flag,value,-1,-1)
+            }
+            if kind == 2 && ty == -7 {
+                var number = 0
+                var p = value
+                if src[p] == 45 { p = p + 1 }
+                while p < end {
+                    if number > 214748364 || (number == 214748364 && src[p] > 55) { return -1 }
+                    number = number * 10 + (src[p] - 48)
+                    p = p + 1
+                }
+                if src[value] == 45 { number = 0 - number }
+                return node(bg,1,number,value,-1,-1)
+            }
+            return -1
+        }
+        i = i + 5
+    }
+    return -1
+}
+
+func processorField(src: int[], bg: CompilerState, owner: int, start: int, size: int): int {
+    var f = 0
+    while f < bg.fd_st.len() {
+        if bg.fd_st[f] == owner && spanEq(src,bg.fd_ns[f],bg.fd_nl[f],start,size) { return f }
+        f = f + 1
+    }
+    return -1
+}
+
+func processorMethod(src: int[], bg: CompilerState, owner: int, token: int, ty: int, expression: int): bool {
+    let name = bg.ts[token]
+    let size = bg.tn[token]
+    if expression < 0 || sourceWord(src,name,size,"main") || sourceWord(src,name,size,"constructor") ||
+       scopeFindMethod(src,bg,owner,name,size) >= 0 || scopeFieldIndex(src,bg,owner,name,size) >= 0 { return false }
+    let ret = node(bg,23,0,expression,-1,-1)
+    let head = node(bg,13,0,ret,-1,-1)
+    let body = node(bg,26,0,-1,head,-1)
+    bg.fn_ns.push(name)
+    bg.fn_nl.push(size)
+    bg.fn_own.push(owner)
+    bg.fn_static.push(0)
+    bg.fn_pulsar.push(0)
+    bg.fn_async.push(0)
+    bg.fn_ar.push(1)
+    bg.fn_return_ty.push(ty)
+    bg.fn_body.push(body)
+    if (bg.reporting & 4) != 0 {
+        Console.print(sourceSpanText(src,bg.st_ns[owner],bg.st_nl[owner]))
+        Console.print(" public method ")
+        Console.print(sourceSpanText(src,name,size))
+        Console.print("(): ")
+        Console.print(reflectionType(src,bg,ty,0))
+        Console.print(" { return ")
+        if bg.nk[expression] == 3 || bg.nk[expression] == 4 { Console.print(sourceSpanText(src,bg.na[expression],bg.nb[expression])) }
+        else if bg.nk[expression] == 2 {
+            if bg.na[expression] == 1 { Console.print("true") } else { Console.print("false") }
+        } else { Console.print(bg.na[expression]) }
+        Console.printline(" }")
+    }
+    return true
+}
+
+// Execute only field requirements and checked zero-argument templates.
+// A dry pass verifies syntax even when no model uses the macro.
+func runProcessor(src: int[], bg: CompilerState, range: int, owner: int, use: int): bool {
+    var t = bg.processorRanges[range] + 3
+    let end = bg.processorRanges[range + 1] - 2
+    let header = ["public","static","method","process","(","context",":","MacroContext",")",":","void","{"]
+    var h = 0
+    while h < header.len() {
+        if t >= end || processorWord(src,bg,t,header[h]) == false { return false }
+        h = h + 1
+        t = t + 1
+    }
+    while t < end {
+        if t + 5 >= end || processorWord(src,bg,t,"context") == false || bg.tk[t + 1] != 26 || bg.tk[t + 3] != 17 { return false }
+        if processorWord(src,bg,t + 2,"requireField") {
+            if bg.tk[t + 4] != 3 || bg.tk[t + 5] != 18 { return false }
+            if owner >= 0 {
+                let f = processorField(src,bg,owner,bg.ts[t + 4] + 1,bg.tn[t + 4] - 2)
+                if f < 0 || containsValue(bg.privateFields,f) { return false }
+            }
+            t = t + 6
+        } else {
+            if processorWord(src,bg,t + 2,"generate") == false || processorWord(src,bg,t + 4,"template") == false || bg.tk[t + 5] != 19 { return false }
+            t = t + 6
+            if t + 9 >= end || bg.tk[t] != 10 || bg.tk[t + 1] != 60 || bg.tk[t + 2] != 1 ||
+               bg.tk[t + 3] != 17 || bg.tk[t + 4] != 18 || bg.tk[t + 5] != 23 || bg.tk[t + 7] != 19 || bg.tk[t + 8] != 13 { return false }
+            let methodName = t + 2
+            var ty = 0
+            if processorWord(src,bg,t + 6,"string") { ty = -3 }
+            if processorWord(src,bg,t + 6,"int") { ty = -7 }
+            if processorWord(src,bg,t + 6,"bool") { ty = -2 }
+            if ty == 0 { return false }
+            t = t + 9
+            var expression = -1
+            if processorWord(src,bg,t,"context") {
+                if t + 6 >= end || bg.tk[t + 1] != 26 || processorWord(src,bg,t + 2,"arguments") == false ||
+                   bg.tk[t + 3] != 17 || bg.tk[t + 4] != 18 || bg.tk[t + 5] != 26 || bg.tk[t + 6] != 1 { return false }
+                if owner >= 0 { expression = processorArgument(src,bg,use,t + 6,ty) }
+                t = t + 7
+            } else {
+                if bg.tk[t] != 1 { return false }
+                if owner >= 0 {
+                    let f = processorField(src,bg,owner,bg.ts[t],bg.tn[t])
+                    if f < 0 || containsValue(bg.privateFields,f) || bg.fd_ty[f] != ty { return false }
+                    expression = node(bg,4,bg.ts[t],bg.tn[t],-1,0)
+                }
+                t = t + 1
+            }
+            if t < end && bg.tk[t] == 24 { t = t + 1 }
+            if t + 2 >= end || bg.tk[t] != 20 || bg.tk[t + 1] != 20 || bg.tk[t + 2] != 18 { return false }
+            if owner >= 0 && processorMethod(src,bg,owner,methodName,ty,expression) == false { return false }
+            t = t + 3
+        }
+        if t < end && bg.tk[t] == 24 { t = t + 1 }
+    }
+    return t == end && bg.tk[end] == 20
+}
+
+public func expandProcessors(src: int[], bg: CompilerState, cx: CompilerContext): void {
+    var r = 0
+    var budget = 65536
+    while r < bg.processorRanges.len() {
+        let declaration = bg.processorRanges[r + 2]
+        let name = macroArgument(src,bg,declaration)
+        let length = macroId(src,name,bg.macroEnds[declaration]) - name
+        if runProcessor(src,bg,r,-1,-1) == false { typeFail(src,cx,64,bg.annotationStarts[declaration]); return }
+        var i = 0
+        while i < bg.macroTargets.len() {
+            let at = bg.annotationStarts[i]
+            if spanEq(src,at,bg.annotationLengths[i],name,length) &&
+               (scopeSamePackage(bg,scopeModuleAt(bg,at),scopeModuleAt(bg,name)) ||
+                scopeImported(bg,scopeModuleAt(bg,at),scopeModuleAt(bg,name),src,name,length,false)) {
+                var owner = 0
+                while owner < bg.st_ns.len() && bg.st_ns[owner] != bg.macroTargets[i] { owner = owner + 1 }
+                budget = budget - (bg.processorRanges[r + 1] - bg.processorRanges[r])
+                if budget < 0 || owner >= bg.st_ns.len() || bg.st_kind[owner] > 1 ||
+                   runProcessor(src,bg,r,owner,i) == false { typeFail(src,cx,64,at); return }
+            }
+            i = i + 1
+        }
+        r = r + 3
+    }
+}

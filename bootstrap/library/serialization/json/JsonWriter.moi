@@ -88,10 +88,7 @@ class JsonWriter : Writer {
         if beforeValue() {
             nesting = nesting + 1
             output.push(123)
-            let frame = JsonFrame()
-            frame.configure(1, currentFrame)
-            frames.push(frame)
-            currentFrame = frames.len() - 1
+            openFrame(1)
             return true
         }
         return false
@@ -112,10 +109,7 @@ class JsonWriter : Writer {
         if beforeValue() {
             nesting = nesting + 1
             output.push(91)
-            let frame = JsonFrame()
-            frame.configure(2, currentFrame)
-            frames.push(frame)
-            currentFrame = frames.len() - 1
+            openFrame(2)
             return true
         }
         return false
@@ -136,6 +130,16 @@ class JsonWriter : Writer {
         return true
     }
 
+    // Transfer the backing array. bytes() remains a snapshot for writers
+    // that need to continue emitting data.
+    public method takeBytes(): int[] {
+        let result = output
+        var empty: int[] = []
+        output = empty
+        valid = 0
+        return result
+    }
+
     public method bytes(): int[] {
         var copy: int[] = []
         var index = 0
@@ -144,6 +148,14 @@ class JsonWriter : Writer {
             index = index + 1
         }
         return copy
+    }
+
+    // Keep one frame per nesting level, regardless of sibling count.
+    private method openFrame(kind: int): void {
+        if nesting > frames.len() { frames.push(JsonFrame()) }
+        let frame = frameAt(nesting - 1)
+        frame.configure(kind, currentFrame)
+        currentFrame = nesting - 1
     }
 
     private method beforeValue(): bool {

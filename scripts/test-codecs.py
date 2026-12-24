@@ -39,6 +39,39 @@ with tempfile.TemporaryDirectory() as path:
         check("run", file, expected=expected)
 
     run(r'''
+import moilang.library.serialization.json.JsonWriter
+func main(): int {
+ let writer = JsonWriter()
+ writer.initialize()
+ writer.beginArray()
+ var i = 0
+ while i < 8 {
+    writer.beginObject()
+    writer.putKey("id")
+    writer.writeInteger(i)
+    writer.endObject()
+    writer.beginArray()
+    writer.writeBoolean(true)
+    writer.endArray()
+    i = i + 1
+ }
+ writer.endArray()
+ if writer.isValid() == false { return 1 }
+ if writer.frames.len() != 2 { return 2 }
+ let snapshot = writer.bytes()
+ var output = writer.takeBytes()
+ if writer.isValid() || output.len() != snapshot.len() { return 3 }
+ writer.initialize()
+ writer.writeNull()
+ if output[0] != 91 || output[output.len() - 1] != 93 { return 4 }
+ if bytesText(writer.takeBytes()) != "null" { return 5 }
+ output[0] = 0
+ if snapshot[0] != 91 { return 6 }
+ return 42
+}
+''')
+
+    run(r'''
 import moilang.library.core.Result
 import moilang.library.serialization.DecodingError
 @Codec
@@ -160,13 +193,11 @@ func main(): int {
 class User {
  @Include
  private var id: int
- public constructor(n: int) { id = n }
- @Factory
- public static method create(id: int): User { return User(id + 1) }
+ public constructor(id: int) { this.id = id }
  public method value(): int { return id }
 }
 func main(): int {
- let input = Json.encode(User(41))
+ let input = Json.encode(User(42))
  var empty: int[] = []
  let other = Json.decode<User>(input.valueOr(empty)).valueOr(User(0))
  return other.value()
@@ -245,7 +276,7 @@ macro Table() on class
 @Codec @Encode class Foo {}
 ''')
     reject('MOISL4044', r'''
-@Codec class Foo { @Name("a") public var b: int
+@Codec class Foo { @Field(produce: "a", receive: "a") public var b: int
  public var a: int }
 func main(): int { Json.toString(Foo(1,2)); return 0 }
 ''')

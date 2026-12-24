@@ -380,6 +380,7 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: StackP
             stackOp(code, 5)
             cx.expr_ty = 0
         }
+        if bg.nc[nd] >= 0 { emitImplicit(src,bg,cx,code,declaredType,exprStart(bg,bg.nc[nd])) }
         let inferredType = cx.expr_ty
         let emptyOrValidIntegerArray = isArrayType(declaredType) && isIntType(elementType(declaredType)) && integerArrayLiteralFits(src, exprStart(bg, bg.nc[nd]), elementType(declaredType))
         if bg.nc[nd] >= 0 && (integerWidth(declaredType) > 0 || (isArrayType(declaredType) && isIntType(elementType(declaredType)))) && inferredType == 0 && emptyOrValidIntegerArray == false {
@@ -428,6 +429,7 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: StackP
         if bg.nb[nd] >= 0 {
             contextualConstructor(src, bg, bg.nb[nd], cx.ret_ty)
             emitExpr(src, bg, cx, code, bg.nb[nd])
+            emitImplicit(src,bg,cx,code,cx.ret_ty,exprStart(bg,bg.nb[nd]))
             if bg.emittingClosure && cx.ret_ty == 0 { cx.ret_ty = cx.expr_ty }
             if checkReturnType(src, bg, cx, nd, cx.expr_ty) != 0 { return }
         } else {

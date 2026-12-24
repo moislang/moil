@@ -237,7 +237,8 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): void {
         Console.printline("")
         return
     }
-    if cx.error_phase >= 41 && cx.error_phase <= 63 {
+    if cx.error_phase >= 41 && cx.error_phase <= 64 {
+        if cx.error_phase == 64 { Console.print("error[MOISL4046]: invalid generated member, unsafe conversion or incompatible field at line ") }
         if cx.error_phase == 62 { Console.print("error[MOISL4044]: invalid Macro arguments, target or duplicate declaration at line ") }
         if cx.error_phase == 63 { Console.print("error[MOISL4045]: missing or incompatible codec, field or constructor at line ") }
         if cx.error_phase == 61 { Console.print("error[MOISL5006]: conflicting Pulsar accesses to the same file. Join before reusing it at line ") }

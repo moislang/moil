@@ -2,6 +2,58 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-24 - Static generation and application performance
+
+Working tree based on `e3b6547` for [#170](https://github.com/moislang/moil/issues/170).
+Related work includes [#76](https://github.com/moislang/moil/issues/76),
+[#83](https://github.com/moislang/moil/issues/83),
+[#141](https://github.com/moislang/moil/issues/141),
+[#135](https://github.com/moislang/moil/issues/135) and
+[#136](https://github.com/moislang/moil/issues/136).
+
+- Compiler and library architecture, `bootstrap-check`,
+  `bootstrap-analysis-identity`, and the metaprogramming, codec, Pulsar,
+  library contract and reflection/Flow scripts passed on Windows x86-64.
+  Self-build stages 1 and 2 were both 649,531 bytes with SHA-256
+  `04f1de48ce823cef177eabcc410d07cc2ff67b5e2ba5215f1bf1b0603edb7859`.
+  Stage 1 ran the codec fixture and returned 42.
+- All four profiles printed the same JSON and exited 42 for the codec
+  project. MLBC sizes were 22,878 bytes (debug), 19,194 (balanced),
+  19,184 (speed) and 19,176 (size). Balanced retained 103 of 143 functions.
+  The ARM64 Linux executable went from 1,055,440 to 964,720 bytes.
+- A separate VM and ARM64 example using a processor, a DTO mapping,
+  static field descriptors and JSON returned 42 on both. The native
+  allocator reported zero live blocks. The ARM64 HTTP probe also passed
+  raw bytes, ByteBuffer, JSON and 8 MiB of resumed writes in isolated Linux.
+
+### Serialization workload
+
+`codecBatch` encodes 128 two-field objects eight times, checking the
+3,073-byte output length each time. The baseline uses the previous
+compiler and JSON sources. The current build uses the default profile
+and the revised writer. These figures combine their effects. The same
+current VM ran both images. Run `scripts/benchmark-codec-batch.py` as
+described in [static metadata](../architecture/metaprogramming.md).
+Timing includes startup. ARM64 Linux measurements use a Docker container
+on the x86-64 host, so emulation contributes to the timings.
+
+| Program | Bytes | Median CPU ms | Median wall ms | p95 wall ms | Median peak RSS bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| MLBC baseline | 22,029 | 23,640.63 | 24,171.26 | 25,137.11 | 12,623,872 |
+| MLBC current | 7,435 | 18,109.38 | 18,391.24 | 20,242.16 | 10,203,136 |
+| ARM64 baseline | 1,035,800 | 195.86 | 199.02 | 303.51 | 23,396,352 |
+| ARM64 current | 662,008 | 162.33 | 164.93 | 182.52 | 23,396,352 |
+
+The VM had one warmup and five samples per image during other tests.
+Its p95 is the maximum. ARM64 had three warmups and 30 samples per
+executable after other work finished. An earlier concurrent ARM64 run
+had medians of 216.30 and 194.65 ms but p95 increased from 293.27 to
+342.66 ms. Tail latency varied under load. The separate native runtime
+memory report showed peak live allocation falling from 270,912 to
+164,736 bytes and zero live blocks at exit for both versions. Process
+RSS includes the execution environment. These measurements apply to this
+workload only.
+
 ## 2026-12-23 - Function imports, void and Pulsar batches
 
 Working tree based on `738c479` for [#28](https://github.com/moislang/moil/issues/28)

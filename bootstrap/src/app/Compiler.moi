@@ -39,6 +39,8 @@ func printUsage(): void {
     Console.printline("       moil --legacy-mlbc <single-file.moi> <output.mlbc>")
     Console.printline("")
     Console.printline("Projects")
+    Console.printline("  check <entry> [--root-package <name>]")
+    Console.printline("  build options --opt debug|balanced|speed|size --codegen-report --macro-report --emit-generated")
     Console.printline("  run <entry> [--root-package <name>] [args...]")
     Console.printline("      Compile and run in the VM. Remaining arguments go to the program.")
     Console.printline("  build <entry> [--root-package <name>] [-o <path>]")

@@ -1,0 +1,246 @@
+package mois.compiler.codegen
+import mois.compiler.core
+import mois.compiler.core.classConstructor
+import mois.compiler.core.containsValue
+import mois.compiler.core.findStruct
+import mois.compiler.core.genericInstanceSatisfiesBounds
+import mois.compiler.core.genericTypeArg
+import mois.compiler.core.genericTypeArgCount
+import mois.compiler.core.genericTypeBase
+import mois.compiler.core.internGenericType
+import mois.compiler.core.sourceWord
+import mois.compiler.core.spanEq
+import mois.compiler.core.substituteGenericType
+
+func derivedSource(src: int[], bg: CompilerState, index: int): int {
+    let name = macroArgument(src,bg,index)
+    let stop = macroId(src,name,bg.macroEnds[index])
+    return findStruct(src,bg,name,stop - name)
+}
+
+func derivedField(src: int[], bg: CompilerState, owner: int, key: int): int {
+    var f = 0
+    var found = -1
+    while f < bg.fd_st.len() {
+        if bg.fd_st[f] == owner && codecIncluded(src,bg,f,false) && codecFieldKey(src,bg,f,false) == key {
+            if found >= 0 { return -2 }
+            found = f
+        }
+        f = f + 1
+    }
+    return found
+}
+
+func derivedType(bg: CompilerState, owner: int, like: int): int {
+    var args: int[] = []
+    var i = 0
+    while i < genericTypeArgCount(bg,like) {
+        args.push(genericTypeArg(bg,like,i))
+        i = i + 1
+    }
+    if args.len() == 0 { return owner + 1 }
+    return internGenericType(bg,owner,args)
+}
+
+// Open generic declarations must forward the destination parameters in order.
+func derivedParameters(src: int[], bg: CompilerState, owner: int, index: int): bool {
+    let end = bg.macroEnds[index] - 1
+    var arg = macroSpace(src,macroId(src,macroArgument(src,bg,index),end),end)
+    if arg == end { return true }
+    arg = macroSpace(src,arg + 1,end)
+    var i = 0
+    var count = 0
+    while i < bg.tp_scope.len() {
+        if bg.tp_scope[i] == owner {
+            if count > 0 {
+                if arg >= end || src[arg] != 44 { return false }
+                arg = macroSpace(src,arg + 1,end)
+            }
+            let stop = macroId(src,arg,end)
+            if spanEq(src,arg,stop - arg,bg.tp_ns[i],bg.tp_nl[i]) == false { return false }
+            count = count + 1
+            arg = macroSpace(src,stop,end)
+        }
+        i = i + 1
+    }
+    return count > 0 && arg == end - 1 && src[arg] == 62
+}
+
+func validateMapping(src: int[], bg: CompilerState, cx: CompilerContext, owner: int, index: int): void {
+    let source = derivedSource(src,bg,index)
+    let at = bg.annotationStarts[index]
+    if source < 0 || source == owner || bg.st_kind[source] > 1 || bg.st_kind[owner] > 1 ||
+       classConstructor(bg,owner) >= 0 || codecMethod(src,bg,owner,"from") >= 0 ||
+       bg.st_tp_count[owner] != bg.st_tp_count[source] || derivedParameters(src,bg,owner,index) == false {
+        typeFail(src,cx,64,at)
+        return
+    }
+    var parameters: int[] = []
+    var i = 0
+    while i < bg.tp_scope.len() {
+        if bg.tp_scope[i] == owner { parameters.push(bg.tp_ty[i]) }
+        i = i + 1
+    }
+    var sourceType = source + 1
+    if parameters.len() > 0 { sourceType = internGenericType(bg,source,parameters) }
+    var f = 0
+    while f < bg.fd_st.len() {
+        if bg.fd_st[f] == owner {
+            var other = -1
+            if codecIncluded(src,bg,f,true) { other = derivedField(src,bg,source,codecFieldKey(src,bg,f,true)) }
+            if other == -1 {
+                let init = bg.fd_init[f]
+                if init < 0 || bg.nk[init] < 1 || bg.nk[init] > 3 ||
+                   (codecIncluded(src,bg,f,true) && macroAt(src,bg,bg.fd_ns[f],"Default") < 0) {
+                    typeFail(src,cx,64,bg.fd_ns[f])
+                    return
+                }
+            } else if other < 0 || containsValue(bg.privateFields,other) ||
+                substituteGenericType(bg,source,bg.fd_ty[other],sourceType) != bg.fd_ty[f] {
+                typeFail(src,cx,64,bg.fd_ns[f])
+                return
+            }
+        }
+        f = f + 1
+    }
+}
+
+// Conservative proof for a custom implicit wrapper. Only a single return
+// of Destination(parameter) with a positional, exact field is effect-free.
+func pureWrapper(src: int[], bg: CompilerState, fn: int): bool {
+    let owner = bg.fn_own[fn]
+    if classConstructor(bg,owner) >= 0 || bg.fn_return_ty[fn] != owner + 1 { return false }
+    let body = bg.fn_body[fn]
+    if body < 0 || bg.nk[body] != 26 || consCount(bg,bg.nc[body]) != 1 { return false }
+    let ret = consFirst(bg,bg.nc[body])
+    if bg.nk[ret] != 23 { return false }
+    let call = bg.nb[ret]
+    if call < 0 || bg.nk[call] != 7 || consCount(bg,bg.nc[call]) != 1 { return false }
+    let callee = bg.nb[call]
+    let arg = consFirst(bg,bg.nc[call])
+    if bg.nk[callee] != 4 || bg.nk[arg] != 4 || findStruct(src,bg,bg.na[callee],bg.nb[callee]) != owner { return false }
+    var p = 0
+    while p < bg.par_fn.len() && bg.par_fn[p] != fn { p = p + 1 }
+    if p >= bg.par_fn.len() || spanEq(src,bg.na[arg],bg.nb[arg],bg.par_ns[p],bg.par_nl[p]) == false { return false }
+    var count = 0
+    var f = 0
+    while f < bg.fd_st.len() {
+        if bg.fd_st[f] == owner {
+            if bg.fd_ty[f] != bg.par_ty[p] { return false }
+            count = count + 1
+        }
+        f = f + 1
+    }
+    return count == 1 && taskSnapshotSafe(src,bg,bg.par_ty[p]) && taskSnapshotSafe(src,bg,owner + 1)
+}
+
+public func validateDerivations(src: int[], bg: CompilerState, cx: CompilerContext): void {
+    var owner = 0
+    while owner < bg.st_ns.len() && cx.failed == 0 {
+        let name = bg.st_ns[owner]
+        let mapping = macroAt(src,bg,name,"From")
+        if mapping >= 0 { validateMapping(src,bg,cx,owner,mapping) }
+        else if macroAt(src,bg,name,"Implicit") >= 0 { typeFail(src,cx,64,name); return }
+        let both = macroAt(src,bg,name,"Codec") >= 0
+        let encode = both || macroAt(src,bg,name,"Encode") >= 0
+        let decode = both || macroAt(src,bg,name,"Decode") >= 0 || mapping >= 0
+        if encode || decode {
+            var outgoing: int[] = []
+            var incoming: int[] = []
+            var f = 0
+            while f < bg.fd_st.len() {
+                if bg.fd_st[f] == owner {
+                    if encode && codecIncluded(src,bg,f,false) {
+                        let key = codecFieldKey(src,bg,f,false)
+                        if containsValue(outgoing,key) { typeFail(src,cx,62,bg.fd_ns[f]); return }
+                        outgoing.push(key)
+                    }
+                    if decode && codecIncluded(src,bg,f,true) {
+                        let key = codecFieldKey(src,bg,f,true)
+                        if containsValue(incoming,key) { typeFail(src,cx,62,bg.fd_ns[f]); return }
+                        if macroAt(src,bg,bg.fd_ns[f],"Default") >= 0 && bg.fd_init[f] < 0 { typeFail(src,cx,63,bg.fd_ns[f]); return }
+                        incoming.push(key)
+                    }
+                }
+                f = f + 1
+            }
+        }
+        owner = owner + 1
+    }
+    var fn = 0
+    while fn < bg.fn_ns.len() {
+        let name = bg.fn_ns[fn]
+        let automatic = macroAt(src,bg,name,"Implicit") >= 0
+        if macroAt(src,bg,name,"Convert") >= 0 {
+            if bg.fn_own[fn] < 0 || bg.fn_static[fn] == 0 || bg.fn_async[fn] != 0 || bg.fn_pulsar[fn] != 0 ||
+               containsValue(bg.privateMethods,fn) || bg.fn_ar[fn] != 1 || bg.fn_return_ty[fn] == -4 ||
+               (automatic && (pureWrapper(src,bg,fn) == false || macroAt(src,bg,bg.st_ns[bg.fn_own[fn]],"From") >= 0)) {
+                typeFail(src,cx,64,name)
+                return
+            }
+        } else if automatic { typeFail(src,cx,64,name); return }
+        fn = fn + 1
+    }
+}
+
+func emitMapping(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, ty: int, index: int, at: int): void {
+    let owner = genericTypeBase(bg,ty)
+    let source = derivedSource(src,bg,index)
+    if cx.expr_ty != derivedType(bg,source,ty) || genericTypeArgCount(bg,ty) != bg.st_tp_count[owner] ||
+       genericInstanceSatisfiesBounds(src,bg,owner,ty) == false ||
+       (irClosedType(bg,ty,0) && (taskSnapshotSafe(src,bg,ty) == false || taskSnapshotSafe(src,bg,cx.expr_ty) == false)) {
+        typeFail(src,cx,64,at)
+        return
+    }
+    let slot = addLocalWith(bg,cx,0,0,cx.expr_ty,0)
+    codecOp(code,9,slot)
+    stackOp(code,6)
+    var f = 0
+    var count = 0
+    while f < bg.fd_st.len() {
+        if bg.fd_st[f] == owner {
+            var other = -1
+            if codecIncluded(src,bg,f,true) { other = derivedField(src,bg,source,codecFieldKey(src,bg,f,true)) }
+            if other >= 0 {
+                var pos = 0
+                var i = 0
+                while i < other {
+                    if bg.fd_st[i] == source { pos = pos + 1 }
+                    i = i + 1
+                }
+                codecOp(code,8,slot)
+                codecOp(code,37,pos)
+            } else { emitExpr(src,bg,cx,code,bg.fd_init[f]) }
+            count = count + 1
+        }
+        f = f + 1
+    }
+    codecOp(code,36,internSpan(src,bg.st_ns[owner],bg.st_nl[owner],bg))
+    stackArg(code,count)
+    cx.expr_ty = ty
+}
+
+func emitImplicit(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, ty: int, at: int): void {
+    if cx.failed != 0 || ty <= 0 || ty == cx.expr_ty || bg.macroTargets.len() == 0 { return }
+    let owner = genericTypeBase(bg,ty)
+    if owner < 0 || owner >= bg.st_ns.len() || cx.expr_ty == 0 { return }
+    let name = bg.st_ns[owner]
+    if macroAt(src,bg,name,"Implicit") >= 0 {
+        let index = macroAt(src,bg,name,"From")
+        if index >= 0 { emitMapping(src,bg,cx,code,ty,index,at) }
+        return
+    }
+    var selected = -1
+    var fn = 0
+    while fn < bg.fn_ns.len() {
+        if bg.fn_own[fn] == owner && bg.fn_return_ty[fn] == ty && macroAt(src,bg,bg.fn_ns[fn],"Implicit") >= 0 && paramTypeAt(bg,fn,0) == cx.expr_ty {
+            if selected >= 0 { typeFail(src,cx,64,at); return }
+            selected = fn
+        }
+        fn = fn + 1
+    }
+    if selected >= 0 {
+        specializedCall(bg,cx,code,selected,1,0,0,0,at)
+        cx.expr_ty = ty
+    }
+}

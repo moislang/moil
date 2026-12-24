@@ -296,6 +296,7 @@ func scopeEmitCtor(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
                     let wanted = substituteGenericType(bg, st, bg.fd_ty[i], resultType)
                     contextualConstructor(src, bg, arg, wanted)
                     emitExpr(src, bg, cx, code, arg)
+                    emitImplicit(src,bg,cx,code,wanted,exprStart(bg,arg))
                     if checkArgType(src, bg, cx, wanted, cx.expr_ty, exprStart(bg, arg)) != 0 { return }
                 }
                 argi = argi + 1
@@ -470,6 +471,16 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
                 let st = findStruct(src, bg, rs, rn)
                 if st >= 0 && bg.st_kind[st] != 3 {
                     let m = scopeFindMethod(src, bg, st, ns, nl)
+                    if m < 0 && launch == 0 && reflectionWord(src,ns,nl,"from") {
+                        let mapping = macroAt(src,bg,bg.st_ns[st],"From")
+                        if mapping >= 0 {
+                            if consCount(bg,args) != 1 { arityFail(src,cx,1,consCount(bg,args),ns); return 1 }
+                            if bg.na[callee] != 0 { typeFail(src,cx,46,ns); return 1 }
+                            emitExpr(src,bg,cx,code,consFirst(bg,args))
+                            if cx.failed == 0 { emitMapping(src,bg,cx,code,derivedType(bg,st,cx.expr_ty),mapping,ns) }
+                            return 1
+                        }
+                    }
                     if m >= 0 {
                         // Runtime addresses are represented as integers. A direct
                         // call into the appended runtime would bypass isolation.

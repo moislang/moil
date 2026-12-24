@@ -176,10 +176,14 @@ func stackStep(bg: CompilerState, plan: StackPlan, flow: StackFlow, pos: int): b
 }
 
 func verifyStackPlan(bg: CompilerState, plan: StackPlan, locals: int): bool {
+    var heads: int[] = []
+    return traceStackPlan(bg,plan,locals,heads)
+}
+
+func traceStackPlan(bg: CompilerState, plan: StackPlan, locals: int, heads: int[]): bool {
     let size = plan.kinds.len()
     if size == 0 || plan.first.len() != size || plan.second.len() != size { return false }
     if plan.arities.len() != size || plan.results.len() != size || plan.origins.len() != size { return false }
-    var heads: int[] = []
     var pending: int[] = []
     var i = 0
     while i < size {
@@ -216,18 +220,44 @@ func stackWidth(op: int): int {
 }
 
 func serializePlan(bg: CompilerState, locals: int, plan: StackPlan, output: int[]): bool {
-    let valid = verifyStackPlan(bg, plan, locals)
+    var heads: int[] = []
+    let valid = traceStackPlan(bg,plan,locals,heads)
     if !valid { return false }
+    // Preserve every branch target. A jump to the next instruction has
+    // exactly the effect of fallthrough, even if another edge targets it.
     var offsets: int[] = []
     var position = 0
     var i = 0
+    if bg.optimization == 3 {
+        // Reuse the offset table for branch marks until offsets are known.
+        // A separately reachable pop may consume a different value.
+        while i < plan.kinds.len() { offsets.push(0); i = i + 1 }
+        i = 0
+        while i < plan.kinds.len() {
+            let op = plan.kinds[i]
+            if op >= 30 && op <= 32 { offsets[plan.first[i]] = 1 }
+            i = i + 1
+        }
+        i = 0
+        while i + 1 < plan.kinds.len() {
+            let op = plan.kinds[i]
+            if (op == 1 || op == 3 || op == 4 || op == 5) && plan.kinds[i + 1] == 6 && offsets[i + 1] == 0 {
+                heads[i] = -1
+                heads[i + 1] = -1
+            }
+            i = i + 1
+        }
+        i = 0
+    }
     while i < plan.kinds.len() {
-        offsets.push(position)
-        position = position + stackWidth(plan.kinds[i])
+        if bg.optimization == 3 { offsets[i] = position } else { offsets.push(position) }
+        if bg.optimization >= 2 && plan.kinds[i] == 30 && plan.first[i] == i + 1 { heads[i] = -1 }
+        if bg.optimization == 0 || heads[i] >= 0 { position = position + stackWidth(plan.kinds[i]) }
         i = i + 1
     }
     i = 0
     while i < plan.kinds.len() {
+        if bg.optimization != 0 && heads[i] < 0 { i = i + 1; continue }
         let op = plan.kinds[i]
         let value = plan.first[i]
         output.push(op)

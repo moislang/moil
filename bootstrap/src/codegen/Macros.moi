@@ -67,6 +67,73 @@ func macroArgument(src: int[], bg: CompilerState, i: int): int {
     return macroSpace(src, bg.annotationStarts[i] + bg.annotationLengths[i] + 1, bg.macroEnds[i])
 }
 
+// Named arguments are resolved against the declaration, never by order.
+func macroArguments(src: int[], start: int, limit: int, names: int[], lengths: int[], kinds: int[], required: int, values: int[]): bool {
+    var seen: bool[] = []
+    while seen.len() < names.len() { seen.push(false) }
+    var position = 0
+    var named = false
+    var arg = start
+    while arg < limit {
+        let stop = macroId(src,arg,limit)
+        let colon = macroSpace(src,stop,limit)
+        var index = position
+        if stop > arg && colon < limit && src[colon] == 58 {
+            named = true
+            index = 0
+            while index < names.len() && spanEq(src,arg,stop - arg,names[index],lengths[index]) == false { index = index + 1 }
+            arg = macroSpace(src,colon + 1,limit)
+        } else if named { return false }
+        if index >= names.len() || seen[index] { return false }
+        seen[index] = true
+        values[index] = arg
+        arg = macroLiteral(src,arg,limit,kinds[index])
+        if arg < 0 { return false }
+        arg = macroSpace(src,arg,limit)
+        if arg < limit {
+            if src[arg] != 44 { return false }
+            arg = macroSpace(src,arg + 1,limit)
+            if arg == limit { return false }
+        }
+        position = position + 1
+    }
+    position = 0
+    while position < required {
+        if seen[position] == false { return false }
+        position = position + 1
+    }
+    return true
+}
+
+// -2 is malformed, -1 means use the declared field name.
+func fieldArgument(src: int[], bg: CompilerState, index: int, read: bool): int {
+    if index < 0 { return -1 }
+    let limit = bg.macroEnds[index] - 1
+    var arg = macroArgument(src,bg,index)
+    if arg >= limit || src[limit] != 41 { return -2 }
+    var produce = -1
+    var receive = -1
+    while arg < limit {
+        let stop = macroId(src,arg,limit)
+        let colon = macroSpace(src,stop,limit)
+        if colon >= limit || src[colon] != 58 { return -2 }
+        let value = macroSpace(src,colon + 1,limit)
+        if sourceWord(src,arg,stop - arg,"produce") && produce < 0 { produce = value }
+        else if sourceWord(src,arg,stop - arg,"receive") && receive < 0 { receive = value }
+        else { return -2 }
+        let last = macroLiteral(src,value,limit,1)
+        if last < 0 { return -2 }
+        arg = macroSpace(src,last,limit)
+        if arg < limit {
+            if src[arg] != 44 { return -2 }
+            arg = macroSpace(src,arg + 1,limit)
+            if arg == limit { return -2 }
+        }
+    }
+    if read { return receive }
+    return produce
+}
+
 func macroCheckDefinition(src: int[], bg: CompilerState, index: int, use: int, token: int): bool {
     let end = bg.macroDefinitions[index + 1]
     let name = macroSpace(src, bg.macroDefinitions[index] + 5, end)
@@ -76,6 +143,9 @@ func macroCheckDefinition(src: int[], bg: CompilerState, index: int, use: int, t
     i = macroSpace(src, i + 1, end)
     var names: int[] = []
     var lengths: int[] = []
+    var kinds: int[] = []
+    var values: int[] = []
+    var required = 0
     var optionalSeen = false
     var arg = 0
     var limit = 0
@@ -110,30 +180,36 @@ func macroCheckDefinition(src: int[], bg: CompilerState, index: int, use: int, t
         let optional = i < end && src[i] == 61
         if optionalSeen && optional == false { return false }
         optionalSeen = optional
+        var value = -1
         if optional {
+            value = macroSpace(src,i + 1,end)
             i = macroLiteral(src, macroSpace(src, i + 1, end), end, kind)
             if i < 0 { return false }
             i = macroSpace(src, i, end)
         }
-        if use >= 0 {
-            if arg < limit {
-                arg = macroLiteral(src, arg, limit, kind)
-                if arg < 0 { return false }
-                arg = macroSpace(src, arg, limit)
-                if arg < limit {
-                    if src[arg] != 44 || i >= end || src[i] != 44 { return false }
-                    arg = macroSpace(src, arg + 1, limit)
-                    if arg == limit { return false }
-                }
-            } else if optional == false { return false }
-        }
+        values.push(value)
+        kinds.push(kind)
+        if optional == false { required = required + 1 }
         if i >= end || (src[i] != 41 && src[i] != 44) { return false }
         if src[i] == 44 {
             i = macroSpace(src, i + 1, end)
             if i >= end || src[i] == 41 { return false }
         }
     }
-    if arg != limit || i >= end { return false }
+    if use >= 0 {
+        if macroArguments(src,arg,limit,names,lengths,kinds,required,values) == false { return false }
+        // Store resolved arguments including defaults as immutable source spans.
+        var p = 0
+        while p < names.len() {
+            bg.macroBindings.push(use)
+            bg.macroBindings.push(names[p])
+            bg.macroBindings.push(lengths[p])
+            bg.macroBindings.push(kinds[p])
+            bg.macroBindings.push(values[p])
+            p = p + 1
+        }
+    }
+    if i >= end { return false }
     i = macroSpace(src, i + 1, end)
     let onEnd = macroId(src, i, end)
     if sourceWord(src, i, onEnd - i, "on") == false { return false }
@@ -170,14 +246,25 @@ func macroValid(src: int[], bg: CompilerState, i: int, t: int): bool {
     let length = bg.annotationLengths[i]
     let after = start + length
     let end = bg.macroEnds[i]
-    let field = bg.tk[t] == 12
+    let field = bg.tk[t] == 12 || bg.tk[t] == 11
     let model = sourceWord(src,bg.ts[t],bg.tn[t],"class") || sourceWord(src,bg.ts[t],bg.tn[t],"struct") || sourceWord(src,bg.ts[t],bg.tn[t],"enum")
     if macroTypeFlag(src,bg,i) || macroNamed(src,bg,i,"Strict") { return model && after == end }
-    if macroNamed(src,bg,i,"Factory") { return sourceWord(src,bg.ts[t],bg.tn[t],"method") && after == end }
-    if macroNamed(src,bg,i,"Name") || macroNamed(src,bg,i,"Use") {
+    if macroNamed(src,bg,i,"Processor") { return registerProcessor(src,bg,i,t) }
+    if macroNamed(src,bg,i,"Implicit") { return after == end && (model || sourceWord(src,bg.ts[t],bg.tn[t],"method")) }
+    if macroNamed(src,bg,i,"Convert") { return after == end && sourceWord(src,bg.ts[t],bg.tn[t],"method") }
+    if macroNamed(src,bg,i,"Field") { return field && fieldArgument(src,bg,i,false) != -2 }
+    if macroNamed(src,bg,i,"Name") || macroNamed(src,bg,i,"Map") { return false }
+    if macroNamed(src,bg,i,"Use") || macroNamed(src,bg,i,"From") {
+        if macroNamed(src,bg,i,"From") {
+            if model == false || end <= after + 2 || src[end - 1] != 41 { return false }
+            let arg = macroArgument(src,bg,i)
+            let stop = macroId(src,arg,end - 1)
+            if stop == arg { return false }
+            let next = macroSpace(src,stop,end - 1)
+            return next == end - 1 || (src[next] == 60 && src[end - 2] == 62)
+        }
         if field == false || end <= after + 2 || src[end - 1] != 41 { return false }
-        var kind = 1
-        if macroNamed(src,bg,i,"Use") { kind = 4 }
+        let kind = 4
         let last = macroLiteral(src, macroArgument(src,bg,i), end - 1, kind)
         return last >= 0 && macroSpace(src,last,end - 1) == end - 1
     }
@@ -210,7 +297,7 @@ func macroAvailable(src: int[], bg: CompilerState, index: int): bool {
     let end = bg.macroDefinitions[index + 1]
     let name = macroSpace(src,bg.macroDefinitions[index] + 5,end)
     let length = macroId(src,name,end) - name
-    let builtins = ["Codec","Encode","Decode","Name","Ignore","Include","IgnoreEncode","IgnoreDecode","Default","Strict","Factory","Use","Reflect"]
+    let builtins = ["Codec","Encode","Decode","Field","From","Implicit","Convert","Processor","Name","Ignore","Include","IgnoreEncode","IgnoreDecode","Default","Strict","Use","Reflect"]
     var i = 0
     while i < builtins.len() {
         if sourceWord(src,name,length,builtins[i]) { return false }

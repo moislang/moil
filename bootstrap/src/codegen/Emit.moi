@@ -18,11 +18,21 @@ func poolEq(bg: CompilerState, idx: int, bytes: int[]): bool {
 }
 
 func internBytes(bytes: int[], bg: CompilerState): int {
+    var hash = bytes.len()
     var i = 0
-    while i < bg.pool_n.len() {
-        if poolEq(bg, i, bytes) { return i }
+    while i < bytes.len() {
+        hash = (hash * 31 + bytes[i]) & 2147483647
         i = i + 1
     }
+    let bucket = hash & 1023
+    while bg.poolBuckets.len() <= bucket { bg.poolBuckets.push(-1) }
+    i = bg.poolBuckets[bucket]
+    while i >= 0 {
+        if poolEq(bg, i, bytes) { return i }
+        i = bg.poolLinks[i]
+    }
+    bg.poolLinks.push(bg.poolBuckets[bucket])
+    bg.poolBuckets[bucket] = bg.pool_n.len()
     let s = bg.pool_b.len()
     var j = 0
     while j < bytes.len() {

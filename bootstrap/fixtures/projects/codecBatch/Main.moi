@@ -1,0 +1,20 @@
+package example
+import moilang.library.serialization.json.Json
+
+@Codec
+class Row {
+    public var id: int
+    public var name: string
+}
+
+func main(): int {
+    var rows: Row[] = []
+    while rows.len() < 128 { rows.push(Row(42, "Yuri")) }
+    var round = 0
+    while round < 8 {
+        let text = Json.toString(rows).valueOr("")
+        if textBytes(text).len() != 3073 { return 1 }
+        round = round + 1
+    }
+    return 42
+}

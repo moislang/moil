@@ -7,7 +7,7 @@ macro Table(name: string) on class, struct
 @Codec
 class User {
     public var id: int
-    @Name("full_name")
+    @Field(produce: "full_name", receive: "full_name")
     public var name: string
     private var password: string = "secret"
 }
