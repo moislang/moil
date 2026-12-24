@@ -21,6 +21,8 @@ runs:
         persist-credentials: false
     # v0.4.2 evaluates the RHS twice on indexed writes, leaking a stack slot
     # per write. The runner also compares booleans using uninitialized padding.
+    # For the Windows compiler bundle only, Makefile opts into the Win32
+    # clock bridge and static linking of the runner's toolchain libraries.
     - name: Apply the bootstrap compatibility fix
       shell: bash
       run: |

@@ -134,12 +134,24 @@ jobs:
           $output = (& $moil "$env:RUNNER_TEMP\hello.mlbc" run | Out-String).Trim()
           if ($output -ne 'mois bootstrap ok') { throw "unexpected output: '$output'" }
           Write-Host "installed moil ok: $output"
+          $env:MOIS_TEST_CIVIL_CLOCK = '1'
+          $before = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+          $reading = (& $moil run bootstrap\fixtures\projects\dateTimeNow\dateTimeNow.test.moi | Out-String).Trim()
+          $after = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+          if ($LASTEXITCODE -ne 42 -or $reading -notmatch '^(-?\d+) (-?\d+)$') { throw "clock contracts failed: $reading" }
+          $epoch = [long]$Matches[1]
+          $offset = [int]$Matches[2]
+          $instant = [DateTimeOffset]::FromUnixTimeMilliseconds($epoch)
+          if ($epoch -lt $before -or $epoch -gt $after) { throw "clock sample outside test interval: $reading" }
+          if ($offset -ne [TimeZoneInfo]::Local.GetUtcOffset($instant).TotalMinutes) { throw "wrong local offset: $reading" }
           $remove = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /l*v dist\uninstall.log" -Wait -PassThru
           if ($remove.ExitCode -ne 0) { Get-Content dist\uninstall.log -Tail 40; throw "uninstall failed: $($remove.ExitCode)" }
           if (Test-Path $moil) { throw "moil.exe still present after uninstall" }
           $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
           if ($machinePath -split ';' | Where-Object { $_.TrimEnd('\') -ieq $bin.TrimEnd('\') }) { throw "PATH still contains $bin after uninstall" }
           Write-Host "uninstall ok"
+          # The Moi test program returns 42 on success.
+          exit 0
 
       - name: Render winget manifests
         run: |

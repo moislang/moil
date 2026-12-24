@@ -4,6 +4,7 @@ import moilang.library.core.Result
 import moilang.library.core.Success
 import moilang.library.core.Failure
 import moilang.library.io.Console
+import moilang.library.runtime.Runtime
 import moilang.library.testing.TestRunner
 import moilang.library.testing.assertions.Assertions
 import moilang.library.time.ClockError
@@ -104,8 +105,10 @@ func decoding(checks: Assertions): void {
 }
 
 func hostClock(checks: Assertions): void {
+    let requireClock = Runtime.environment("MOIS_TEST_CIVIL_CLOCK") == "1"
     let host = SystemClock().read()
     if !host.isSuccess() {
+        checks.assertTrue(!requireClock)
         checks.assertFailureWhere(host, e -> e.reason() == ClockErrorKind.UnsupportedPlatform)
         checks.assertFailureCode(5, LocalDate.now())
         checks.assertFailureCode(5, LocalTime.now())
@@ -123,6 +126,13 @@ func hostClock(checks: Assertions): void {
     let stamp = OffsetDateTime.now().valueOr(OffsetDateTime(civil, ZoneOffset(0)))
     checks.assertTrue(stamp.isValid())
     checks.assertTrue(stamp.toInstant().isSuccess())
+    if requireClock {
+        // The platform test compares this exact reading against its own
+        // clock interval and the local offset at the sampled instant.
+        let epoch = stamp.toInstant().valueOr(Instant(0)).unixMilliseconds()
+        let minutes = stamp.offset().totalMinutes()
+        Console.printline("${epoch} ${minutes}")
+    }
 }
 
 func main(): int {

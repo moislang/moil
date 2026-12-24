@@ -252,9 +252,11 @@ required capability returns `FileError` code 5.
   propagation with `!` and handling with `ifError`.
   Native Linux and Darwin use `/etc/localtime` or a supported `TZ` name.
   Seasonal offsets beyond the last explicit TZif transition and leap-second
-  tables are unsupported. The bootstrap VM reports `UnsupportedPlatform`
-  when it has no wall clock provider.
-  Named zones, daylight-saving transitions and leap seconds are outside the contract.
+  tables are unsupported. Windows bootstrap bundles built with `make bootstrap-build`
+  and the pinned compatibility patch sample UTC once and project it through the
+  Windows dynamic time-zone rules. This uses the system zone regardless of `TZ`.
+  Earlier seeds and hosts without that conversion report `UnsupportedPlatform`.
+  Selecting a zone or querying transitions is outside the `now()` contract.
 - [Cooperative cancellation](../../bootstrap/fixtures/projects/cancellationContext/Main.moi)
   uses `concurrency.context.CancellationSource.token()`, `Deadline(clock, ms)`
   and `Context(parent, deadline)`. Poll `check()` at interruptible boundaries.

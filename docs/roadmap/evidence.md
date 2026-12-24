@@ -2,6 +2,31 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-24 - Typed parser tokens ([#171](https://github.com/moislang/moil/issues/171))
+
+Based on `3654096`. The parser now accepts `DeclarationToken` in
+`atTok`, `expectTok` and `acceptTok`. Rest parameters, lambda syntax
+and optional suffixes share one translation to the analysis token IDs.
+The architecture check and numeric guard passed. The inventory fell from
+2,543 to 2,319 occurrences, including 84 in the frontend. Infix binding
+powers, syntax node tests, type IDs and diagnostic phases still need work.
+
+The Windows seed compiled the staged project. The old and new compilers
+emitted byte-identical images for 16 standalone fixtures covering generics,
+enums, operators, interpolation, Pulsar and VM operations. All three schema 3 syntax
+snapshots and the existing recovery checks passed. Four rejected programs
+preserved diagnostics for invalid rest parameters, reserved identifiers,
+spreads on fixed parameters and missing braces. The VM passed the Moi
+`optionContracts`, `varargs`, `errorContracts` and `libraryErrors` suites.
+The new nested generic and shift test also passed on emulated Linux ARM64
+in `optionContracts`, with 4,800 peak bytes and zero live bytes at exit.
+
+All 32 consumer projects listed in `scripts/test-library-contracts.sh`
+returned 42 using the integrated Windows VM with the Win32 clock and
+typed parser. Each compiler process received its own TEMP and TMP
+directory. This run covered the executable projects only. The Windows
+bootstrap also completed `--self-build` once for the parser change.
+
 ## 2026-12-24 - Option, typed rest parameters and named categories
 
 Based on `1177402`. Two successive Windows bootstrap images matched with
@@ -31,6 +56,26 @@ The analysis CLI reads a single source file. Run the consumer projects
 through the project resolver for imports and library types.
 
 ## 2026-12-24 - Local civil time ([#173](https://github.com/moislang/moil/issues/173))
+
+With the Windows x86-64 bridge enabled, `MOIS_TEST_CIVIL_CLOCK=1` and
+`mois-bootstrap.exe run bootstrap/fixtures/projects/dateTimeNow/dateTimeNow.test.moi`
+returned 42. The reported Unix millisecond 1798098982135 was within the
+independent host interval [1798098975217, 1798098982175]. Windows reported
+the same offset of -180 minutes at that instant. The earlier seed returned
+1 in strict mode and 42 in portable mode. A separate Moi test checked the
+FILETIME epoch, midnight crossings, fractional-hour offsets, the ±18-hour
+limits and invalid samples. The patched toolchain preserved the body of a
+same-named user function with the seed build option unset. The installer
+workflow now repeats the strict check with the installed executable.
+Windows ARM64 and a full MSI cycle were not exercised locally.
+
+For [#95](https://github.com/moislang/moil/issues/95), the Windows build on
+`3654096` plus the parser and clock changes initially imported
+`libwinpthread-1.dll`. Linking the Windows seed bundle statically removed
+that dependency. All 11 DLLs reported by `objdump -p` passed the MSI
+allowlist. The clock test above ran with PATH restricted to Windows and
+System32. The tested executable's SHA-256 was
+`54253fbc53e282b0b05fe288f7dafe3c9acea4641547dfdb6987b35369d5f6c1`.
 
 The Moi dateTimeNow contract returned 42 on the Windows bootstrap VM
 (injected readings and unavailable host), Linux AMD64 and emulated Linux ARM64

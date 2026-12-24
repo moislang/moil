@@ -228,7 +228,7 @@ else
 endif
 	mv $(BUILD_DIR)/bootstrap-host.native $(COMPILER_BUNDLE)
 else
-	$(MOIL) build --project $(ROOT_PROJECT) -o $(COMPILER_BUNDLE)
+	MOIS_BUILD_WINDOWS_SEED=1 $(MOIL) build --project $(ROOT_PROJECT) -o $(COMPILER_BUNDLE)
 endif
 
 bootstrap-self-host: bootstrap-build

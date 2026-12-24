@@ -31,9 +31,31 @@ public func stderrWrite(value: string): int[] { return [5] }
 public func envChange(value: string): int[] { return [5] }
 public func runProgram(value: string): int[] { return [5] }
 
-// The predecessor has no wall clock. Report UnsupportedPlatform rather
-// than interpreting a missing sample as the Unix epoch.
-public func wallClock(request: string): int[] { return [5] }
+// The Windows seed bundle binds this hook to the system clock. An older
+// seed or a host without dynamic timezone conversion cannot supply it.
+func moisSeedWin32CivilClock(fields: int[]): bool { return false }
+
+// The host supplies [UTC day, UTC milliseconds of day, local day, local
+// milliseconds of day], with days counted from the FILETIME epoch.
+func seedCivilClockFields(fields: int[]): int[] {
+    if fields.len() != 4 { return [2] }
+    let dayDelta = fields[2] - fields[0]
+    let utc = fields[1]
+    let local = fields[3]
+    let dayMillis = 86400000
+    if utc < 0 || utc >= dayMillis || local < 0 || local >= dayMillis { return [2] }
+    if dayDelta < -1 || dayDelta > 1 { return [3] }
+    let delta = dayDelta * dayMillis + local - utc
+    if delta % 60000 != 0 || delta < -64800000 || delta > 64800000 { return [3] }
+    let unixEpochDay = 134774
+    return [fields[0] - unixEpochDay, utc / 1000, utc % 1000, delta / 60000, 0]
+}
+
+public func wallClock(request: string): int[] {
+    var fields: int[] = []
+    if moisSeedWin32CivilClock(fields) == false { return [5] }
+    return seedCivilClockFields(fields)
+}
 
 // Only the transitional executor lacks byte conversion. The bootstrap
 // launcher supplies a private scratch directory for this invocation.

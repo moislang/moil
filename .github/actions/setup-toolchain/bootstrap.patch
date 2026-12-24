@@ -9,11 +9,54 @@
          int stored = 0;
 --- a/src/native/native_backend_part3.inc
 +++ b/src/native/native_backend_part3.inc
-@@ -147,2 +147,3 @@
+@@ -2,3 +2,32 @@
+   fprintf(f, "static int run_function(size_t fn_idx, const Val *args, uint32_t argc) {\n");
++  /* Only the transitional Windows compiler bundle supplies this host hook.
++   * Sample UTC once and convert the same SYSTEMTIME using dynamic DST rules.
++   * Split FILETIME into day and millisecond fields for the portable int ABI. */
++  const char *seed_clock = getenv("MOIS_BUILD_WINDOWS_SEED");
++  if (target->os == SN_OS_WINDOWS && seed_clock && strcmp(seed_clock, "1") == 0) {
++    for (size_t i = 0; i < bc->function_count; i++) {
++      const SnFunctionChunk *fn = bc->functions[i];
++      if (fn->arity != 1 || !fn->name || strcmp(fn->name, "moisSeedWin32CivilClock") != 0) continue;
++      fprintf(f,
++          "  if (fn_idx == %zu && argc == 1 && args && args[0].tag == VAL_ARRAY && args[0].as.ptr) {\n"
++          "    typedef BOOL (WINAPI *LocalTimeFn)(const DYNAMIC_TIME_ZONE_INFORMATION *, const SYSTEMTIME *, SYSTEMTIME *);\n"
++          "    LocalTimeFn project = (LocalTimeFn)GetProcAddress(GetModuleHandleW(L\"kernel32.dll\"), \"SystemTimeToTzSpecificLocalTimeEx\");\n"
++          "    SYSTEMTIME utc, local; FILETIME pair[2];\n"
++          "    g_ret.tag = VAL_BOOL; g_ret.as.b = false;\n"
++          "    if (!project) return 0;\n"
++          "    GetSystemTime(&utc);\n"
++          "    g_ret.as.b = true;\n"
++          "    if (!project(NULL, &utc, &local) || !SystemTimeToFileTime(&utc, &pair[0]) || !SystemTimeToFileTime(&local, &pair[1])) return 0;\n"
++          "    for (int j = 0; j < 2; ++j) {\n"
++          "      uint64_t ticks = ((uint64_t)pair[j].dwHighDateTime << 32) | pair[j].dwLowDateTime;\n"
++          "      uint64_t millis = ticks / 10000u;\n"
++          "      Val field = {0}; field.tag = VAL_INT;\n"
++          "      field.as.i = millis / 86400000u; sn_array_push(args[0], field);\n"
++          "      field.as.i = millis %% 86400000u; sn_array_push(args[0], field);\n"
++          "    }\n"
++          "    return 0;\n"
++          "  }\n", i);
++    }
++  }
+   fprintf(f, "  if (!g_sp) g_sp = g_stack;\n");
+   fprintf(f, "  if (g_call_depth >= 256u) { fputs(\"error: call depth exceeded\\n\", stderr); exit(70); }\n");
+@@ -147,2 +176,3 @@
            "      if (a.tag == VAL_DOUBLE || b.tag == VAL_DOUBLE) r.as.b = (a.tag == VAL_DOUBLE ? a.as.d : (double)a.as.i) == (b.tag == VAL_DOUBLE ? b.as.d : (double)b.as.i);\n"
 +          "      else if (a.tag == VAL_BOOL && b.tag == VAL_BOOL) r.as.b = a.as.b == b.as.b;\n"
            "      else r.as.b = (a.tag != VAL_NULL && b.tag != VAL_NULL && a.as.i == b.as.i);\n"
-@@ -153,2 +154,3 @@
+@@ -153,2 +183,3 @@
            "      if (a.tag == VAL_DOUBLE || b.tag == VAL_DOUBLE) r.as.b = (a.tag == VAL_DOUBLE ? a.as.d : (double)a.as.i) != (b.tag == VAL_DOUBLE ? b.as.d : (double)b.as.i);\n"
 +          "      else if (a.tag == VAL_BOOL && b.tag == VAL_BOOL) r.as.b = a.as.b != b.as.b;\n"
            "      else r.as.b = (a.tag == VAL_NULL || b.tag == VAL_NULL || a.as.i != b.as.i);\n"
+--- a/src/native/target.c
++++ b/src/native/target.c
+@@ -190,3 +190,6 @@
++        /* The distributed Windows compiler must not depend on a toolchain DLL. */
++        const char *seed = getenv("MOIS_BUILD_WINDOWS_SEED");
+         snprintf(target->ldflags, sizeof(target->ldflags),
+-                 "-lws2_32 -lpthread -Wl,--stack,16777216");
++                 "%s-lws2_32 -lpthread -Wl,--stack,16777216",
++                 seed && strcmp(seed, "1") == 0 ? "-static " : "");
+     } else if (target->os == SN_OS_DARWIN) {
