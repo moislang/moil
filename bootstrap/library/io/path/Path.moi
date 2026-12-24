@@ -1,0 +1,69 @@
+package moilang.library.io.path
+import moilang.library.text.Utf8
+
+/// Lexical UTF-8 paths with slash separators. Backslashes are ordinary
+/// characters. Normalization never checks the filesystem or resolves links.
+class Path {
+    public method isAbsolute(path: string): bool {
+        let bytes = textBytes(path)
+        return bytes.len() > 0 && bytes[0] == 47
+    }
+
+    /// Empty input denotes ".". Invalid UTF-8 and NUL return an empty string.
+    public method normalize(path: string): string {
+        let bytes = textBytes(path)
+        if Utf8().errorOffset(bytes) >= 0 { return "" }
+        let absolute = bytes.len() > 0 && bytes[0] == 47
+        var output: int[] = []
+        var starts: int[] = []
+        if absolute { output.push(47) }
+        var i = 0
+        while i < bytes.len() {
+            let start = i
+            while i < bytes.len() && bytes[i] != 47 {
+                if bytes[i] == 0 { return "" }
+                i = i + 1
+            }
+            let size = i - start
+            let parent = size == 2 && bytes[start] == 46 && bytes[start + 1] == 46
+            if parent && starts.len() > 0 {
+                let previous = starts.pop()
+                while output.len() > previous { output.pop() }
+            } else if size > 0 && !(size == 1 && bytes[start] == 46) && !(parent && absolute) {
+                if !parent { starts.push(output.len()) }
+                if output.len() > 0 && output[output.len() - 1] != 47 { output.push(47) }
+                var j = start
+                while j < i { output.push(bytes[j]); j = j + 1 }
+            }
+            i = i + 1
+        }
+        if output.len() == 0 { return "." }
+        return bytesText(output)
+    }
+
+    /// An absolute second operand replaces the first.
+    public method join(base: string, child: string): string {
+        if base == "" || this.isAbsolute(child) { return this.normalize(child) }
+        return this.normalize(base + "/" + child)
+    }
+
+    public method name(path: string): string {
+        let clean = this.normalize(path)
+        if clean == "/" { return "/" }
+        let bytes = textBytes(clean)
+        var i = bytes.len()
+        while i > 0 && bytes[i - 1] != 47 { i = i - 1 }
+        var suffix: int[] = []
+        while i < bytes.len() { suffix.push(bytes[i]); i = i + 1 }
+        return bytesText(suffix)
+    }
+
+    public method parent(path: string): string {
+        let bytes = textBytes(this.normalize(path))
+        if bytes.len() == 0 { return "" }
+        while bytes.len() > 0 && bytes[bytes.len() - 1] != 47 { bytes.pop() }
+        if bytes.len() == 0 { return "." }
+        if bytes.len() > 1 { bytes.pop() }
+        return bytesText(bytes)
+    }
+}

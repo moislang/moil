@@ -54,7 +54,7 @@ func printUsage(): void {
     Console.printline("      Write assembly for a target without assembling or linking.")
     Console.printline("  index <entry> [--root-package <name>]")
     Console.printline("      List exports. Also accepts a project directory.")
-    Console.printline("  analyze <file.moi> [--schema-version 1|2|3|4]")
+    Console.printline("  analyze <file.moi> [--schema-version 1|2|3|4|5]")
     Console.printline("      Write JSON diagnostics and analysis data (default schema 1).")
     Console.printline("")
     Console.printline("An entry is a .moi file or a qualified name from moislang.properties.")

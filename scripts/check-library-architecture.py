@@ -8,7 +8,9 @@ import sys
 ROOT = Path(__file__).resolve().parents[1] / "bootstrap/library"
 PREFIX = "moilang.library."
 INTRINSICS = {"runtime.Runtime", "io.Console", "reflection.Reflection"}
-PORTABLE = {"core", "math", "binary", "collections", "algorithms", "embedded"}
+PORTABLE = {"core", "math", "binary", "collections", "algorithms", "embedded",
+            "text", "encoding", "time", "testing", "archive", "hash",
+            "serialization", "database"}
 HOST = {"runtime", "io", "system", "net", "concurrency", "cli", "logging"}
 # Existing modules containing implementation helpers in addition to the entry type.
 HELPERS = {
@@ -35,6 +37,17 @@ def check(root):
         types = set(re.findall(r"^(?:public +)?(?:class|trait|interface|enum|struct) +(\w+)", text, re.M))
         if stem not in types or not re.fullmatch("[A-Z][a-zA-Z0-9]*", stem):
             errors.append(f"{path}: expected PascalCase declaration matching filename")
+        if stem.endswith("Error") and stem != "Error":
+            # The compiler checks method signatures. Also require an explicit
+            # relationship with the standard trait at the package boundary.
+            declaration = re.search(rf"^(?:public +)?(?:class|struct) +{stem}\b([^\n{{]*)", text, re.M)
+            if declaration:
+                parents = declaration.group(1)
+                inline = re.search(r"(?:^|,)\s*Error\s*(?:,|$)", parents.partition(":")[2])
+                separate = re.search(rf"^impl\s+Error\s+for\s+{stem}\b", text, re.M)
+                imported = re.search(r"^import\s+moilang\.library\.core\.Error\s*$", text, re.M)
+                if not (inline or separate) or (domain != "core" and not imported):
+                    errors.append(f"{path}: implement moilang.library.core.Error")
         if domain in {"collections", "algorithms", "flow"}:
             for declaration in sorted(types):
                 if re.match(r"Int[A-Z]", declaration):
@@ -104,8 +117,29 @@ def test():
             else:
                 raise AssertionError(expected)
         module("text")
+        for package in sorted(PORTABLE):
+            module(package, "io")
+            try:
+                check(root)
+            except ValueError as error:
+                if f"{package} -> io" not in str(error):
+                    raise
+            else:
+                raise AssertionError(f"accepted host I/O from {package}")
+            module(package)
+        failure = root / "core" / "SampleError.moi"
+        failure.write_text("package moilang.library.core\nclass SampleError {}\n")
+        try:
+            check(root)
+        except ValueError as error:
+            if "implement moilang.library.core.Error" not in str(error):
+                raise
+        else:
+            raise AssertionError("accepted an error without the Error trait")
+        failure.write_text("package moilang.library.core\nclass SampleError : Error {}\n")
+        check(root)
         duplicate = root / "collections" / "IntStack.moi"
-        duplicate.parent.mkdir()
+        duplicate.parent.mkdir(exist_ok=True)
         duplicate.write_text("package moilang.library.collections\nclass IntStack {}\n")
         try:
             check(root)

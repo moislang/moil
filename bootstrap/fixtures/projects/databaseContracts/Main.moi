@@ -1,0 +1,144 @@
+package example
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.database.DatabaseError
+import moilang.library.database.Transaction
+import moilang.library.database.Connection
+import moilang.library.database.PreparedStatement
+import moilang.library.database.TransactionExecutor
+
+class ByName {
+    public var name: string
+}
+
+class User {
+    public var id: int
+    public var name: string
+}
+
+// Deterministic provider. Record calls even when resource cleanup fails.
+class Trace {
+    public var events: string = ""
+    public var sql: string = ""
+    public var bound: string = ""
+    private var failAt: int
+    private var failCleanup: bool
+
+    public constructor(stage: int, cleanup: bool) {
+        failAt = stage
+        failCleanup = cleanup
+    }
+
+    public method step(stage: string, number: int): Result<void, DatabaseError> {
+        events = events + stage
+        if number == failAt || (failCleanup && (number == 4 || number == 6 || number == 7)) {
+            return Failure<DatabaseError>(DatabaseError(stage, number, "provider failure"))
+        }
+        return Success<void>()
+    }
+}
+
+class TestTransaction : Transaction {
+    private var trace: Trace
+    public constructor(log: Trace) { trace = log }
+    public method begin(): Result<void, DatabaseError> { return this.trace.step("begin", 1) }
+    public method commit(): Result<void, DatabaseError> { return this.trace.step("commit", 5) }
+    public method rollback(): Result<void, DatabaseError> { return this.trace.step("rollback", 6) }
+}
+
+class TestStatement : PreparedStatement<ByName, User> {
+    private var trace: Trace
+    public constructor(log: Trace) { trace = log }
+
+    public method query(parameters: ByName): Result<User[], DatabaseError> {
+        let log = trace
+        log.bound = parameters.name
+        log.step("query", 3)!
+        var rows: User[] = []
+        if parameters.name != "" { rows.push(User(42, parameters.name)) }
+        return Success<User[]>(rows)
+    }
+
+    public method close(): Result<void, DatabaseError> { return this.trace.step("release", 4) }
+}
+
+class TestConnection : Connection<ByName, User> {
+    private var trace: Trace
+    public constructor(log: Trace) { trace = log }
+
+    public method transaction(): Transaction { return TestTransaction(trace) }
+    public method prepare(sql: string): Result<PreparedStatement<ByName, User>, DatabaseError> {
+        let log = trace
+        log.sql = sql
+        log.step("prepare", 2)!
+        let statement: PreparedStatement<ByName, User> = TestStatement(log)
+        return Success<PreparedStatement<ByName, User>>(statement)
+    }
+    public method close(): Result<void, DatabaseError> { return this.trace.step("close", 7) }
+}
+
+func lookup(log: Trace, name: string): Result<User[], DatabaseError> {
+    let executor = TransactionExecutor<ByName, User>()
+    let connection: Connection<ByName, User> = TestConnection(log)
+    return executor.query(connection, "select id, name from users where name = ?", ByName(name))
+}
+
+func queryRows(checks: Assertions): void {
+    let log = Trace(0, false)
+    let result = lookup(log, "O'Brien")
+    var empty: User[] = []
+    let users = result.valueOr(empty)
+    if checks.assertEqual(1, users.len()) {
+        checks.assertEqual(42, users[0].id)
+        checks.assertEqual("O'Brien", users[0].name)
+    }
+    checks.assertEqual("select id, name from users where name = ?", log.sql)
+    checks.assertEqual("O'Brien", log.bound)
+    checks.assertEqual("beginpreparequeryreleasecommitclose", log.events)
+    let missing = lookup(Trace(0, false), "")
+    checks.assertTrue(missing.isSuccess())
+    checks.assertEqual(0, missing.valueOr(empty).len())
+}
+
+func rejected(checks: Assertions, stage: int, order: string): void {
+    let log = Trace(stage, false)
+    let result = lookup(log, "Ana")
+    checks.assertFailureWhere(result, e -> e.code() == stage && e.cleanupCount() == 0)
+    checks.assertEqual(order, log.events)
+}
+
+func failedStages(checks: Assertions): void {
+    rejected(checks, 1, "beginclose")
+    rejected(checks, 2, "beginpreparerollbackclose")
+    rejected(checks, 3, "beginpreparequeryreleaserollbackclose")
+    rejected(checks, 4, "beginpreparequeryreleaserollbackclose")
+    rejected(checks, 5, "beginpreparequeryreleasecommitrollbackclose")
+    rejected(checks, 7, "beginpreparequeryreleasecommitclose")
+}
+
+func cleanupErrors(checks: Assertions): void {
+    let broken = Trace(3, true)
+    let result = lookup(broken, "Ana")
+    checks.assertFailureWhere(result, e -> e.code() == 3 && e.operation == "query")
+    result.ifError(e -> {
+        checks.assertEqual(3, e.cleanupCount())
+        checks.assertEqual(4, e.cleanupCode(0))
+        checks.assertEqual(6, e.cleanupCode(1))
+        checks.assertEqual(7, e.cleanupCode(2))
+        checks.assertEqual(0, e.cleanupCode(-1))
+        checks.assertEqual(0, e.cleanupCode(3))
+    })
+}
+
+func main(): int {
+    let suite = TestRunner()
+    if !suite.add("bind values and commit matching or empty rows", queryRows) { return 1 }
+    if !suite.add("rollback and close according to the failed stage", failedStages) { return 2 }
+    if !suite.add("keep the query failure and ordered cleanup codes", cleanupErrors) { return 3 }
+    let result = suite.run()
+    if !result.isSuccessful() || result.testCount() != 3 { return 4 }
+    return 42
+}

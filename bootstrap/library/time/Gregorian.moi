@@ -1,0 +1,24 @@
+package moilang.library.time
+
+/// Proleptic Gregorian calendar. Years are numbered 1 through 9999.
+class Gregorian {
+    public method isLeapYear(year: int): bool {
+        return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+    }
+
+    public method daysInMonth(year: int, month: int): int {
+        if year < 1 || year > 9999 || month < 1 || month > 12 { return 0 }
+        if month == 2 {
+            if isLeapYear(year) { return 29 }
+            return 28
+        }
+        if month == 4 || month == 6 || month == 9 || month == 11 { return 30 }
+        return 31
+    }
+
+    /// Offset of January 1 relative to 1970-01-01.
+    public method startOfYear(year: int): int {
+        let n = year - 1
+        return n * 365 + n / 4 - n / 100 + n / 400 - 719162
+    }
+}

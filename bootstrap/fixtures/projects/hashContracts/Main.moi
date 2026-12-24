@@ -1,0 +1,53 @@
+package example
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+import moilang.library.binary.ByteBuffer
+import moilang.library.hash.Checksum
+import moilang.library.hash.crc32.Crc32
+import moilang.library.hash.fnv.Fnv1a32
+
+func word(high: int64, low: int64): int64 { return high * 65536 + low }
+
+func verify<T>(checks: Assertions, digest: Checksum<T>, empty: T, digits: T, binary: T): void {
+    checks.assertEqual(empty, digest.sum())
+    checks.assertTrue(digest.update(ByteBuffer([])))
+    checks.assertEqual(empty, digest.sum())
+    checks.assertTrue(digest.update(ByteBuffer([49, 50, 51, 52])))
+    let partial = digest.sum()
+    checks.assertFalse(digest.update(ByteBuffer([53, -1])))
+    checks.assertFalse(digest.update(ByteBuffer([256])))
+    checks.assertEqual(partial, digest.sum())
+    checks.assertTrue(digest.update(ByteBuffer([53, 54, 55, 56, 57])))
+    checks.assertEqual(digits, digest.sum())
+    // Repeated reads must not reset or finalize the stream.
+    checks.assertEqual(digits, digest.sum())
+    digest.reset()
+    checks.assertEqual(empty, digest.sum())
+    checks.assertTrue(digest.update(ByteBuffer([49, 50, 51, 52, 53, 54, 55, 56, 57])))
+    checks.assertEqual(digits, digest.sum())
+    digest.reset()
+    checks.assertTrue(digest.update(ByteBuffer([0, 128, 255])))
+    checks.assertEqual(binary, digest.sum())
+}
+
+func crcVectors(checks: Assertions): void {
+    let crc: Checksum<int64> = Crc32()
+    verify(checks, crc, word(0, 0), word(52212, 14630), word(59840, 44756))
+}
+
+func fnvVectors(checks: Assertions): void {
+    let crc = Crc32()
+    checks.assertTrue(crc.update(ByteBuffer([0, 128, 255])))
+    let fnv: Checksum<int64> = Fnv1a32()
+    verify(checks, fnv, word(33052, 40389), word(48006, 45340), word(45294, 52022))
+    checks.assertEqual(word(59840, 44756), crc.sum())
+}
+
+func main(): int {
+    let suite = TestRunner()
+    if !suite.add("CRC-32 vectors and incremental updates", crcVectors) { return 1 }
+    if !suite.add("FNV-1a vectors and isolation from CRC-32", fnvVectors) { return 2 }
+    let result = suite.run()
+    if !result.isSuccessful() || result.testCount() != 2 { return 3 }
+    return 42
+}

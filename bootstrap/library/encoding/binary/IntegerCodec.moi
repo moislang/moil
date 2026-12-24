@@ -1,0 +1,74 @@
+package moilang.library.encoding.binary
+import moilang.library.binary.ByteBuffer
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.encoding.BinaryError
+import moilang.library.encoding.binary.ByteOrder
+
+/// Fixed-width two's-complement fields. Width is measured in bytes.
+/// Unsigned fields use nonnegative values representable by signed int64.
+class IntegerCodec {
+    private var little: bool
+
+    public constructor(order: ByteOrder) {
+        little = match order {
+            ByteOrder.LittleEndian -> true,
+            ByteOrder.BigEndian -> false
+        }
+    }
+
+    private method position(index: int, width: int): int {
+        if little { return index }
+        return width - 1 - index
+    }
+
+    public method encode(value: int64, width: int, signed: bool): Result<ByteBuffer, BinaryError> {
+        if width < 1 || width > 8 {
+            return Failure<BinaryError>(BinaryError(4, 0, "invalid integer width"))
+        }
+        var output: int[] = []
+        var i = 0
+        while i < width { output.push(0); i = i + 1 }
+        let radix: int64 = 256
+        var rest = value
+        i = 0
+        while i < width {
+            var byte = rest % radix
+            if byte < 0 { byte = byte + radix }
+            output[position(i, width)] = byte
+            rest = (rest - byte) / radix
+            i = i + 1
+        }
+        var extension = 0
+        if signed && output[position(width - 1, width)] >= 128 { extension = -1 }
+        if rest != extension {
+            return Failure<BinaryError>(BinaryError(5, 0, "integer overflow"))
+        }
+        return Success<ByteBuffer>(ByteBuffer(output))
+    }
+
+    public method decode(input: ByteBuffer, offset: int, width: int, signed: bool): Result<int64, BinaryError> {
+        if input.isValid() == false {
+            return Failure<BinaryError>(BinaryError(1, 0, "invalid byte buffer"))
+        }
+        if width < 1 || width > 8 {
+            return Failure<BinaryError>(BinaryError(4, offset, "invalid integer width"))
+        }
+        if offset < 0 || offset > input.count() - width {
+            return Failure<BinaryError>(BinaryError(6, offset, "integer field out of bounds"))
+        }
+        var i = width - 1
+        var value: int64 = input.at(offset + position(i, width))
+        if value >= 128 {
+            if signed { value = value - 256 }
+            else if width == 8 { return Failure<BinaryError>(BinaryError(5, offset, "integer overflow")) }
+        }
+        while i > 0 {
+            i = i - 1
+            let next: int64 = input.at(offset + position(i, width))
+            value = value * 256 + next
+        }
+        return Success<int64>(value)
+    }
+}

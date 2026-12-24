@@ -12,10 +12,10 @@ class CheckedProcess {
     private method decode(data: int[]): Result<string, ProcessError> {
         var bytes = data
         let status = bytes.pop()
-        if status != 0 { return Failure<void, ProcessError>(ProcessError(status)) }
+        if status != 0 { return Failure<ProcessError>(ProcessError(status)) }
         let utf8 = Utf8()
-        if utf8.errorOffset(bytes) >= 0 { return Failure<void, ProcessError>(ProcessError(6)) }
-        return Success<string, void>(bytesText(bytes))
+        if utf8.errorOffset(bytes) >= 0 { return Failure<ProcessError>(ProcessError(6)) }
+        return Success<string>(bytesText(bytes))
     }
 
     private method validKey(name: string): bool {
@@ -34,7 +34,7 @@ class CheckedProcess {
     }
 
     public method variable(name: string): Result<string, ProcessError> {
-        if !validKey(name) { return Failure<void, ProcessError>(ProcessError(1)) }
+        if !validKey(name) { return Failure<ProcessError>(ProcessError(1)) }
         return decode(envChecked(name))
     }
 
@@ -53,32 +53,32 @@ class CheckedProcess {
     private method change(entry: string): Result<bool, ProcessError> {
         var data = envChange(entry)
         let status = data.pop()
-        if status != 0 { return Failure<void, ProcessError>(ProcessError(status)) }
-        return Success<bool, void>(true)
+        if status != 0 { return Failure<ProcessError>(ProcessError(status)) }
+        return Success<bool>(true)
     }
 
     public method setVariable(name: string, value: string): Result<bool, ProcessError> {
-        if !validKey(name) { return Failure<void, ProcessError>(ProcessError(1)) }
-        if !validText(value) { return Failure<void, ProcessError>(ProcessError(6)) }
+        if !validKey(name) { return Failure<ProcessError>(ProcessError(1)) }
+        if !validText(value) { return Failure<ProcessError>(ProcessError(6)) }
         return change(name + "=" + value)
     }
 
     public method removeVariable(name: string): Result<bool, ProcessError> {
-        if !validKey(name) { return Failure<void, ProcessError>(ProcessError(1)) }
+        if !validKey(name) { return Failure<ProcessError>(ProcessError(1)) }
         return change(name)
     }
 
     /// Wait for a program without shell expansion. Nonzero exits are results.
     public method run(path: string, arguments: string[]): Result<int, ProcessError> {
         var request = textBytes(path)
-        if request.len() == 0 || request[0] != 47 { return Failure<void, ProcessError>(ProcessError(10)) }
-        if !validText(path) { return Failure<void, ProcessError>(ProcessError(10)) }
+        if request.len() == 0 || request[0] != 47 { return Failure<ProcessError>(ProcessError(10)) }
+        if !validText(path) { return Failure<ProcessError>(ProcessError(10)) }
         var index = 0
         while index < arguments.len() {
             let value = arguments[index]
-            if !validText(value) { return Failure<void, ProcessError>(ProcessError(10)) }
+            if !validText(value) { return Failure<ProcessError>(ProcessError(10)) }
             let bytes = textBytes(value)
-            if request.len() + bytes.len() >= 1048576 { return Failure<void, ProcessError>(ProcessError(10)) }
+            if request.len() + bytes.len() >= 1048576 { return Failure<ProcessError>(ProcessError(10)) }
             request.push(0)
             var i = 0
             while i < bytes.len() {
@@ -89,20 +89,20 @@ class CheckedProcess {
         }
         var result = runProgram(bytesText(request))
         let status = result.pop()
-        if status != 0 { return Failure<void, ProcessError>(ProcessError(status)) }
-        return Success<int, void>(result.pop())
+        if status != 0 { return Failure<ProcessError>(ProcessError(status)) }
+        return Success<int>(result.pop())
     }
 
     public method argument(index: int): Result<string, ProcessError> {
         if index < 0 || index >= ProcessArguments.count() {
-            return Failure<void, ProcessError>(ProcessError(2))
+            return Failure<ProcessError>(ProcessError(2))
         }
         let value = ProcessArguments.at(index)
         let utf8 = Utf8()
         if utf8.errorOffset(textBytes(value)) >= 0 {
-            return Failure<void, ProcessError>(ProcessError(6))
+            return Failure<ProcessError>(ProcessError(6))
         }
-        return Success<string, void>(value)
+        return Success<string>(value)
     }
 
     public method readLine(): Result<string, ProcessError> {
@@ -112,14 +112,14 @@ class CheckedProcess {
     private method write(value: string, descriptor: int): Result<int, ProcessError> {
         let bytes = textBytes(value)
         let utf8 = Utf8()
-        if utf8.errorOffset(bytes) >= 0 { return Failure<void, ProcessError>(ProcessError(6)) }
+        if utf8.errorOffset(bytes) >= 0 { return Failure<ProcessError>(ProcessError(6)) }
         var result = match descriptor {
             2 -> stderrWrite(value),
             _ -> stdoutWrite(value)
         }
         let status = result.pop()
-        if status != 0 { return Failure<void, ProcessError>(ProcessError(status)) }
-        return Success<int, void>(bytes.len())
+        if status != 0 { return Failure<ProcessError>(ProcessError(status)) }
+        return Success<int>(bytes.len())
     }
 
     public method writeOut(value: string): Result<int, ProcessError> {
@@ -132,7 +132,7 @@ class CheckedProcess {
 
     /// Validate the value returned by main without exiting the caller.
     public method exitStatus(value: int): Result<int, ProcessError> {
-        if value < 0 || value > 255 { return Failure<void, ProcessError>(ProcessError(8)) }
-        return Success<int, void>(value)
+        if value < 0 || value > 255 { return Failure<ProcessError>(ProcessError(8)) }
+        return Success<int>(value)
     }
 }

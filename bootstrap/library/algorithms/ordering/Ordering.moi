@@ -1,11 +1,19 @@
 package moilang.library.algorithms.ordering
+import moilang.library.core.comparison.Comparator
 
 /// Strict weak ordering shared by stable sorting and range searches.
 /// The comparison must remain consistent throughout an operation.
-class Ordering<T> {
+class Ordering<T> : Comparator<T> {
     private var precedes: func(T, T) -> bool
 
     public constructor(less: func(T, T) -> bool) { precedes = less }
+
+    public method compare(left: T, right: T): int {
+        let less = precedes
+        if less(left, right) { return -1 }
+        if less(right, left) { return 1 }
+        return 0
+    }
 
     private method bound(values: T[], target: T, upper: bool): int {
         let less = precedes

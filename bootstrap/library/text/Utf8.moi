@@ -1,36 +1,17 @@
 package moilang.library.text
+import moilang.library.text.utf8.Utf8Decoder
 
 /// Validate Unicode scalar sequences without allocating a decoded string.
 class Utf8 {
     /// -1 for valid UTF-8, otherwise the first offending byte offset.
     /// An incomplete sequence reports the offset of the missing byte.
     public method errorOffset(bytes: int[]): int {
+        let decoder = Utf8Decoder()
         var i = 0
         while i < bytes.len() {
-            let lead = bytes[i]
-            if lead < 0 || lead > 244 { return i }
+            if decoder.feed(bytes[i]) == -2 { return i }
             i = i + 1
-            if lead >= 128 {
-                if lead < 194 { return i - 1 }
-                var remaining = 1
-                if lead >= 224 { remaining = 2 }
-                if lead >= 240 { remaining = 3 }
-                var lower = 128
-                var upper = 191
-                if lead == 224 { lower = 160 }
-                if lead == 237 { upper = 159 }
-                if lead == 240 { lower = 144 }
-                if lead == 244 { upper = 143 }
-                while remaining > 0 {
-                    if i == bytes.len() { return i }
-                    if bytes[i] < lower || bytes[i] > upper { return i }
-                    lower = 128
-                    upper = 191
-                    i = i + 1
-                    remaining = remaining - 1
-                }
-            }
         }
-        return -1
+        return decoder.errorOffset()
     }
 }

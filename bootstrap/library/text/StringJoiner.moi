@@ -1,0 +1,29 @@
+package moilang.library.text
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.text.StringWriter
+import moilang.library.text.StringBuilder
+import moilang.library.text.TextError
+
+/// Write rendered elements in order. A rejected fragment stops the write
+/// after the last accepted fragment. join() keeps partial output private.
+class StringJoiner {
+    public method write<T>(out: StringWriter, values: T[], delimiter: string, render: func(T) -> string): bool {
+        var i = 0
+        while i < values.len() {
+            if i > 0 && out.append(delimiter) == false { return false }
+            if out.append(render(values[i])) == false { return false }
+            i = i + 1
+        }
+        return true
+    }
+
+    public method join<T>(values: T[], delimiter: string, render: func(T) -> string): Result<string, TextError> {
+        let out = StringBuilder()
+        if this.write(out, values, delimiter, render) == false {
+            return Failure<TextError>(TextError(5, out.byteCount(), "invalid UTF-8 fragment"))
+        }
+        return Success<string>(out.toString())
+    }
+}

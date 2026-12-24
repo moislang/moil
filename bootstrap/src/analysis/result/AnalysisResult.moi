@@ -1,7 +1,12 @@
 package mois.compiler.analysis.result
 import mois.compiler.core
+import mois.compiler.core.genericPhase
 import mois.compiler.core.emptyArray
 import mois.compiler.core.sourceSpanText
+
+// The seed cannot dispatch a method through a nested class field.
+func snapshotTypeAt(graph: AnalysisTypes, offset: int): int { return graph.typeAt(offset) }
+func snapshotTypeText(graph: AnalysisTypes, id: int): int[] { return graph.typeTextBytes(id) }
 
 // Versioned, data-only result returned by the public frontend analysis API.
 // Token kinds follow CompilerState's documented token table in Unit.moi.
@@ -41,6 +46,9 @@ class AnalysisResult {
     public var relatedMessages: string[]
     public var relatedStarts: int[]
     public var relatedEnds: int[]
+
+    public method typeAt(offset: int): int { return snapshotTypeAt(types, offset) }
+    public method typeTextBytes(id: int): int[] { return snapshotTypeText(types, id) }
 
     public method reset(): void {
         status = 0
@@ -424,8 +432,8 @@ class AnalysisResult {
         if cx.error_phase == 43 { code = 4027 }
         if cx.error_phase == 44 { code = 4028 }
         if cx.error_phase == 45 { code = 4029 }
-        if cx.error_phase == 46 { code = 4030 }
-        if cx.error_phase == 47 { code = 4031 }
+        if cx.error_phase == genericPhase(GenericDiagnostic.WrongArity) { code = 4030 }
+        if cx.error_phase == genericPhase(GenericDiagnostic.CannotInfer) { code = 4031 }
         if cx.error_phase == 48 { code = 4032 }
         if cx.error_phase == 49 { code = 4033 }
         if cx.error_phase == 50 { code = 4034 }

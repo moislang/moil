@@ -1,61 +1,106 @@
 package mois.compiler.core
 
-// Array-of-T encoding used by MOISL4007 (`push`) and later index element
-// types: a known primitive or void T becomes T-20; a known struct T
-// (st+1) becomes T+10000. Unknown stays 0.
+// These legacy phase IDs are shared by the parser, checker and analysis API.
+// Only this boundary translates named failures into a compiler phase.
+enum GenericDiagnostic {
+    WrongArity,
+    CannotInfer
+}
+
+func genericPhase(reason: GenericDiagnostic): int {
+    return match reason {
+        GenericDiagnostic.WrongArity -> 46,
+        _ -> 47
+    }
+}
+
+// Snapshot-local type identity. Keep the legacy layout behind queries shared
+// by the parser, semantic checks and the editor's detached type graph.
+func variableTypeBase(): int { return 1000000 }
+func genericInstanceBase(): int { return 2000000 }
+func variableArrayOffset(): int { return 3000000 }
+func primitiveArrayOffset(): int { return -20 }
+func arrayTypeOffset(): int { return 10000 }
+
+func isTypeVariable(ty: int): bool {
+    return ty >= variableTypeBase() && ty < genericInstanceBase()
+}
+
+func typeVariableCode(index: int): int { return variableTypeBase() + index }
+func typeVariableIndex(ty: int): int { return ty - variableTypeBase() }
+func genericInstanceIndex(ty: int): int { return ty - genericInstanceBase() }
+
 func arrayOf(elem: int): int {
     if elem == 0 { return 0 }
-    if elem >= 1000000 && elem < 2000000 { return elem + 3000000 }
-    if elem < 0 { return elem - 20 }
-    return elem + 10000
+    if isTypeVariable(elem) { return elem + variableArrayOffset() }
+    if elem < 0 { return elem + primitiveArrayOffset() }
+    return elem + arrayTypeOffset()
 }
 
 func isArrayType(ty: int): bool {
-    if ty <= -21 { return true }
-    if ty >= 10000 && ty < 1000000 { return true }
-    if ty >= 2010000 && ty < 3010000 { return true }
-    if ty >= 4000000 && ty < 5000000 { return true }
+    if ty < primitiveArrayOffset() { return true }
+    if ty >= arrayTypeOffset() && ty < variableTypeBase() { return true }
+    if ty >= genericInstanceBase() + arrayTypeOffset() && ty < genericInstanceBase() + variableTypeBase() + arrayTypeOffset() { return true }
+    if isTypeVariable(ty - variableArrayOffset()) { return true }
     return false
 }
 
 func elementType(ty: int): int {
-    if ty <= -21 { return ty + 20 }
-    if ty >= 4000000 && ty < 5000000 { return ty - 3000000 }
-    if ty >= 10000 { return ty - 10000 }
+    if ty < primitiveArrayOffset() { return ty - primitiveArrayOffset() }
+    if isTypeVariable(ty - variableArrayOffset()) { return ty - variableArrayOffset() }
+    if ty >= arrayTypeOffset() { return ty - arrayTypeOffset() }
     return 0
 }
 
 func isGenericTypeCode(ty: int): bool {
-    return ty >= 2000000 && ty < 2010000
+    return ty >= genericInstanceBase() && ty < genericInstanceBase() + arrayTypeOffset()
+}
+
+// Function types identify interned signatures. Only this boundary knows
+// their offset. The signature table belongs to the current CompilerState.
+func callableTypeBase(): int { return 7000000 }
+
+func isCallableTypeCode(ty: int): bool {
+    return ty >= callableTypeBase()
+}
+
+func callableTypeCode(index: int): int {
+    if index < 0 { return 0 }
+    return callableTypeBase() + index
+}
+
+func callableSignatureIndex(ty: int): int {
+    if ty < callableTypeBase() { return -1 }
+    return ty - callableTypeBase()
 }
 
 func genericTypeBase(bg: CompilerState, ty: int): int {
-    // Avoid comparing a boolean result to `false`: the historical native
-    // runner on Linux/Windows can mis-evaluate that form after nested calls.
-    if ty < 2000000 || ty >= 2010000 { return ty - 1 }
-    let instance = ty - 2000000
-    if instance < 0 || instance >= bg.ti_base.len() { return -1 }
-    return bg.ti_base[instance]
+    if isGenericTypeCode(ty) {
+        let instance = genericInstanceIndex(ty)
+        if instance < 0 || instance >= bg.ti_base.len() { return -1 }
+        return bg.ti_base[instance]
+    }
+    return ty - 1
 }
 
 func genericTypeArgCount(bg: CompilerState, ty: int): int {
     if isGenericTypeCode(ty) == false { return 0 }
-    let instance = ty - 2000000
+    let instance = genericInstanceIndex(ty)
     if instance < 0 || instance >= bg.ti_arg_count.len() { return 0 }
     return bg.ti_arg_count[instance]
 }
 
 func genericTypeArg(bg: CompilerState, ty: int, index: int): int {
     if isGenericTypeCode(ty) == false { return 0 }
-    let instance = ty - 2000000
+    let instance = genericInstanceIndex(ty)
     if instance < 0 || instance >= bg.ti_arg_count.len() || index < 0 || index >= bg.ti_arg_count[instance] { return 0 }
     return bg.ti_arg[bg.ti_arg_start[instance] + index]
 }
 
 func substituteGenericType(bg: CompilerState, owner: int, ty: int, instance: int): int {
     if isGenericTypeCode(instance) == false { return ty }
-    if ty >= 7000000 && ty - 7000000 < bg.signatures.len() {
-        let signature = ty - 7000000
+    let signature = callableSignatureIndex(ty)
+    if signature >= 0 && signature < bg.signatures.len() {
         var parameters: int[] = []
         var p = 0
         while p < signatureParameters(bg.signatures[signature]).len() {
@@ -99,7 +144,7 @@ func internGenericType(bg: CompilerState, base: int, arguments: int[]): int {
                 if bg.ti_arg[bg.ti_arg_start[instance] + index] != arguments[index] { same = 0 }
                 index = index + 1
             }
-            if same != 0 { return instance + 2000000 }
+            if same != 0 { return instance + genericInstanceBase() }
         }
         instance = instance + 1
     }
@@ -111,7 +156,7 @@ func internGenericType(bg: CompilerState, base: int, arguments: int[]): int {
         bg.ti_arg.push(arguments[index])
         index = index + 1
     }
-    return bg.ti_base.len() - 1 + 2000000
+    return bg.ti_base.len() - 1 + genericInstanceBase()
 }
 
 func callableType(bg: CompilerState, parameters: int[], result: int): int {
@@ -120,12 +165,12 @@ func callableType(bg: CompilerState, parameters: int[], result: int): int {
         if signatureResult(bg.signatures[i]) == result && signatureParameters(bg.signatures[i]).len() == parameters.len() {
             var j = 0
             while j < parameters.len() && parameters[j] == signatureParameters(bg.signatures[i])[j] { j = j + 1 }
-            if j == parameters.len() { return 7000000 + i }
+            if j == parameters.len() { return callableTypeCode(i) }
         }
         i = i + 1
     }
     bg.signatures.push(CallableSignature(parameters, result))
-    return 7000000 + i
+    return callableTypeCode(i)
 }
 
 // Only the two library variants can widen their absent side. A plain
@@ -135,6 +180,19 @@ func coreResultVariant(src: int[], bg: CompilerState, st: int, name: string): bo
     let file = scopeModuleAt(bg, bg.st_ns[st])
     if file >= bg.scopePackageStarts.len() { return false }
     return sourceWord(bg.scopeBytes, bg.scopePackageStarts[file], bg.scopePackageCounts[file], "moilang.library.core")
+}
+
+// The receiver of an unspecialized method still carries its declared
+// parameters. A raw owner would lose them in matches on this.
+func declaredReceiverType(bg: CompilerState, owner: int): int {
+    if bg.st_tp_count[owner] == 0 { return owner + 1 }
+    var parameters: int[] = []
+    var i = 0
+    while i < bg.tp_scope.len() {
+        if bg.tp_scope[i] == owner { parameters.push(bg.tp_ty[i]) }
+        i = i + 1
+    }
+    return internGenericType(bg, owner, parameters)
 }
 
 func implementsContract(src: int[], bg: CompilerState, contractType: int, concreteType: int): bool {
@@ -161,12 +219,7 @@ func implementsContract(src: int[], bg: CompilerState, contractType: int, concre
                     let actual = genericTypeArg(bg, declared, 1)
                     return actual == expected || implementsContract(src, bg, expected, actual)
                 }
-                var argument = 0
-                while argument < genericTypeArgCount(bg, contractType) {
-                    if genericTypeArg(bg, contractType, argument) != genericTypeArg(bg, concreteType, argument) { return false }
-                    argument = argument + 1
-                }
-                return true
+                return bg.st_tp_count[contract] == 0
             }
         }
         implementation = implementation + 1
@@ -189,7 +242,7 @@ func typeParameterIndex(bg: CompilerState, owner: int, ty: int): int {
 
 func genericTypeSatisfiesBound(src: int[], bg: CompilerState, bound: int, ty: int): bool {
     if ty == bound { return true }
-    if ty >= 1000000 && ty < 2000000 {
+    if isTypeVariable(ty) {
         var parameter = 0
         while parameter < bg.tp_ty.len() {
             if bg.tp_ty[parameter] == ty {
@@ -220,10 +273,6 @@ func genericArgumentSatisfiesBounds(src: int[], bg: CompilerState, declaration: 
 }
 
 func genericInstanceSatisfiesBounds(src: int[], bg: CompilerState, owner: int, instance: int): bool {
-    if owner >= 0 && owner < bg.st_nl.len() && bg.st_nl[owner] == 7 {
-        if coreResultVariant(src, bg, owner, "Success") && genericTypeArg(bg, instance, 1) != -4 { return false }
-        if coreResultVariant(src, bg, owner, "Failure") && genericTypeArg(bg, instance, 0) != -4 { return false }
-    }
     var parameter = 0
     var declaration = 0
     while declaration < bg.tp_scope.len() {

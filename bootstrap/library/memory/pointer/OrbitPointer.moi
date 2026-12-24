@@ -45,6 +45,6 @@ class OrbitPointer<T> {
 }
 
 impl Pointer for OrbitPointer<T> {}
-impl Readable for OrbitPointer<T> {}
+impl Readable<T> for OrbitPointer<T> {}
 impl LocalOnly for OrbitPointer<T> {}
 impl Releasable for OrbitPointer<T> {}

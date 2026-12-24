@@ -1,0 +1,6 @@
+package moilang.library.core.comparison
+
+/// An external order. The sign must be antisymmetric and transitive.
+interface Comparator<T> {
+    method compare(left: T, right: T): int;
+}

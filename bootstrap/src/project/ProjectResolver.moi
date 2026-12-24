@@ -10,12 +10,33 @@ import mois.compiler.runtime.bytesText
 // import is resolved against the root with the longest package prefix:
 // `root.a.B` is the type file `<source root>/a/B.moi` when it exists (no
 // listing needed), otherwise `root.a.B` is a package and brings every `.moi`
-// file of `<source root>/a/B` (listing needed). Only Console and Runtime have
-// intrinsic imports. Files are emitted depth-first, imports in byte order, so the
+// file of `<source root>/a/B` (listing needed). Console, Reflection and Runtime
+// are intrinsic. Files are emitted depth-first, imports in byte order, so the
 // dependencies of a file come before it.
 class ProjectResolver {
     private method sourceImport(name: int[], text: ProjectText): bool {
         return text.negate(text.same(name, text.bytesOf("moilang.library.reflection.Reflection")) || text.same(name, text.bytesOf("moilang.library.io.Console")) || text.same(name, text.bytesOf("moilang.library.runtime.Runtime")))
+    }
+
+    // A manifest or locked source wins. For a validated source import,
+    // discover each standard domain once, including newly installed domains.
+    private method addLibraryRoot(model: Project, name: int[], text: ProjectText): void {
+        let library = text.bytesOf("moilang.library")
+        if text.negate(text.underPackage(name, library)) || name.len() == library.len() { return }
+        if model.longestRoot(name, text) >= 0 { return }
+        let domain = text.segment(name, 2)
+        var directory = ""
+        if text.same(domain, text.bytesOf("memory")) { directory = Runtime.environment("MOIL_MEMORY_ROOT") }
+        if text.same(domain, text.bytesOf("reflection")) { directory = Runtime.environment("MOIL_REFLECTION_ROOT") }
+        if text.same(domain, text.bytesOf("flow")) { directory = Runtime.environment("MOIL_FLOW_ROOT") }
+        if text.same(domain, text.bytesOf("collections")) { directory = Runtime.environment("MOIL_COLLECTIONS_ROOT") }
+        var folder = text.bytesOf(directory)
+        if directory == "" {
+            var base = Runtime.environment("MOIL_LIBRARY_ROOT")
+            if base == "" { base = "bootstrap/library" }
+            folder = text.joinPath(text.bytesOf(base), domain)
+        }
+        model.addRoot(PackageName(text.dottedJoin(library, domain)), ProjectPath(folder), 1)
     }
 
     public method visit(model: Project, file: int, entryFile: int, text: ProjectText, report: ProjectReport): void {
@@ -84,35 +105,7 @@ class ProjectResolver {
                 }
             }
             if sourceImport(name, text) {
-                if (text.underPackage(name,textBytes("moilang.library.meta")) || text.underPackage(name,textBytes("moilang.library.serialization")) || text.underPackage(name,textBytes("moilang.library.concurrency")) || text.underPackage(name,textBytes("moilang.library.net")) || text.same(name,textBytes("moilang.library.io.FileSystem")) || text.underPackage(name,textBytes("moilang.library.runtime")) ||
-                    text.underPackage(name,textBytes("moilang.library.core")) || text.underPackage(name,textBytes("moilang.library.binary")) ||
-                    text.underPackage(name,textBytes("moilang.library.algorithms")) || text.underPackage(name,textBytes("moilang.library.testing")) ||
-                    text.same(name,textBytes("moilang.library.text.Utf8"))) && model.longestRoot(name,text) < 0 {
-                    var directory = Runtime.environment("MOIL_LIBRARY_ROOT")
-                    if directory == "" { directory = "bootstrap/library" }
-                    let domain = text.segment(name,2)
-                    model.addRoot(PackageName(text.dottedJoin(textBytes("moilang.library"),domain)),ProjectPath(text.joinPath(textBytes(directory),domain)),1)
-                }
-                if text.underPackage(name, text.bytesOf("moilang.library.memory")) && model.longestRoot(name, text) < 0 {
-                    var directory = Runtime.environment("MOIL_MEMORY_ROOT")
-                    if directory == "" { directory = "bootstrap/library/memory" }
-                    model.addRoot(PackageName(text.bytesOf("moilang.library.memory")), ProjectPath(text.bytesOf(directory)), 1)
-                }
-                if text.underPackage(name, text.bytesOf("moilang.library.reflection")) && model.longestRoot(name, text) < 0 {
-                    var directory = Runtime.environment("MOIL_REFLECTION_ROOT")
-                    if directory == "" { directory = "bootstrap/library/reflection" }
-                    model.addRoot(PackageName(text.bytesOf("moilang.library.reflection")), ProjectPath(text.bytesOf(directory)), 1)
-                }
-                if text.underPackage(name, text.bytesOf("moilang.library.flow")) && model.longestRoot(name, text) < 0 {
-                    var directory = Runtime.environment("MOIL_FLOW_ROOT")
-                    if directory == "" { directory = "bootstrap/library/flow" }
-                    model.addRoot(PackageName(text.bytesOf("moilang.library.flow")), ProjectPath(text.bytesOf(directory)), 1)
-                }
-                if text.underPackage(name, text.bytesOf("moilang.library.collections")) && model.longestRoot(name, text) < 0 {
-                    var directory = Runtime.environment("MOIL_COLLECTIONS_ROOT")
-                    if directory == "" { directory = "bootstrap/library/collections" }
-                    model.addRoot(PackageName(text.bytesOf("moilang.library.collections")), ProjectPath(text.bytesOf(directory)), 1)
-                }
+                addLibraryRoot(model, name, text)
                 let files = resolveImport(model, name, path, header.importLine(item), start, text, report)
                 var index = 0
                 while index < files.len() {

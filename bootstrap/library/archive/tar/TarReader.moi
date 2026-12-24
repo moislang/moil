@@ -1,0 +1,78 @@
+package moilang.library.archive.tar
+import moilang.library.archive.tar.TarEntry
+import moilang.library.archive.tar.TarError
+import moilang.library.archive.tar.TarHeader
+import moilang.library.archive.tar.TarPath
+import moilang.library.binary.ByteBuffer
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+
+/// Bounded, all-or-error in-memory reader for uncompressed ustar.
+class TarReader {
+    private var inputLimit: int
+    private var entryLimit: int
+    private var payloadLimit: int
+
+    public constructor(maxInputBytes: int, maxEntries: int, maxPayloadBytes: int) {
+        inputLimit = maxInputBytes
+        entryLimit = maxEntries
+        payloadLimit = maxPayloadBytes
+    }
+
+    private method fail(code: int, offset: int, detail: string): Result<TarEntry[], TarError> {
+        return Failure<TarError>(TarError(code, offset, detail))
+    }
+
+    private method zeros(input: ByteBuffer, first: int, end: int): bool {
+        var i = first
+        while i < end {
+            if input.at(i) != 0 { return false }
+            i = i + 1
+        }
+        return true
+    }
+
+    public method read(input: ByteBuffer): Result<TarEntry[], TarError> {
+        if inputLimit < 0 || entryLimit < 0 || payloadLimit < 0 { return fail(1, 0, "invalid limit") }
+        if input.isValid() == false { return fail(1, 0, "invalid byte buffer") }
+        let count = input.count()
+        if count > inputLimit { return fail(2, inputLimit, "input byte limit") }
+        if count % 512 != 0 { return fail(3, count, "incomplete block") }
+        let paths = TarPath()
+        var members: TarEntry[] = []
+        var remaining = payloadLimit
+        var start = 0
+        while start < count {
+            if zeros(input, start, start + 512) {
+                if count - start < 1024 { return fail(3, count, "missing second end block") }
+                if zeros(input, start + 512, count) == false { return fail(3, start + 512, "data after end marker") }
+                return Success<TarEntry[]>(members)
+            }
+            if members.len() >= entryLimit { return fail(2, start, "entry limit") }
+            let header = TarHeader(input, start)
+            if header.isUstar() == false { return fail(4, start + 257, "expected ustar version 00") }
+            if header.checksumValid() == false { return fail(5, start + 148, "invalid header checksum") }
+            let kind = header.typeFlag()
+            let directory = kind == 53
+            if kind != 0 && kind != 48 && !directory { return fail(6, start + 156, "unsupported member type") }
+            let size = header.size()
+            if size < 0 || (directory && size != 0) { return fail(4, start + 124, "invalid member size") }
+            if size > remaining { return fail(2, start + 124, "payload byte limit") }
+            let name = header.nameBytes()
+            if paths.accepts(name, directory) == false { return fail(7, start, "invalid member path") }
+            let data = start + 512
+            if size > count - data { return fail(3, count, "truncated member") }
+            let end = data + size
+            let padding = (512 - size % 512) % 512
+            if zeros(input, end, end + padding) == false { return fail(3, end, "invalid block padding") }
+            var bytes: int[] = []
+            var i = data
+            while i < end { bytes.push(input.at(i)); i = i + 1 }
+            members.push(TarEntry(bytesText(name), directory, ByteBuffer(bytes)))
+            remaining = remaining - size
+            start = end + padding
+        }
+        return fail(3, count, "missing end blocks")
+    }
+}

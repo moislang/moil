@@ -1,0 +1,11 @@
+package moilang.library.database
+import moilang.library.core.Result
+import moilang.library.database.DatabaseError
+
+/// One transaction associated with an open connection. A failed begin
+/// leaves no active transaction. Rollback after a failed commit is best effort.
+interface Transaction {
+    method begin(): Result<void, DatabaseError>;
+    method commit(): Result<void, DatabaseError>;
+    method rollback(): Result<void, DatabaseError>;
+}

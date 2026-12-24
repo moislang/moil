@@ -1,0 +1,31 @@
+package moilang.library.time
+import moilang.library.core.Error
+import moilang.library.time.CalendarReason
+
+class CalendarError : Error {
+    private var kind: int
+    public constructor(reason: int) { kind = reason }
+
+    // The legacy code is independent of the declaration order.
+    private static method codeFor(value: CalendarReason): int {
+        return match value {
+            CalendarReason.InvalidDate -> 1,
+            CalendarReason.OutOfRange -> 2,
+            CalendarReason.InvalidTime -> 3,
+            CalendarReason.InvalidOffset -> 4
+        }
+    }
+
+    public static method fromReason(value: CalendarReason): CalendarError {
+        return CalendarError(CalendarError.codeFor(value))
+    }
+
+    public method code(): int { return kind }
+    public method message(): string {
+        if kind == CalendarError.codeFor(CalendarReason.InvalidDate) { return "invalid Gregorian date" }
+        if kind == CalendarError.codeFor(CalendarReason.OutOfRange) { return "date outside years 1 through 9999" }
+        if kind == CalendarError.codeFor(CalendarReason.InvalidTime) { return "invalid wall time" }
+        if kind == CalendarError.codeFor(CalendarReason.InvalidOffset) { return "offset outside -18:00 through +18:00" }
+        return "invalid wall time"
+    }
+}

@@ -1,4 +1,6 @@
 package example
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
 import moilang.library.meta.SyntaxTree
 import moilang.library.text.Utf8
 import moilang.library.serialization.json.JsonWriter
@@ -9,62 +11,115 @@ import moilang.library.net.address.Ipv6Address
 import moilang.library.net.address.Ipv4Address
 import moilang.library.net.http.HttpBody
 
-func main(): int {
+func signedValues(checks: Assertions): void {
     let octet = Octet()
     var i = 0
     while i < 256 {
-        if octet.fromSigned(octet.toSigned(i)) != i { return 1 }
+        checks.assertEqual(i, octet.fromSigned(octet.toSigned(i)))
         i = i + 1
     }
-    if octet.fromSigned(-129) != -1 || octet.toSigned(256) != -129 { return 2 }
+    checks.assertEqual(-1, octet.fromSigned(-129))
+    checks.assertEqual(-129, octet.toSigned(256))
+}
+
+func bufferCopies(checks: Assertions): void {
     var source = [0, 127, 128, 255]
     let buffer = ByteBuffer(source)
     source[0] = 5
     var copy = buffer.values()
-    copy[3] = 4
-    if buffer.at(0) != 0 || buffer.at(3) != 255 || buffer.at(4) != -1 { return 3 }
+    if checks.assertEqual(4, copy.len()) { copy[3] = 4 }
+    checks.assertEqual(0, buffer.at(0))
+    checks.assertEqual(255, buffer.at(3))
+    checks.assertEqual(-1, buffer.at(4))
     let negative = ByteBuffer([-1])
     let large = ByteBuffer([1, 256])
-    if negative.isValid() || large.isValid() || large.count() != 0 { return 4 }
+    checks.assertFalse(negative.isValid())
+    checks.assertFalse(large.isValid())
+    checks.assertEqual(0, large.count())
     let empty = ByteBuffer([])
-    if empty.isValid() == false || empty.count() != 0 { return 5 }
+    checks.assertTrue(empty.isValid())
+    checks.assertEqual(0, empty.count())
     let body = HttpBody(buffer)
-    if body.byteAt(2) != 128 || body.initialize(negative) { return 6 }
+    checks.assertEqual(128, body.byteAt(2))
+    checks.assertFalse(body.initialize(negative))
+}
+
+func parseAddresses(checks: Assertions): void {
+    let empty = ByteBuffer([])
+    let buffer = ByteBuffer([0, 127, 128, 255])
     let bytes = ByteBuffer([255, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
     let address = Ipv6Address(empty, 0)
     let ip = IpAddress(0, [])
-    if address.initialize(bytes) == false || address.byteAt(0) != 255 { return 7 }
-    if ip.initializeV6(bytes) == false || ip.byteAt(1) != 128 { return 8 }
-    if ip.initializeV6(buffer) || address.initialize(buffer) { return 9 }
+    checks.assertTrue(address.initialize(bytes))
+    checks.assertEqual(255, address.byteAt(0))
+    checks.assertTrue(ip.initializeV6(bytes))
+    checks.assertEqual(128, ip.byteAt(1))
+    checks.assertFalse(ip.initializeV6(buffer))
+    checks.assertFalse(address.initialize(buffer))
     let v4 = Ipv4Address(0, 0, 0, 0, 0)
-    if v4.parseAscii(ByteBuffer([49, 46, 50, 46, 51, 46, 52])) == false { return 10 }
+    checks.assertTrue(v4.parseAscii(ByteBuffer([49, 46, 50, 46, 51, 46, 52])))
+}
+
+func utf8Offsets(checks: Assertions): void {
     let unicode = Utf8()
-    if unicode.errorOffset([0, 194, 128, 224, 160, 128, 244, 143, 191, 191]) != -1 { return 11 }
-    if unicode.errorOffset([192, 128]) != 0 || unicode.errorOffset([237, 160, 128]) != 1 { return 12 }
-    if unicode.errorOffset([244, 144, 128, 128]) != 1 || unicode.errorOffset([226, 130]) != 2 { return 13 }
+    checks.assertEqual(-1, unicode.errorOffset([0, 194, 128, 224, 160, 128, 244, 143, 191, 191]))
+    checks.assertEqual(0, unicode.errorOffset([192, 128]))
+    checks.assertEqual(1, unicode.errorOffset([237, 160, 128]))
+    checks.assertEqual(1, unicode.errorOffset([244, 144, 128, 128]))
+    checks.assertEqual(2, unicode.errorOffset([226, 130]))
+}
+
+func jsonOutput(checks: Assertions): void {
     let writer = JsonWriter()
     writer.initialize()
-    if writer.beginObject() == false || writer.writeKey([97]) == false { return 14 }
-    if writer.writeString([10, 195, 169]) == false || writer.endObject() == false { return 15 }
-    if writer.isValid() == false { return 16 }
+    checks.assertTrue(writer.beginObject())
+    checks.assertTrue(writer.writeKey([97]))
+    checks.assertTrue(writer.writeString([10, 195, 169]))
+    checks.assertTrue(writer.endObject())
+    checks.assertTrue(writer.isValid())
     let expected = [123,34,97,34,58,34,92,117,48,48,48,97,195,169,34,125]
     let encoded = writer.bytes()
-    if encoded.len() != expected.len() { return 17 }
+    checks.assertEqual(expected.len(), encoded.len())
     var index = 0
-    while index < expected.len() {
-        if encoded[index] != expected[index] { return 18 }
+    while index < expected.len() && index < encoded.len() {
+        checks.assertEqual(expected[index], encoded[index])
         index = index + 1
     }
     writer.initialize()
-    if writer.writeString([255]) || writer.isValid() { return 19 }
+    checks.assertFalse(writer.writeString([255]))
+    checks.assertFalse(writer.isValid())
     writer.initialize()
-    if writer.beginObject() == false || writer.writeKey([128]) || writer.endObject() { return 20 }
+    checks.assertTrue(writer.beginObject())
+    checks.assertFalse(writer.writeKey([128]))
+    checks.assertFalse(writer.endObject())
+}
+
+func treeSpans(checks: Assertions): void {
     let tree = SyntaxTree<string>()
     let root = tree.add(-1, 0, 12, "call")
     let arg = tree.add(root, 3, 7, "name")
-    if root != 0 || arg != 1 || tree.parentOf(arg) != root { return 21 }
-    if tree.startOf(arg) != 3 || tree.endOf(arg) != 7 || tree.payloadOr(arg, "") != "name" { return 22 }
-    if tree.add(arg, 4, 8, "pastEnd") != -1 || tree.add(-1, 0, 1, "secondRoot") != -1 { return 23 }
-    if tree.add(2, 4, 4, "self") != -1 || tree.count() != 2 || tree.payloadOr(2, "missing") != "missing" { return 24 }
+    checks.assertEqual(0, root)
+    checks.assertEqual(1, arg)
+    checks.assertEqual(root, tree.parentOf(arg))
+    checks.assertEqual(3, tree.startOf(arg))
+    checks.assertEqual(7, tree.endOf(arg))
+    checks.assertEqual("name", tree.payloadOr(arg, ""))
+    checks.assertEqual(-1, tree.add(arg, 4, 8, "pastEnd"))
+    checks.assertEqual(-1, tree.add(-1, 0, 1, "secondRoot"))
+    checks.assertEqual(-1, tree.add(2, 4, 4, "self"))
+    checks.assertEqual(2, tree.count())
+    checks.assertEqual("missing", tree.payloadOr(2, "missing"))
+}
+
+func main(): int {
+    let suite = TestRunner()
+    if !suite.add("round trip signed octets", signedValues) { return 1 }
+    if !suite.add("isolate buffer storage and reject invalid bodies", bufferCopies) { return 2 }
+    if !suite.add("check IPv6 length and parse IPv4 text", parseAddresses) { return 3 }
+    if !suite.add("report the first invalid UTF-8 byte", utf8Offsets) { return 4 }
+    if !suite.add("escape JSON strings and reject invalid UTF-8", jsonOutput) { return 5 }
+    if !suite.add("validate parent and span constraints", treeSpans) { return 6 }
+    let result = suite.run()
+    if !result.isSuccessful() || result.testCount() != 6 { return 7 }
     return 42
 }

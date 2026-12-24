@@ -1,4 +1,8 @@
 package moilang.library.testing.assertions
+import moilang.library.core.Error
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
 
 // Non-terminating assertions for test programs. The caller decides how to
 // report a completed suite and select its process exit code.
@@ -18,6 +22,27 @@ class Assertions {
     public method assertFalse(condition: bool): bool {
         if condition { return assertTrue(false) }
         return assertTrue(true)
+    }
+
+    /// Compare a domain-specific error code and record one assertion.
+    public method assertErrorCode(expected: int, actual: Error): bool {
+        return assertEqual(expected, actual.code())
+    }
+
+    /// Record one assertion. Only a failure invokes the predicate, exactly once.
+    public method assertFailureWhere<T, E: Error>(result: Result<T, E>, predicate: func(E) -> bool): bool {
+        return match result {
+            Success(value) -> assertTrue(false),
+            Failure(error) -> assertTrue(predicate(error))
+        }
+    }
+
+    /// A successful result fails the check even if the expected code is zero.
+    public method assertFailureCode<T, E: Error>(expected: int, result: Result<T, E>): bool {
+        return match result {
+            Success(value) -> assertTrue(false),
+            Failure(error) -> assertEqual(expected, error.code())
+        }
     }
 
     public method assertEqual<T>(expected: T, actual: T): bool {

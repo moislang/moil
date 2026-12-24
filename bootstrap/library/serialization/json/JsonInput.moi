@@ -1,93 +1,36 @@
 package moilang.library.serialization.json
+import moilang.library.core.Failure
+import moilang.library.core.Success
 import moilang.library.serialization.Reader
 import moilang.library.serialization.DecodingError
-import moilang.library.serialization.json.reader.JsonReader
-import moilang.library.serialization.json.reader.JsonToken
-import moilang.library.serialization.json.reader.JsonError
-import moilang.library.binary.HexDigit
+import moilang.library.serialization.json.JsonDocument
 
-/// A cursor over validated tokens. Each value has an exclusive end so
-/// skipping nested fields needs no recursive DOM or dynamic type registry.
+/// One typed decoding cursor. Traversal and strict-field tracking stay local.
 class JsonInput : Reader {
-    private var bytes: int[]
-    private var tokens: JsonToken[]
-    private var ends: int[] = []
-    private var keys: string[] = []
+    private var document: JsonDocument
     private var seen: bool[] = []
     private var records: int[] = []
     private var pos: int = 0
-    private var problem: int = -1
-    private var line: int = 1
-    private var reason: string = ""
+    private var failure: DecodingError
 
     public constructor(data: int[]) {
-        let parser = JsonReader(1048576, 64)
-        let parsed = parser.parse(data)
-        bytes = data
-        var empty: JsonToken[] = []
-        tokens = parsed.valueOr(empty)
-        if parsed.isSuccess() == false {
-            let failure = parsed.errorOr(JsonError(0, 1, "invalid JSON"))
-            problem = failure.offset
-            line = failure.line
-            reason = failure.reason
-        } else { indexValues() }
+        document = JsonDocument(data)
+        failure = this.document.error()
+        while seen.len() < this.document.count() { seen.push(false) }
     }
 
-    private method indexValues(): void {
-        var stack: int[] = []
-        var i = 0
-        while i < tokens.len() {
-            let kind = tokens[i].kind()
-            ends.push(i + 1)
-            seen.push(false)
-            if kind == "object" || kind == "array" { stack.push(i) }
-            if kind == "endObject" || kind == "endArray" {
-                let parent = stack.pop()
-                ends[parent] = i + 1
-            }
-            if kind == "key" { keys.push(unquote(tokens[i])) }
-            else { keys.push("") }
-            i = i + 1
-        }
-        i = 0
-        while i < tokens.len() && problem < 0 {
-            if tokens[i].kind() == "object" {
-                var first = i + 1
-                var count = 0
-                while first < ends[i] - 1 {
-                    count = count + 1
-                    if count > 1024 { pos = first; reject("too many keys"); return }
-                    var previous = i + 1
-                    while previous < first {
-                        if keys[previous] == keys[first] { pos = first; reject("duplicate key"); return }
-                        previous = ends[previous + 1]
-                    }
-                    first = ends[first + 1]
-                }
-            }
-            i = i + 1
-        }
+    public method canBuild(): bool { return failure.offset < 0 }
+    public method error(): DecodingError {
+        return DecodingError(failure.offset, failure.line, failure.reason)
     }
-
-    public method canBuild(): bool { return problem < 0 }
-    public method error(): DecodingError { return DecodingError(problem, line, reason) }
 
     private method reject(message: string): void {
-        if problem >= 0 { return }
-        problem = bytes.len()
-        if pos < tokens.len() { problem = tokens[pos].start() }
-        var i = 0
-        while i < problem {
-            if bytes[i] == 13 || (bytes[i] == 10 && (i == 0 || bytes[i - 1] != 13)) { line = line + 1 }
-            i = i + 1
-        }
-        reason = message
+        if canBuild() { failure = this.document.diagnostic(pos, message) }
     }
 
     private method expect(kind: string): bool {
-        if problem >= 0 { return false }
-        if pos >= tokens.len() || tokens[pos].kind() != kind { reject("unexpected JSON type"); return false }
+        if !canBuild() { return false }
+        if pos >= this.document.count() || this.document.kindAt(pos) != kind { reject("unexpected JSON type"); return false }
         return true
     }
 
@@ -96,51 +39,51 @@ class JsonInput : Reader {
     }
 
     public method selectKey(key: string, required: bool): bool {
-        if problem >= 0 { return false }
+        if !canBuild() { return false }
         let start = records[records.len() - 1]
         pos = start + 1
-        while pos < ends[start] - 1 {
-            if keys[pos] == key {
+        while pos < this.document.after(start) - 1 {
+            if this.document.keyAt(pos) == key {
                 seen[pos] = true
                 pos = pos + 1
                 return true
             }
-            pos = ends[pos + 1]
+            pos = this.document.after(pos + 1)
         }
         if required { reject("missing field " + key) }
         return false
     }
 
     public method closeRecord(strict: bool): void {
-        if problem >= 0 { return }
+        if !canBuild() { return }
         let start = records.pop()
         pos = start + 1
-        while strict && pos < ends[start] - 1 {
-            if seen[pos] == false { reject("unknown field " + keys[pos]); return }
-            pos = ends[pos + 1]
+        while strict && pos < this.document.after(start) - 1 {
+            if seen[pos] == false { reject("unknown field " + this.document.keyAt(pos)); return }
+            pos = this.document.after(pos + 1)
         }
-        pos = ends[start]
+        pos = this.document.after(start)
     }
 
     public method invalidVariant(): void { reject("unknown enum value") }
     public method moreKeys(): bool {
-        if problem >= 0 { return false }
-        return pos < ends[records[records.len() - 1]] - 1
+        if !canBuild() { return false }
+        return pos < this.document.after(records[records.len() - 1]) - 1
     }
     public method nextKey(): string {
         if expect("key") == false { return "" }
         seen[pos] = true
         pos = pos + 1
-        return keys[pos - 1]
+        return this.document.keyAt(pos - 1)
     }
     public method openList(): void {
         if expect("array") { pos = pos + 1 }
     }
 
     public method moreItems(): bool {
-        if problem >= 0 { return false }
-        if pos >= tokens.len() { reject("missing array end"); return false }
-        if tokens[pos].kind() != "endArray" { return true }
+        if !canBuild() { return false }
+        if pos >= this.document.count() { reject("missing array end"); return false }
+        if this.document.kindAt(pos) != "endArray" { return true }
         pos = pos + 1
         return false
     }
@@ -148,12 +91,12 @@ class JsonInput : Reader {
     public method takeText(): string {
         if expect("string") == false { return "" }
         pos = pos + 1
-        return unquote(tokens[pos - 1])
+        return this.document.stringAt(pos - 1)
     }
 
     public method takeBool(): bool {
-        if problem >= 0 { return false }
-        if pos < tokens.len() && tokens[pos].kind() == "true" { pos = pos + 1; return true }
+        if !canBuild() { return false }
+        if pos < this.document.count() && this.document.kindAt(pos) == "true" { pos = pos + 1; return true }
         if expect("false") { pos = pos + 1 }
         return false
     }
@@ -162,84 +105,11 @@ class JsonInput : Reader {
 
     public method takeSized(width: int, unsigned: bool): int {
         if expect("number") == false { return 0 }
-        var i = tokens[pos].start()
-        let end = tokens[pos].end()
-        let negative = bytes[i] == 45
-        if unsigned && negative { reject("negative unsigned integer"); return 0 }
-        if negative { i = i + 1 }
-        // Accumulate negative values so the minimum signed value fits.
-        var bits = width - 1
-        if unsigned { bits = width }
-        if bits > 63 { bits = 63 }
-        var limit = -1
-        while bits > 0 { limit = limit * 2; bits = bits - 1 }
-        if negative == false { limit = limit + 1 }
-        let cutoff = limit / 10
-        var value = 0
-        while i < end {
-            let digit = bytes[i] - 48
-            if digit < 0 || digit > 9 { reject("expected integer"); return 0 }
-            if value < cutoff || (value == cutoff && digit > 0 - (limit % 10)) {
-                reject("integer overflow")
-                return 0
-            }
-            value = value * 10 - digit
-            i = i + 1
+        let parsed = this.document.integerAt(pos, width, unsigned)
+        match parsed {
+            Failure(cause) -> reject(cause.message()),
+            Success(value) -> pos = pos + 1
         }
-        pos = pos + 1
-        if negative { return value }
-        return 0 - value
-    }
-
-    private method hexUnit(index: int): int {
-        let hex = HexDigit()
-        var value = 0
-        var i = index
-        while i < index + 4 { value = value * 16 + hex.decode(bytes[i]); i = i + 1 }
-        return value
-    }
-
-    private method scalar(output: int[], value: int): void {
-        if value < 128 { output.push(value); return }
-        if value < 2048 { output.push(192 + value / 64) }
-        else {
-            if value < 65536 { output.push(224 + value / 4096) }
-            else {
-                output.push(240 + value / 262144)
-                output.push(128 + value / 4096 % 64)
-            }
-            output.push(128 + value / 64 % 64)
-        }
-        output.push(128 + value % 64)
-    }
-
-    // The scanner already checked escape lengths and surrogate pairing.
-    private method unquote(token: JsonToken): string {
-        var output: int[] = []
-        var i = token.start() + 1
-        while i < token.end() - 1 {
-            let c = bytes[i]
-            i = i + 1
-            if c != 92 { output.push(c) }
-            else {
-                let escaped = bytes[i]
-                i = i + 1
-                if escaped == 117 {
-                    var point = hexUnit(i)
-                    i = i + 4
-                    if point >= 55296 && point <= 56319 {
-                        point = 65536 + (point - 55296) * 1024 + hexUnit(i + 2) - 56320
-                        i = i + 6
-                    }
-                    scalar(output, point)
-                } else if escaped == 110 { output.push(10) }
-                else if escaped == 114 { output.push(13) }
-                else if escaped == 116 { output.push(9) }
-                else if escaped == 98 { output.push(8) }
-                else if escaped == 102 { output.push(12) }
-                else { output.push(escaped) }
-            }
-        }
-        return bytesText(output)
+        return parsed.valueOr(0)
     }
 }

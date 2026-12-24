@@ -1,0 +1,36 @@
+package moilang.library.core
+import moilang.library.core.Error
+
+/// Ordered shallow snapshot. Each entry retains its original error object.
+/// Return Success when the group is empty. Codes are local to a domain.
+class ErrorGroup<E: Error> : Error {
+    private var entries: E[] = []
+
+    public constructor(items: E[]) {
+        var i = 0
+        while i < items.len() {
+            entries.push(items[i])
+            i = i + 1
+        }
+    }
+
+    public method count(): int { return entries.len() }
+    public method isEmpty(): bool { return entries.len() == 0 }
+
+    public method at(index: int, fallback: E): E {
+        if index < 0 || index >= entries.len() { return fallback }
+        return entries[index]
+    }
+
+    /// The group's own code distinguishes an empty collection from a failure.
+    /// Inspect individual entries for domain-specific codes and messages.
+    public method code(): int {
+        if entries.len() == 0 { return 0 }
+        return 1
+    }
+
+    public method message(): string {
+        if entries.len() == 0 { return "no errors" }
+        return "one or more operations failed"
+    }
+}

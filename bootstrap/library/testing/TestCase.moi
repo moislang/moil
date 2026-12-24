@@ -1,0 +1,22 @@
+package moilang.library.testing
+import moilang.library.testing.assertions.Assertions
+
+/// A named test. Each execution gets fresh counters.
+class TestCase {
+    private var label: string
+    private var body: func(Assertions) -> void
+
+    public constructor(name: string, test: func(Assertions) -> void) {
+        label = name
+        body = test
+    }
+
+    public method name(): string { return label }
+
+    public method run(): Assertions {
+        let checks = Assertions(0, 0)
+        let test = body
+        test(checks)
+        return checks
+    }
+}

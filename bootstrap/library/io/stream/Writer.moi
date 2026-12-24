@@ -1,0 +1,8 @@
+package moilang.library.io.stream
+
+/// Accepts a prefix of count slots at offset, returning its length.
+/// Zero means no progress. -2 indicates failure or invalid bounds.
+/// Never modify or retain the source buffer. Retry from the first unaccepted slot.
+interface Writer<T> {
+    method writeBlock(buffer: T[], offset: int, count: int): int;
+}

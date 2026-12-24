@@ -206,14 +206,17 @@ omitted here. The exact complete JSON is in
 }
 ```
 
-Local kinds are `10` immutable binding, `11` mutable binding and `12`
-parameter. Use kinds are `1` read, `2` write and `3` call. A use target below
+Local kinds are `10` immutable binding (including a `for` item), `11` mutable
+binding and `12` parameter. A loop item enters scope at the opening brace of
+its body. In `for item in item {}` the expression reads the outer `item`.
+The loop syntax node has the source expression and body as children.
+Use kinds are `1` read, `2` write and `3` call. A use target below
 `symbols.len()` indexes a declaration symbol; a larger target is
 `symbols.len() + localIndex`. The caller can recover a local's source span and
 scope from that index. Unresolved and ambiguous globals use `-1`.
 
 This first name slice resolves direct identifiers within one source file.
-Members, type names, imports, `for`/`match` bindings, trait/interface links
+Members, type names, imports, `match` bindings, trait/interface links
 and overrides are not resolved here. A standalone `AnalysisNames` object can
 compute `visibleAt(offset, globalKinds, globalStarts, globalLengths)` with
 shadowing. It keeps symbol kinds `1`, `2`, `5`, `6`, `7`, and `8`, and drops
@@ -222,6 +225,21 @@ fields, methods, and variants. The predecessor cannot call that method through
 Consumers can inspect the scope and local arrays. The
 current matching is lexical and does not establish type or package aware
 resolution.
+
+## JSON schema version 5
+
+Pass `--schema-version 5` to include inferred types. The default remains 1.
+Schema 5 preserves schema 4 fields and adds three arrays.
+
+* `types` maps dense one-based `id` values to display `text`, including
+  nested arguments such as `Box<Pair<string, int32>>`.
+* `typedLocals` links a binding's name to its `typeId`.
+* `expressions` links recorded expression spans to their `typeId`.
+
+Both span tables use half-open UTF-8 byte offsets `[start, end)`. ID 0
+means unknown. Resolve IDs in the same response and discard them when
+the source changes. Display names can coincide across packages. A
+diagnostic response can contain partial tables.
 
 ## In-process type preview
 
@@ -242,8 +260,10 @@ and it is declared earlier in the same scope. Parameters alone, and an
 outer-scope local used from an inner block, return `0`. It also returns
 `0` when the type is not proved, including forward or shadowed bindings,
 duplicate structure names and dots inside comments. It does not yet provide
-the planned `typeText(typeId): string`, a result-level `typeAt(offset)` or
-`membersOf(typeId)`.
+the planned `typeText(typeId): string` or `membersOf(typeId)`.
+`AnalysisResult.typeAt(offset)` and `AnalysisResult.typeTextBytes(id)`
+delegate to the snapshot. Use the IDs returned by that snapshot for
+in-process queries, independently of the dense JSON IDs.
 The current predecessor cannot convert arbitrary UTF-8 bytes to `string` in
 memory, and calling a method through the nested `result.types` field is not
 supported by that stage. A separately constructed `AnalysisTypes` object can

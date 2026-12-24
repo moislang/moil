@@ -1,0 +1,6 @@
+package moilang.library.text
+
+/// Accept one complete UTF-8 string or leave the destination unchanged.
+interface StringWriter {
+    method append(text: string): bool;
+}

@@ -1,0 +1,27 @@
+package moilang.library.testing
+import moilang.library.time.MonotonicClock
+import moilang.library.testing.BenchmarkResult
+
+/// Use the same clock for both samples. The caller decides how to warm up,
+/// report samples and aggregate repeated runs.
+class Benchmark<T> {
+    private var clock: MonotonicClock
+    private var operation: func(T) -> void
+
+    public constructor(source: MonotonicClock, body: func(T) -> void) {
+        clock = source
+        operation = body
+    }
+
+    public method measure(input: T, iterations: int): BenchmarkResult {
+        if iterations <= 0 { return BenchmarkResult(0, 0) }
+        let run = operation
+        let start = this.clock.milliseconds()
+        var i = 0
+        while i < iterations {
+            run(input)
+            i = i + 1
+        }
+        return BenchmarkResult(i, this.clock.milliseconds() - start)
+    }
+}

@@ -1,0 +1,13 @@
+package moilang.library.database
+import moilang.library.core.Result
+import moilang.library.database.DatabaseError
+import moilang.library.database.Transaction
+import moilang.library.database.PreparedStatement
+
+/// An already-open connection. The provider owns its transaction handle.
+/// Each successful prepare transfers a statement to the caller.
+interface Connection<P, R> {
+    method transaction(): Transaction;
+    method prepare(sql: string): Result<PreparedStatement<P, R>, DatabaseError>;
+    method close(): Result<void, DatabaseError>;
+}

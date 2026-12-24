@@ -1,0 +1,90 @@
+package example
+import moilang.library.core.Error
+import moilang.library.core.Result
+import moilang.library.math.bits.Bits
+import moilang.library.math.integer.ArithmeticError
+import moilang.library.math.integer.Integers
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+
+func expectFailure<T, E: Error>(checks: Assertions, result: Result<T, E>, code: int, message: string): void {
+    let calls = [0]
+    let handled = result.ifError(e -> {
+        calls[0] = calls[0] + 1
+        checks.assertEqual(code, e.code())
+        checks.assertEqual(message, e.message())
+    })
+    checks.assertTrue(handled)
+    checks.assertEqual(1, calls[0])
+}
+
+func arithmeticFailures(checks: Assertions): void {
+    let math = Integers()
+    expectFailure(checks, math.clamp(0, 1, 0), 3, "reversed bounds")
+    expectFailure(checks, math.add(2147483647, 1), 1, "signed 32-bit integer overflow")
+    expectFailure(checks, math.abs(-2147483647 - 1), 1, "signed 32-bit integer overflow")
+    expectFailure(checks, math.pow(2, -1), 4, "negative integer exponent")
+}
+
+func divisionHandlers(checks: Assertions): void {
+    let math = Integers()
+    let calls = [0]
+    let handled = math.divide(1, 0).ifError(e -> {
+        calls[0] = calls[0] + 1
+        let division: Error = e
+        checks.assertErrorCode(2, division)
+        checks.assertEqual("division by zero", division.message())
+    })
+    checks.assertTrue(handled)
+    checks.assertEqual(1, calls[0])
+    let quotient = math.divide(84, 2)
+    let successHandled = quotient.ifError(e -> { calls[0] = calls[0] + 1 })
+    checks.assertFalse(successHandled)
+    checks.assertEqual(1, calls[0])
+    checks.assertEqual(42, quotient.valueOr(0))
+}
+
+func main(): int {
+    let math = Integers()
+    let suite = TestRunner()
+    suite.add("arithmetic failures", arithmeticFailures)
+    suite.add("division handlers", divisionHandlers)
+    let report = suite.run()
+    if !report.isSuccessful() || report.testCount() != 2 || report.passedCount() != 23 { return 5 }
+    let high = 2147483647
+    let low = -2147483647 - 1
+    if math.min(2, -3) != -3 || math.max(2, -3) != 2 { return 1 }
+    if math.sign(low) != -1 || math.sign(0) != 0 || math.sign(high) != 1 { return 2 }
+    if math.abs(-12).valueOr(0) != 12 { return 3 }
+    if math.clamp(5, -1, 1).valueOr(0) != 1 || math.clamp(-5, -1, 1).valueOr(0) != -1 { return 4 }
+    if math.subtract(low, 1).isSuccess() { return 6 }
+    if math.add(low, high).valueOr(0) != -1 || math.subtract(-1, high).valueOr(0) != low { return 7 }
+    if math.multiply(46341, 46341).isSuccess() || math.multiply(low, -1).isSuccess() { return 8 }
+    if math.divide(low, -1).isSuccess() { return 9 }
+    if math.divide(-7, 3).valueOr(0) != -2 || math.pow(0, 0).valueOr(0) != 1 { return 10 }
+    if math.pow(-2, 31).valueOr(0) != low || math.pow(2, 31).isSuccess() { return 11 }
+    if math.pow(3, 4).valueOr(0) != 81 { return 12 }
+    if math.gcd(0, 0).valueOr(-1) != 0 || math.gcd(-18, 24).valueOr(0) != 6 { return 13 }
+    if math.gcd(low, 0).isSuccess() || math.gcd(low, 2).valueOr(0) != 2 { return 14 }
+    if math.lcm(high, 2).isSuccess() || math.lcm(low, 0).valueOr(-1) != 0 { return 15 }
+    let bits = Bits()
+    if bits.lowMask(-1) != 0 || bits.lowMask(31) != high || bits.lowMask(33) != -1 { return 16 }
+    if bits.countOnes(-1) != 32 || bits.countOnes(low) != 1 || bits.countOnes(0) != 0 { return 17 }
+    if bits.leadingZeros(0) != 32 || bits.trailingZeros(0) != 32 || bits.trailingZeros(low) != 31 { return 18 }
+    if bits.leadingZeros(low) != 0 || bits.leadingZeros(1) != 31 || bits.trailingZeros(12) != 2 { return 19 }
+    if bits.invert(low) != high || bits.reverse(1) != low || bits.reverse(low) != 1 { return 20 }
+    if bits.rotateLeft(low, 1) != 1 || bits.rotateLeft(1, -1) != low || bits.rotateRight(1, 33) != low { return 21 }
+    var i = 0
+    while i <= 32 {
+        let mask = bits.lowMask(i)
+        if bits.countOnes(mask) != i || bits.reverse(bits.reverse(mask)) != mask { return 22 }
+        if bits.rotateRight(bits.rotateLeft(mask, i), i) != mask { return 23 }
+        i = i + 1
+    }
+    let max: int64 = 2147483647
+    if math.fromInt64(max + 1).isSuccess() || math.fromInt64(-max - 2).isSuccess() { return 24 }
+    if math.fromInt64(max).valueOr(0) != max || math.fromInt64(-max - 1).valueOr(0) != -max - 1 { return 25 }
+    let legacy: Error = ArithmeticError(99)
+    if legacy.code() != 99 || legacy.message() != "unknown arithmetic error" { return 28 }
+    return math.lcm(-14, 6).valueOr(0)
+}

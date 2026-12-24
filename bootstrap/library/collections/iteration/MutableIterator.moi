@@ -1,0 +1,8 @@
+package moilang.library.collections.iteration
+
+/// Replacement requires a current position. This capability never resizes the source.
+interface MutableIterator<T> {
+    method advance(): bool;
+    method value(): T;
+    method replace(item: T): bool;
+}

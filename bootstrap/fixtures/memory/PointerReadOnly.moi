@@ -9,7 +9,7 @@ class ViewPointer<T> {
 }
 
 impl Pointer for ViewPointer<T> {}
-impl Readable for ViewPointer<T> {}
+impl Readable<T> for ViewPointer<T> {}
 
 func main(): int {
     var view: ViewPointer<int> = ViewPointer<int>(1)

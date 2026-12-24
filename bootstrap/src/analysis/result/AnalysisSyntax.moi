@@ -109,10 +109,13 @@ class AnalysisSyntax {
                 addNodeChild(index, bg.nb[index])
             } else if kind == 8 || kind == 11 || kind == 14 || kind == 21 || kind == 26 || kind == 36 {
                 addNodeChild(index, bg.nc[index])
-            } else if kind == 6 || kind == 7 || kind == 9 || kind == 12 || kind == 17 || kind == 25 || kind == 29 || kind == 30 {
+            } else if kind == 29 {
+                // A for node stores the binding span in a/b and its two children in c/d.
+                addNodeChild(index, bg.nc[index])
+                addNodeChild(index, bg.nd[index])
+            } else if kind == 6 || kind == 7 || kind == 9 || kind == 12 || kind == 17 || kind == 25 || kind == 30 {
                 addNodeChild(index, bg.nb[index])
                 addNodeChild(index, bg.nc[index])
-                if kind == 29 { addNodeChild(index, bg.nd[index]) }
             } else if kind == 24 {
                 addNodeChild(index, bg.nb[index])
                 addNodeChild(index, bg.nc[index])

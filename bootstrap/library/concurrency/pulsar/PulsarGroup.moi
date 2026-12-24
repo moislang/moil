@@ -36,7 +36,7 @@ class PulsarGroup<T> {
             }
             vmPause()
         }
-        return Failure<void, PulsarError>(PulsarError(2))
+        return Failure<PulsarError>(PulsarError(2))
     }
     public method joinAll(): Result<T, PulsarError>[] {
         var results: Result<T, PulsarError>[] = []

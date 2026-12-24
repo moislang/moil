@@ -307,15 +307,6 @@ func codecLibrary(src: int[], bg: CompilerState, ty: int, packageName: string, n
     return file < bg.scopePackageStarts.len() && sourceWord(bg.scopeBytes,bg.scopePackageStarts[file],bg.scopePackageCounts[file],packageName)
 }
 
-func codecMethod(src: int[], bg: CompilerState, owner: int, name: string): int {
-    var i = 0
-    while i < bg.fn_ns.len() {
-        if bg.fn_own[i] == owner && sourceWord(src,bg.fn_ns[i],bg.fn_nl[i],name) { return i }
-        i = i + 1
-    }
-    return -1
-}
-
 func codecField(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, ty: int, field: int, read: bool): void {
     let use = macroAt(src,bg,field,"Use")
     if use < 0 { codecChild(bg,cx,code,ty,field); return }
@@ -323,7 +314,7 @@ func codecField(src: int[], bg: CompilerState, cx: CompilerContext, code: StackP
     let owner = findStruct(src,bg,start,macroId(src,start,bg.macroEnds[use]) - start)
     var methodName = "encode"
     if read { methodName = "decode" }
-    let methodId = codecMethod(src,bg,owner,methodName)
+    let methodId = methodNamed(src,bg,owner,methodName)
     if owner < 0 || methodId < 0 || containsValue(bg.privateMethods,methodId) || bg.fn_static[methodId] == 0 ||
        bg.fn_pulsar[methodId] != 0 || bg.fn_async[methodId] != 0 ||
        paramTypeAt(bg,methodId,0) != instanceParameters(bg.irInstances[bg.activeInstance])[0] ||
@@ -391,7 +382,7 @@ func codecCollection(src: int[], bg: CompilerState, cx: CompilerContext, code: S
         more = "moreKeys"
         mutation = "put"
     }
-    let target = codecMethod(src,bg,owner,mutation)
+    let target = methodNamed(src,bg,owner,mutation)
     let ctor = classConstructor(bg,owner)
     let values = addLocalWith(bg,cx,0,0,arrayOf(element),1)
     let keys = addLocalWith(bg,cx,0,0,arrayOf(-3),1)

@@ -1,9 +1,20 @@
 package moilang.library.core
+import moilang.library.core.Error
 
-/// A Success<T, void> or Failure<void, E>. Only the active payload is stored.
+/// A Success<T> or Failure<E>. Only the active payload is stored.
 /// E must implement Error when the operation can fail.
 interface Result<T, E: Error> {
     method isSuccess(): bool;
     method valueOr(fallback: T): T;
     method errorOr(fallback: E): E;
+    /// Invoke the handler synchronously once on failure, skipping success.
+    /// Returns true exactly when the handler ran.
+    method ifError(handler: func(E) -> void): bool {
+        var handled = true
+        match this {
+            Failure(reason) -> handler(reason),
+            _ -> handled = false
+        }
+        return handled
+    }
 }

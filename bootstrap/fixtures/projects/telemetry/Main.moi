@@ -1,4 +1,6 @@
 package example
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
 import moilang.library.time.Interval
 import moilang.library.embedded.simulation.ManualClock
 import moilang.library.collections.stack.FixedStack
@@ -17,37 +19,75 @@ class Checksum : SerialWriter {
     }
 }
 
-func main(): int {
+func ringCapacity(checks: Assertions): void {
     let empty = RingBuffer<int>(0, 0)
-    if empty.offer(1) || empty.dequeue(-1) != -1 { return 1 }
+    checks.assertFalse(empty.offer(1))
+    checks.assertEqual(-1, empty.dequeue(-1))
     let words = RingBuffer<string>(1, "")
-    if words.offer("a") == false || words.offer("b") { return 2 }
-    if words.dequeue("") != "a" || words.isEmpty() == false { return 3 }
+    checks.assertTrue(words.offer("a"))
+    checks.assertFalse(words.offer("b"))
+    checks.assertEqual("a", words.dequeue(""))
+    checks.assertTrue(words.isEmpty())
+}
+
+func captureSamples(checks: Assertions): void {
     let sensor = SimulatedSensor([0, 255, 42, 256, 43])
     let port = SimulatedSerial()
     let device = Telemetry(2)
-    if device.capture(sensor) == false || device.capture(sensor) == false { return 4 }
-    if device.capture(sensor) { return 5 }
+    checks.assertTrue(device.capture(sensor))
+    checks.assertTrue(device.capture(sensor))
+    checks.assertFalse(device.capture(sensor))
     port.setReady(false)
-    if device.transmit(port) || port.count() != 0 { return 6 }
+    checks.assertFalse(device.transmit(port))
+    checks.assertEqual(0, port.count())
     port.setReady(true)
-    if device.transmit(port) == false || device.capture(sensor) == false { return 7 }
-    if device.transmit(port) == false || device.transmit(port) == false { return 8 }
-    if port.count() != 3 || port.at(0) != 0 || port.at(1) != 255 || port.at(2) != 42 { return 9 }
-    if device.transmit(port) || device.capture(sensor) { return 10 }
+    checks.assertTrue(device.transmit(port))
+    checks.assertTrue(device.capture(sensor))
+    checks.assertTrue(device.transmit(port))
+    checks.assertTrue(device.transmit(port))
+    checks.assertEqual(3, port.count())
+    checks.assertEqual(0, port.at(0))
+    checks.assertEqual(255, port.at(1))
+    checks.assertEqual(42, port.at(2))
+    checks.assertFalse(device.transmit(port))
+    checks.assertFalse(device.capture(sensor))
     let checksum = Checksum()
-    if device.capture(sensor) == false || device.transmit(checksum) == false { return 11 }
-    if checksum.total != 43 || device.capture(sensor) { return 12 }
+    checks.assertTrue(device.capture(sensor))
+    checks.assertTrue(device.transmit(checksum))
+    checks.assertEqual(43, checksum.total)
+    checks.assertFalse(device.capture(sensor))
+}
+
+func manualTime(checks: Assertions): void {
     let clock = ManualClock()
     let timer = Interval(clock, 10)
     clock.advanceTo(9)
-    if timer.poll() || clock.advanceTo(2) { return 13 }
+    checks.assertFalse(timer.poll())
+    checks.assertFalse(clock.advanceTo(2))
     clock.advanceTo(35)
-    if timer.poll() == false || timer.poll() { return 14 }
+    checks.assertTrue(timer.poll())
+    checks.assertFalse(timer.poll())
     clock.advanceTo(40)
-    if timer.poll() == false { return 15 }
+    checks.assertTrue(timer.poll())
+}
+
+func stackCapacity(checks: Assertions): void {
     let stack = FixedStack<int>(2, 0)
-    if stack.push(10) == false || stack.push(20) == false || stack.push(30) { return 16 }
-    if stack.pop(-1) != 20 || stack.pop(-1) != 10 || stack.pop(-1) != -1 { return 17 }
+    checks.assertTrue(stack.push(10))
+    checks.assertTrue(stack.push(20))
+    checks.assertFalse(stack.push(30))
+    checks.assertEqual(20, stack.pop(-1))
+    checks.assertEqual(10, stack.pop(-1))
+    checks.assertEqual(-1, stack.pop(-1))
+}
+
+func main(): int {
+    let suite = TestRunner()
+    if !suite.add("handle empty and full rings", ringCapacity) { return 1 }
+    if !suite.add("preserve pending samples and change serial writers", captureSamples) { return 2 }
+    if !suite.add("advance intervals on a monotonic simulated clock", manualTime) { return 3 }
+    if !suite.add("bound stack pushes and pops", stackCapacity) { return 4 }
+    let result = suite.run()
+    if !result.isSuccessful() || result.testCount() != 4 { return 5 }
     return 42
 }

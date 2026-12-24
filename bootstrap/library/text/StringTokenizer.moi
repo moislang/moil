@@ -1,0 +1,34 @@
+package moilang.library.text
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.text.StringBuilder
+import moilang.library.text.StringReader
+import moilang.library.text.TextError
+import moilang.library.text.unicode.UnicodeScalar
+
+/// Split on one Unicode scalar. Preserve leading, interior and trailing
+/// empty fields. Even empty input has one field.
+class StringTokenizer {
+    public method split(text: string, delimiter: int): Result<string[], TextError> {
+        if UnicodeScalar.isValid(delimiter) == false {
+            return Failure<TextError>(TextError(8, 0, "invalid delimiter"))
+        }
+        let reader = StringReader(text)
+        let field = StringBuilder()
+        var fields: string[] = []
+        var point = reader.read()
+        while point >= 0 {
+            if point == delimiter {
+                fields.push(field.toString())
+                field.clear()
+            } else { field.appendScalar(point) }
+            point = reader.read()
+        }
+        if point == -2 {
+            return Failure<TextError>(TextError(5, reader.errorOffset(), "invalid UTF-8 input"))
+        }
+        fields.push(field.toString())
+        return Success<string[]>(fields)
+    }
+}

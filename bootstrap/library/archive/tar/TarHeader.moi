@@ -1,0 +1,86 @@
+package moilang.library.archive.tar
+import moilang.library.binary.ByteBuffer
+
+/// Fixed-width fields in a complete 512-byte POSIX ustar header.
+class TarHeader {
+    private var source: ByteBuffer
+    private var base: int
+
+    public constructor(input: ByteBuffer, start: int) {
+        source = input
+        base = start
+    }
+
+    public method isUstar(): bool {
+        let marker = [117, 115, 116, 97, 114, 0, 48, 48]
+        var i = 0
+        while i < marker.len() {
+            if this.source.at(base + 257 + i) != marker[i] { return false }
+            i = i + 1
+        }
+        return true
+    }
+
+    // Reject base-256 extensions, embedded terminators and int overflow.
+    private method octal(field: int, width: int): int {
+        var i = base + field
+        let end = i + width
+        while i < end && this.source.at(i) == 32 { i = i + 1 }
+        let first = i
+        var value = 0
+        while i < end {
+            let byte = this.source.at(i)
+            if byte == 0 || byte == 32 { break }
+            if byte < 48 || byte > 55 || value > 268435455 { return -1 }
+            value = value * 8 + (byte - 48)
+            i = i + 1
+        }
+        if i == first || i == end { return -1 }
+        while i < end {
+            let byte = this.source.at(i)
+            if byte != 0 && byte != 32 { return -1 }
+            i = i + 1
+        }
+        return value
+    }
+
+    public method size(): int { return octal(124, 12) }
+    public method typeFlag(): int { return this.source.at(base + 156) }
+
+    public method checksumValid(): bool {
+        let expected = octal(148, 8)
+        if expected < 0 { return false }
+        var actual = 0
+        var i = 0
+        while i < 512 {
+            if i >= 148 && i < 156 { actual = actual + 32 }
+            else { actual = actual + this.source.at(base + i) }
+            i = i + 1
+        }
+        return actual == expected
+    }
+
+    /// A nonempty prefix joins the name with a slash. Require zero
+    /// padding so an embedded NUL cannot hide another name.
+    private method appendField(output: int[], field: int, width: int): bool {
+        var i = base + field
+        let end = i + width
+        while i < end && this.source.at(i) != 0 {
+            output.push(this.source.at(i))
+            i = i + 1
+        }
+        while i < end {
+            if this.source.at(i) != 0 { return false }
+            i = i + 1
+        }
+        return true
+    }
+
+    public method nameBytes(): int[] {
+        var name: int[] = []
+        if appendField(name, 345, 155) == false { return [] }
+        if name.len() > 0 { name.push(47) }
+        if this.source.at(base) == 0 || appendField(name, 0, 100) == false { return [] }
+        return name
+    }
+}

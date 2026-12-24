@@ -1,0 +1,32 @@
+package moilang.library.time
+import moilang.library.core.comparison.Comparable
+import moilang.library.core.comparison.Equatable
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.time.TimeError
+import moilang.library.time.Milliseconds
+
+/// Signed elapsed milliseconds. Whole seconds truncate toward zero.
+class Duration : Comparable<Duration>, Equatable<Duration> {
+    private var ticks: int64
+    public constructor(milliseconds: int64) { ticks = milliseconds }
+    public method milliseconds(): int64 { return ticks }
+    public method wholeSeconds(): int64 { return ticks / 1000 }
+    public method equals(other: Duration): bool { return ticks == other.milliseconds() }
+    public method compareTo(other: Duration): int {
+        if ticks < other.milliseconds() { return -1 }
+        if ticks > other.milliseconds() { return 1 }
+        return 0
+    }
+    public method plus(other: Duration): Result<Duration, TimeError> {
+        let delta = other.milliseconds()
+        if !Milliseconds().canAdd(ticks, delta) { return Failure(TimeError()) }
+        return Success<Duration>(Duration(ticks + delta))
+    }
+    public method minus(other: Duration): Result<Duration, TimeError> {
+        let delta = other.milliseconds()
+        if !Milliseconds().canSubtract(ticks, delta) { return Failure(TimeError()) }
+        return Success<Duration>(Duration(ticks - delta))
+    }
+}

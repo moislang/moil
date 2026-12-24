@@ -4,7 +4,7 @@ import moilang.library.collections.list.MutableList
 
 /// Doubly linked list with constant-time insertion and removal at either end.
 /// @example let cars = LinkedList<Car>()
-class LinkedList<T> : List, MutableList {
+class LinkedList<T> : List<T>, MutableList<T> {
     private var data: T[] = []
     private var prev: int[] = []
     private var next: int[] = []

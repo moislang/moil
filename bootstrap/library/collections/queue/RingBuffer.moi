@@ -1,6 +1,7 @@
 package moilang.library.collections.queue
+import moilang.library.collections.array.BlockBounds
 
-/// Bounded FIFO. Reserves private slots at construction. Removed slots
+/// Bounded circular storage. Reserves private slots at construction. Removed slots
 /// are reset to vacant to release references. Nonpositive capacities disable writes.
 class RingBuffer<T> {
     private var slots: T[] = []
@@ -15,14 +16,69 @@ class RingBuffer<T> {
 
     public method capacity(): int { return slots.len() }
     public method count(): int { return size }
+    public method remaining(): int { return slots.len() - size }
     public method isEmpty(): bool { return size == 0 }
     public method isFull(): bool { return size == slots.len() }
 
+    /// Translate a valid logical offset without overflowing head + offset.
+    private method slotAt(offset: int): int {
+        let beforeWrap = slots.len() - head
+        if offset >= beforeWrap { return offset - beforeWrap }
+        return head + offset
+    }
+
     public method offer(value: T): bool {
         if size == slots.len() { return false }
-        slots[(head + size) % slots.len()] = value
+        slots[slotAt(size)] = value
         size = size + 1
         return true
+    }
+
+    public method offerFirst(value: T): bool {
+        if size == slots.len() { return false }
+        if head == 0 { head = slots.len() }
+        head = head - 1
+        slots[head] = value
+        size = size + 1
+        return true
+    }
+
+    /// Copy the longest prefix that fits. Invalid bounds return -1 and
+    /// leave the queue unchanged. A full queue accepts zero elements.
+    public method offerBlock(values: T[], offset: int, count: int): int {
+        if !BlockBounds.valid(values.len(), offset, count) { return -1 }
+        let space = slots.len() - size
+        var n = count
+        if n > space { n = space }
+        if n == 0 { return 0 }
+        var tail = slotAt(size)
+        var i = 0
+        while i < n {
+            slots[tail] = values[offset + i]
+            tail = tail + 1
+            if tail == slots.len() { tail = 0 }
+            i = i + 1
+        }
+        size = size + n
+        return n
+    }
+
+    /// Write up to count elements in FIFO order, clearing the slots as
+    /// they are consumed. Invalid bounds return -1 before any mutation.
+    public method dequeueBlock(buffer: T[], offset: int, count: int): int {
+        if !BlockBounds.valid(buffer.len(), offset, count) { return -1 }
+        var n = count
+        if n > size { n = size }
+        var i = 0
+        while i < n {
+            buffer[offset + i] = slots[head]
+            slots[head] = vacant
+            head = head + 1
+            if head == slots.len() { head = 0 }
+            i = i + 1
+        }
+        size = size - n
+        return n
     }
 
     public method peek(missing: T): T {
@@ -30,10 +86,26 @@ class RingBuffer<T> {
         return slots[head]
     }
 
+    public method peekLast(missing: T): T {
+        if size == 0 { return missing }
+        return slots[slotAt(size - 1)]
+    }
+
+    /// Copy occupied slots in dequeue order, including across the wrap.
+    public method snapshot(): T[] {
+        var result: T[] = []
+        var i = 0
+        while i < size {
+            result.push(slots[slotAt(i)])
+            i = i + 1
+        }
+        return result
+    }
+
     public method removeLast(missing: T): T {
         if size == 0 { return missing }
         size = size - 1
-        let index = (head + size) % slots.len()
+        let index = slotAt(size)
         let value = slots[index]
         slots[index] = vacant
         return value

@@ -1,0 +1,174 @@
+package moilang.library.serialization.json
+import moilang.library.core.Result
+import moilang.library.core.Failure
+import moilang.library.core.Success
+import moilang.library.serialization.DecodingError
+import moilang.library.serialization.json.reader.JsonReader
+import moilang.library.serialization.json.reader.JsonToken
+import moilang.library.serialization.json.reader.JsonError
+import moilang.library.binary.HexDigit
+import moilang.library.text.TextError
+import moilang.library.text.conversion.IntegerParser
+import moilang.library.text.utf8.Utf8Encoder
+import moilang.library.text.utf16.Utf16
+
+/// Shared token index. Callers retain the bytes unchanged while using it.
+class JsonDocument {
+    private var bytes: int[]
+    private var tokens: JsonToken[] = []
+    private var ends: int[] = []
+    private var keys: string[] = []
+    private var problem: int = -1
+    private var line: int = 1
+    private var reason: string = ""
+
+    public constructor(data: int[]) {
+        let parser = JsonReader(1048576, 64)
+        let parsed = parser.parse(data)
+        bytes = data
+        match parsed {
+            Failure(failure) -> recordFailure(failure),
+            Success(values) -> indexValues(values)
+        }
+    }
+
+    private method recordFailure(failure: JsonError): void {
+        problem = failure.offset
+        line = failure.line
+        reason = failure.reason
+    }
+
+    private method indexValues(values: JsonToken[]): void {
+        tokens = values
+        var stack: int[] = []
+        var i = 0
+        while i < tokens.len() {
+            let kind = tokens[i].kind()
+            ends.push(i + 1)
+            if kind == "object" || kind == "array" { stack.push(i) }
+            if kind == "endObject" || kind == "endArray" {
+                let parent = stack.pop()
+                ends[parent] = i + 1
+            }
+            if kind == "key" { keys.push(unquote(tokens[i])) }
+            else { keys.push("") }
+            i = i + 1
+        }
+        i = 0
+        while i < tokens.len() && problem < 0 {
+            if tokens[i].kind() == "object" {
+                var first = i + 1
+                var count = 0
+                while first < ends[i] - 1 {
+                    count = count + 1
+                    if count > 1024 { reject(first, "too many keys"); return }
+                    var previous = i + 1
+                    while previous < first {
+                        if keys[previous] == keys[first] { reject(first, "duplicate key"); return }
+                        previous = ends[previous + 1]
+                    }
+                    first = ends[first + 1]
+                }
+            }
+            i = i + 1
+        }
+    }
+
+    public method canBuild(): bool { return problem < 0 }
+    public method error(): DecodingError { return DecodingError(problem, line, reason) }
+
+    private method reject(pos: int, message: string): void {
+        let failure = diagnostic(pos, message)
+        reason = failure.reason
+        problem = failure.offset
+        line = failure.line
+    }
+
+    public method diagnostic(index: int, message: string): DecodingError {
+        var offset = bytes.len()
+        if index >= 0 && index < tokens.len() { offset = tokens[index].start() }
+        var row = 1
+        var i = 0
+        while i < offset {
+            if bytes[i] == 13 || (bytes[i] == 10 && (i == 0 || bytes[i - 1] != 13)) { row = row + 1 }
+            i = i + 1
+        }
+        return DecodingError(offset, row, message)
+    }
+
+    public method count(): int { return tokens.len() }
+
+    public method kindAt(index: int): string {
+        if !canBuild() || index < 0 || index >= tokens.len() { return "" }
+        return tokens[index].kind()
+    }
+
+    public method after(index: int): int {
+        if index < 0 || index >= ends.len() { return -1 }
+        return ends[index]
+    }
+
+    public method keyAt(index: int): string {
+        if index < 0 || index >= keys.len() { return "" }
+        return keys[index]
+    }
+
+    public method stringAt(index: int): string {
+        if kindAt(index) != "string" { return "" }
+        return unquote(tokens[index])
+    }
+
+    public method rawAt(index: int): string {
+        if !canBuild() || index < 0 || index >= ends.len() { return "" }
+        var result: int[] = []
+        var i = tokens[index].start()
+        let end = tokens[ends[index] - 1].end()
+        while i < end { result.push(bytes[i]); i = i + 1 }
+        return bytesText(result)
+    }
+
+    public method integerAt(index: int, width: int, unsigned: bool): Result<int, TextError> {
+        let parser = IntegerParser()
+        if kindAt(index) != "number" { return Failure(TextError(3, 0, "expected integer")) }
+        return parser.parseSpan(bytes, tokens[index].start(), tokens[index].end(), width, unsigned)
+    }
+
+    private method hexUnit(index: int): int {
+        let hex = HexDigit()
+        var value = 0
+        var i = index
+        while i < index + 4 { value = value * 16 + hex.decode(bytes[i]); i = i + 1 }
+        return value
+    }
+
+    // The scanner already checked escape lengths and surrogate pairing.
+    private method unquote(token: JsonToken): string {
+        let encoder = Utf8Encoder()
+        var output: int[] = []
+        var i = token.start() + 1
+        while i < token.end() - 1 {
+            let c = bytes[i]
+            i = i + 1
+            if c != 92 { output.push(c) }
+            else {
+                let escaped = bytes[i]
+                i = i + 1
+                if escaped == 117 {
+                    var point = hexUnit(i)
+                    i = i + 4
+                    if Utf16.isHigh(point) {
+                        point = Utf16.decodePair(point, hexUnit(i + 2))
+                        i = i + 6
+                    }
+                    encoder.append(output, point)
+                } else if escaped == 110 { output.push(10) }
+                else if escaped == 114 { output.push(13) }
+                else if escaped == 116 { output.push(9) }
+                else if escaped == 98 { output.push(8) }
+                else if escaped == 102 { output.push(12) }
+                else { output.push(escaped) }
+            }
+        }
+        return bytesText(output)
+    }
+}

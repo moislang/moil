@@ -1,0 +1,60 @@
+package moilang.library.serialization.json
+import moilang.library.serialization.json.JsonDocument
+
+/// A read-only handle into one validated document. A missing node has
+/// kind "" and exists() false. JSON null exists and has kind "null".
+class JsonValue {
+    private var document: JsonDocument
+    private var position: int
+
+    public constructor(source: JsonDocument, index: int) {
+        document = source
+        position = index
+    }
+
+    public method kind(): string {
+        let label = this.document.kindAt(position)
+        if label == "key" || label == "endObject" || label == "endArray" { return "" }
+        return label
+    }
+
+    public method exists(): bool { return kind() != "" }
+
+    /// Original UTF-8 spelling including quotes, whitespace within containers
+    /// and exact decimal and exponent syntax.
+    public method raw(): string {
+        if !exists() { return "" }
+        return this.document.rawAt(position)
+    }
+
+    public method textOr(fallback: string): string {
+        if kind() != "string" { return fallback }
+        return this.document.stringAt(position)
+    }
+
+    public method field(name: string): JsonValue {
+        if kind() == "object" {
+            var i = position + 1
+            let stop = this.document.after(position) - 1
+            while i < stop {
+                if this.document.keyAt(i) == name { return JsonValue(document, i + 1) }
+                i = this.document.after(i + 1)
+            }
+        }
+        return JsonValue(document, -1)
+    }
+
+    public method at(index: int): JsonValue {
+        if index >= 0 && kind() == "array" {
+            var i = position + 1
+            let stop = this.document.after(position) - 1
+            var n = 0
+            while i < stop {
+                if n == index { return JsonValue(document, i) }
+                i = this.document.after(i)
+                n = n + 1
+            }
+        }
+        return JsonValue(document, -1)
+    }
+}

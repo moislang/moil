@@ -1,13 +1,19 @@
 package mois.compiler.codegen
 import mois.compiler.core
+import mois.compiler.core.isTypeVariable
+import mois.compiler.core.typeVariableIndex
+import mois.compiler.core.genericPhase
 import mois.compiler.frontend
 import mois.compiler.runtime
 import mois.compiler.core.containsValue
 import mois.compiler.core.scopeModuleAt
 import mois.compiler.core.callResultType
 import mois.compiler.core.callableSignature
+import mois.compiler.core.callableSignatureIndex
 import mois.compiler.core.callableTypes
 import mois.compiler.core.elementType
+import mois.compiler.core.expectedCallType
+import mois.compiler.core.expectsPayload
 import mois.compiler.core.findStruct
 import mois.compiler.core.genericArgumentSatisfiesBounds
 import mois.compiler.core.genericInstanceSatisfiesBounds
@@ -19,6 +25,7 @@ import mois.compiler.core.internGenericType
 import mois.compiler.core.isArrayType
 import mois.compiler.core.isBoolType
 import mois.compiler.core.isGenericTypeCode
+import mois.compiler.core.isCallableTypeCode
 import mois.compiler.core.isWord
 import mois.compiler.core.signatureParameters
 import mois.compiler.core.signatureResult
@@ -214,10 +221,11 @@ func typesClash(want: int, got: int): bool {
 }
 
 func incompatibleTypes(src: int[], bg: CompilerState, want: int, got: int): bool {
-    if got >= 7000000 || want >= 7000000 {
+    if isCallableTypeCode(got) || isCallableTypeCode(want) {
         if want == got || want == 0 { return false }
-        if got < 7000000 || want <= 0 || want > bg.st_kind.len() { return true }
-        return callbackMatches(src, bg, want - 1, bg.signatures[got - 7000000]) == false
+        let signature = callableSignatureIndex(got)
+        if signature < 0 || want <= 0 || want > bg.st_kind.len() { return true }
+        return callbackMatches(src, bg, want - 1, bg.signatures[signature]) == false
     }
     let wantedWidth = integerWidth(want)
     let actualWidth = integerWidth(got)
@@ -379,7 +387,7 @@ func emitArgsChecked(src: int[], bg: CompilerState, cx: CompilerContext, code: S
     }
 }
 
-func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, args: int, fn: int, start: int, instance: int, launch: int, explicitTypes: int): int {
+func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, args: int, fn: int, start: int, instance: int, launch: int, explicitTypes: int, call: int): int {
     let argc = consCount(bg, args)
     let methodScope = 0 - fn - 1
     var genericCount = 0
@@ -391,7 +399,7 @@ func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerConte
     // Class and method parameters have separate scopes, even on Box<T>.map<U>.
     if explicitTypes != 0 {
         if genericTypeArgCount(bg, explicitTypes) != genericCount {
-            typeFail(src, cx, 46, start)
+            typeFail(src, cx, genericPhase(GenericDiagnostic.WrongArity), start)
             return 0
         }
         if genericInstanceSatisfiesBounds(src, bg, methodScope, explicitTypes) == false {
@@ -401,6 +409,14 @@ func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerConte
     }
     var keys: int[] = []
     var inferredValues: int[] = []
+    // Return constraints guide nested arguments without overriding evidence
+    // from the actual values (for example, a subtype passed to identity).
+    var hints: int[] = []
+    var hintValues: int[] = []
+    var useHints = false
+    if genericCount > 0 && explicitTypes == 0 {
+        useHints = inferReturnContext(src, bg, call, fn, instance, hints, hintValues) != 0
+    }
     var i = 0
     while i < argc {
         let arg = scopeArgAt(bg, args, i)
@@ -408,14 +424,17 @@ func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerConte
         if owner < 0 { owner = 0 - fn - 1 }
         let classType = substituteGenericType(bg, owner, paramTypeAt(bg, fn, i), instance)
         var wanted = substituteGenericType(bg, methodScope, classType, explicitTypes)
-        if explicitTypes == 0 && wanted >= 7000000 { wanted = partialSignature(bg, methodScope, wanted, keys, inferredValues) }
-        contextualConstructor(src, bg, arg, wanted)
+        if explicitTypes == 0 && isCallableTypeCode(wanted) { wanted = partialSignature(bg, methodScope, wanted, keys, inferredValues) }
+        var contextType = wanted
+        if keys.len() > 0 { contextType = partialSignature(bg, methodScope, contextType, keys, inferredValues) }
+        if useHints && hints.len() > 0 { contextType = partialSignature(bg, methodScope, contextType, hints, hintValues) }
+        contextualConstructor(src, bg, arg, contextType)
         emitExpr(src, bg, cx, code, arg)
         emitImplicit(src,bg,cx,code,wanted,exprStart(bg,arg))
         if cx.failed != 0 { return 0 }
         // Unknown or null values cannot witness a bounded type parameter.
         let declared = paramTypeAt(bg, fn, i)
-        if cx.expr_ty == 0 && declared >= 1000000 && declared < 2000000 && bg.tp_bound[declared - 1000000] > 0 {
+        if cx.expr_ty == 0 && isTypeVariable(declared) && bg.tp_bound[typeVariableIndex(declared)] > 0 {
             typeFail(src, cx, 10, exprStart(bg, arg))
             return 0
         }
@@ -433,6 +452,10 @@ func emitArgsCheckedForInstance(src: int[], bg: CompilerState, cx: CompilerConte
     }
     if explicitTypes != 0 { return explicitTypes }
     if genericCount == 0 { return 0 }
+    if keys.len() < genericCount && inferReturnContext(src, bg, call, fn, instance, keys, inferredValues) == 0 {
+        typeFail(src, cx, 10, start)
+        return 0
+    }
     return finishInference(src, bg, cx, methodScope, genericCount, keys, inferredValues, start)
 }
 
@@ -452,9 +475,9 @@ func inferGenericType(src: int[], bg: CompilerState, owner: int, want: int, got:
         values.push(got)
         return 1
     }
-    if want >= 7000000 && got >= 7000000 {
-        let left = want - 7000000
-        let right = got - 7000000
+    if isCallableTypeCode(want) && isCallableTypeCode(got) {
+        let left = callableSignatureIndex(want)
+        let right = callableSignatureIndex(got)
         if signatureParameters(bg.signatures[left]).len() != signatureParameters(bg.signatures[right]).len() { return 0 }
         var p = 0
         while p < signatureParameters(bg.signatures[left]).len() {
@@ -480,38 +503,18 @@ func inferGenericType(src: int[], bg: CompilerState, owner: int, want: int, got:
     return 1
 }
 
-func emitArgsAndInferGeneric(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, args: int, fn: int, start: int, expected: int): int {
-    let owner = 0 - fn - 1
-    var parameterCount = 0
-    var index = 0
-    while index < bg.tp_scope.len() {
-        if bg.tp_scope[index] == owner { parameterCount = parameterCount + 1 }
-        index = index + 1
+// Methods and free functions share the same return constraint. Bind only
+// parameters that arguments left unresolved. Explicit types take precedence.
+func inferReturnContext(src: int[], bg: CompilerState, call: int, fn: int, receiver: int, keys: int[], values: int[]): int {
+    if call < 0 || bg.na[call] == 0 { return 1 }
+    let position = bg.na[call] - 1
+    var result = callResultType(bg, fn)
+    if bg.fn_own[fn] >= 0 { result = substituteGenericType(bg, bg.fn_own[fn], result, receiver) }
+    if expectsPayload(bg.callExpectations[position]) {
+        if matchResultType(src, bg, result) == 0 { return 1 }
+        result = genericTypeArg(bg, result, 0)
     }
-    if parameterCount == 0 { return 0 }
-    var keys: int[] = []
-    var inferredValues: int[] = []
-    let argc = consCount(bg, args)
-    index = 0
-    while index < argc {
-        let arg = scopeArgAt(bg, args, index)
-        let expectedArg = paramTypeAt(bg, fn, index)
-        if expectedArg >= 7000000 { contextualConstructor(src, bg, arg, partialSignature(bg, owner, expectedArg, keys, inferredValues)) }
-        emitExpr(src, bg, cx, code, arg)
-        if cx.failed != 0 { return 0 }
-        if inferGenericType(src, bg, owner, paramTypeAt(bg, fn, index), cx.expr_ty, keys, inferredValues) == 0 {
-            typeFail(src, cx, 10, start)
-            return 0
-        }
-        index = index + 1
-    }
-    if keys.len() < parameterCount && expected != 0 {
-        if inferGenericType(src, bg, owner, callResultType(bg, fn), expected, keys, inferredValues) == 0 {
-            typeFail(src, cx, 10, start)
-            return 0
-        }
-    }
-    return finishInference(src, bg, cx, owner, parameterCount, keys, inferredValues, start)
+    return inferGenericType(src, bg, 0 - fn - 1, result, expectedCallType(bg.callExpectations[position]), keys, values)
 }
 
 func finishInference(src: int[], bg: CompilerState, cx: CompilerContext, owner: int, parameterCount: int, keys: int[], inferredValues: int[], start: int): int {
@@ -524,7 +527,7 @@ func finishInference(src: int[], bg: CompilerState, cx: CompilerContext, owner: 
             if keys[index] == parameter { found = index }
             index = index + 1
         }
-        if found < 0 { typeFail(src, cx, 47, start); return 0 }
+        if found < 0 { typeFail(src, cx, genericPhase(GenericDiagnostic.CannotInfer), start); return 0 }
         let inferred = inferredValues[found]
         var declaration = 0
         var current = 0
@@ -616,7 +619,8 @@ func checkBinaryTypes(src: int[], cx: CompilerContext, op: int, left: int, right
     }
     if isAddOp(op) {
         if left == 0 || right == 0 { return 0 }
-        if left == right && (isIntType(left) || isStringType(left)) { return 0 }
+        if isIntType(left) && isIntType(right) { return 0 }
+        if isStringType(left) && isStringType(right) { return 0 }
         typeFail(src, cx, 11, start)
         return 1
     }
@@ -730,7 +734,7 @@ func taskSnapshotSafe(src: int[], bg: CompilerState, ty: int): bool {
         if previous == index {
             if isArrayType(current) {
                 types.push(elementType(current))
-            } else if current >= 7000000 {
+            } else if isCallableTypeCode(current) {
                 // Closures sharing a structural signature can reach the same
                 // call through variables. Prove every possible environment.
                 var closure = 0

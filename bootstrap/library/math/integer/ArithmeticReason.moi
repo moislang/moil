@@ -1,0 +1,8 @@
+package moilang.library.math.integer
+
+enum ArithmeticReason {
+    Overflow,
+    DivisionByZero,
+    ReversedBounds,
+    NegativeExponent
+}

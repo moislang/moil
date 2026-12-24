@@ -1,0 +1,70 @@
+package moilang.library.text.utf16
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.text.TextError
+import moilang.library.text.StringReader
+import moilang.library.text.unicode.UnicodeScalar
+import moilang.library.text.utf8.Utf8Encoder
+
+/// UTF-16 code units, independent of byte order. No automatic BOM handling.
+class Utf16 {
+    public static method isHigh(unitValue: int): bool { return unitValue >= 55296 && unitValue <= 56319 }
+    public static method isLow(unitValue: int): bool { return unitValue >= 56320 && unitValue <= 57343 }
+
+    /// A malformed pair returns -1.
+    public static method decodePair(high: int, low: int): int {
+        if Utf16.isHigh(high) == false || Utf16.isLow(low) == false { return -1 }
+        return 65536 + (high - 55296) * 1024 + low - 56320
+    }
+
+    /// Invalid input leaves the destination unchanged.
+    public static method append(units: int[], point: int): bool {
+        if UnicodeScalar.isValid(point) == false { return false }
+        if point < 65536 { units.push(point) }
+        else {
+            units.push(55296 + (point - 65536) / 1024)
+            units.push(56320 + (point - 65536) % 1024)
+        }
+        return true
+    }
+
+    /// A malformed input string reports its first invalid or missing byte.
+    public static method encode(text: string): Result<int[], TextError> {
+        let reader = StringReader(text)
+        var units: int[] = []
+        var point = reader.read()
+        while point >= 0 {
+            Utf16.append(units, point)
+            point = reader.read()
+        }
+        if point == -2 {
+            return Failure<TextError>(TextError(5, reader.errorOffset(), "invalid UTF-8 input"))
+        }
+        return Success<int[]>(units)
+    }
+
+    /// The error offset counts UTF-16 code units, including a missing low surrogate.
+    public static method decode(units: int[]): Result<string, TextError> {
+        let encoder = Utf8Encoder()
+        var output: int[] = []
+        var i = 0
+        while i < units.len() {
+            var point = units[i]
+            if Utf16.isHigh(point) {
+                i = i + 1
+                if i == units.len() {
+                    return Failure<TextError>(TextError(9, i, "missing low surrogate"))
+                }
+                point = Utf16.decodePair(point, units[i])
+            } else if point > 65535 {
+                return Failure<TextError>(TextError(9, i, "invalid UTF-16 unit"))
+            }
+            if encoder.append(output, point) == false {
+                return Failure<TextError>(TextError(9, i, "invalid UTF-16 unit"))
+            }
+            i = i + 1
+        }
+        return Success<string>(bytesText(output))
+    }
+}

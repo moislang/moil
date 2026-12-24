@@ -92,7 +92,10 @@ func emitCollectionMethod(src: int[], bg: CompilerState, cx: CompilerContext, co
     fail(cx)
 }
 
-func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, callee: int, args: int, paren: int): void {
+func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, call: int): void {
+    let callee = bg.nb[call]
+    let args = bg.nc[call]
+    let paren = bg.nd[call]
     if callee < 0 {
         fail(cx)
         return
@@ -341,7 +344,7 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
         }
     }
     if fn >= 0 && genericFunctionParameters > 0 {
-        let instance = emitArgsAndInferGeneric(src, bg, cx, code, args, fn, tokenStart(bg, paren), bg.nd[callee])
+        let instance = emitArgsCheckedForInstance(src, bg, cx, code, args, fn, tokenStart(bg, paren), 0, 0, 0, call)
         if cx.failed != 0 { return }
         stackOp(code, 33)
         stackArg(code, irInstanceTarget(bg, cx, fn, 0, instance, tokenStart(bg, paren)))

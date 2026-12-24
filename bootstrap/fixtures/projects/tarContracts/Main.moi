@@ -1,0 +1,184 @@
+package example
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+import moilang.library.archive.tar.TarReader
+import moilang.library.archive.tar.TarEntry
+import moilang.library.archive.tar.TarPath
+import moilang.library.binary.ByteBuffer
+
+func blocks(count: int): int[] {
+    var data: int[] = []
+    while data.len() < count * 512 { data.push(0) }
+    return data
+}
+
+func put(data: int[], offset: int, value: string): void {
+    let bytes = textBytes(value)
+    var i = 0
+    while i < bytes.len() {
+        data[offset + i] = bytes[i]
+        i = i + 1
+    }
+}
+
+func seal(data: int[], start: int): void {
+    put(data, start + 148, "        ")
+    var i = 0
+    var total = 0
+    while i < 512 {
+        total = total + data[start + i]
+        i = i + 1
+    }
+    data[start + 154] = 0
+    i = 153
+    while i >= 148 {
+        data[start + i] = 48 + total % 8
+        total = total / 8
+        i = i - 1
+    }
+}
+
+func header(data: int[], start: int, name: string, size: string, kind: int): void {
+    put(data, start, name)
+    put(data, start + 100, "0000644")
+    put(data, start + 108, "0000000")
+    put(data, start + 116, "0000000")
+    put(data, start + 124, size)
+    put(data, start + 136, "00000000000")
+    data[start + 156] = kind
+    put(data, start + 257, "ustar")
+    put(data, start + 263, "00")
+    seal(data, start)
+}
+
+func rejected(checks: Assertions, reader: TarReader, data: int[], code: int, position: int): void {
+    rejectedBuffer(checks, reader, ByteBuffer(data), code, position)
+}
+
+func rejectedBuffer(checks: Assertions, reader: TarReader, data: ByteBuffer, code: int, position: int): void {
+    let result = reader.read(data)
+    checks.assertFailureWhere(result, e -> e.code() == code && e.offset == position && e.message() != "")
+}
+
+func fileContent(checks: Assertions): void {
+    let reader = TarReader(4096, 3, 6)
+    var empty: TarEntry[] = []
+    var data = blocks(4)
+    header(data, 0, "app/hello.txt", "00000000003", 48)
+    // Reference checksum for this ustar header is octal 010362.
+    put(data, 148, "010362")
+    data[512] = 255
+    data[514] = 42
+    let file = reader.read(ByteBuffer(data)).valueOr(empty)
+    if checks.assertEqual(1, file.len()) {
+        checks.assertEqual("app/hello.txt", file[0].path())
+        checks.assertFalse(file[0].isDirectory())
+        let content = file[0].content()
+        data[514] = 0
+        checks.assertEqual(3, content.count())
+        checks.assertEqual(255, content.at(0))
+        checks.assertEqual(0, content.at(1))
+        checks.assertEqual(42, content.at(2))
+    }
+    data[515] = 1
+    rejected(checks, reader, data, 3, 515)
+    data[515] = 0
+    data[0] = 98
+    rejected(checks, reader, data, 5, 148)
+    data[257] = 0
+    rejected(checks, reader, data, 4, 257)
+}
+
+func archiveLimits(checks: Assertions): void {
+    var archive = blocks(7)
+    header(archive, 0, "é/", "00000000000", 53)
+    header(archive, 512, "hello", "00000000003", 0)
+    put(archive, 512 + 345, "é")
+    seal(archive, 512)
+    put(archive, 1024, "abc")
+    header(archive, 1536, "last", "00000000003", 48)
+    put(archive, 2048, "xyz")
+    let exact = TarReader(3584, 3, 6)
+    let input = ByteBuffer(archive)
+    var empty: TarEntry[] = []
+    let entries = exact.read(input).valueOr(empty)
+    if checks.assertEqual(3, entries.len()) {
+        checks.assertTrue(entries[0].isDirectory())
+        checks.assertEqual("é/", entries[0].path())
+        checks.assertEqual("é/hello", entries[1].path())
+        checks.assertEqual(122, entries[2].content().at(2))
+    }
+    rejectedBuffer(checks, TarReader(3583, 3, 6), input, 2, 3583)
+    rejectedBuffer(checks, TarReader(3584, 2, 6), input, 2, 1536)
+    rejectedBuffer(checks, TarReader(3584, 3, 5), input, 2, 1660)
+    rejected(checks, TarReader(0, -1, 0), [], 1, 0)
+}
+
+func archiveBounds(checks: Assertions): void {
+    let reader = TarReader(4096, 3, 6)
+    rejected(checks, reader, [-1], 1, 0)
+    rejected(checks, reader, blocks(1), 3, 512)
+    rejected(checks, reader, [1], 3, 1)
+    checks.assertTrue(TarReader(1024, 0, 0).read(ByteBuffer(blocks(2))).isSuccess())
+    var trailing = blocks(3)
+    trailing[1024] = 1
+    rejected(checks, reader, trailing, 3, 512)
+    var short = blocks(1)
+    header(short, 0, "cut", "00000000003", 48)
+    rejected(checks, reader, short, 3, 512)
+}
+
+func unsupportedHeaders(checks: Assertions): void {
+    let reader = TarReader(4096, 3, 6)
+    var types = [49, 50, 120]
+    var i = 0
+    while i < types.len() {
+        var special = blocks(1)
+        header(special, 0, "file", "00000000000", types[i])
+        rejected(checks, reader, special, 6, 156)
+        i = i + 1
+    }
+    var invalid = blocks(1)
+    header(invalid, 0, "folder", "00000000001", 53)
+    rejected(checks, reader, invalid, 4, 124)
+    invalid[156] = 48
+    put(invalid, 124, "77777777777")
+    seal(invalid, 0)
+    rejected(checks, reader, invalid, 4, 124)
+    put(invalid, 124, "00000000008")
+    seal(invalid, 0)
+    rejected(checks, reader, invalid, 4, 124)
+}
+
+func unsafePaths(checks: Assertions): void {
+    let reader = TarReader(4096, 3, 6)
+    let unsafe = ["", "/root", "..", "../a", "a/../b", "a//b", "a/.", "x/", "a\\b", "C:tmp", "name:stream", "nul.txt", "com1", "a. ", "b\n", bytesText([255])]
+    let paths = TarPath()
+    var i = 0
+    while i < unsafe.len() {
+        checks.assertFalse(paths.accepts(textBytes(unsafe[i]), false))
+        i = i + 1
+    }
+    var prefix = blocks(3)
+    header(prefix, 0, "file", "00000000000", 48)
+    put(prefix, 345, "..")
+    seal(prefix, 0)
+    rejected(checks, reader, prefix, 7, 0)
+    prefix[1] = 0
+    prefix[345] = 0
+    prefix[346] = 0
+    seal(prefix, 0)
+    rejected(checks, reader, prefix, 7, 0)
+}
+
+func main(): int {
+    let suite = TestRunner()
+    if !suite.add("copy content and validate padding and checksum", fileContent) { return 1 }
+    if !suite.add("enforce byte, entry and payload limits", archiveLimits) { return 2 }
+    if !suite.add("handle empty, truncated and trailing records", archiveBounds) { return 3 }
+    if !suite.add("reject unsupported kinds and invalid sizes", unsupportedHeaders) { return 4 }
+    if !suite.add("reject unsafe names and prefixes", unsafePaths) { return 5 }
+    let result = suite.run()
+    if !result.isSuccessful() || result.testCount() != 5 { return 6 }
+    return 42
+}

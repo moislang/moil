@@ -1,0 +1,48 @@
+package example
+import moilang.library.io.Console
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+import moilang.library.serialization.json.Json
+import moilang.library.serialization.json.JsonValue
+import moilang.library.serialization.json.JsonDocument
+
+func navigationCase(checks: Assertions): void {
+    let missing = JsonValue(JsonDocument([]), -1)
+    let parsed = Json.parse("{\"a\":[{\"a\":1}, null, \"\\uD83D\\uDE00\"],\"\\u0062\":-0.250e+02,\"\":true}")
+    checks.assertTrue(parsed.isSuccess())
+    let root = parsed.valueOr(missing)
+    checks.assertEqual("object", root.kind())
+    checks.assertEqual("-0.250e+02", root.field("b").raw())
+    let items = root.field("a")
+    checks.assertEqual("1", items.at(0).field("a").raw())
+    checks.assertEqual("{\"a\":1}", items.at(0).raw())
+    checks.assertTrue(items.at(1).exists())
+    checks.assertEqual("null", items.at(1).kind())
+    checks.assertEqual("😀", items.at(2).textOr(""))
+    checks.assertEqual("true", root.field("").raw())
+    checks.assertFalse(items.at(-1).exists())
+    checks.assertFalse(items.at(3).exists())
+    checks.assertFalse(root.field("missing").at(0).exists())
+    checks.assertFalse(items.field("a").exists())
+    checks.assertFalse(root.at(0).exists())
+    checks.assertEqual("?", items.at(1).textOr("?"))
+    checks.assertEqual("null", Json.parse("null").valueOr(missing).raw())
+    checks.assertFalse(missing.exists())
+}
+
+func invalidCase(checks: Assertions): void {
+    checks.assertFailureCode(1, Json.parse("{\"a\":1,\"\\u0061\":2}"))
+    checks.assertFailureCode(1, Json.parse("[1,]"))
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("navigate objects and arrays", navigationCase)
+    suite.add("reject duplicate keys and trailing commas", invalidCase)
+    let report = suite.run()
+    for index in report.failureCount() {
+        Console.printline(report.failureAt(index))
+    }
+    if !report.isSuccessful() || report.testCount() != 2 { return 1 }
+    return 42
+}

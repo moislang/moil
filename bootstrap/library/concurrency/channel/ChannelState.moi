@@ -62,9 +62,9 @@ class ChannelState<T> {
         }
         if outgoing.len() > 0 {
             vmProgress()
-            return Success<T, void>(outgoing.pop())
+            return Success<T>(outgoing.pop())
         }
-        if isClosed() { return Failure<void, ChannelError>(ChannelError(2)) }
-        return Failure<void, ChannelError>(ChannelError(1))
+        if isClosed() { return Failure<ChannelError>(ChannelError(2)) }
+        return Failure<ChannelError>(ChannelError(1))
     }
 }

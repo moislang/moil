@@ -1,5 +1,6 @@
 package mois.compiler.frontend
 import mois.compiler.core
+import mois.compiler.core.genericPhase
 import mois.compiler.core.arrayOf
 import mois.compiler.core.callableType
 import mois.compiler.core.clearAnalysisError
@@ -260,7 +261,30 @@ func parseInterpolation(src: int[], bg: CompilerState, cx: CompilerContext): int
     return -1
 }
 
+enum LambdaToken {
+    Name,
+    Close,
+    Annotation,
+    Separator,
+    Block,
+    Arrow
+}
+
+func lambdaTokenId(part: LambdaToken): int {
+    return match part {
+        LambdaToken.Name -> 1,
+        LambdaToken.Close -> 18,
+        LambdaToken.Annotation -> 23,
+        LambdaToken.Separator -> 25,
+        LambdaToken.Block -> 19,
+        _ -> 62
+    }
+}
+
 func parsePrimary(src: int[], bg: CompilerState, cx: CompilerContext): int {
+    if atTok(bg, cx, lambdaTokenId(LambdaToken.Name)) && cx.pos + 1 < bg.tk.len() && bg.tk[cx.pos + 1] == lambdaTokenId(LambdaToken.Arrow) {
+        return parseLambda(src, bg, cx)
+    }
     if atTok(bg, cx, 17) && lambdaAhead(bg, cx.pos) { return parseLambda(src, bg, cx) }
     if cx.failed != 0 { return -1 }
     let k = kindOf(bg, cx)
@@ -533,6 +557,7 @@ func parseType(src: int[], bg: CompilerState, cx: CompilerContext): int {
         fail(cx)
         return 0
     }
+    let typeLine = bg.tl[cx.pos]
     let s = bg.ts[cx.pos]
     let n = bg.tn[cx.pos]
     var code = typeCode(src, bg, s, n)
@@ -567,7 +592,14 @@ func parseType(src: int[], bg: CompilerState, cx: CompilerContext): int {
         }
         code = parseTypeArguments(src, bg, cx, base)
         if cx.failed != 0 { return 0 }
-        if genericTypeArgCount(bg, code) != bg.st_tp_count[base] { fail(cx); return 0 }
+        if genericTypeArgCount(bg, code) != bg.st_tp_count[base] {
+            fail(cx)
+            cx.error_phase = genericPhase(GenericDiagnostic.WrongArity)
+            cx.error_start = s
+            cx.error_end = s + n
+            cx.error_line = typeLine
+            return 0
+        }
         bg.typeApplications.push(code)
         bg.typeApplications.push(s)
     }
@@ -598,7 +630,7 @@ func lambdaAhead(bg: CompilerState, start: int): bool {
     var i = start + 1
     while i + 1 < bg.tk.len() {
         let k = bg.tk[i]
-        if k == 18 { return bg.tk[i + 1] == 62 }
+        if k == 18 { return bg.tk[i + 1] == lambdaTokenId(LambdaToken.Arrow) }
         if k != 1 && k != 25 && k != 23 && k != 30 && k != 32 && k != 46 && k != 21 && k != 22 { return false }
         i = i + 1
     }
@@ -607,25 +639,32 @@ func lambdaAhead(bg: CompilerState, start: int): bool {
 
 func parseLambda(src: int[], bg: CompilerState, cx: CompilerContext): int {
     let start = bg.ts[cx.pos]
-    bump(cx)
     var names: int[] = []
     var parameters: int[] = []
-    while cx.failed == 0 && atTok(bg, cx, 18) == false {
+    if atTok(bg, cx, lambdaTokenId(LambdaToken.Name)) {
         names.push(cx.pos)
-        expectTok(bg, cx, 1)
-        var ty = 0
-        if atTok(bg, cx, 23) { bump(cx); ty = parseType(src, bg, cx) }
-        parameters.push(ty)
-        if atTok(bg, cx, 25) == false { break }
+        parameters.push(0)
         bump(cx)
+    } else {
+        bump(cx)
+        while cx.failed == 0 && atTok(bg, cx, lambdaTokenId(LambdaToken.Close)) == false {
+            names.push(cx.pos)
+            expectTok(bg, cx, lambdaTokenId(LambdaToken.Name))
+            var ty = 0
+            if atTok(bg, cx, lambdaTokenId(LambdaToken.Annotation)) { bump(cx); ty = parseType(src, bg, cx) }
+            parameters.push(ty)
+            if atTok(bg, cx, lambdaTokenId(LambdaToken.Separator)) == false { break }
+            bump(cx)
+        }
+        expectTok(bg, cx, lambdaTokenId(LambdaToken.Close))
     }
-    expectTok(bg, cx, 18)
     let arrow = cx.pos
-    expectTok(bg, cx, 62)
+    expectTok(bg, cx, lambdaTokenId(LambdaToken.Arrow))
+    if cx.failed != 0 { return -1 }
     let first = cx.pos
     var i = bg.nk.len()
     var body = -1
-    if atTok(bg, cx, 19) { body = parseBlock(src, bg, cx) }
+    if atTok(bg, cx, lambdaTokenId(LambdaToken.Block)) { body = parseBlock(src, bg, cx) }
     else { body = node(bg, 23, 0, parseExpr(src, bg, cx, 1), -1, arrow) }
     if cx.failed != 0 { return -1 }
     // Infer constraints from literal operands only when a parameter has

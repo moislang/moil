@@ -1,0 +1,75 @@
+package example
+
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+import moilang.library.core.Error
+import moilang.library.core.Failure
+import moilang.library.core.Result
+import moilang.library.archive.tar.TarError
+import moilang.library.concurrency.channel.ChannelError
+import moilang.library.concurrency.context.ContextError
+import moilang.library.concurrency.pulsar.PulsarError
+import moilang.library.database.DatabaseError
+import moilang.library.encoding.BinaryError
+import moilang.library.encoding.HexError
+import moilang.library.io.stream.StreamError
+import moilang.library.io.stream.StreamErrorKind
+import moilang.library.math.integer.ArithmeticError
+import moilang.library.net.result.NetworkError
+import moilang.library.runtime.files.FileError
+import moilang.library.runtime.process.ProcessError
+import moilang.library.serialization.DecodingError
+import moilang.library.serialization.EncodingError
+import moilang.library.serialization.csv.CsvError
+import moilang.library.serialization.json.reader.JsonError
+import moilang.library.text.TextError
+import moilang.library.time.CalendarError
+import moilang.library.time.TimeError
+
+func inspectError(checks: Assertions, value: Error, expected: int): void {
+    checks.assertErrorCode(expected, value)
+    checks.assertNotEqual("", value.message())
+}
+
+func failed<E: Error>(reason: E): Result<int, E> {
+    return Failure(reason)
+}
+
+func implementations(checks: Assertions): void {
+    inspectError(checks, TarError(5, 0, "checksum"), 5)
+    inspectError(checks, ChannelError(2), 2)
+    inspectError(checks, ContextError(1), 1)
+    inspectError(checks, PulsarError(3), 3)
+    inspectError(checks, DatabaseError("begin", 9, "busy"), 9)
+    inspectError(checks, BinaryError(4, 0, "width"), 4)
+    inspectError(checks, HexError(2, 0, "digit"), 2)
+    inspectError(checks, StreamError(StreamErrorKind.ReadFailure), 2)
+    inspectError(checks, ArithmeticError(2), 2)
+    inspectError(checks, NetworkError(3, "timeout"), 3)
+    inspectError(checks, FileError(".", -1, 3), 3)
+    inspectError(checks, ProcessError(1), 1)
+    inspectError(checks, DecodingError(0, 1, "input"), 1)
+    inspectError(checks, EncodingError(0, "output"), 1)
+    inspectError(checks, CsvError(3, 0, "field"), 3)
+    inspectError(checks, JsonError(0, 1, "syntax"), 1)
+    inspectError(checks, TextError(2, 0, "sign"), 2)
+    inspectError(checks, CalendarError(4), 4)
+    inspectError(checks, TimeError(), 1)
+}
+
+func typedFailure(checks: Assertions): void {
+    let result = failed(HexError(2, 7, "invalid digit"))
+    checks.assertFailureCode(2, result)
+    checks.assertFailureWhere(result, e -> e.offset == 7)
+    let received = result.ifError(e -> { inspectError(checks, e, 2) })
+    checks.assertTrue(received)
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("error codes and messages", implementations)
+    suite.add("typed failure retains its payload", typedFailure)
+    let summary = suite.run()
+    if !summary.isSuccessful() || summary.testCount() != 2 { return 1 }
+    return 42
+}

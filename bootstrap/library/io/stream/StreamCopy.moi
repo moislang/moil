@@ -1,0 +1,62 @@
+package moilang.library.io.stream
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.io.stream.Reader
+import moilang.library.io.stream.Writer
+import moilang.library.io.stream.StreamError
+import moilang.library.io.stream.StreamErrorKind
+
+/// Reusable transfer between independent endpoints. Reserve scratch for
+/// this transfer until pending() reaches zero. The caller owns flushing.
+class StreamCopy<T> {
+    private var source: Reader<T>
+    private var target: Writer<T>
+    private var buffer: T[]
+    private var next: int = 0
+    private var end: int = 0
+
+    public constructor(input: Reader<T>, output: Writer<T>, scratch: T[]) {
+        source = input
+        target = output
+        buffer = scratch
+    }
+
+    public method pending(): int { return end - next }
+
+    /// Success carries the written count, 0 for backpressure or -1 for EOF.
+    /// Short writes and destination failures retain the unaccepted suffix.
+    public method pumpResult(): Result<int, StreamError> {
+        if buffer.len() == 0 || (next < end && end > buffer.len()) {
+            return Failure<StreamError>(StreamError(StreamErrorKind.InvalidBuffer))
+        }
+        if next == end {
+            let n = this.source.readBlock(buffer, 0, buffer.len())
+            if n == -1 { return Success<int>(-1) }
+            if n <= 0 || n > buffer.len() {
+                return Failure<StreamError>(StreamError(StreamErrorKind.ReadFailure))
+            }
+            next = 0
+            end = n
+        }
+        let written = this.target.writeBlock(buffer, next, end - next)
+        if written < 0 || written > end - next {
+            return Failure<StreamError>(StreamError(StreamErrorKind.WriteFailure))
+        }
+        next = next + written
+        return Success<int>(written)
+    }
+
+    /// Preserve the original integer API. Use pumpResult to inspect failures.
+    public method pump(): int {
+        return this.pumpResult().valueOr(-2)
+    }
+
+    /// Stop at EOF (-1), backpressure (0) or failure (-2). Resume on the
+    /// same instance after draining the destination or resolving an error.
+    public method copy(): int {
+        var status = this.pump()
+        while status > 0 { status = this.pump() }
+        return status
+    }
+}

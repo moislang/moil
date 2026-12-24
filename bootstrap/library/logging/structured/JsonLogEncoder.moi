@@ -1,0 +1,53 @@
+package moilang.library.logging.structured
+import moilang.library.collections.map.Map
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.logging.LogLevel
+import moilang.library.serialization.EncodingError
+import moilang.library.serialization.json.JsonWriter
+
+/// One complete JSON object per event. Field order is fixed. The nested
+/// context follows map encounter order, including replacements in place
+/// when the supplied map preserves insertion order.
+class JsonLogEncoder<T> {
+    private var fields: Map<string, T>
+    private var render: func(T) -> string
+
+    public constructor(context: Map<string, T>, format: func(T) -> string) {
+        fields = context
+        render = format
+    }
+
+    private method failure(): Result<string, EncodingError> {
+        return Failure<EncodingError>(EncodingError(0, "invalid or excessive JSON log event"))
+    }
+
+    public method encode(level: int, message: string): Result<string, EncodingError> {
+        let writer = JsonWriter()
+        writer.initialize()
+        writer.beginObject()
+        writer.putKey("level")
+        writer.putText(LogLevel.name(level))
+        writer.putKey("severity")
+        writer.writeInteger(level)
+        writer.putKey("message")
+        if writer.putText(message) == false { return failure() }
+        writer.putKey("context")
+        if writer.beginObject() == false { return failure() }
+        let keys = this.fields.snapshot()
+        let values = this.fields.valueSnapshot()
+        let format = render
+        var i = 0
+        while i < keys.len() {
+            if writer.putKey(keys[i]) == false || writer.putText(format(values[i])) == false {
+                return failure()
+            }
+            i = i + 1
+        }
+        writer.endObject()
+        writer.endObject()
+        if writer.isValid() == false { return failure() }
+        return Success<string>(bytesText(writer.takeBytes()))
+    }
+}

@@ -1,0 +1,7 @@
+package moilang.library.time
+import moilang.library.time.Instant
+
+/// Wall time may move backwards. Use MonotonicClock for scheduling.
+interface Clock {
+    method now(): Instant;
+}

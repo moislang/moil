@@ -1,5 +1,10 @@
 package mois.compiler.analysis.result
 import mois.compiler.core
+import mois.compiler.core.isTypeVariable
+import mois.compiler.core.typeVariableIndex
+import mois.compiler.core.genericInstanceIndex
+import mois.compiler.core.isArrayType
+import mois.compiler.core.elementType
 import mois.compiler.core.emptyArray
 import mois.compiler.core.genericTypeBase
 import mois.compiler.core.isGenericTypeCode
@@ -102,32 +107,14 @@ class AnalysisTypes {
 
     private method appendType(output: int[], ty: int, depth: int): void {
         if depth >= 16 { output.push(63); return }
-        if ty <= -21 {
-            appendType(output, ty + 20, depth + 1)
+        if isArrayType(ty) {
+            appendType(output, elementType(ty), depth + 1)
             output.push(91)
             output.push(93)
             return
         }
-        if ty >= 4000000 && ty < 5000000 {
-            appendType(output, ty - 3000000, depth + 1)
-            output.push(91)
-            output.push(93)
-            return
-        }
-        if ty >= 2010000 && ty < 3010000 {
-            appendType(output, ty - 10000, depth + 1)
-            output.push(91)
-            output.push(93)
-            return
-        }
-        if ty >= 10000 && ty < 1000000 {
-            appendType(output, ty - 10000, depth + 1)
-            output.push(91)
-            output.push(93)
-            return
-        }
-        if ty >= 2000000 && ty < 2010000 {
-            let instance = ty - 2000000
+        if isGenericTypeCode(ty) {
+            let instance = genericInstanceIndex(ty)
             if instance < 0 || instance >= genericBases.len() { output.push(63); return }
             let base = genericBases[instance]
             if base < 0 || base >= structureStarts.len() { output.push(63); return }
@@ -143,8 +130,8 @@ class AnalysisTypes {
             output.push(62)
             return
         }
-        if ty >= 1000000 && ty < 2000000 {
-            let parameter = ty - 1000000
+        if isTypeVariable(ty) {
+            let parameter = typeVariableIndex(ty)
             if parameter < 0 || parameter >= parameterTypeStarts.len() { output.push(63); return }
             appendSpan(output, parameterTypeStarts[parameter], parameterTypeLengths[parameter])
             return
@@ -279,7 +266,7 @@ class AnalysisTypes {
         if kind == 11 {
             let result = structureTypeAtName(bg.na[nodeIndex], bg.nb[nodeIndex])
             if result != 0 {
-                if bg.nd[nodeIndex] >= 2000000 { return bg.nd[nodeIndex] }
+                if isGenericTypeCode(bg.nd[nodeIndex]) { return bg.nd[nodeIndex] }
                 return result
             }
         }
@@ -338,6 +325,9 @@ class AnalysisTypes {
                 if callee >= 0 && (bg.nk[callee] == 4 || bg.nk[callee] == 18) {
                     start = bg.na[callee]
                     end = start + bg.nb[callee]
+                } else if callee >= 0 && callee < expressionStarts.len() {
+                    start = expressionStarts[callee]
+                    end = expressionEnds[callee]
                 }
             }
             expressionStarts.push(start)

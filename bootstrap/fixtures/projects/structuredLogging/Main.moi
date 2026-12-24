@@ -1,0 +1,97 @@
+package example
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+import moilang.library.collections.map.LinearMap
+import moilang.library.collections.map.Map
+import moilang.library.logging.LogLevel
+import moilang.library.logging.Logger
+import moilang.library.logging.LogSink
+import moilang.library.logging.structured.JsonLogEncoder
+import moilang.library.logging.structured.JsonLogSink
+import moilang.library.text.format.NumberFormatter
+
+class Events : LogSink {
+    public var count: int = 0
+    public var severity: int = -1
+    public var last: string = ""
+    public constructor() {}
+    public method writeEvent(level: int, message: string): void {
+        count = count + 1
+        severity = level
+        last = message
+    }
+}
+
+func severityNames(checks: Assertions): void {
+    checks.assertEqual("TRACE", LogLevel.name(LogLevel.trace()))
+    checks.assertEqual("DEBUG", LogLevel.name(LogLevel.debug()))
+    checks.assertEqual("ERROR", LogLevel.name(LogLevel.error()))
+    checks.assertEqual("CUSTOM", LogLevel.name(11))
+}
+
+func writeEvents(checks: Assertions): void {
+    let context = LinearMap<string, string>()
+    context.put("zone", "west")
+    context.put("a\"b", "é\n")
+    context.put("zone", "east")
+    let rendered = [0]
+    let present = (item: string) -> {
+        rendered[0] = rendered[0] + 1
+        return item
+    }
+    let fields: Map<string, string> = context
+    let encoder = JsonLogEncoder<string>(fields, present)
+    let events = Events()
+    let sink = JsonLogSink<string>(events, encoder)
+    let logger = Logger(LogLevel.info(), sink)
+    let invalid = bytesText([255])
+    logger.log(LogLevel.trace(), "ignored")
+    logger.log(LogLevel.debug(), invalid)
+    checks.assertEqual(0, rendered[0])
+    checks.assertEqual(0, sink.failureCount())
+    checks.assertEqual(0, events.count)
+    logger.log(LogLevel.info(), "a\\b\"c")
+    checks.assertEqual(1, events.count)
+    checks.assertEqual(2, events.severity)
+    checks.assertEqual(2, rendered[0])
+    checks.assertEqual("{\"level\":\"INFO\",\"severity\":2,\"message\":\"a\\\\b\\\"c\",\"context\":{\"zone\":\"east\",\"a\\\"b\":\"é\\u000a\"}}", events.last)
+    let saved = events.last
+    logger.log(LogLevel.error(), invalid)
+    checks.assertEqual(1, events.count)
+    checks.assertEqual(saved, events.last)
+    checks.assertEqual(1, sink.failureCount())
+    logger.log(LogLevel.info(), "a\\b\"c")
+    checks.assertEqual(2, events.count)
+    checks.assertEqual(saved, events.last)
+}
+
+func rejectContext(checks: Assertions): void {
+    let invalid = bytesText([255])
+    let bad = LinearMap<string, string>()
+    bad.put("name", invalid)
+    let badFields: Map<string, string> = bad
+    let badEncoder = JsonLogEncoder<string>(badFields, (item: string) -> item)
+    let rejected = badEncoder.encode(LogLevel.info(), "ok")
+    checks.assertFailureWhere(rejected, e -> e.code() == 1 && e.message() == "invalid or excessive JSON log event")
+}
+
+func numericContext(checks: Assertions): void {
+    let numbers = LinearMap<string, int>()
+    numbers.put("code", 42)
+    let formatter = NumberFormatter()
+    let numberFields: Map<string, int> = numbers
+    let numeric = JsonLogEncoder<int>(numberFields, (item: int) -> formatter.format(item))
+    let text = numeric.encode(LogLevel.warn(), "retry").valueOr("")
+    checks.assertEqual("{\"level\":\"WARN\",\"severity\":3,\"message\":\"retry\",\"context\":{\"code\":\"42\"}}", text)
+}
+
+func main(): int {
+    let suite = TestRunner()
+    if !suite.add("map severities to names", severityNames) { return 1 }
+    if !suite.add("filter events and recover after invalid text", writeEvents) { return 2 }
+    if !suite.add("reject invalid context fields", rejectContext) { return 3 }
+    if !suite.add("format numeric context fields", numericContext) { return 4 }
+    let result = suite.run()
+    if !result.isSuccessful() || result.testCount() != 4 { return 5 }
+    return 42
+}

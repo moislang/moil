@@ -1,0 +1,33 @@
+package moilang.library.math.integer
+import moilang.library.core.Error
+import moilang.library.math.integer.ArithmeticReason
+
+class ArithmeticError {
+    private var kind: int
+    public constructor(errorCode: int) { kind = errorCode }
+
+    // The legacy code is independent of the declaration order.
+    private static method codeFor(value: ArithmeticReason): int {
+        return match value {
+            ArithmeticReason.Overflow -> 1,
+            ArithmeticReason.DivisionByZero -> 2,
+            ArithmeticReason.ReversedBounds -> 3,
+            ArithmeticReason.NegativeExponent -> 4
+        }
+    }
+
+    public static method fromReason(value: ArithmeticReason): ArithmeticError {
+        return ArithmeticError(ArithmeticError.codeFor(value))
+    }
+}
+
+impl Error for ArithmeticError {
+    public method code(): int { return kind }
+    public method message(): string {
+        if kind == ArithmeticError.codeFor(ArithmeticReason.Overflow) { return "signed 32-bit integer overflow" }
+        if kind == ArithmeticError.codeFor(ArithmeticReason.DivisionByZero) { return "division by zero" }
+        if kind == ArithmeticError.codeFor(ArithmeticReason.ReversedBounds) { return "reversed bounds" }
+        if kind == ArithmeticError.codeFor(ArithmeticReason.NegativeExponent) { return "negative integer exponent" }
+        return "unknown arithmetic error"
+    }
+}

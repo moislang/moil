@@ -1,8 +1,13 @@
 package moilang.library.collections.array
+import moilang.library.collections.iteration.ArrayIterator
+import moilang.library.collections.iteration.Iterable
+import moilang.library.collections.iteration.Iterator
+import moilang.library.collections.iteration.MutableIterator
+import moilang.library.collections.slice.Slice
 
 /// Resizable, zero-based array. Insertion and removal shift later elements.
 /// @example let cars = Array<Car>()
-class Array<T> {
+class Array<T> : Iterable<T> {
     private var data: T[] = []
 
     public constructor() {}
@@ -67,14 +72,16 @@ class Array<T> {
 
     public method snapshot(): T[] { return this.slice(0, data.len()) }
 
+    /// A shallow snapshot isolates traversal from later slot and size changes.
+    public method iterator(): Iterator<T> { return ArrayIterator<T>(this.snapshot()) }
+
+    /// Traverses live slots. Do not insert or remove during traversal.
+    public method mutableIterator(): MutableIterator<T> { return ArrayIterator<T>(data) }
+
     /// Copies elements from first up to but excluding end.
     public method slice(first: int, end: int): T[] {
-        var result: T[] = []
-        var i = first
-        while i >= 0 && i < end && i < data.len() {
-            result.push(data[i])
-            i = i + 1
-        }
-        return result
+        return Slice.copy(data, first, end)
     }
+
+    public method section(first: int, end: int): Slice<T> { return Slice<T>(data, first, end) }
 }

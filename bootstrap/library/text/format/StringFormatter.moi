@@ -1,0 +1,45 @@
+package moilang.library.text.format
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.text.StringBuilder
+import moilang.library.text.StringReader
+import moilang.library.text.TextError
+
+/// Each {} consumes one value. {{ and }} emit literal braces. Arguments
+/// are not interpreted as patterns. Errors point into the pattern in bytes.
+class StringFormatter {
+    public method format(pattern: string, values: string[]): Result<string, TextError> {
+        let out = StringBuilder()
+        let reader = StringReader(pattern)
+        var argument = 0
+        var point = reader.read()
+        while point >= 0 {
+            if point == 123 || point == 125 {
+                let i = reader.position() - 1
+                let next = reader.read()
+                if next == -2 {
+                    return Failure<TextError>(TextError(5, reader.errorOffset(), "invalid UTF-8 pattern"))
+                }
+                if next == point { out.appendScalar(point) }
+                else if point == 123 && next == 125 {
+                    if argument == values.len() {
+                        return Failure<TextError>(TextError(7, i, "missing argument"))
+                    }
+                    if out.append(values[argument]) == false {
+                        return Failure<TextError>(TextError(5, i, "invalid UTF-8 argument"))
+                    }
+                    argument = argument + 1
+                } else { return Failure<TextError>(TextError(6, i, "unmatched brace")) }
+            } else { out.appendScalar(point) }
+            point = reader.read()
+        }
+        if point == -2 {
+            return Failure<TextError>(TextError(5, reader.errorOffset(), "invalid UTF-8 pattern"))
+        }
+        if argument != values.len() {
+            return Failure<TextError>(TextError(7, reader.position(), "unused argument"))
+        }
+        return Success<string>(out.toString())
+    }
+}

@@ -1,10 +1,12 @@
 package mois.compiler.frontend
 import mois.compiler.core
+import mois.compiler.core.typeVariableCode
+import mois.compiler.core.typeVariableIndex
 import mois.compiler.core.classConstructor
 import mois.compiler.core.containsValue
 import mois.compiler.core.fail
 import mois.compiler.core.findStruct
-import mois.compiler.core.internGenericType
+import mois.compiler.core.genericTypeBase
 import mois.compiler.core.isWord
 import mois.compiler.core.node
 import mois.compiler.core.scopeModuleAt
@@ -115,28 +117,13 @@ func scopeParameterStart(bg: CompilerState, functionIndex: int): int {
     return bg.par_fn.len()
 }
 
-// Blanket implementations bind contract parameters to class parameters
-// in declaration order. Compare signatures after this substitution.
-func scopeContractType(bg: CompilerState, contract: int, owner: int, ty: int, mapped: int): int {
-    if mapped != 0 { return substituteGenericType(bg, contract, ty, mapped) }
-    if bg.st_tp_count[contract] == 0 { return ty }
-    var arguments: int[] = []
-    var index = 0
-    while index < bg.tp_scope.len() {
-        if bg.tp_scope[index] == owner { arguments.push(bg.tp_ty[index]) }
-        index = index + 1
-    }
-    return substituteGenericType(bg, contract, ty, internGenericType(bg, owner, arguments))
-}
-
 func scopeSignatureMatches(bg: CompilerState, required: int, actual: int, mapped: int): bool {
     if containsValue(bg.privateMethods, actual) || bg.fn_body[actual] < 0 || bg.fn_async[actual] != bg.fn_async[required] { return false }
     if bg.fn_pulsar[required] != bg.fn_pulsar[actual] { return false }
     if bg.fn_static[required] != 0 || bg.fn_static[actual] != 0 { return false }
     if bg.fn_ar[required] != bg.fn_ar[actual] { return false }
     let contract = bg.fn_own[required]
-    let owner = bg.fn_own[actual]
-    let result = scopeContractType(bg, contract, owner, bg.fn_return_ty[required], mapped)
+    let result = substituteGenericType(bg, contract, bg.fn_return_ty[required], mapped)
     let provided = bg.fn_return_ty[actual]
     let parameterCount = bg.fn_ar[required] - 1
     let requiredStart = scopeParameterStart(bg, required)
@@ -144,13 +131,13 @@ func scopeSignatureMatches(bg: CompilerState, required: int, actual: int, mapped
     // A generic identity signature can supply a concrete fallback method.
     // Require the same unconstrained parameter in both positions.
     if mapped != 0 && parameterCount == 1 && typeParameterIndex(bg, 0 - actual - 1, provided) == 0 {
-        if bg.tp_bound[provided - 1000000] != 0 || bg.par_ty[actualStart] != provided { return false }
-        return result == scopeContractType(bg, contract, owner, bg.par_ty[requiredStart], mapped)
+        if bg.tp_bound[typeVariableIndex(provided)] != 0 || bg.par_ty[actualStart] != provided { return false }
+        return result == substituteGenericType(bg, contract, bg.par_ty[requiredStart], mapped)
     }
     if result != provided && (result != 0 && result != -4 || provided != 0 && provided != -4) { return false }
     var index = 0
     while index < parameterCount {
-        if scopeContractType(bg, contract, owner, bg.par_ty[requiredStart + index], mapped) != bg.par_ty[actualStart + index] { return false }
+        if substituteGenericType(bg, contract, bg.par_ty[requiredStart + index], mapped) != bg.par_ty[actualStart + index] { return false }
         index = index + 1
     }
     return true
@@ -165,7 +152,9 @@ func scopeValidateImplementations(src: int[], bg: CompilerState, cx: CompilerCon
             scopeFailContract(src, cx, bg.impl_ns[implementationIndex], bg.impl_nl[implementationIndex])
         } else {
             let mapped = bg.contractTypes[implementationIndex]
-            if mapped == 0 && bg.st_tp_count[interfaceIndex] > 0 && bg.st_tp_count[interfaceIndex] != bg.st_tp_count[owner] {
+            // Equal arity does not establish which owner parameters a contract uses.
+            if (mapped == 0 && bg.st_tp_count[interfaceIndex] > 0) ||
+               (mapped != 0 && genericTypeBase(bg, mapped) != interfaceIndex) {
                 scopeFailContract(src, cx, bg.impl_ns[implementationIndex], bg.impl_nl[implementationIndex])
             }
             var previous = 0
@@ -181,7 +170,9 @@ func scopeValidateImplementations(src: int[], bg: CompilerState, cx: CompilerCon
             }
             var required = 0
             while required < bg.fn_own.len() && cx.failed == 0 {
-                if bg.fn_own[required] == interfaceIndex {
+                // A method with a body belongs to the contract itself.
+                // Only signatures without bodies require class implementations.
+                if bg.fn_own[required] == interfaceIndex && bg.fn_body[required] < 0 {
                     if bg.fn_static[required] != 0 {
                         scopeFailContract(src, cx, bg.fn_ns[required], bg.fn_nl[required])
                     } else {
@@ -225,6 +216,16 @@ func scopeValidateImplementations(src: int[], bg: CompilerState, cx: CompilerCon
     }
 }
 
+// Parse a contract in the implementing class's type parameter scope.
+func scopeContractApplication(src: int[], bg: CompilerState, cx: CompilerContext, owner: int): int {
+    if peekKind(bg, cx, 1) != 30 { bump(cx); return 0 }
+    let saved = cx.type_scope
+    cx.type_scope = owner
+    let mapped = parseType(src, bg, cx)
+    cx.type_scope = saved
+    return mapped
+}
+
 // Class contracts are comma separated. Never discard an unknown header.
 func scopeClassContracts(src: int[], bg: CompilerState, cx: CompilerContext, owner: int): void {
     if atTok(bg, cx, 19) { return }
@@ -239,13 +240,7 @@ func scopeClassContracts(src: int[], bg: CompilerState, cx: CompilerContext, own
         bg.inlineContract.push(true); bg.impl_owner.push(owner)
         bg.impl_ns.push(bg.ts[cx.pos])
         bg.impl_nl.push(bg.tn[cx.pos])
-        var mapped = 0
-        if peekKind(bg, cx, 1) == 30 {
-            let saved = cx.type_scope
-            cx.type_scope = owner
-            mapped = parseType(src, bg, cx)
-            cx.type_scope = saved
-        } else { bump(cx) }
+        let mapped = scopeContractApplication(src, bg, cx, owner)
         bg.contractTypes.push(mapped)
         if atTok(bg, cx, 25) == false { return }
         bump(cx)
@@ -350,7 +345,7 @@ func scopeParseTypeParameters(src: int[], bg: CompilerState, cx: CompilerContext
             bg.tp_scope.push(scope)
             bg.tp_ns.push(start)
             bg.tp_nl.push(length)
-            bg.tp_ty.push(1000000 + bg.tp_ty.len())
+            bg.tp_ty.push(typeVariableCode(bg.tp_ty.len()))
             bump(cx)
             var bound = 0
             if atTok(bg, cx, 23) {
@@ -424,9 +419,19 @@ func scopeParseClass(src: int[], bg: CompilerState, cx: CompilerContext, kind: i
 func scopeParseImpl(src: int[], bg: CompilerState, cx: CompilerContext): void {
     bump(cx)
     if kindOf(bg, cx) != 1 { fail(cx); return }
+    let traitToken = cx.pos
     let traitStart = bg.ts[cx.pos]
     let traitLength = bg.tn[cx.pos]
     bump(cx)
+    // In `impl Reader<T> for Box<T>`, T is declared by Box. Locate and
+    // validate the owner first, then parse the contract in that scope.
+    if atTok(bg, cx, 30) {
+        while kindOf(bg, cx) != 57 {
+            if atTok(bg, cx, 0) || atTok(bg, cx, 19) || atTok(bg, cx, 20) { fail(cx); return }
+            bump(cx)
+        }
+    }
+    let forToken = cx.pos
     expectTok(bg, cx, 57)
     if kindOf(bg, cx) != 1 { fail(cx); return }
     let typeStart = bg.ts[cx.pos]
@@ -477,8 +482,15 @@ func scopeParseImpl(src: int[], bg: CompilerState, cx: CompilerContext): void {
         }
         expectTok(bg, cx, 32)
     } else if atTok(bg, cx, 30) { fail(cx); return }
+    if cx.failed != 0 { return }
+    let bodyToken = cx.pos
+    cx.pos = traitToken
+    let mapped = scopeContractApplication(src, bg, cx, owner)
+    if cx.failed != 0 { return }
+    if cx.pos != forToken { fail(cx); return }
+    cx.pos = bodyToken
     bg.inlineContract.push(false); bg.impl_owner.push(owner)
-    bg.contractTypes.push(0)
+    bg.contractTypes.push(mapped)
     bg.impl_ns.push(traitStart)
     bg.impl_nl.push(traitLength)
     expectTok(bg, cx, 19)
@@ -691,13 +703,23 @@ func scopeParseFor(src: int[], bg: CompilerState, cx: CompilerContext): int {
     let ns = bg.ts[cx.pos]
     let nl = bg.tn[cx.pos]
     bump(cx)
+    var itemType = 0
     if atTok(bg, cx, 23) {
         bump(cx)
-        parseType(src, bg, cx)
+        itemType = parseType(src, bg, cx)
     }
     expectTok(bg, cx, 59)
+    // A bare source name followed by an empty body otherwise looks like
+    // a struct literal. Preserve literals inside arrays and call arguments.
+    let saved = cx.no_struct
+    if atTok(bg, cx, 1) && peekKind(bg, cx, 1) == 19 && peekKind(bg, cx, 2) == 20 &&
+       peekKind(bg, cx, 3) != 19 && peekKind(bg, cx, 3) != 26 { cx.no_struct = 1 }
     let iter = parseExpr(src, bg, cx, 1)
+    cx.no_struct = saved
     let body = parseBlock(src, bg, cx)
+    // The block owns the binding's optional type. The loop keeps its
+    // name span and both child nodes intact for source analysis.
+    if body >= 0 { bg.nb[body] = itemType }
     return node(bg, 29, ns, nl, iter, body)
 }
 

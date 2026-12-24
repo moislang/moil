@@ -1,0 +1,37 @@
+package moilang.library.database
+import moilang.library.core.Error
+
+/// The first failed operation remains the primary error. Secondary codes
+/// record failed cleanup attempts in execution order.
+class DatabaseError : Error {
+    public var operation: string
+    private var number: int
+    private var detail: string
+    private var secondary: int[] = []
+
+    public constructor(stage: string, errorCode: int, description: string) {
+        operation = stage
+        number = errorCode
+        detail = description
+    }
+
+    public method code(): int { return number }
+    public method message(): string { return detail }
+    public method cleanupCount(): int { return secondary.len() }
+    public method cleanupCode(index: int): int {
+        if index < 0 || index >= secondary.len() { return 0 }
+        return secondary[index]
+    }
+
+    /// Copy instead of mutating an error retained by the provider.
+    public method withCleanup(errorCode: int): DatabaseError {
+        let copy = DatabaseError(operation, number, detail)
+        var i = 0
+        while i < secondary.len() {
+            copy.secondary.push(secondary[i])
+            i = i + 1
+        }
+        copy.secondary.push(errorCode)
+        return copy
+    }
+}

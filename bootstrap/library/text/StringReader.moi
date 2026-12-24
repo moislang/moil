@@ -1,0 +1,29 @@
+package moilang.library.text
+import moilang.library.text.utf8.Utf8Decoder
+
+/// Sequential scalar reader with byte positions. Failures are sticky.
+class StringReader {
+    private var bytes: int[]
+    private var decoder: Utf8Decoder
+    private var index: int = 0
+
+    public constructor(text: string) {
+        bytes = textBytes(text)
+        decoder = Utf8Decoder()
+    }
+
+    public method position(): int { return index }
+    public method errorOffset(): int { return this.decoder.errorOffset() }
+
+    /// Scalar, -1 at EOF or -2 for malformed or truncated UTF-8.
+    public method read(): int {
+        while index < bytes.len() {
+            let point = this.decoder.feed(bytes[index])
+            if point == -2 { return -2 }
+            index = index + 1
+            if point >= 0 { return point }
+        }
+        if this.decoder.errorOffset() >= 0 { return -2 }
+        return -1
+    }
+}

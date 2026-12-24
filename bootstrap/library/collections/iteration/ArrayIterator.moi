@@ -1,0 +1,31 @@
+package moilang.library.collections.iteration
+import moilang.library.collections.iteration.Iterator
+import moilang.library.collections.iteration.MutableIterator
+
+/// Traverses the supplied storage. Structural changes invalidate a live traversal.
+class ArrayIterator<T> : Iterator<T>, MutableIterator<T> {
+    private var items: T[]
+    private var limit: int
+    private var index: int = -1
+
+    public constructor(values: T[]) {
+        limit = values.len()
+        items = values
+    }
+
+    public method advance(): bool {
+        if index >= limit { return false }
+        if items.len() != limit { index = limit; return false }
+        index = index + 1
+        return index < limit
+    }
+
+    public method value(): T { return items[index] }
+
+    public method replace(item: T): bool {
+        if items.len() != limit { index = limit; return false }
+        if index < 0 || index >= limit { return false }
+        items[index] = item
+        return true
+    }
+}

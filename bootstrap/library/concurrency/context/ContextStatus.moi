@@ -1,0 +1,7 @@
+package moilang.library.concurrency.context
+
+enum ContextStatus {
+    Active,
+    Cancelled,
+    DeadlineExceeded
+}

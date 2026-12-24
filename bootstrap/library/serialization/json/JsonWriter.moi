@@ -3,6 +3,7 @@ package moilang.library.serialization.json
 import moilang.library.serialization.json.JsonFrame
 import moilang.library.serialization.json.JsonString
 import moilang.library.text.Utf8
+import moilang.library.text.format.DecimalDigits
 import moilang.library.serialization.Writer
 
 // Streaming JSON encoder backed by UTF-8 bytes. Call initialize once, then
@@ -57,7 +58,8 @@ class JsonWriter : Writer {
 
     public method writeInteger(value: int): bool {
         if beforeValue() {
-            appendInteger(value)
+            let digits = DecimalDigits()
+            digits.append(output, value)
             return true
         }
         return false
@@ -189,24 +191,6 @@ class JsonWriter : Writer {
     private method appendQuoted(value: int[]): void {
         let encoder = JsonString()
         encoder.appendQuoted(output, value)
-    }
-
-    private method appendInteger(value: int): void {
-        var digits: int[] = []
-        var rest = value
-        if rest == 0 { digits.push(48) }
-        while rest != 0 {
-            var digit = rest % 10
-            if digit < 0 { digit = 0 - digit }
-            digits.push(48 + digit)
-            rest = rest / 10
-        }
-        if value < 0 { output.push(45) }
-        var index = digits.len() - 1
-        while index >= 0 {
-            output.push(digits[index])
-            index = index - 1
-        }
     }
 
     private method appendAscii(value: int[]): void {

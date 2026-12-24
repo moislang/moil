@@ -1,0 +1,21 @@
+package moilang.library.concurrency.context
+import moilang.library.concurrency.context.CancellationToken
+import moilang.library.memory.contract.LocalOnly
+
+/// One-shot cancellation within a single execution context.
+class CancellationSource : CancellationToken {
+    private var cancelled: bool = false
+    public constructor() {}
+
+    public method token(): CancellationToken { return this }
+    public method isCancelled(): bool { return cancelled }
+
+    /// Only the first request changes the state.
+    public method cancel(): bool {
+        if cancelled { return false }
+        cancelled = true
+        return true
+    }
+}
+
+impl LocalOnly for CancellationSource {}

@@ -1,4 +1,7 @@
 package example
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+import moilang.library.io.Console
 import moilang.library.io.stream.ByteReader
 import moilang.library.io.stream.ByteWriter
 import moilang.library.io.stream.BufferedWriter
@@ -6,8 +9,6 @@ import moilang.library.io.stream.MemoryStream
 import moilang.library.serialization.csv.CsvRecord
 import moilang.library.data.MemoryTable
 import moilang.library.encoding.Hex
-import moilang.library.encoding.HexError
-import moilang.library.serialization.csv.CsvError
 import moilang.library.binary.ByteBuffer
 import moilang.library.net.result.NetworkError
 
@@ -36,70 +37,104 @@ func input(settings: Settings): string { return settings.lookup("input", "00") }
 func read(source: ByteReader): int { return source.readByte() }
 func send(sink: ByteWriter, byte: int): bool { return sink.writeByte(byte) }
 
-func main(): int {
+func hexCases(checks: Assertions): void {
     let hex = Hex()
     let decoded = hex.decode("00ffA0")
-    if decoded.isSuccess() == false { return 1 }
+    checks.assertTrue(decoded.isSuccess())
     let data = decoded.valueOr(ByteBuffer([]))
-    if data.count() != 3 || data.at(1) != 255 || data.at(2) != 160 { return 2 }
+    if !checks.assertEqual(3, data.count()) { return }
+    checks.assertEqual(255, data.at(1))
+    checks.assertEqual(160, data.at(2))
     let encoded = hex.encode(data)
-    if encoded.valueOr("") != "00ffa0" { return 20 }
-    let invalidBuffer = hex.encode(ByteBuffer([-1]))
-    let bufferError = invalidBuffer.errorOr(HexError(0, -1, ""))
-    if bufferError.code() != 1 || bufferError.message() != "invalid byte buffer" { return 23 }
-    let invalid = hex.decode("0g")
-    let invalidError = invalid.errorOr(HexError(0, -1, ""))
-    if invalid.isSuccess() || invalidError.code() != 2 || invalidError.offset != 1 || invalidError.message() != "invalid hexadecimal digit" { return 3 }
-    let truncated = hex.decode("00b")
-    let truncatedError = truncated.errorOr(HexError(0, -1, ""))
-    if truncatedError.code() != 3 || truncatedError.offset != 3 { return 4 }
+    checks.assertEqual("00ffa0", encoded.valueOr(""))
+    checks.assertFailureWhere(hex.encode(ByteBuffer([-1])), e -> e.code() == 1 && e.message() == "invalid byte buffer")
+    checks.assertFailureWhere(hex.decode("0g"), e -> e.code() == 2 && e.offset == 1 && e.message() == "invalid hexadecimal digit")
+    checks.assertFailureWhere(hex.decode("00b"), e -> e.code() == 3 && e.offset == 3)
+}
+
+func workflowCases(checks: Assertions): void {
     let args = Arguments(["--input", "01", "--input", "00ff"])
-    if input(args) != "00ff" { return 5 }
+    checks.assertEqual("00ff", input(args))
     let bad = Arguments(["--input", "ab", "--bad"])
-    if bad.errorIndex() != 2 || input(bad) != "00" { return 6 }
+    checks.assertEqual(2, bad.errorIndex())
+    checks.assertEqual("00", input(bad))
     let log = Events()
     let logger = Logger(2, log)
     logger.log(2, "ready")
     logger.log(1, "ignored")
-    if log.last != "ready" { return 7 }
+    checks.assertEqual("ready", log.last)
     let workflow = Workflow<string>()
     let runs = [0]
     workflow.add(Step<string>(checkHex))
     workflow.add(Step<string>((text) -> { runs[0] = runs[0] + 1; return 0 }))
-    if workflow.run("0x") != 7 || runs[0] != 0 { return 8 }
-    if workflow.run(input(args)) != 0 || runs[0] != 1 { return 9 }
+    checks.assertEqual(7, workflow.run("0x"))
+    checks.assertEqual(0, runs[0])
+    checks.assertEqual(0, workflow.run(input(args)))
+    checks.assertEqual(1, runs[0])
+}
+
+func recordCases(checks: Assertions): void {
     let csv = CsvRecord()
     let fields = ["id", "ação", "a,b", "a\"b", "a\nb", ""]
     let parsed = csv.decode(csv.encode(fields))
     let row = parsed.valueOr([])
-    if row.len() != fields.len() { return 10 }
+    if !checks.assertEqual(fields.len(), row.len()) { return }
     var i = 0
     while i < fields.len() {
-        if row[i] != fields[i] { return 11 }
+        checks.assertEqual(fields[i], row[i])
         i = i + 1
     }
-    let malformed = csv.decode([34, 97, 34, 98])
-    let unfinished = csv.decode([34, 97])
-    let malformedError = malformed.errorOr(CsvError(0, -1, ""))
-    let unfinishedError = unfinished.errorOr(CsvError(0, -1, ""))
-    if malformedError.code() != 3 || malformedError.offset != 3 || malformedError.message() != "expected field separator" { return 12 }
-    if unfinishedError.code() != 2 || unfinishedError.offset != 2 { return 21 }
-    let invalidUtf8 = csv.decode([255])
-    let utf8Error = invalidUtf8.errorOr(CsvError(0, -1, ""))
-    if utf8Error.code() != 1 || utf8Error.offset != 0 || utf8Error.message() != "invalid UTF-8" { return 22 }
-    let networkError = NetworkError(5, "offline")
-    if networkError.code() != 5 || networkError.errorCode() != 5 || networkError.message() != "offline" { return 24 }
     let table = MemoryTable<string, string[]>((record: string[]) -> record[0])
-    if table.save(row) == false || table.save(["id", "updated"]) { return 13 }
+    checks.assertTrue(table.save(row))
+    checks.assertFalse(table.save(["id", "updated"]))
     table.save(["other", "second"])
     let matches = table.select((record: string[]) -> record[0] == "id")
-    if matches.len() != 1 || matches[0][1] != "updated" { return 14 }
-    if table.remove("other") == false || table.count() != 1 { return 15 }
+    if !checks.assertEqual(1, matches.len()) { return }
+    checks.assertEqual("updated", matches[0][1])
+    checks.assertTrue(table.remove("other"))
+    checks.assertEqual(1, table.count())
+}
+
+func invalidRecords(checks: Assertions): void {
+    let csv = CsvRecord()
+    checks.assertFailureWhere(csv.decode([34, 97, 34, 98]), e -> e.code() == 3 && e.offset == 3 && e.message() == "expected field separator")
+    checks.assertFailureWhere(csv.decode([34, 97]), e -> e.code() == 2 && e.offset == 2)
+    checks.assertFailureWhere(csv.decode([255]), e -> e.code() == 1 && e.offset == 0 && e.message() == "invalid UTF-8")
+}
+
+func networkCases(checks: Assertions): void {
+    let networkError = NetworkError(5, "offline")
+    checks.assertEqual(5, networkError.code())
+    checks.assertEqual(5, networkError.errorCode())
+    checks.assertEqual("offline", networkError.message())
+}
+
+func streamCases(checks: Assertions): void {
     let stream = MemoryStream(1)
     let writer = BufferedWriter(stream, 2)
-    if send(writer, 255) == false || send(writer, 0) == false || send(writer, -1) { return 16 }
-    if writer.flush() || read(stream) != 255 { return 17 }
-    if writer.flush() == false || read(stream) != 0 || read(stream) != -1 { return 18 }
-    if send(stream, 256) || send(stream, 42) == false || read(stream) != 42 { return 19 }
+    checks.assertTrue(send(writer, 255))
+    checks.assertTrue(send(writer, 0))
+    checks.assertFalse(send(writer, -1))
+    checks.assertFalse(writer.flush())
+    checks.assertEqual(255, read(stream))
+    checks.assertTrue(writer.flush())
+    checks.assertEqual(0, read(stream))
+    checks.assertEqual(-1, read(stream))
+    checks.assertFalse(send(stream, 256))
+    checks.assertTrue(send(stream, 42))
+    checks.assertEqual(42, read(stream))
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("hex digits and byte ranges", hexCases)
+    suite.add("arguments, logging and workflow short circuit", workflowCases)
+    suite.add("CSV round trip and indexed rows", recordCases)
+    suite.add("CSV syntax and UTF-8 offsets", invalidRecords)
+    suite.add("network error compatibility", networkCases)
+    suite.add("buffered writes and byte limits", streamCases)
+    let report = suite.run()
+    for index in report.failureCount() { Console.printline(report.failureAt(index)) }
+    if !report.isSuccessful() || report.testCount() != 6 { return 1 }
     return 42
 }

@@ -65,6 +65,7 @@ func vmLoadPool(vm: VmState, cursor: ImageCursor): void {
 }
 
 func vmLoadFunctions(vm: VmState, cursor: ImageCursor): void {
+    let layout = imageLayout()
     let count = cursor.readU32(vm.data)
     var index = 0
     while index < count {
@@ -75,7 +76,7 @@ func vmLoadFunctions(vm: VmState, cursor: ImageCursor): void {
         vm.functionArity.push(cursor.readU32(vm.data))
         vm.functionLocals.push(cursor.readU32(vm.data))
         let codeLength = cursor.readU32(vm.data)
-        vmDecodeFunction(vm, cursor.position(), codeLength)
+        vmDecodeFunction(layout, vm, cursor.position(), codeLength)
         cursor.skip(vm.data, codeLength)
         index = index + 1
     }

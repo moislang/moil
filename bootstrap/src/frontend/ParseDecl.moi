@@ -101,6 +101,7 @@ func parseWhile(src: int[], bg: CompilerState, cx: CompilerContext): int {
 
 func parseBlock(src: int[], bg: CompilerState, cx: CompilerContext): int {
     if cx.failed != 0 { return -1 }
+    let opening = cx.pos
     expectTok(bg, cx, 19)
     var head = -1
     var go = 1
@@ -142,7 +143,11 @@ func parseBlock(src: int[], bg: CompilerState, cx: CompilerContext): int {
         }
     }
     expectTok(bg, cx, 20)
-    return node(bg, 26, 0, -1, head, -1)
+    // Retain the body's opening token and the first byte outside a recovered
+    // block. Missing closing braces must not extend bindings into a new function.
+    var recoveryEnd = 0
+    if cx.analysisMode != 0 && cx.failed != 0 { recoveryEnd = tokenStart(bg, cx.pos) }
+    return node(bg, 26, recoveryEnd, -1, head, opening)
 }
 
 // Records the statement's first line on every node it creates, so lowering

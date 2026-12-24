@@ -27,6 +27,6 @@ class RegionPointer<T> {
 }
 
 impl Pointer for RegionPointer<T> {}
-impl Readable for RegionPointer<T> {}
-impl Writable for RegionPointer<T> {}
+impl Readable<T> for RegionPointer<T> {}
+impl Writable<T> for RegionPointer<T> {}
 impl Releasable for RegionPointer<T> {}

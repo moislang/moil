@@ -11,9 +11,14 @@ The table lists the self-hosted preview contracts. The predecessor compiles
 a smaller subset for the original bootstrap fixtures. Stable inclusion is
 tracked separately in [#81](https://github.com/moislang/moil/issues/81).
 
+See the [foundation API guide](library-foundations.md) for generic iteration,
+text, block I/O, time, cancellation and testing, the [database contracts](database-contracts.md)
+for parameterized transactions, and the [Go comparison](../roadmap/library-comparison.md)
+for the implementation boundary.
+
 | Domain | Contract and migration | Executable project |
 | --- | --- | --- |
-| Core | A `Result<T, E>` holds `Success<T, void>(value)` or `Failure<void, E>(reason)`. A present error implements `Error` with `code(): int` and `message(): string`. Use `load()!` to propagate a compatible error, or match `Success(value)` and `Failure(error)`. | [applications](../../bootstrap/fixtures/projects/applications/Main.moi), [resultMatch](../../bootstrap/fixtures/projects/resultMatch/Main.moi) |
+| Core | A `Result<T, E>` holds `Success<T>(value)` or `Failure<E>(reason)`. A present error implements `Error` with `code(): int` and `message(): string`. Use `load()!` to propagate a compatible error, or match `Success(value)` and `Failure(error)`. | [applications](../../bootstrap/fixtures/projects/applications/Main.moi), [resultMatch](../../bootstrap/fixtures/projects/resultMatch/Main.moi) |
 | Core errors | `HexError` codes: 1 invalid buffer, 2 invalid digit, 3 missing digit. `CsvError` codes: 1 invalid UTF-8, 2 unterminated quoted field, 3 malformed field. Both expose a zero-based byte `offset`; JSON errors expose their parser offset and one-based line. | [applications](../../bootstrap/fixtures/projects/applications/Main.moi), [jsonReader](../../bootstrap/fixtures/projects/jsonReader/Main.moi) |
 | CLI status | Compiler success returns 0, build failure 1, usage error 2. `run` returns the program status; runtime traps return 70. | [CLI status checks](../../scripts/test-native-cli.sh) |
 | Collections | Construct `LinearMap<K,V>()` instead of `Map<K,V>()`. Use `Map` and `List` for read-only parameters and `MutableMap` and `MutableList` for mutation. The concrete implementations implement both contracts. Read-only views do not freeze elements. | [PolymorphicCollections](../../bootstrap/fixtures/PolymorphicCollections.moi) |
@@ -23,6 +28,9 @@ tracked separately in [#81](https://github.com/moislang/moil/issues/81).
 | Text and JSON | `Utf8.errorOffset` gives -1 on success or a zero-based byte offset. Truncation reports the missing byte. Invalid keys and strings invalidate the writer until reinitialization. | [portableLibrary](../../bootstrap/fixtures/projects/portableLibrary/Main.moi) |
 | [Typed JSON](codecs.md) | `Json.toString(value)` and `Json.from<T>(text)` use compile-time Macros and typed results. | [codec](../../bootstrap/fixtures/projects/codec/Main.moi) |
 | JSON reader | `JsonReader(maxBytes, maxDepth).parse(bytes)` returns `Result<JsonToken[], JsonError>`. It preserves duplicate keys and exact number spellings as spans into the original bytes. | [jsonReader](../../bootstrap/fixtures/projects/jsonReader/Main.moi) |
+| JSON values | `Json.parse(text)` returns a read-only view with field and array lookups. Like typed decoding, it rejects duplicate keys after decoding escapes. | [jsonNavigation](../../bootstrap/fixtures/projects/jsonNavigation/Main.moi) |
+| [Checksums](checksums.md) | Feed a sequence of immutable byte blocks to CRC-32 or FNV-1a. | [hashContracts](../../bootstrap/fixtures/projects/hashContracts/Main.moi) |
+| [Archives](archive.md) | Read bounded uncompressed ustar data and inspect detached entries. | [tarContracts](../../bootstrap/fixtures/projects/tarContracts/Main.moi) |
 | Data and serialization | `CsvRecord` handles one UTF-8 record without a terminator. Empty input represents one empty field. `Hex.decode` and `CsvRecord.decode` return typed results with byte offsets. `MemoryTable` replaces a row by key and selects over an insertion-ordered snapshot. | [applications](../../bootstrap/fixtures/projects/applications/Main.moi) |
 | CLI and automation | `Arguments` accepts option/value pairs. `Settings` decouples consumers from CLI parsing. `Logger` filters by minimum level before calling a sink. `Workflow<T>` executes sequential steps until a nonzero status. | [applications](../../bootstrap/fixtures/projects/applications/Main.moi) |
 | Streams | `MemoryStream` reads FIFO bytes. `BufferedWriter.flush()` retains the suffix after a short write. Callers must flush explicitly and retry when the destination is ready. | [applications](../../bootstrap/fixtures/projects/applications/Main.moi) |
@@ -37,12 +45,23 @@ interrupts and bare-metal boot remain unqualified.
 
 ### Absent result branches
 
-`void` is the return type for a routine with no value. In a generic result
-it also marks an absent payload. A successful validation returns
-`Success<void, void>()` as a `Result<void, HexError>`. A failed validation
-returns `Failure<void, HexError>(reason)`. Calling `Failure(reason)` infers
-the same type. An infallible computation can return `Result<int, void>`
-and the caller can extract its value with `!` without propagating an error.
+`Result<T, E>` keeps both type parameters. Each concrete branch takes
+one type argument. When migrating older code, remove the second argument
+from `Success` and the first from `Failure`. Supplying two arguments to
+either branch produces diagnostic `MOISL4030`.
+
+For a validation returning `Result<void, HexError>`, use `Success()` on
+success and `Failure(reason)` on failure. The compiler infers `Success<void>`
+and `Failure<HexError>` when `reason` is a `HexError`. The explicit forms
+are `Success<void>()` and `Failure<HexError>(reason)`. For a value such as
+`42`, `Success(42)` infers `Success<int>`. An infallible computation can
+return `Result<int, void>` and the caller can extract its value with `!`
+without propagating an error.
+
+Use `result.ifError(e -> { ... })` when the caller needs the error itself.
+The handler runs synchronously and receives the original instance. The
+return value indicates whether it ran. The method belongs to `Result`
+and `Failure`. Direct calls on `Success` are rejected.
 
 ### JSON token contract
 
@@ -54,10 +73,25 @@ Tokens identify `object`, `endObject`, `array`, `endArray`, `key`, `string`,
 `number`, `true`, `false` and `null`. A span includes any surrounding quotes
 and excludes the byte at its end. Keep the source bytes unchanged while
 using spans. An error carries an offset, a one-based line and a reason.
-Typed decoding and a stable v1 API remain open under
+The separate [typed codec](codecs.md) consumes these tokens. Qualification
+of the mappings, limits and stable v1 API remains open under
 [#141](https://github.com/moislang/moil/issues/141).
 
 ## Running the contracts
+
+`make library-errors LIBRARY_CLI=moil` runs focused Moi suites for results,
+arithmetic, streams and error groups. Each case receives its own
+`Assertions`. Use `assertFailureCode(2, result)` for a known domain or
+`assertFailureWhere(result, e -> e.offset == 7)` for a typed payload.
+Both reject unexpected success. A predicate runs once on a failure.
+
+`make library-contracts` uses a shell launcher to isolate projects, select
+the library distribution, run the CLI and verify compiler rejections.
+The programs define their own runtime checks in Moi. To run one suite
+directly, use `moil run bootstrap/fixtures/projects/libraryErrors/libraryErrors.test.moi`.
+For new suites, `<project>.test.moi` is a naming convention. The launcher
+also accepts `Main.moi` and prefers the named test file when both exist.
+These fixtures use exit code 42 for a successful run.
 
 Run `make library-all LIBRARY_CLI=moil` with the self-hosted CLI. The checks
 include real project imports, read-only rejection cases, reflection and Flow.
@@ -87,9 +121,13 @@ func main() {
 }
 ```
 
-Console and Runtime are provided by the compiler. The installed CLI discovers memory, reflection, flow and collections
-automatically. For the other packages set `library.paths` to the installed
-`libexec/moil/bootstrap/library` directory or a source library root. The retired `builtin` namespace produces MOISL4033 even for unused
+Console and Runtime are provided by the compiler. For source imports,
+the longest matching project or library root takes precedence. Otherwise
+the CLI discovers each domain under `MOIL_LIBRARY_ROOT` (default
+`bootstrap/library`). Memory, reflection, flow and collections retain their
+domain overrides. An explicit `library.paths` can point at the installed
+`libexec/moil/bootstrap/library` directory or a source library root.
+The retired `builtin` namespace produces MOISL4033 even for unused
 imports. Replace `builtin.io.console` and `builtin.runtime` with the imports
 above. For memory types replace the prefix `builtin.memory` with
 `moilang.library.memory` and keep the rest of the path.

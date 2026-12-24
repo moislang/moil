@@ -1,0 +1,7 @@
+package moilang.library.concurrency.context
+
+/// Read-only, local observation. Once cancelled, a token stays cancelled.
+/// Capturing a token in a Pulsar snapshot does not connect the two tasks.
+interface CancellationToken {
+    method isCancelled(): bool;
+}

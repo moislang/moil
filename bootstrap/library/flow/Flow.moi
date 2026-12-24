@@ -2,6 +2,7 @@ package moilang.library.flow
 import moilang.library.flow.FlowPartitions
 
 import moilang.library.collections.array.Array
+import moilang.library.collections.iteration.Iterable
 import moilang.library.collections.set.Set
 import moilang.library.collections.queue.Queue
 import moilang.library.collections.stack.Stack
@@ -37,6 +38,13 @@ class Flow<T> {
     }
 
     public static method fromList<E>(source: Array<E>): Flow<E> { return Flow.owned(source.snapshot()) }
+    /// Snapshot any finite iterable once, preserving encounter order.
+    public static method fromIterable<E>(source: Iterable<E>): Flow<E> {
+        var copy: E[] = []
+        let it = source.iterator()
+        while it.advance() { copy.push(it.value()) }
+        return Flow.owned(copy)
+    }
     public static method fromSet<E>(source: Set<E>): Flow<E> { return Flow.owned(source.snapshot()) }
     public static method fromQueue<E>(source: Queue<E>): Flow<E> { return Flow.owned(source.snapshot()) }
     public static method fromStack<E>(source: Stack<E>): Flow<E> { return Flow.owned(source.snapshot()) }

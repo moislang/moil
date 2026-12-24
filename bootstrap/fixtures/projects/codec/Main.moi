@@ -1,4 +1,6 @@
 package example
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
 import moilang.library.serialization.json.Json
 import moilang.library.io.Console
 
@@ -12,14 +14,25 @@ class User {
     private var password: string = "secret"
 }
 
-func main(): int {
+func codecCase(checks: Assertions): void {
     let user = User(42, "Yuri")
     let output = Json.toString(user).valueOr("bad")
-    if output != "{\"id\":42,\"full_name\":\"Yuri\"}" { return 2 }
+    checks.assertEqual("{\"id\":42,\"full_name\":\"Yuri\"}", output)
     Console.printline(output)
     let result = Json.from<User>(output)
-    if result.isSuccess() == false { return 1 }
+    checks.assertTrue(result.isSuccess())
     let restored = result.valueOr(User(0, ""))
-    if restored.name != user.name { return 3 }
-    return restored.id
+    checks.assertEqual(user.name, restored.name)
+    checks.assertEqual(42, restored.id)
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("public fields round trip", codecCase)
+    let report = suite.run()
+    for index in report.failureCount() {
+        Console.printline(report.failureAt(index))
+    }
+    if !report.isSuccessful() || report.testCount() != 1 { return 1 }
+    return 42
 }

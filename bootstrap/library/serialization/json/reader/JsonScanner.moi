@@ -1,5 +1,6 @@
 package moilang.library.serialization.json.reader
 import moilang.library.binary.HexDigit
+import moilang.library.text.utf16.Utf16
 
 /// Cursor for validated UTF-8 bytes. A failed scan leaves the cursor at
 /// the offending byte, or at the end for incomplete input.
@@ -77,13 +78,13 @@ class JsonScanner {
         let start = index
         let first = hexUnit()
         if first < 0 { return false }
-        if first < 55296 || first > 57343 { return true }
-        if first >= 56320 { index = start; return false }
+        if Utf16.isLow(first) { index = start; return false }
+        if Utf16.isHigh(first) == false { return true }
         if take(92) == false || take(117) == false { return false }
         let next = index
         let second = hexUnit()
         if second < 0 { return false }
-        if second < 56320 || second > 57343 { index = next; return false }
+        if Utf16.isLow(second) == false { index = next; return false }
         return true
     }
 

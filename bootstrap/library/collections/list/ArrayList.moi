@@ -5,7 +5,7 @@ import moilang.library.collections.array.Array
 
 /// Resizable list with constant-time indexed reads and amortized constant-time append.
 /// @example let cars = ArrayList<Car>()
-class ArrayList<T> : List, MutableList {
+class ArrayList<T> : List<T>, MutableList<T> {
     private var data: Array<T>
 
     public constructor() { data = Array<T>() }

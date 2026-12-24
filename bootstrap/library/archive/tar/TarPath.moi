@@ -1,0 +1,44 @@
+package moilang.library.archive.tar
+import moilang.library.text.Utf8
+
+/// A conservative relative archive namespace with UTF-8 components.
+/// Reject dangerous spellings instead of rewriting their meaning.
+class TarPath {
+    private method reserved(name: int[], first: int, end: int): bool {
+        var stem: int[] = []
+        var i = first
+        while i < end && name[i] != 46 {
+            var byte = name[i]
+            if byte >= 97 && byte <= 122 { byte = byte - 32 }
+            stem.push(byte)
+            i = i + 1
+        }
+        let text = bytesText(stem)
+        if text == "CON" || text == "PRN" || text == "AUX" || text == "NUL" { return true }
+        if stem.len() != 4 || stem[3] < 48 || stem[3] > 57 { return false }
+        stem.pop()
+        return bytesText(stem) == "COM" || bytesText(stem) == "LPT"
+    }
+
+    public method accepts(name: int[], directory: bool): bool {
+        let utf8 = Utf8()
+        if name.len() == 0 || utf8.errorOffset(name) != -1 { return false }
+        var end = name.len()
+        if directory && name[end - 1] == 47 { end = end - 1 }
+        var first = 0
+        var i = 0
+        while i <= end {
+            if i == end || name[i] == 47 {
+                if first == i || name[i - 1] == 46 || name[i - 1] == 32 { return false }
+                if reserved(name, first, i) { return false }
+                first = i + 1
+            } else {
+                let byte = name[i]
+                if byte < 32 || byte == 127 || byte == 92 || byte == 58 || byte == 34 ||
+                   byte == 42 || byte == 60 || byte == 62 || byte == 63 || byte == 124 { return false }
+            }
+            i = i + 1
+        }
+        return true
+    }
+}

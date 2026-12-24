@@ -1,5 +1,6 @@
 package moilang.library.net.http
 import moilang.library.net.http.HttpSockets
+import moilang.library.net.http.ReadinessQueue
 
 /// A single Pulsar owns the queue and all descriptors. The handler runs on
 /// this Pulsar and borrows a ready connection for one turn. Return 1 to read,
@@ -8,8 +9,9 @@ class HttpReactor {
     public pulsar method serve(port: int, backlog: int, capacity: int, idleMs: int, handler: func(HttpSockets, int) -> int): void {
         if capacity < 1 || capacity > 65535 || idleMs < 1 { return }
         let listener = HttpSockets()
-        let queue = HttpSockets()
-        if listener.listen(port, backlog) != 0 || queue.openQueue() != 0 { return }
+        let queueOwner = HttpSockets()
+        if listener.listen(port, backlog) != 0 || queueOwner.openQueue() != 0 { return }
+        let queue: ReadinessQueue<HttpSockets> = queueOwner
         if queue.watch(listener, 0, false, false) != 0 { return }
 
         var sockets: HttpSockets[] = []

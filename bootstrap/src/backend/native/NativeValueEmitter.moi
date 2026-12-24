@@ -48,9 +48,12 @@ class NativeValueEmitter {
         let origin = stack.popSlot()
         output.popPair("x0", "x1")
         poolAddress(output, "x2", poolIndex)
-        output.line("cmp x1, #7")
-        output.line("ccmp x0, x2, #0, eq")
+        // Compare both the interned name and the variant tag using the
+        // shared instruction set supported by the AMD64 lowering.
+        output.line("cmp x0, x2")
         output.line("cset x2, eq")
+        output.line("cmp x1, #7")
+        output.line("csel x2, x2, xzr, eq")
         output.line("mov x3, #2")
         output.pushRegisters("x2", "x3")
         stack.pushSlot(-1)

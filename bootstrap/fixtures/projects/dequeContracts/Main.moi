@@ -1,0 +1,145 @@
+package example
+import moilang.library.collections.array.Array
+import moilang.library.collections.iteration.Iterable
+import moilang.library.collections.iteration.Iterator
+import moilang.library.collections.queue.Deque
+import moilang.library.collections.queue.RingBuffer
+import moilang.library.io.Console
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+
+class Row {
+    public var id: int
+}
+
+func digits(items: Iterable<int>): int {
+    var result = 0
+    for item in items { result = result * 10 + item }
+    return result
+}
+
+func disabledCases(checks: Assertions): void {
+    let disabled = Deque<int>(-1, 0)
+    checks.assertEqual(0, disabled.capacity())
+    checks.assertTrue(disabled.isEmpty())
+    checks.assertTrue(disabled.isFull())
+    checks.assertFalse(disabled.offerFirst(1))
+    checks.assertFalse(disabled.offerLast(1))
+    checks.assertFalse(disabled.iterator().advance())
+    let zero = Deque<int>(0, 0)
+    checks.assertEqual(7, zero.peekFirst(7))
+    checks.assertEqual(8, zero.peekLast(8))
+    checks.assertEqual(0, zero.remaining())
+    checks.assertEqual(9, zero.removeFirst(9))
+    checks.assertEqual(10, zero.removeLast(10))
+}
+
+func singletonCases(checks: Assertions): void {
+    let one = Deque<string>(1, "")
+    checks.assertTrue(one.offerFirst(""))
+    checks.assertFalse(one.offerLast("other"))
+    checks.assertEqual(1, one.count())
+    checks.assertEqual("", one.peekLast("missing"))
+    checks.assertEqual("", one.removeLast("missing"))
+    checks.assertTrue(one.offerLast("back"))
+    checks.assertEqual("back", one.removeFirst(""))
+    checks.assertTrue(one.isEmpty())
+}
+
+func snapshotCases(checks: Assertions): void {
+    let queue = Deque<int>(3, 0)
+    checks.assertTrue(queue.offerLast(2))
+    checks.assertTrue(queue.offerFirst(1))
+    checks.assertTrue(queue.offerLast(3))
+    checks.assertFalse(queue.offerFirst(4))
+    checks.assertFalse(queue.offerLast(5))
+    checks.assertTrue(queue.isFull())
+    checks.assertEqual(0, queue.remaining())
+    checks.assertEqual(1, queue.peekFirst(-1))
+    checks.assertEqual(3, queue.peekLast(-1))
+    checks.assertEqual(123, digits(queue))
+    let saved: Iterator<int> = queue.iterator()
+    var copy = queue.snapshot()
+    if !checks.assertEqual(3, copy.len()) { return }
+    copy[0] = 99
+    checks.assertEqual(1, queue.removeFirst(-1))
+    checks.assertTrue(queue.offerLast(4))
+    checks.assertEqual(234, digits(queue))
+    checks.assertEqual(4, queue.removeLast(-1))
+    checks.assertTrue(queue.offerFirst(1))
+    checks.assertEqual(123, digits(queue))
+    var sum = 0
+    for value in queue {
+        sum = sum + value
+        queue.removeLast(-1)
+    }
+    checks.assertEqual(6, sum)
+    checks.assertTrue(queue.isEmpty())
+    checks.assertEqual(3, queue.remaining())
+    var n = 0
+    while saved.advance() { n = n * 10 + saved.value() }
+    checks.assertEqual(123, n)
+    checks.assertFalse(saved.advance())
+}
+
+func nestedCases(checks: Assertions): void {
+    let rows = Array<Row>()
+    rows.append(Row(42))
+    let nested = Deque<Array<Row>>(2, Array<Row>())
+    checks.assertTrue(nested.offerFirst(rows))
+    let it = nested.iterator()
+    let removed = nested.removeLast(Array<Row>())
+    checks.assertTrue(nested.isEmpty())
+    checks.assertEqual(1, removed.count())
+    if !checks.assertTrue(it.advance()) { return }
+    checks.assertEqual(42, it.value().at(0, Row(-1)).id)
+    checks.assertFalse(it.advance())
+}
+
+func blockCases(checks: Assertions): void {
+    let ring = RingBuffer<int>(4, 0)
+    checks.assertTrue(ring.offerFirst(1))
+    checks.assertEqual(3, ring.offerBlock([2, 3, 4, 5], 0, 4))
+    var out = [0, 0, 0]
+    checks.assertEqual(3, ring.dequeueBlock(out, 0, 3))
+    checks.assertEqual(1, out[0])
+    checks.assertEqual(2, out[1])
+    checks.assertEqual(3, out[2])
+    checks.assertEqual(4, ring.peekLast(-1))
+    checks.assertEqual(4, ring.removeLast(-1))
+    checks.assertTrue(ring.isEmpty())
+}
+
+func wraparoundCases(checks: Assertions): void {
+    let many = Deque<int>(257, -1)
+    var i = 0
+    while i < many.capacity() {
+        checks.assertTrue(many.offerFirst(i))
+        i = i + 1
+    }
+    i = 0
+    while i < 1024 {
+        checks.assertEqual(i, many.removeLast(-1))
+        checks.assertTrue(many.offerFirst(i + 257))
+        i = i + 1
+    }
+    checks.assertEqual(257, many.count())
+    checks.assertEqual(1280, many.peekFirst(-1))
+    checks.assertEqual(1024, many.peekLast(-1))
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("disabled capacity and empty fallbacks", disabledCases)
+    suite.add("store the vacant value in a single slot", singletonCases)
+    suite.add("preserve snapshots through edits at both ends", snapshotCases)
+    suite.add("retain nested elements after removal", nestedCases)
+    suite.add("combine front insertion with block operations", blockCases)
+    suite.add("preserve order across repeated wraps", wraparoundCases)
+    let report = suite.run()
+    for index in report.failureCount() {
+        Console.printline(report.failureAt(index))
+    }
+    if !report.isSuccessful() || report.testCount() != 6 { return 1 }
+    return 42
+}

@@ -9,6 +9,6 @@ class InvalidPointer<T> {
 }
 
 impl Pointer for InvalidPointer<T> {}
-impl Readable for InvalidPointer<T> {}
+impl Readable<T> for InvalidPointer<T> {}
 
 func main(): int { return 42 }

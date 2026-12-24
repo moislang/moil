@@ -25,7 +25,7 @@ class JsonReader {
             if input[i] == 13 || (input[i] == 10 && (i == 0 || input[i - 1] != 13)) { line = line + 1 }
             i = i + 1
         }
-        return Failure<void, JsonError>(JsonError(offset, line, reason))
+        return Failure<JsonError>(JsonError(offset, line, reason))
     }
 
     public method parse(input: int[]): Result<JsonToken[], JsonError> {
@@ -47,7 +47,7 @@ class JsonReader {
             if expectValue == false || allowEmpty {
                 if closing == -1 {
                     if scanner.peek() != -1 { return failure(input, start, "trailing input") }
-                    return Success<JsonToken[], void>(tokens)
+                    return Success<JsonToken[]>(tokens)
                 }
                 if scanner.take(closing) {
                     closers.pop()

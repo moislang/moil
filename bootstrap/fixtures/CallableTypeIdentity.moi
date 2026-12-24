@@ -1,0 +1,19 @@
+package mois.compiler.app
+
+import mois.compiler.core
+import mois.compiler.core.callableSignatureIndex
+import mois.compiler.core.callableTypeCode
+import mois.compiler.core.isCallableTypeCode
+
+func main(): int {
+    // Keep the established type encoding stable for existing compiler stages.
+    let first = callableTypeCode(0)
+    if first != 7000000 || isCallableTypeCode(first) == false { return 1 }
+    if callableSignatureIndex(first) != 0 { return 2 }
+    if isCallableTypeCode(first - 1) || callableSignatureIndex(first - 1) != -1 { return 3 }
+    if isCallableTypeCode(-1) || callableSignatureIndex(0) != -1 { return 4 }
+    if callableTypeCode(-1) != 0 { return 5 }
+    let next = callableTypeCode(17)
+    if next != first + 17 || callableSignatureIndex(next) != 17 { return 6 }
+    return 42
+}

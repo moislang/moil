@@ -1,0 +1,93 @@
+package example
+import moilang.library.collections.array.Array
+import moilang.library.collections.iteration.Iterable
+import moilang.library.collections.iteration.Iterator
+import moilang.library.collections.iteration.ArrayIterator
+import moilang.library.io.Console
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+
+class User {
+    public var id: int
+    public var name: string
+}
+
+class Users : Iterable<User> {
+    public var traversals: int = 0
+    public constructor() {}
+    public method iterator(): Iterator<User> {
+        traversals = traversals + 1
+        return ArrayIterator<User>([User(1, "skip"), User(42, "Yuri"), User(9, "stop"), User(8, "late")])
+    }
+}
+
+func find(source: Iterable<User>): int {
+    var value = 0
+    for user: User in source {
+        if user.name == "skip" { continue }
+        if user.name == "stop" { break }
+        value = value + user.id
+    }
+    return value
+}
+
+func once(counter: int[]): Users {
+    counter.push(1)
+    return Users()
+}
+
+func traversalCases(checks: Assertions): void {
+    let users = Users()
+    checks.assertEqual(42, find(users))
+    checks.assertEqual(1, users.traversals)
+}
+
+func emptyCases(checks: Assertions): void {
+    let values = Array<int>()
+    var visits = 0
+    for absent: int in [] { visits = visits + 1 }
+    checks.assertEqual(0, visits)
+    for ignored in values { visits = visits + 1 }
+    checks.assertEqual(0, visits)
+}
+
+func snapshotCases(checks: Assertions): void {
+    let values = Array<int>()
+    values.append(3)
+    values.append(4)
+    var sum = 0
+    for n in values {
+        values.append(n)
+        for i in 2 { sum = sum + n }
+    }
+    checks.assertEqual(14, sum)
+    checks.assertEqual(4, values.count())
+    let calls: int[] = []
+    for user in once(calls) { sum = sum + user.id }
+    checks.assertEqual(1, calls.len())
+    checks.assertEqual(74, sum)
+}
+
+func shadowingCases(checks: Assertions): void {
+    let rows = [User(42, "one")]
+    var visits = 0
+    for rows in rows {
+        checks.assertEqual(42, rows.id)
+        visits = visits + 1
+    }
+    checks.assertEqual(1, visits)
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("honor continue and break on an Iterable", traversalCases)
+    suite.add("skip empty literal and collection loops", emptyCases)
+    suite.add("iterate snapshots and evaluate each source once", snapshotCases)
+    suite.add("bind the loop variable after evaluating its source", shadowingCases)
+    let report = suite.run()
+    for index in report.failureCount() {
+        Console.printline(report.failureAt(index))
+    }
+    if !report.isSuccessful() || report.testCount() != 4 { return 1 }
+    return 42
+}

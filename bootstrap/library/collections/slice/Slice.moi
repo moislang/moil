@@ -1,0 +1,34 @@
+package moilang.library.collections.slice
+import moilang.library.collections.iteration.ArrayIterator
+import moilang.library.collections.iteration.Iterable
+import moilang.library.collections.iteration.Iterator
+
+/// Read-only shallow snapshot of [first, end). The end is clipped to the
+/// source length. A negative first or reversed bounds produce an empty slice.
+class Slice<T> : Iterable<T> {
+    private var items: T[]
+
+    public constructor(values: T[], first: int, end: int) {
+        items = Slice.copy(values, first, end)
+    }
+
+    public static method copy<E>(values: E[], first: int, end: int): E[] {
+        var result: E[] = []
+        var i = first
+        while i >= 0 && i < end && i < values.len() {
+            result.push(values[i])
+            i = i + 1
+        }
+        return result
+    }
+
+    public method count(): int { return items.len() }
+    public method isEmpty(): bool { return items.len() == 0 }
+
+    public method at(index: int, missing: T): T {
+        if index < 0 || index >= items.len() { return missing }
+        return items[index]
+    }
+
+    public method iterator(): Iterator<T> { return ArrayIterator<T>(items) }
+}

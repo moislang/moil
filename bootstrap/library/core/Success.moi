@@ -1,7 +1,8 @@
 package moilang.library.core
 import moilang.library.core.Result
 
-class Success<T, Absent> : Result<T, void> {
+/// Success() carries no payload and infers Success<void>.
+class Success<T> : Result<T, void> {
     private var value: T
     public constructor(payload: T) { value = payload }
     public method isSuccess(): bool { return true }

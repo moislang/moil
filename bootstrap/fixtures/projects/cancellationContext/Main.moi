@@ -1,0 +1,74 @@
+package example
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+import moilang.library.io.Console
+import moilang.library.core.Error
+import moilang.library.concurrency.context.CancellationSource
+import moilang.library.concurrency.context.CancellationToken
+import moilang.library.concurrency.context.Context
+import moilang.library.concurrency.context.ContextError
+import moilang.library.concurrency.context.Deadline
+import moilang.library.embedded.simulation.ManualClock
+
+func cancelCases(checks: Assertions): void {
+    let clock = ManualClock()
+    clock.advanceTo(100)
+    let source = CancellationSource()
+    let token: CancellationToken = source.token()
+    let deadline = Deadline(clock, 5)
+    let parent = Context(token, deadline)
+    let child = Context(parent, Deadline(clock, 2))
+    checks.assertTrue(Deadline(clock, 0).isExpired())
+    checks.assertTrue(Deadline(clock, -1).isExpired())
+    checks.assertTrue(parent.check().isSuccess())
+    checks.assertFalse(child.isCancelled())
+    checks.assertFalse(token.isCancelled())
+    checks.assertEqual(5, deadline.remainingMilliseconds())
+    checks.assertFalse(clock.advanceTo(99))
+    clock.advanceTo(102)
+    checks.assertFailureCode(2, child.check())
+    checks.assertFalse(parent.isCancelled())
+    checks.assertEqual(3, deadline.remainingMilliseconds())
+    checks.assertTrue(source.cancel())
+    checks.assertFalse(source.cancel())
+    checks.assertTrue(token.isCancelled())
+    checks.assertTrue(source.token().isCancelled())
+    checks.assertFailureCode(1, parent.check())
+    checks.assertFailureCode(1, child.check())
+    clock.advanceTo(2147483647)
+    checks.assertFailureWhere(parent.check(), e -> e.code() == 1 && e.message() == "operation cancelled")
+}
+
+func deadlineCases(checks: Assertions): void {
+    let clock = ManualClock()
+    clock.advanceTo(100)
+    let deadline = Deadline(clock, 5)
+    let other = CancellationSource()
+    let independent = Context(other.token(), deadline)
+    let inherited = Context(independent, Deadline(clock, 100))
+    clock.advanceTo(104)
+    checks.assertFalse(independent.isCancelled())
+    checks.assertFalse(inherited.isCancelled())
+    clock.advanceTo(105)
+    checks.assertFailureCode(2, independent.check())
+    checks.assertFailureCode(1, inherited.check())
+    checks.assertFalse(other.isCancelled())
+    checks.assertEqual(0, deadline.remainingMilliseconds())
+    clock.advanceTo(2147483647)
+    checks.assertEqual(42, Deadline(clock, 42).remainingMilliseconds())
+    checks.assertTrue(deadline.isExpired())
+    checks.assertFailureWhere(independent.check(), e -> e.code() == 2 && e.message() == "deadline exceeded")
+    let legacy: Error = ContextError(99)
+    checks.assertEqual(99, legacy.code())
+    checks.assertEqual("unknown context error", legacy.message())
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("explicit cancellation takes precedence over expiration", cancelCases)
+    suite.add("deadline cancels descendants independently of the source", deadlineCases)
+    let report = suite.run()
+    for index in report.failureCount() { Console.printline(report.failureAt(index)) }
+    if !report.isSuccessful() || report.testCount() != 2 { return 1 }
+    return 42
+}

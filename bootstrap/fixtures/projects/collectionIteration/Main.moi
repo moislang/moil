@@ -1,0 +1,123 @@
+package example
+import moilang.library.collections.array.Array
+import moilang.library.collections.iteration.Iterable
+import moilang.library.collections.iteration.Iterator
+import moilang.library.collections.range.Range
+import moilang.library.collections.range.Progression
+import moilang.library.collections.slice.Slice
+import moilang.library.flow.Flow
+import moilang.library.io.Console
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+
+struct Rank { var level: int }
+class Row { public var id: int }
+
+class Step : Progression<int> {
+    private var amount: int
+    public constructor(delta: int) { amount = delta }
+    public method before(left: int, right: int): bool {
+        if amount < 0 { return left > right }
+        return left < right
+    }
+    public method step(value: int): int { return value + amount }
+}
+
+func total(source: Iterable<int>): int {
+    let it = source.iterator()
+    var value = 0
+    while it.advance() { value = value + it.value() }
+    return value
+}
+
+func arrayCases(checks: Assertions): void {
+    let items = Array<int>()
+    checks.assertFalse(items.iterator().advance())
+    checks.assertEqual(0, total(items))
+    items.append(5)
+    items.append(37)
+    checks.assertEqual(42, total(items))
+    let it = items.iterator()
+    let independent = items.iterator()
+    let section = items.section(1, 20)
+    let copy = items.slice(0, 2)
+    items.put(0, 4)
+    items.remove(1, -1)
+    if checks.assertTrue(it.advance()) { checks.assertEqual(5, it.value()) }
+    if checks.assertTrue(it.advance()) { checks.assertEqual(37, it.value()) }
+    checks.assertFalse(it.advance())
+    checks.assertFalse(it.advance())
+    if checks.assertTrue(independent.advance()) { checks.assertEqual(5, independent.value()) }
+    checks.assertEqual(1, section.count())
+    checks.assertEqual(37, total(section))
+    checks.assertEqual(-1, section.at(1, -1))
+    checks.assertEqual(-1, section.at(-1, -1))
+    checks.assertEqual(37, section.at(0, -1))
+    if checks.assertEqual(2, copy.len()) { checks.assertEqual(5, copy[0]) }
+    checks.assertTrue(items.section(-1, 1).isEmpty())
+    checks.assertEqual(0, items.slice(1, 0).len())
+    checks.assertEqual(4, total(items))
+}
+
+func mutableCases(checks: Assertions): void {
+    let items = Array<int>()
+    items.append(4)
+    let edit = items.mutableIterator()
+    checks.assertFalse(edit.replace(0))
+    if !checks.assertTrue(edit.advance()) { return }
+    checks.assertTrue(edit.replace(5))
+    checks.assertEqual(5, edit.value())
+    checks.assertFalse(edit.advance())
+    checks.assertFalse(edit.replace(0))
+    checks.assertEqual(5, items.at(0, 0))
+    let invalidated = items.mutableIterator()
+    items.append(37)
+    checks.assertFalse(invalidated.advance())
+    checks.assertFalse(invalidated.replace(0))
+    checks.assertEqual(42, total(items))
+}
+
+func rangeCases(checks: Assertions): void {
+    let ascending = Range<int>(1, 5, Step(1))
+    let descending = Range<int>(6, 0, Step(-2))
+    checks.assertEqual(10, total(ascending))
+    checks.assertEqual(10, total(ascending))
+    checks.assertEqual(12, total(descending))
+    checks.assertEqual(0, total(Range<int>(1, 1, Step(1))))
+    let stalled = Range<int>(7, 9, Step(0)).iterator()
+    if checks.assertTrue(stalled.advance()) { checks.assertEqual(7, stalled.value()) }
+    checks.assertFalse(stalled.advance())
+    checks.assertFalse(stalled.advance())
+    let seq: Iterable<int> = ascending
+    let pipeline: Flow<int> = Flow.fromIterable(seq)
+    checks.assertEqual(10, pipeline.sum())
+    let cursor: Iterator<int> = pipeline.cursor()
+    if checks.assertTrue(cursor.advance()) { checks.assertEqual(1, cursor.value()) }
+}
+
+func nestedCases(checks: Assertions): void {
+    let ranks = Slice<Rank>([Rank(3), Rank(4)], 1, 2).iterator()
+    if checks.assertTrue(ranks.advance()) { checks.assertEqual(4, ranks.value().level) }
+    let rows = Array<Row>()
+    rows.append(Row(21))
+    let nested = Array<Array<Row>>()
+    nested.append(rows)
+    let families = nested.iterator()
+    if !checks.assertTrue(families.advance()) { return }
+    let group = families.value().iterator()
+    if checks.assertTrue(group.advance()) { checks.assertEqual(21, group.value().id) }
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("preserve independent snapshots across edits", arrayCases)
+    suite.add("allow replacements only on a valid current element", mutableCases)
+    suite.add("restart ranges and terminate stalled steps", rangeCases)
+    suite.add("retain struct and nested element types", nestedCases)
+    let report = suite.run()
+    for index in report.failureCount() {
+        Console.printline(report.failureAt(index))
+    }
+    if !report.isSuccessful() || report.testCount() != 4 { return 1 }
+    return 42
+}

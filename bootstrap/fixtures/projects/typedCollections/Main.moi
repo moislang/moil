@@ -11,6 +11,8 @@ import moilang.library.collections.set.HashSet
 import moilang.library.collections.stack.Stack
 import moilang.library.collections.tree.Tree
 import moilang.library.flow.Flow
+import moilang.library.io.Console
+import moilang.library.testing.TestRunner
 import moilang.library.testing.assertions.Assertions
 
 struct Rank {
@@ -24,88 +26,179 @@ class Record {
 
 func earlier(left: Rank, right: Rank): bool { return left.level < right.level }
 
-func main(): int {
+func sortedRanks(checks: Assertions): void {
     let first = Rank(1, "first")
     let peer = Rank(1, "peer")
     let last = Rank(2, "last")
     let input = [last, first, peer]
     let sorter = Sorting<Rank>(earlier)
     let binary = BinarySearch<Rank>(earlier)
-    let linear = LinearSearch<string>()
     let sorted = sorter.sorted(input)
-    if sorter.isSorted(input) || sorter.isSorted(sorted) == false { return 1 }
-    if sorted[0].label != "first" || sorted[1].label != "peer" { return 2 }
-    if binary.indexOf(sorted, peer) != 0 || binary.upperBound(sorted, first) != 2 { return 3 }
-    if binary.contains(sorted, Rank(3, "absent")) || binary.lowerBound([], first) != 0 { return 4 }
-    let words = ["one", "two", "one"]
-    if linear.indexOf(words, "one") != 0 || linear.lastIndexOf(words, "one") != 2 { return 5 }
-    if linear.occurrences(words, "one") != 2 || linear.indexOf([], "absent") != -1 { return 6 }
+    checks.assertFalse(sorter.isSorted(input))
+    checks.assertTrue(sorter.isSorted(sorted))
+    if checks.assertEqual(3, sorted.len()) {
+        checks.assertEqual("first", sorted[0].label)
+        checks.assertEqual("peer", sorted[1].label)
+    }
+    checks.assertEqual(0, binary.indexOf(sorted, peer))
+    checks.assertEqual(2, binary.upperBound(sorted, first))
+    checks.assertFalse(binary.contains(sorted, Rank(3, "absent")))
+    checks.assertEqual(0, binary.lowerBound([], first))
     let ranks = LinearSearch<Rank>()
-    if ranks.indexOfMinimum(input, earlier) != 1 || ranks.indexOfMinimum([], earlier) != -1 { return 7 }
+    checks.assertEqual(1, ranks.indexOfMinimum(input, earlier))
+    checks.assertEqual(-1, ranks.indexOfMinimum([], earlier))
+}
 
+func wordSearch(checks: Assertions): void {
+    let linear = LinearSearch<string>()
+    let words = ["one", "two", "one"]
+    checks.assertEqual(0, linear.indexOf(words, "one"))
+    checks.assertEqual(2, linear.lastIndexOf(words, "one"))
+    checks.assertEqual(2, linear.occurrences(words, "one"))
+    checks.assertEqual(-1, linear.indexOf([], "absent"))
+}
+
+func rankTree(checks: Assertions): void {
+    let first = Rank(1, "first")
+    let peer = Rank(1, "peer")
+    let last = Rank(2, "last")
     let tree = Tree<Rank, string>(earlier)
-    if tree.contains(first) || tree.minimumKey(last).level != 2 { return 8 }
+    checks.assertFalse(tree.contains(first))
+    checks.assertEqual(2, tree.minimumKey(last).level)
     tree.put(last, "B")
     tree.put(first, "A")
-    if tree.put(peer, "new") || tree.get(first, "") != "new" || tree.count() != 2 { return 9 }
-    if tree.minimumKey(last).label != "first" || tree.maximumKey(first).label != "last" { return 10 }
+    checks.assertFalse(tree.put(peer, "new"))
+    checks.assertEqual("new", tree.get(first, ""))
+    checks.assertEqual(2, tree.count())
+    checks.assertEqual("first", tree.minimumKey(last).label)
+    checks.assertEqual("last", tree.maximumKey(first).label)
     let keys: Flow<Rank> = Flow.fromTreeKeys(tree)
-    if keys.firstOr(last).label != "first" || tree.flow().count() != 2 { return 11 }
+    checks.assertEqual("first", keys.firstOr(last).label)
+    checks.assertEqual(2, tree.flow().count())
+    checks.assertEqual(2, tree.height())
+}
 
+func reverseTree(checks: Assertions): void {
+    let first = Rank(1, "first")
+    let last = Rank(2, "last")
+    let reverse = Tree<Rank, bool>((a: Rank, b: Rank) -> a.level > b.level)
+    checks.assertEqual(0, reverse.height())
+    reverse.put(first, true)
+    reverse.put(last, false)
+    checks.assertEqual(2, reverse.minimumKey(first).level)
+    let keys = reverse.orderedKeys()
+    if checks.assertEqual(2, keys.len()) { checks.assertEqual(1, keys[1].level) }
+}
+
+func heapRecords(checks: Assertions): void {
     let heap = MinHeap<Rank, Record>(earlier)
     let absent = Record("empty")
-    if heap.removeMinimum(absent).text != "empty" { return 12 }
-    heap.insert(last, Record("later"))
-    heap.insert(first, Record("now"))
+    checks.assertEqual("empty", heap.removeMinimum(absent).text)
+    heap.insert(Rank(2, "last"), Record("later"))
+    heap.insert(Rank(1, "first"), Record("now"))
     let records: Flow<Record> = Flow.fromHeap(heap)
-    if records.firstOr(absent).text != "now" || heap.count() != 2 { return 13 }
-    if heap.peekMinimum(absent).text != "now" || heap.removeMinimum(absent).text != "now" { return 14 }
-    if heap.removeMinimum(absent).text != "later" || heap.isEmpty() == false { return 15 }
+    checks.assertEqual("now", records.firstOr(absent).text)
+    checks.assertEqual(2, heap.count())
+    checks.assertEqual("now", heap.peekMinimum(absent).text)
+    checks.assertEqual("now", heap.removeMinimum(absent).text)
+    checks.assertEqual("later", heap.removeMinimum(absent).text)
+    checks.assertTrue(heap.isEmpty())
+}
 
+func heapTies(checks: Assertions): void {
+    let tied = MinHeap<Rank, int>(earlier)
+    tied.insert(Rank(2, "last"), 9)
+    tied.insert(Rank(1, "first"), 3)
+    tied.insert(Rank(1, "peer"), 4)
+    let snapshot = tied.snapshot()
+    if !checks.assertEqual(3, snapshot.len()) { return }
+    checks.assertEqual(7, snapshot[0] + snapshot[1])
+    checks.assertEqual(9, snapshot[2])
+    checks.assertEqual(3, tied.count())
+    checks.assertEqual(snapshot[0], tied.removeMinimum(0))
+    checks.assertEqual(snapshot[1], tied.removeMinimum(0))
+    checks.assertEqual(9, tied.removeMinimum(0))
+    checks.assertEqual(-1, tied.removeMinimum(-1))
+}
+
+func nestedRecords(checks: Assertions): void {
+    let absent = Record("empty")
     let values = Array<Record>()
     values.append(Record("a"))
     values.append(Record("b"))
-    if values.swap(0, 2) || values.swap(0, 1) == false { return 16 }
+    checks.assertFalse(values.swap(0, 2))
+    checks.assertTrue(values.swap(0, 1))
     let copy = values.snapshot()
-    if values.removeLast(absent).text != "a" || copy[0].text != "b" || copy.len() != 2 { return 17 }
+    checks.assertEqual("a", values.removeLast(absent).text)
+    if checks.assertEqual(2, copy.len()) { checks.assertEqual("b", copy[0].text) }
     let queue = Queue<Array<Record>>()
     queue.enqueue(values)
-    if queue.peek(values).count() != 1 || queue.count() != 1 { return 18 }
+    checks.assertEqual(1, queue.peek(values).count())
+    checks.assertEqual(1, queue.count())
     let stack = Stack<Array<Record>>()
     stack.push(queue.dequeue(values))
-    if stack.pop(values).at(0, absent).text != "b" || queue.isEmpty() == false { return 19 }
+    checks.assertEqual("b", stack.pop(values).at(0, absent).text)
+    checks.assertTrue(queue.isEmpty())
+    let cell = Cell<Record>(absent)
+    cell.assign(Record("assigned"))
+    checks.assertEqual("assigned", cell.read().text)
+}
 
+func collisions(checks: Assertions): void {
     let map = HashMap<string, Record>((key: string) -> -1)
     map.put("a", Record("one"))
     map.put("b", Record("two"))
-    if map.remove("a") == false || map.get("b", absent).text != "two" { return 20 }
+    checks.assertTrue(map.remove("a"))
+    checks.assertEqual("two", map.get("b", Record("empty")).text)
     let set = HashSet<Rank>((rank: Rank) -> rank.level)
-    if set.add(first) == false || set.add(first) || set.add(peer) == false { return 21 }
+    let first = Rank(1, "first")
+    let peer = Rank(1, "peer")
+    checks.assertTrue(set.add(first))
+    checks.assertFalse(set.add(first))
+    checks.assertTrue(set.add(peer))
+}
 
+func rankCursor(checks: Assertions): void {
+    let input = [Rank(2, "last"), Rank(1, "first"), Rank(1, "peer")]
     let cursor = Flow.from(input).sorted(earlier).cursor()
-    if cursor.advance() == false || cursor.value().label != "first" { return 22 }
-    if cursor.advance() == false || cursor.value().label != "peer" { return 23 }
-    if cursor.advance() == false || cursor.value().label != "last" || cursor.advance() { return 24 }
-    let checks = Assertions(0, 0)
-    checks.assertEqual("one", words[0])
-    checks.assertNotEqual(first, peer)
-    checks.assertEqual(true, queue.isEmpty())
-    if checks.passedCount() != 3 || checks.isSuccessful() == false { return 25 }
-    let cell = Cell<Record>(absent)
-    cell.assign(Record("assigned"))
-    if cell.read().text != "assigned" || tree.height() != 2 { return 26 }
-    let reverse = Tree<Rank, bool>((a: Rank, b: Rank) -> a.level > b.level)
-    if reverse.height() != 0 { return 27 }
-    reverse.put(first, true)
-    reverse.put(last, false)
-    if reverse.minimumKey(first).level != 2 || reverse.orderedKeys()[1].level != 1 { return 28 }
-    let tied = MinHeap<Rank, int>(earlier)
-    tied.insert(last, 9)
-    tied.insert(first, 3)
-    tied.insert(peer, 4)
-    let snapshot = tied.snapshot()
-    if snapshot[0] + snapshot[1] != 7 || snapshot[2] != 9 || tied.count() != 3 { return 29 }
-    if tied.removeMinimum(0) != snapshot[0] || tied.removeMinimum(0) != snapshot[1] { return 30 }
-    if tied.removeMinimum(0) != 9 || tied.removeMinimum(-1) != -1 { return 31 }
+    if !checks.assertTrue(cursor.advance()) { return }
+    checks.assertEqual("first", cursor.value().label)
+    if !checks.assertTrue(cursor.advance()) { return }
+    checks.assertEqual("peer", cursor.value().label)
+    if !checks.assertTrue(cursor.advance()) { return }
+    checks.assertEqual("last", cursor.value().label)
+    checks.assertFalse(cursor.advance())
+}
+
+func typedAssertions(checks: Assertions): void {
+    let words = ["one", "two", "one"]
+    let queue = Queue<Array<Record>>()
+    queue.enqueue(Array<Record>())
+    queue.dequeue(Array<Record>())
+    let isolated = Assertions(0, 0)
+    isolated.assertEqual("one", words[0])
+    isolated.assertNotEqual(Rank(1, "first"), Rank(1, "peer"))
+    isolated.assertEqual(true, queue.isEmpty())
+    checks.assertEqual(3, isolated.passedCount())
+    checks.assertTrue(isolated.isSuccessful())
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("sort and search equivalent struct keys", sortedRanks)
+    suite.add("find repeated string values", wordSearch)
+    suite.add("update equivalent keys and preserve tree structure", rankTree)
+    suite.add("use a descending order for struct keys", reverseTree)
+    suite.add("inspect typed heap values through Flow", heapRecords)
+    suite.add("match tied removals to the heap snapshot", heapTies)
+    suite.add("retain records across snapshots and nested containers", nestedRecords)
+    suite.add("keep distinct values with identical hashes", collisions)
+    suite.add("traverse stable sorted ranks through a cursor", rankCursor)
+    suite.add("count typed comparisons independently", typedAssertions)
+    let report = suite.run()
+    for index in report.failureCount() {
+        Console.printline(report.failureAt(index))
+    }
+    if !report.isSuccessful() || report.testCount() != 10 { return 1 }
     return 42
 }

@@ -1,4 +1,5 @@
 package moilang.library.net.http
+import moilang.library.net.http.ReadinessQueue
 import moilang.library.serialization.json.Json
 import moilang.library.binary.ByteBuffer
 import moilang.library.memory.contract.LocalOnly
@@ -6,7 +7,7 @@ import moilang.library.memory.contract.Releasable
 
 /// One owner per listener, connection or readiness queue. Operations return
 /// negative errno on failure. Retry -11 only when the socket is ready again.
-class HttpSockets {
+class HttpSockets : ReadinessQueue<HttpSockets> {
     // Keep the first seven fields in sync with the runtime Sockets ABI.
     private var operation: int
     private var descriptor: int

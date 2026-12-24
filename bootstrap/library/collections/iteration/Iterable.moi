@@ -1,0 +1,7 @@
+package moilang.library.collections.iteration
+import moilang.library.collections.iteration.Iterator
+
+/// Each call starts an independent traversal before the first element.
+interface Iterable<T> {
+    method iterator(): Iterator<T>;
+}

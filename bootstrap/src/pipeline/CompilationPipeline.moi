@@ -18,6 +18,7 @@ import mois.compiler.codegen.emitUnit
 import mois.compiler.codegen.pushU32
 import mois.compiler.codegen.scopeWriteFnName
 import mois.compiler.core.callableSignature
+import mois.compiler.core.callableSignatureIndex
 import mois.compiler.core.fail
 import mois.compiler.core.instanceFunctionIndex
 import mois.compiler.core.signatureParameters
@@ -67,11 +68,12 @@ func writeImage(src: int[], bg: CompilerState, cx: CompilerContext, image: int[]
         var fn = i
         let closure = i - bg.fn_ns.len() - bg.irInstances.len()
         if closure >= 0 {
-            let name = textBytes(closureName(closure) + "." + callableMethod(bg.signatures[callableSignature(bg.closures[closure]) - 7000000]))
+            let signature = callableSignatureIndex(callableSignature(bg.closures[closure]))
+            let name = textBytes(closureName(closure) + "." + callableMethod(bg.signatures[signature]))
             pushU32(image, name.len())
             var j = 0
             while j < name.len() { image.push(name[j]); j = j + 1 }
-            pushU32(image, signatureParameters(bg.signatures[callableSignature(bg.closures[closure]) - 7000000]).len() + 1)
+            pushU32(image, signatureParameters(bg.signatures[signature]).len() + 1)
         } else if i < bg.fn_ns.len() { scopeWriteFnName(src, bg, image, i, cx.user_end) }
         else {
             fn = instanceFunctionIndex(bg.irInstances[i - bg.fn_ns.len()])
@@ -217,7 +219,7 @@ func compileMeasured(src: int[], image: int[], userEnd: int, failure: int[], ana
         poolBuckets: [], poolLinks: [], pool_b: [], pool_s: [], pool_n: [],
         allc: [],
         fn_own: [], fn_async: [], fn_pulsar: [], fn_static: [], constructors: [],
-        fn_return_ty: [], errorEffectFunction: [], errorEffectType: [], errorCallFrom: [], errorCallTo: [], st_kind: [], st_tp_count: [], typeApplications: [], ti_base: [], ti_arg_start: [], ti_arg_count: [], ti_arg: [], impl_owner: [], inlineContract: [], contractTypes: [], impl_ns: [], impl_nl: [], fd_init: [], privateFields: [], privateMethods: [],
+        fn_return_ty: [], errorEffectFunction: [], errorEffectType: [], errorCallFrom: [], errorCallTo: [], st_kind: [], st_tp_count: [], callExpectations: [], typeApplications: [], ti_base: [], ti_arg_start: [], ti_arg_count: [], ti_arg: [], impl_owner: [], inlineContract: [], contractTypes: [], impl_ns: [], impl_nl: [], fd_init: [], privateFields: [], privateMethods: [],
         emittedCfg: 0, emittedRestricted: 0, emittedStack: 0, legacyDispatch: legacy, emittedDirect: 0, firstDirectStart: -1,
         processorRanges: [], macroBindings: [], macroDefinitions: [], macroEnds: [], macroTargets: [], annotationTokens: [], annotationStarts: [], annotationLengths: [],
         reflectedField: -1, hasFieldLoops: false, reflectedBinding: -1, reflectedType: 0,

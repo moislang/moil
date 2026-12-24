@@ -34,9 +34,11 @@ LIBRARY_ROOT := bootstrap/library
 # Keep the predecessor source subset separate from self-hosted contracts.
 # The latter use interface clauses, closures and constructors unsupported by the seed.
 SEED_LIBRARY_FILES = find $(LIBRARY_ROOT) -type f -name '*.moi' \
-    \( -path '$(LIBRARY_ROOT)/math/*' \
+    \( \( -path '$(LIBRARY_ROOT)/math/*' ! -path '$(LIBRARY_ROOT)/math/*/*' \) \
     -o -path '$(LIBRARY_ROOT)/serialization/json/JsonWriter.moi' -o -path '$(LIBRARY_ROOT)/serialization/json/JsonFrame.moi' -o -path '$(LIBRARY_ROOT)/serialization/json/JsonString.moi' -o -path '$(LIBRARY_ROOT)/io/FileSystem.moi' \
-    -o -path '$(LIBRARY_ROOT)/text/*' -o -name HexDigit.moi \) -print
+    -o -path '$(LIBRARY_ROOT)/text/Regex.moi' -o -path '$(LIBRARY_ROOT)/text/Utf8.moi' \
+    -o -path '$(LIBRARY_ROOT)/text/utf8/Utf8Decoder.moi' -o -path '$(LIBRARY_ROOT)/text/format/DecimalDigits.moi' \
+    -o -name HexDigit.moi \) -print
 LIBRARY_FIXTURES := LibrarySearch LibrarySorting LibraryArray LibraryHeap LibraryTree LibraryMap
 ROOT_PROJECT := $(BUILD_DIR)/root-project
 RESULT_PROJECTS := applications jsonReader resultMatch
@@ -48,7 +50,7 @@ RESULT_PROJECTS := applications jsonReader resultMatch
 	bootstrap-native-linux-aarch64-emit bootstrap-native-linux-aarch64-run \
 	bootstrap-cli-linux-x86_64 bootstrap-cli-linux-aarch64 bootstrap-cli-linux-ci \
 	bootstrap-native-linux-aarch64 bootstrap-native-linux-aarch64-ci \
-	bootstrap-root-project bootstrap-toolchain-capabilities bootstrap-architecture \
+	bootstrap-root-project bootstrap-toolchain-capabilities bootstrap-architecture compiler-architecture compiler-magic-numbers \
 	bootstrap-check bootstrap-build bootstrap-self-host bootstrap-fixed-point \
 	bootstrap-seed-stage bootstrap-seed-fixed-point bootstrap-seed-refresh \
 	bootstrap-smoke bootstrap-diagnostics bootstrap-generics bootstrap-oop bootstrap-legacy-dispatch bootstrap-oop-native \
@@ -58,7 +60,7 @@ RESULT_PROJECTS := applications jsonReader resultMatch
 	bootstrap-analysis-type-at bootstrap-analysis-index bootstrap-decimal-scale \
 	bootstrap-decimal-divide-to-scale bootstrap-typed-cfg-unary-negation \
 	bootstrap-project-source-bindings bootstrap-self-imports bootstrap-self-project-closure \
-	bootstrap-image-check bootstrap-vm bootstrap-vm-self bootstrap-native \
+	bootstrap-image-check bootstrap-vm bootstrap-vm-image bootstrap-vm-self bootstrap-native \
 	bootstrap-native-self bootstrap-library bootstrap-library-root bootstrap-project \
 	bootstrap-project-listing bootstrap-regex bootstrap-meta bootstrap-concurrency \
 	bootstrap-pointers bootstrap-prerelease bootstrap-reproducible \
@@ -100,8 +102,13 @@ mpkg-sync:
 		for file in $(MPKG_MODULES); do cp "$$stage/$$file" "bootstrap/src/project/$$file"; done
 	@$(MAKE) mpkg-check
 
-bootstrap-architecture: mpkg-check
+bootstrap-architecture: compiler-architecture
+
+compiler-architecture: mpkg-check compiler-magic-numbers
 	python3 scripts/check-compiler-architecture.py
+
+compiler-magic-numbers:
+	python3 scripts/check-compiler-magic-numbers.py --self-test
 
 bootstrap-root-project:
 	rm -rf $(ROOT_PROJECT)
@@ -129,6 +136,9 @@ bootstrap-analysis-identity:
 	cp bootstrap/fixtures/AnalysisIdentityStable.moi $(BUILD_DIR)/identity/root-project/Main.moi
 	$(MOIL) build --project $(BUILD_DIR)/identity/root-project -o $(BUILD_DIR)/identity/analysis-identity-stable
 	@$(BUILD_DIR)/identity/analysis-identity-stable; test "$$?" -eq 42
+	sed -E -f bootstrap/seed/compat/imports.sed bootstrap/fixtures/CallableTypeIdentity.moi > $(BUILD_DIR)/identity/root-project/Main.moi
+	$(MOIL) build --project $(BUILD_DIR)/identity/root-project -o $(BUILD_DIR)/identity/callable-type-identity
+	@$(BUILD_DIR)/identity/callable-type-identity; test "$$?" -eq 42
 
 bootstrap-analysis-recovery:
 	$(MAKE) bootstrap-root-project BUILD_DIR=$(BUILD_DIR)/analysis-recovery
@@ -537,7 +547,10 @@ bootstrap-image-check: bootstrap-self-host
 # Diferencial: stdout e código de saída da VM Mois contra `moil run-mlbc`.
 # vmEquality e vmHostText têm saída esperada fixa porque o run-mlbc v0.3.0
 # compara strings por identidade e não repassa argumentos (ver evidence.md).
-bootstrap-vm: bootstrap-build bootstrap-regex
+bootstrap-vm-image: bootstrap-build
+	python3 scripts/test-vm-image.py $(COMPILER_BUNDLE)
+
+bootstrap-vm: bootstrap-vm-image bootstrap-regex
 	@for fixture in $(VM_DIFF_FIXTURES); do \
 		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
 		$(MOIL) run-mlbc $(BUILD_DIR)/$$fixture.mlbc > $(BUILD_DIR)/$$fixture.ref.txt; referenceExit=$$?; \
@@ -583,6 +596,7 @@ NATIVE_LINK = as -arch arm64 $(BUILD_DIR)/$$fixture.s -o $(BUILD_DIR)/$$fixture.
 	ld -arch arm64 -platform_version macos $(SDK_VERSION) $(SDK_VERSION) -syslibroot $(SDK_PATH) -lSystem -e _main $(BUILD_DIR)/$$fixture.o -o $(BUILD_DIR)/$$fixture.native
 
 bootstrap-generics: bootstrap-build
+	python3 scripts/test-generic-contracts.py $(COMPILER_BUNDLE)
 	@$(COMPILER_BUNDLE) run bootstrap/fixtures/projects/genericCollections/Main.moi; test "$$?" -eq 42 || exit 1
 	@if $(COMPILER_BUNDLE) run bootstrap/fixtures/projects/orphanImpl/Main.moi > $(BUILD_DIR)/orphanImpl.txt 2>&1; then echo "expected orphan impl rejection"; exit 1; fi
 	grep -F "error[MOISL4032]" $(BUILD_DIR)/orphanImpl.txt
@@ -1080,11 +1094,16 @@ LIBRARY_NATIVE ?= $(if $(filter Darwin-arm64,$(BOOTSTRAP_HOST)),--native)
 library-architecture:
 	python3 scripts/check-library-architecture.py --root "$(LIBRARY_ROOT)"
 
+.PHONY: library-errors
+library-errors:
+	sh scripts/test-library-contracts.sh "$(LIBRARY_CLI)" --library "$(LIBRARY_ROOT)" \
+		--case errorContracts --case libraryErrors --case streamErrors --case integerMath --case resultMatch $(LIBRARY_NATIVE)
+
 library-contracts:
-	python3 scripts/test-library-contracts.py "$(LIBRARY_CLI)" --library "$(LIBRARY_ROOT)" $(LIBRARY_NATIVE)
+	sh scripts/test-library-contracts.sh "$(LIBRARY_CLI)" --library "$(LIBRARY_ROOT)" $(LIBRARY_NATIVE)
 
 library-embedded-sim:
-	python3 scripts/test-library-contracts.py "$(LIBRARY_CLI)" --library "$(LIBRARY_ROOT)" --case telemetry $(LIBRARY_NATIVE)
+	sh scripts/test-library-contracts.sh "$(LIBRARY_CLI)" --library "$(LIBRARY_ROOT)" --case telemetry $(LIBRARY_NATIVE)
 
 library-all: library-architecture library-contracts
 	MOIL_LIBRARY_ROOT="$(abspath $(LIBRARY_ROOT))" MOIL_COLLECTIONS_ROOT="$(abspath $(LIBRARY_ROOT))/collections" MOIL_FLOW_ROOT="$(abspath $(LIBRARY_ROOT))/flow" \

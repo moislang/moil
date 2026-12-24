@@ -1,0 +1,121 @@
+package example
+import moilang.library.binary.ByteBuffer
+import moilang.library.encoding.base64.Base64
+import moilang.library.encoding.binary.ByteOrder
+import moilang.library.encoding.binary.IntegerCodec
+import moilang.library.io.Console
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+
+func base64Vectors(checks: Assertions): void {
+    let codec = Base64()
+    let empty = ByteBuffer([])
+    let inputs = ["", "f", "fo", "foo", "foob", "fooba", "foobar"]
+    let encoded = ["", "Zg==", "Zm8=", "Zm9v", "Zm9vYg==", "Zm9vYmE=", "Zm9vYmFy"]
+    var i = 0
+    while i < inputs.len() {
+        let original = ByteBuffer(textBytes(inputs[i]))
+        checks.assertEqual(encoded[i], codec.encode(original).valueOr("bad"))
+        let result = codec.decode(encoded[i])
+        checks.assertTrue(result.isSuccess())
+        let decoded = result.valueOr(empty)
+        checks.assertEqual(inputs[i], bytesText(decoded.values()))
+        i = i + 1
+    }
+    checks.assertEqual("+///", codec.encode(ByteBuffer([251, 255, 255])).valueOr(""))
+}
+
+func invalidBase64(checks: Assertions): void {
+    let codec = Base64()
+    checks.assertFalse(codec.encode(ByteBuffer([-1])).isSuccess())
+    let bad = ["=g==", "Z===", "Zg=A", "Zg==AA==", "Zm8=AAAA", "Zg=", "A_+/", "Zm 8", "Zm8-", "Zh==", "Zm9="]
+    let offsets = [0, 1, 2, 2, 3, 3, 1, 2, 3, 1, 2]
+    var i = 0
+    while i < bad.len() {
+        let expected = offsets[i]
+        checks.assertFailureWhere(codec.decode(bad[i]), e -> e.offset == expected)
+        i = i + 1
+    }
+}
+
+func octetRoundTrip(checks: Assertions): void {
+    let codec = Base64()
+    var octets: int[] = []
+    var i = 0
+    while i < 256 { octets.push(i); i = i + 1 }
+    let all = codec.encode(ByteBuffer(octets)).valueOr("")
+    let restored = codec.decode(all).valueOr(ByteBuffer([]))
+    i = 0
+    while i < 256 {
+        checks.assertEqual(i, restored.at(i))
+        i = i + 1
+    }
+}
+
+func byteOrderCases(checks: Assertions): void {
+    let big = IntegerCodec(ByteOrder.BigEndian)
+    let little = IntegerCodec(ByteOrder.LittleEndian)
+    let field = ByteBuffer([99, 1, 2, 3, 4, 88])
+    checks.assertEqual<int64>(16909060, big.decode(field, 1, 4, false).valueOr(0))
+    checks.assertEqual<int64>(67305985, little.decode(field, 1, 4, false).valueOr(0))
+    let high = big.encode(65535, 2, false).valueOr(ByteBuffer([]))
+    checks.assertEqual(255, high.at(0))
+    checks.assertEqual(255, high.at(1))
+    checks.assertEqual<int64>(-1, little.decode(high, 0, 2, true).valueOr(0))
+    let low = little.encode(-32768, 2, true).valueOr(ByteBuffer([]))
+    checks.assertEqual(0, low.at(0))
+    checks.assertEqual(128, low.at(1))
+    checks.assertEqual<int64>(-32768, little.decode(low, 0, 2, true).valueOr(0))
+}
+
+func invalidFields(checks: Assertions): void {
+    let big = IntegerCodec(ByteOrder.BigEndian)
+    let field = ByteBuffer([99, 1, 2, 3, 4, 88])
+    checks.assertFalse(big.encode(-129, 1, true).isSuccess())
+    checks.assertFalse(big.encode(128, 1, true).isSuccess())
+    checks.assertFalse(big.encode(-1, 1, false).isSuccess())
+    checks.assertFalse(big.encode(256, 1, false).isSuccess())
+    checks.assertFalse(big.encode(1, 0, true).isSuccess())
+    checks.assertFalse(big.encode(1, 9, true).isSuccess())
+    checks.assertFailureCode(1, big.decode(ByteBuffer([-1]), 0, 1, true))
+    checks.assertFalse(big.decode(field, -1, 2, true).isSuccess())
+    checks.assertFalse(big.decode(field, 4, 3, false).isSuccess())
+    checks.assertFalse(big.decode(field, 0, 0, false).isSuccess())
+    checks.assertFailureCode(6, big.decode(ByteBuffer([]), 0, 8, true))
+}
+
+func fullWidthCases(checks: Assertions): void {
+    let big = IntegerCodec(ByteOrder.BigEndian)
+    let little = IntegerCodec(ByteOrder.LittleEndian)
+    let minimum = ByteBuffer([128, 0, 0, 0, 0, 0, 0, 0])
+    checks.assertFalse(big.decode(minimum, 0, 8, false).isSuccess())
+    let value = big.decode(minimum, 0, 8, true).valueOr(0)
+    checks.assertTrue(value < 0)
+    let reversed = little.encode(value, 8, true).valueOr(ByteBuffer([]))
+    checks.assertEqual(128, reversed.at(7))
+    checks.assertEqual(0, reversed.at(0))
+    let maximum = ByteBuffer([127, 255, 255, 255, 255, 255, 255, 255])
+    let maxValue = big.decode(maximum, 0, 8, false).valueOr(0)
+    checks.assertTrue(maxValue > 0)
+    checks.assertFalse(big.encode(maxValue, 7, false).isSuccess())
+    let roundTrip = big.encode(maxValue, 8, true).valueOr(ByteBuffer([]))
+    checks.assertEqual(127, roundTrip.at(0))
+    checks.assertEqual(255, roundTrip.at(7))
+    checks.assertFalse(big.encode(value, 8, false).isSuccess())
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("encode and decode canonical Base64 vectors", base64Vectors)
+    suite.add("locate invalid Base64 symbols and padding", invalidBase64)
+    suite.add("round trip every octet through Base64", octetRoundTrip)
+    suite.add("respect byte order and signed fields", byteOrderCases)
+    suite.add("reject invalid field lengths and ranges", invalidFields)
+    suite.add("round trip signed 64 bit limits", fullWidthCases)
+    let report = suite.run()
+    for index in report.failureCount() {
+        Console.printline(report.failureAt(index))
+    }
+    if !report.isSuccessful() || report.testCount() != 6 { return 1 }
+    return 42
+}

@@ -11,7 +11,7 @@ class CsvRecord {
     public method decode(input: int[]): Result<string[], CsvError> {
         let utf8 = Utf8()
         let error = utf8.errorOffset(input)
-        if error >= 0 { return Failure<void, CsvError>(CsvError(1, error, "invalid UTF-8")) }
+        if error >= 0 { return Failure<CsvError>(CsvError(1, error, "invalid UTF-8")) }
         var fields: string[] = []
         var i = 0
         while i <= input.len() {
@@ -28,20 +28,20 @@ class CsvRecord {
                         i = i + 1
                     } else { closed = true }
                 }
-                if closed == false { return Failure<void, CsvError>(CsvError(2, i, "unterminated quoted field")) }
+                if closed == false { return Failure<CsvError>(CsvError(2, i, "unterminated quoted field")) }
             } else {
                 while i < input.len() && input[i] != 44 {
                     let byte = input[i]
-                    if byte == 34 || byte == 10 || byte == 13 { return Failure<void, CsvError>(CsvError(3, i, "unexpected byte in unquoted field")) }
+                    if byte == 34 || byte == 10 || byte == 13 { return Failure<CsvError>(CsvError(3, i, "unexpected byte in unquoted field")) }
                     field.push(byte)
                     i = i + 1
                 }
             }
-            if i < input.len() && input[i] != 44 { return Failure<void, CsvError>(CsvError(3, i, "expected field separator")) }
+            if i < input.len() && input[i] != 44 { return Failure<CsvError>(CsvError(3, i, "expected field separator")) }
             fields.push(bytesText(field))
             i = i + 1
         }
-        return Success<string[], void>(fields)
+        return Success<string[]>(fields)
     }
 
     /// Quote every field for deterministic output, including empty fields.

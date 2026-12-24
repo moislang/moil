@@ -1,9 +1,11 @@
 package mois.compiler.codegen
 import mois.compiler.core
+import mois.compiler.core.genericPhase
 import mois.compiler.frontend
 import mois.compiler.runtime
 import mois.compiler.core.analysisErrorType
 import mois.compiler.core.callResultType
+import mois.compiler.core.callableSignatureIndex
 import mois.compiler.core.callableType
 import mois.compiler.core.containsValue
 import mois.compiler.core.elementType
@@ -104,10 +106,11 @@ func captureAllowed(src: int[], bg: CompilerState, ty: int): bool {
 
 func emitCallable(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, def: CallableBody): void {
     let item = CallableBody(def.signature, def.body, def.named, def.names, def.first, def.end, emptyArray<int>(), emptyArray<int>(), emptyArray<int>(), 0)
+    let signature = callableSignatureIndex(item.signature)
     var p = 0
-    while p < signatureParameters(bg.signatures[item.signature - 7000000]).len() {
-        if signatureParameters(bg.signatures[item.signature - 7000000])[p] == 0 {
-            typeFail(src, cx, 47, bg.ts[item.names[p]])
+    while p < signatureParameters(bg.signatures[signature]).len() {
+        if signatureParameters(bg.signatures[signature])[p] == 0 {
+            typeFail(src, cx, genericPhase(GenericDiagnostic.CannotInfer), bg.ts[item.names[p]])
             return
         }
         p = p + 1
@@ -167,7 +170,7 @@ func emitCallable(src: int[], bg: CompilerState, cx: CompilerContext, code: Stac
 }
 
 func emitInvocation(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, slot: int, args: int, start: int): void {
-    let index = localTypeOf(bg, cx, slot) - 7000000
+    let index = callableSignatureIndex(localTypeOf(bg, cx, slot))
     let count = consCount(bg, args)
     if count != signatureParameters(bg.signatures[index]).len() {
         arityFail(src, cx, signatureParameters(bg.signatures[index]).len(), count, start)
@@ -198,15 +201,16 @@ func emitCallableBody(src: int[], bg: CompilerState, cx: CompilerContext, item: 
     cx.decl_owner = -1
     let code: StackPlan = newStackPlan()
     addLocalWith(bg, cx, 0, 0, 0, 0)
+    let signature = callableSignatureIndex(item.signature)
     var i = 0
-    while i < signatureParameters(bg.signatures[item.signature - 7000000]).len() {
+    while i < signatureParameters(bg.signatures[signature]).len() {
         if item.named >= 0 {
-            addLocalWith(bg, cx, 0, 0, signatureParameters(bg.signatures[item.signature - 7000000])[i], 0)
+            addLocalWith(bg, cx, 0, 0, signatureParameters(bg.signatures[signature])[i], 0)
             stackOp(code, 8)
             stackArg(code, i + 1)
         } else {
             let p = item.names[i]
-            addLocalWith(bg, cx, bg.ts[p], bg.tn[p], signatureParameters(bg.signatures[item.signature - 7000000])[i], 0)
+            addLocalWith(bg, cx, bg.ts[p], bg.tn[p], signatureParameters(bg.signatures[signature])[i], 0)
         }
         i = i + 1
     }
@@ -232,7 +236,7 @@ func emitCallableBody(src: int[], bg: CompilerState, cx: CompilerContext, item: 
         cx.firstBinding = cx.locals
         emitStmt(src, bg, cx, code, item.body)
         if cx.ret_ty == 0 { cx.ret_ty = -4 }
-        item.signature = callableType(bg, signatureParameters(bg.signatures[item.signature - 7000000]), cx.ret_ty)
+        item.signature = callableType(bg, signatureParameters(bg.signatures[signature]), cx.ret_ty)
     }
     stackOp(code, 5)
     stackOp(code, 35)

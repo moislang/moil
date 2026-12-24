@@ -1,0 +1,32 @@
+package moilang.library.hash.fnv
+import moilang.library.binary.ByteBuffer
+import moilang.library.hash.Checksum
+
+/// Non-cryptographic 32-bit FNV-1a. The product fits in a signed 64-bit slot.
+class Fnv1a32 : Checksum<int64> {
+    private var state: int64
+
+    public constructor() { state = basis() }
+
+    private method basis(): int64 {
+        // FNV offset basis 0x811C9DC5.
+        let high: int64 = 33052
+        return (high << 16) | 40389
+    }
+
+    public method reset(): void { state = basis() }
+    public method sum(): int64 { return state }
+
+    public method update(block: ByteBuffer): bool {
+        if block.isValid() == false { return false }
+        let one: int64 = 1
+        let mask = (one << 32) - 1
+        let size = block.count()
+        var index = 0
+        while index < size {
+            state = ((state ^ block.at(index)) * 16777619) & mask
+            index = index + 1
+        }
+        return true
+    }
+}

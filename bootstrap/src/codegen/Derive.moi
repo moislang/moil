@@ -70,7 +70,7 @@ func validateMapping(src: int[], bg: CompilerState, cx: CompilerContext, owner: 
     let source = derivedSource(src,bg,index)
     let at = bg.annotationStarts[index]
     if source < 0 || source == owner || bg.st_kind[source] > 1 || bg.st_kind[owner] > 1 ||
-       classConstructor(bg,owner) >= 0 || codecMethod(src,bg,owner,"from") >= 0 ||
+       classConstructor(bg,owner) >= 0 || methodNamed(src,bg,owner,"from") >= 0 ||
        bg.st_tp_count[owner] != bg.st_tp_count[source] || derivedParameters(src,bg,owner,index) == false {
         typeFail(src,cx,64,at)
         return

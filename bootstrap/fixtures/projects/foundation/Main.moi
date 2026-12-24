@@ -1,0 +1,88 @@
+package example
+import moilang.library.core.comparison.Comparable
+import moilang.library.core.comparison.Comparator
+import moilang.library.core.comparison.Equatable
+import moilang.library.core.comparison.Hashable
+import moilang.library.algorithms.ordering.Ordering
+import moilang.library.time.Instant
+import moilang.library.time.Clock
+import moilang.library.time.Duration
+import moilang.library.testing.TestRunner
+import moilang.library.testing.TestResult
+import moilang.library.testing.assertions.Assertions
+
+class Epoch : Clock {
+    public constructor() {}
+    public method now(): Instant { return Instant(0) }
+}
+
+class Key : Hashable {
+    public var id: int
+    public method hashCode(): int { return id }
+}
+
+func read(clock: Clock): Instant { return clock.now() }
+func hash(key: Hashable): int { return key.hashCode() }
+func byOrder(order: Comparator<int>): int { return order.compare(2, 3) }
+func equal(value: Equatable<Instant>, other: Instant): bool { return value.equals(other) }
+func shorter(value: Comparable<Duration>, other: Duration): bool { return value.compareTo(other) < 0 }
+
+func compare(checks: Assertions): void {
+    let ordering = Ordering<int>((a: int, b: int) -> a < b)
+    checks.assertEqual(-1, byOrder(ordering))
+    checks.assertEqual(0, ordering.compare(5, 5))
+    checks.assertEqual(1, ordering.compare(5, 1))
+    checks.assertEqual(42, hash(Key(42)))
+}
+
+func times(checks: Assertions): void {
+    let epoch = read(Epoch())
+    let zero = Duration(0)
+    let before = epoch.plus(Duration(-1500)).valueOr(epoch)
+    checks.assertTrue(equal(before, Instant(-1500)))
+    checks.assertTrue(shorter(Duration(-1), zero))
+    checks.assertTrue(before.compareTo(epoch) < 0)
+    checks.assertTrue(epoch.until(before).valueOr(zero).wholeSeconds() == -1)
+    checks.assertTrue(before.until(epoch).valueOr(zero).milliseconds() == 1500)
+    checks.assertTrue(Duration(40).plus(Duration(2)).valueOr(zero).equals(Duration(42)))
+    let one: int64 = 1
+    let maximum = (one << 62) - one + (one << 62)
+    let minimum = -maximum - 1
+    checks.assertFailureWhere(Instant(maximum).plus(Duration(1)), e -> e.message() == "millisecond overflow")
+    checks.assertFailureCode(1, Instant(minimum).plus(Duration(-1)))
+    checks.assertFailureCode(1, Instant(minimum).until(epoch))
+    checks.assertFailureCode(1, Duration(maximum).minus(Duration(-1)))
+    checks.assertTrue(Duration(minimum).minus(Duration(minimum)).valueOr(Duration(1)).equals(zero))
+}
+
+func failure(checks: Assertions): void {
+    checks.assertFalse(true)
+    checks.assertEqual(2, 3)
+}
+
+func main(): int {
+    let suite = TestRunner()
+    if suite.run().isSuccessful() || suite.add("", compare) { return 1 }
+    if !suite.add("compare", compare) || suite.add("compare", times) { return 2 }
+    if !suite.add("time", times) { return 3 }
+    let green = suite.run()
+    if !green.isSuccessful() || green.passedCount() != 15 { return 4 }
+    if !suite.add("failure", failure) { return 5 }
+    let result = suite.run()
+    if result.testCount() != 3 || result.failedCount() != 2 || result.failureCount() != 1 { return 6 }
+    if result.failureAt(0) != "failure" || result.failureAt(-1) != "" || result.failureAt(1) != "" { return 7 }
+    if suite.runMatching("absent").isSuccessful() { return 8 }
+    if !suite.runMatching("compare").isSuccessful() || !green.isSuccessful() { return 9 }
+    let summary = TestResult()
+    let counters = Assertions(0, 0)
+    counters.assertTrue(true)
+    if !summary.record("snapshot", counters) { return 10 }
+    counters.assertFalse(true)
+    if !summary.isSuccessful() || summary.failedCount() != 0 { return 11 }
+    if summary.record("too many", Assertions(2147483647, 1)) { return 12 }
+    if summary.isValid() || summary.isSuccessful() || summary.testCount() != 1 { return 13 }
+    if summary.passedCount() != 1 || summary.failureCount() != 0 || summary.failedCount() != 0 { return 14 }
+    let invalid = TestResult()
+    if invalid.record("negative", Assertions(-1, 0)) || invalid.isValid() { return 15 }
+    return 42
+}

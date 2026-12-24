@@ -1,0 +1,25 @@
+package moilang.library.concurrency.context
+import moilang.library.time.MonotonicClock
+
+/// A relative budget on one monotonic clock. Nonpositive budgets expire
+/// immediately. Computing elapsed time avoids adding a duration to an epoch.
+class Deadline {
+    private var clock: MonotonicClock
+    private var start: int
+    private var budget: int
+
+    public constructor(source: MonotonicClock, timeoutMs: int) {
+        start = source.milliseconds()
+        clock = source
+        budget = timeoutMs
+    }
+
+    public method remainingMilliseconds(): int {
+        if budget <= 0 { return 0 }
+        let elapsed = this.clock.milliseconds() - start
+        if elapsed >= budget { return 0 }
+        return budget - elapsed
+    }
+
+    public method isExpired(): bool { return this.remainingMilliseconds() == 0 }
+}

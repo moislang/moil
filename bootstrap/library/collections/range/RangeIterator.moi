@@ -1,0 +1,32 @@
+package moilang.library.collections.range
+import moilang.library.collections.iteration.Iterator
+import moilang.library.collections.range.Progression
+
+/// Stops at the excluded end or when a step fails to make strict progress.
+class RangeIterator<T> : Iterator<T> {
+    private var current: T
+    private var end: T
+    private var progression: Progression<T>
+    private var started: bool = false
+    private var done: bool = false
+
+    public constructor(start: T, stop: T, direction: Progression<T>) {
+        current = start
+        end = stop
+        progression = direction
+    }
+
+    public method advance(): bool {
+        if done { return false }
+        if started {
+            let candidate = this.progression.step(current)
+            if this.progression.before(current, candidate) == false { done = true; return false }
+            current = candidate
+        }
+        started = true
+        done = this.progression.before(current, end) == false
+        return done == false
+    }
+
+    public method value(): T { return current }
+}

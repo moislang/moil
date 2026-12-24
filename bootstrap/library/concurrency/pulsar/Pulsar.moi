@@ -10,14 +10,14 @@ class Pulsar<T> {
 
     public method join(): Result<T, PulsarError> {
         let status = vmAwait(taskId)
-        if status != 0 { return Failure<void, PulsarError>(PulsarError(status)) }
-        return Success<T, void>(vmPayload(taskId))
+        if status != 0 { return Failure<PulsarError>(PulsarError(status)) }
+        return Success<T>(vmPayload(taskId))
     }
 
     public method tryJoin(): Result<T, PulsarError> {
         let status = vmPollTask(taskId)
-        if status != 0 { return Failure<void, PulsarError>(PulsarError(status)) }
-        return Success<T, void>(vmPayload(taskId))
+        if status != 0 { return Failure<PulsarError>(PulsarError(status)) }
+        return Success<T>(vmPayload(taskId))
     }
 
     public method cancel(): void { vmCancel(taskId) }

@@ -1,0 +1,19 @@
+package moilang.library.archive.tar
+import moilang.library.binary.ByteBuffer
+
+/// A detached archive member. Paths are archive names, never host paths.
+class TarEntry {
+    private var name: string
+    private var directory: bool
+    private var data: ByteBuffer
+
+    public constructor(path: string, folder: bool, content: ByteBuffer) {
+        name = path
+        directory = folder
+        data = content
+    }
+
+    public method path(): string { return name }
+    public method isDirectory(): bool { return directory }
+    public method content(): ByteBuffer { return data }
+}

@@ -1,0 +1,11 @@
+package moilang.library.archive.tar
+import moilang.library.core.Error
+
+/// The byte offset identifies the failed field, record or missing data.
+class TarError : Error {
+    public var kind: int
+    public var offset: int
+    public var detail: string
+    public method code(): int { return kind }
+    public method message(): string { return detail }
+}

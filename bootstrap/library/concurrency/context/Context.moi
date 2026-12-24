@@ -1,0 +1,38 @@
+package moilang.library.concurrency.context
+import moilang.library.concurrency.context.CancellationToken
+import moilang.library.concurrency.context.Deadline
+import moilang.library.concurrency.context.ContextError
+import moilang.library.concurrency.context.ContextStatus
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.memory.contract.LocalOnly
+
+/// Cooperative polling only. Pass a parent context as the token to shorten
+/// its budget locally. No scheduler, background timer or task is created.
+class Context : CancellationToken {
+    private var token: CancellationToken
+    private var deadline: Deadline
+
+    public constructor(parent: CancellationToken, limit: Deadline) {
+        token = parent
+        deadline = limit
+    }
+
+    private method status(): ContextStatus {
+        if this.token.isCancelled() { return ContextStatus.Cancelled }
+        if this.deadline.isExpired() { return ContextStatus.DeadlineExceeded }
+        return ContextStatus.Active
+    }
+
+    public method isCancelled(): bool { return this.status() != ContextStatus.Active }
+
+    /// Parent cancellation takes precedence over local expiry at each poll.
+    public method check(): Result<void, ContextError> {
+        let reason = this.status()
+        if reason != ContextStatus.Active { return Failure(ContextError.fromReason(reason)) }
+        return Success()
+    }
+}
+
+impl LocalOnly for Context {}

@@ -1,0 +1,25 @@
+package moilang.library.logging.structured
+import moilang.library.logging.LogSink
+import moilang.library.logging.structured.JsonLogEncoder
+
+/// Place this sink behind Logger to filter before encoding. Downstream
+/// receives complete events only. The counter covers encoding failures,
+/// since the existing LogSink destination has no failure return value.
+class JsonLogSink<T> : LogSink {
+    private var target: LogSink
+    private var encoder: JsonLogEncoder<T>
+    private var rejected: int = 0
+
+    public constructor(destination: LogSink, codec: JsonLogEncoder<T>) {
+        target = destination
+        encoder = codec
+    }
+
+    public method failureCount(): int { return rejected }
+
+    public method writeEvent(level: int, message: string): void {
+        let encoded = this.encoder.encode(level, message)
+        if encoded.isSuccess() == false { rejected = rejected + 1; return }
+        this.target.writeEvent(level, encoded.valueOr(""))
+    }
+}

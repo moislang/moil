@@ -1,0 +1,217 @@
+package example
+import moilang.library.binary.ByteBuffer
+import moilang.library.text.StringBuilder
+import moilang.library.text.StringJoiner
+import moilang.library.text.StringReader
+import moilang.library.text.StringTokenizer
+import moilang.library.text.StringView
+import moilang.library.text.Utf8
+import moilang.library.text.conversion.IntegerParser
+import moilang.library.text.format.NumberFormatter
+import moilang.library.text.format.StringFormatter
+import moilang.library.text.utf8.Utf8Decoder
+import moilang.library.text.utf8.Utf8Encoder
+import moilang.library.text.utf16.Utf16
+import moilang.library.io.Console
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+
+func decimalCases(checks: Assertions): void {
+    let parser = IntegerParser()
+    let formatter = NumberFormatter()
+    checks.assertFailureWhere(parser.parse(""), e -> e.offset == 0)
+    checks.assertFailureWhere(parser.parse("-"), e -> e.offset == 1)
+    checks.assertEqual(7, parser.parse("+007").valueOr(0))
+    checks.assertEqual(0, parser.parse("-0").valueOr(1))
+    checks.assertFalse(parser.parse(" 1").isSuccess())
+    checks.assertFailureWhere(parser.parse("3.0"), e -> e.offset == 1)
+    let low = parser.parse("-2147483648")
+    let high = parser.parse("2147483647")
+    checks.assertEqual("-2147483648", formatter.format(low.valueOr(0)))
+    checks.assertEqual("2147483647", formatter.format(high.valueOr(0)))
+    checks.assertEqual("0", formatter.format(0))
+    checks.assertEqual("-42", formatter.format(-42))
+    checks.assertFailureCode(4, parser.parse("2147483648"))
+    checks.assertFailureWhere(parser.parse("-2147483649"), e -> e.offset == 10)
+}
+
+func spanCases(checks: Assertions): void {
+    let parser = IntegerParser()
+    checks.assertEqual(255, parser.parseSpan(textBytes("x255y"), 1, 4, 8, true).valueOr(0))
+    checks.assertFalse(parser.parseSpan(textBytes("256"), 0, 3, 8, true).isSuccess())
+    checks.assertFailureCode(2, parser.parseSpan(textBytes("-1"), 0, 2, 8, true))
+    checks.assertFalse(parser.parseSpan([48], 0, 2, 32, false).isSuccess())
+}
+
+func scalarCases(checks: Assertions): void {
+    let encoder = Utf8Encoder()
+    let decoder = Utf8Decoder()
+    let scalars = [0, 127, 128, 2047, 2048, 55295, 57344, 65535, 65536, 1114111]
+    var bytes: int[] = []
+    var i = 0
+    while i < scalars.len() {
+        checks.assertTrue(encoder.append(bytes, scalars[i]))
+        i = i + 1
+    }
+    let count = bytes.len()
+    checks.assertFalse(encoder.append(bytes, -1))
+    checks.assertFalse(encoder.append(bytes, 55296))
+    checks.assertFalse(encoder.append(bytes, 57343))
+    checks.assertFalse(encoder.append(bytes, 1114112))
+    checks.assertEqual(count, bytes.len())
+    i = 0
+    var index = 0
+    while i < count {
+        let scalar = decoder.feed(bytes[i])
+        checks.assertNotEqual(-2, scalar)
+        if scalar >= 0 {
+            if !checks.assertTrue(index < scalars.len()) { return }
+            checks.assertEqual(scalars[index], scalar)
+            index = index + 1
+        }
+        i = i + 1
+    }
+    checks.assertEqual(-1, decoder.errorOffset())
+    checks.assertEqual(scalars.len(), index)
+    decoder.reset()
+    checks.assertEqual(-1, decoder.feed(240))
+    checks.assertEqual(1, decoder.errorOffset())
+    checks.assertEqual(-2, decoder.feed(143))
+    checks.assertEqual(-2, decoder.feed(97))
+    checks.assertEqual(1, decoder.errorOffset())
+    decoder.reset()
+    checks.assertEqual(97, decoder.feed(97))
+    checks.assertEqual(-1, decoder.errorOffset())
+}
+
+func utf8Errors(checks: Assertions): void {
+    let unicode = Utf8()
+    checks.assertEqual(1, unicode.errorOffset([65, 128]))
+    checks.assertEqual(3, unicode.errorOffset([240, 144, 128]))
+    checks.assertEqual(1, unicode.errorOffset([224, 159, 191]))
+    checks.assertEqual(0, unicode.errorOffset([256]))
+}
+
+func builderCases(checks: Assertions): void {
+    let builder = StringBuilder()
+    var source = [195, 169]
+    checks.assertTrue(builder.appendBytes(source))
+    checks.assertTrue(builder.appendScalar(128512))
+    source[0] = 0
+    checks.assertFalse(builder.appendBytes([65, 192]))
+    checks.assertFalse(builder.appendScalar(55296))
+    checks.assertEqual(6, builder.byteCount())
+    let saved = builder.toString()
+    builder.clear()
+    checks.assertEqual(0, builder.byteCount())
+    checks.assertEqual("é😀", saved)
+    var i = 0
+    while i < 1024 {
+        checks.assertTrue(builder.append("MOI"))
+        i = i + 1
+    }
+    checks.assertEqual(3072, builder.byteCount())
+}
+
+func templateCases(checks: Assertions): void {
+    let template = StringFormatter()
+    let formatter = NumberFormatter()
+    var empty: string[] = []
+    checks.assertEqual("{é😀} 42", template.format("{{{}}} {}", ["é😀", formatter.format(42)]).valueOr(""))
+    checks.assertEqual("{}", template.format("{}", ["{}"]).valueOr(""))
+    checks.assertFailureWhere(template.format("é{", empty), e -> e.offset == 2)
+    checks.assertFailureWhere(template.format("}}{}", empty), e -> e.offset == 2)
+    checks.assertFalse(template.format("", ["extra"]).isSuccess())
+    checks.assertFalse(template.format("}x", empty).isSuccess())
+    checks.assertFailureWhere(template.format(bytesText([226, 130]), empty), e -> e.offset == 2)
+    checks.assertFalse(template.format("{}", [bytesText([255])]).isSuccess())
+    checks.assertFailureWhere(template.format(bytesText([123, 255]), empty), e -> e.offset == 1)
+}
+
+func readerCases(checks: Assertions): void {
+    let reader = StringReader("é😀")
+    checks.assertEqual(233, reader.read())
+    checks.assertEqual(2, reader.position())
+    checks.assertEqual(128512, reader.read())
+    checks.assertEqual(-1, reader.read())
+    checks.assertEqual(6, reader.position())
+    let broken = StringReader(bytesText([65, 226, 130]))
+    checks.assertEqual(65, broken.read())
+    checks.assertEqual(-2, broken.read())
+    checks.assertEqual(3, broken.errorOffset())
+    checks.assertEqual(-2, broken.read())
+}
+
+func viewCases(checks: Assertions): void {
+    let input = ByteBuffer(textBytes("é😀"))
+    let view = StringView(input, 2, 6)
+    checks.assertEqual("😀", view.toString())
+    checks.assertEqual(4, view.byteCount())
+    checks.assertEqual(-1, view.byteAt(4))
+    let cut = StringView(input, 0, 1)
+    checks.assertEqual(1, cut.errorOffset())
+    checks.assertEqual(0, cut.byteCount())
+    let badView = StringView(input, 1, 3)
+    checks.assertEqual(0, badView.errorOffset())
+    checks.assertEqual(-1, badView.byteAt(0))
+}
+
+func tokenCases(checks: Assertions): void {
+    let split = StringTokenizer()
+    let joiner = StringJoiner()
+    let formatter = NumberFormatter()
+    var empty: string[] = []
+    let fields = split.split("éaéébé", 233).valueOr(empty)
+    if checks.assertEqual(5, fields.len()) {
+        checks.assertEqual("", fields[0])
+        checks.assertEqual("a", fields[1])
+        checks.assertEqual("", fields[2])
+        checks.assertEqual("b", fields[3])
+        checks.assertEqual("", fields[4])
+    }
+    checks.assertFalse(split.split("", 55296).isSuccess())
+    checks.assertFalse(split.split(bytesText([255]), 32).isSuccess())
+    checks.assertEqual("éaéébé", joiner.join(fields, "é", (value: string) -> value).valueOr(""))
+    checks.assertEqual("1,-2,3", joiner.join([1, -2, 3], ",", (value: int) -> formatter.format(value)).valueOr(""))
+    checks.assertFalse(joiner.join(["ok", bytesText([255])], "-", (value: string) -> value).isSuccess())
+    checks.assertEqual(1, split.split("", 44).valueOr(empty).len())
+}
+
+func utf16Cases(checks: Assertions): void {
+    var emptyUnits: int[] = []
+    let units = Utf16.encode("é😀").valueOr(emptyUnits)
+    if checks.assertEqual(3, units.len()) {
+        checks.assertEqual(233, units[0])
+        checks.assertEqual(55357, units[1])
+        checks.assertEqual(56832, units[2])
+    }
+    checks.assertEqual("é😀", Utf16.decode(units).valueOr(""))
+    checks.assertEqual(1114111, Utf16.decodePair(56319, 57343))
+    checks.assertFailureWhere(Utf16.decode([55296]), e -> e.offset == 1)
+    checks.assertFailureWhere(Utf16.decode([56320]), e -> e.offset == 0)
+    checks.assertFailureWhere(Utf16.decode([55296, 65]), e -> e.offset == 1)
+    checks.assertFalse(Utf16.decode([65536]).isSuccess())
+    checks.assertFalse(Utf16.encode(bytesText([255])).isSuccess())
+    checks.assertFalse(Utf16.append(units, 55296))
+    checks.assertEqual(3, units.len())
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("parse and format signed decimal limits", decimalCases)
+    suite.add("enforce integer span bounds and width", spanCases)
+    suite.add("stream UTF-8 scalars and reset the decoder", scalarCases)
+    suite.add("report invalid UTF-8 byte positions", utf8Errors)
+    suite.add("isolate built strings and reject invalid appends", builderCases)
+    suite.add("format escaped braces and locate template errors", templateCases)
+    suite.add("read scalars and retain the first error", readerCases)
+    suite.add("reject views across scalar boundaries", viewCases)
+    suite.add("split and join text with empty fields", tokenCases)
+    suite.add("validate UTF-16 surrogate pairs and offsets", utf16Cases)
+    let report = suite.run()
+    for index in report.failureCount() {
+        Console.printline(report.failureAt(index))
+    }
+    if !report.isSuccessful() || report.testCount() != 10 { return 1 }
+    return 42
+}

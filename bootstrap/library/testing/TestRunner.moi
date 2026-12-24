@@ -1,0 +1,38 @@
+package moilang.library.testing
+import moilang.library.testing.TestCase
+import moilang.library.testing.TestResult
+import moilang.library.testing.assertions.Assertions
+
+/// Deterministic registration order. A test may register cases for the next run.
+class TestRunner {
+    private var tests: TestCase[] = []
+    public constructor() {}
+
+    public method add(name: string, test: func(Assertions) -> void): bool {
+        if name == "" { return false }
+        var i = 0
+        while i < tests.len() {
+            if tests[i].name() == name { return false }
+            i = i + 1
+        }
+        tests.push(TestCase(name, test))
+        return true
+    }
+
+    public method run(): TestResult { return runMatching("") }
+
+    /// An empty filter selects all cases. Other names match exactly.
+    public method runMatching(filter: string): TestResult {
+        let result = TestResult()
+        let count = tests.len()
+        var i = 0
+        while i < count {
+            let item = tests[i]
+            if filter == "" || item.name() == filter {
+                if result.record(item.name(), item.run()) == false { return result }
+            }
+            i = i + 1
+        }
+        return result
+    }
+}

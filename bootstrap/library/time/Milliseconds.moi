@@ -1,0 +1,23 @@
+package moilang.library.time
+
+/// Check bounds before arithmetic, including subtraction of the minimum int64.
+class Milliseconds {
+    private method maximum(): int64 {
+        let high: int64 = 2147483647
+        let one: int64 = 1
+        // The bootstrap lexer limits literals to 32 bits.
+        return (high * 2 + one) * (high + one) + high
+    }
+
+    public method canAdd(left: int64, right: int64): bool {
+        let max = maximum()
+        if right > 0 { return left <= max - right }
+        return left >= -max - 1 - right
+    }
+
+    public method canSubtract(left: int64, right: int64): bool {
+        let max = maximum()
+        if right > 0 { return left >= -max - 1 + right }
+        return left <= max + right
+    }
+}

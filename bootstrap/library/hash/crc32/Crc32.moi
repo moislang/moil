@@ -1,0 +1,38 @@
+package moilang.library.hash.crc32
+import moilang.library.binary.ByteBuffer
+import moilang.library.hash.Checksum
+
+/// Reflected IEEE CRC-32 (CRC-32/ISO-HDLC) for accidental corruption.
+class Crc32 : Checksum<int64> {
+    private var state: int64
+
+    public constructor() { state = mask() }
+
+    private method mask(): int64 {
+        let one: int64 = 1
+        return (one << 32) - 1
+    }
+
+    public method reset(): void { state = mask() }
+    public method sum(): int64 { return state ^ mask() }
+
+    public method update(block: ByteBuffer): bool {
+        if block.isValid() == false { return false }
+        // Reflected polynomial 0xEDB88320.
+        let high: int64 = 60856
+        let polynomial = (high << 16) | 33568
+        let size = block.count()
+        var index = 0
+        while index < size {
+            state = state ^ block.at(index)
+            var bit = 0
+            while bit < 8 {
+                if (state & 1) == 0 { state = state >> 1 }
+                else { state = (state >> 1) ^ polynomial }
+                bit = bit + 1
+            }
+            index = index + 1
+        }
+        return true
+    }
+}

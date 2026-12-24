@@ -1,0 +1,10 @@
+package moilang.library.hash
+import moilang.library.binary.ByteBuffer
+
+/// Incremental digest of ordered octets. A rejected block leaves the state
+/// unchanged. Reading the digest neither resets nor finalizes the stream.
+interface Checksum<T> {
+    method update(block: ByteBuffer): bool;
+    method sum(): T;
+    method reset(): void;
+}

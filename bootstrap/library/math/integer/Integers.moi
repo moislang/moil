@@ -1,0 +1,122 @@
+package moilang.library.math.integer
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.math.integer.ArithmeticError
+import moilang.library.math.integer.ArithmeticReason
+
+/// Checked signed 32-bit arithmetic. VM and native hosts use 64-bit slots,
+/// wide enough for the exact product of any two signed 32-bit operands.
+class Integers {
+    /// Checked narrowing. Reconstruct the signed value in 32-bit operations
+    /// until the language provides an explicit checked integer cast.
+    public method fromInt64(value: int64): Result<int, ArithmeticError> {
+        if value < -2147483647 - 1 || value > 2147483647 { return Failure(ArithmeticError.fromReason(ArithmeticReason.Overflow)) }
+        var result = 0
+        if value < 0 { result = -2147483647 - 1 }
+        var bit = 30
+        while bit >= 0 {
+            let mask = 1 << bit
+            if (value & mask) != 0 { result = result + mask }
+            bit = bit - 1
+        }
+        return Success<int>(result)
+    }
+
+    public method min(a: int, b: int): int {
+        if a < b { return a }
+        return b
+    }
+
+    public method max(a: int, b: int): int {
+        if a > b { return a }
+        return b
+    }
+
+    public method sign(value: int): int {
+        if value < 0 { return -1 }
+        if value > 0 { return 1 }
+        return 0
+    }
+
+    private method fits(value: int): bool {
+        return value >= -2147483647 - 1 && value <= 2147483647
+    }
+
+    private method checked(value: int): Result<int, ArithmeticError> {
+        if fits(value) == false { return Failure(ArithmeticError.fromReason(ArithmeticReason.Overflow)) }
+        return Success<int>(value)
+    }
+
+    private method validPair(a: int, b: int): bool { return fits(a) && fits(b) }
+
+    public method clamp(value: int, lower: int, upper: int): Result<int, ArithmeticError> {
+        if validPair(lower, upper) == false || fits(value) == false { return Failure(ArithmeticError.fromReason(ArithmeticReason.Overflow)) }
+        if lower > upper { return Failure(ArithmeticError.fromReason(ArithmeticReason.ReversedBounds)) }
+        return Success<int>(max(lower, min(value, upper)))
+    }
+
+    public method abs(value: int): Result<int, ArithmeticError> {
+        if fits(value) == false { return Failure(ArithmeticError.fromReason(ArithmeticReason.Overflow)) }
+        if value < 0 { return checked(0 - value) }
+        return Success<int>(value)
+    }
+
+    public method add(a: int, b: int): Result<int, ArithmeticError> {
+        if validPair(a, b) == false { return Failure(ArithmeticError.fromReason(ArithmeticReason.Overflow)) }
+        return checked(a + b)
+    }
+
+    public method subtract(a: int, b: int): Result<int, ArithmeticError> {
+        if validPair(a, b) == false { return Failure(ArithmeticError.fromReason(ArithmeticReason.Overflow)) }
+        return checked(a - b)
+    }
+
+    public method multiply(a: int, b: int): Result<int, ArithmeticError> {
+        if validPair(a, b) == false { return Failure(ArithmeticError.fromReason(ArithmeticReason.Overflow)) }
+        return checked(a * b)
+    }
+
+    public method divide(a: int, b: int): Result<int, ArithmeticError> {
+        if validPair(a, b) == false { return Failure(ArithmeticError.fromReason(ArithmeticReason.Overflow)) }
+        if b == 0 { return Failure(ArithmeticError.fromReason(ArithmeticReason.DivisionByZero)) }
+        return checked(a / b)
+    }
+
+    /// Integer exponentiation by squaring. Every zeroth power is one.
+    public method pow(base: int, exponent: int): Result<int, ArithmeticError> {
+        if validPair(base, exponent) == false { return Failure(ArithmeticError.fromReason(ArithmeticReason.Overflow)) }
+        if exponent < 0 { return Failure(ArithmeticError.fromReason(ArithmeticReason.NegativeExponent)) }
+        var result = 1
+        var factor = base
+        var remaining = exponent
+        while remaining > 0 {
+            if remaining % 2 == 1 { result = multiply(result, factor)! }
+            remaining = remaining / 2
+            if remaining > 0 { factor = multiply(factor, factor)! }
+        }
+        return Success<int>(result)
+    }
+
+    /// Euclidean algorithm. gcd(0, 0) is zero.
+    public method gcd(a: int, b: int): Result<int, ArithmeticError> {
+        if validPair(a, b) == false { return Failure(ArithmeticError.fromReason(ArithmeticReason.Overflow)) }
+        var left = a
+        var right = b
+        while right != 0 {
+            let remainder = left % right
+            left = right
+            right = remainder
+        }
+        return abs(left)
+    }
+
+    /// Nonnegative least common multiple. A zero operand produces zero.
+    public method lcm(a: int, b: int): Result<int, ArithmeticError> {
+        if validPair(a, b) == false { return Failure(ArithmeticError.fromReason(ArithmeticReason.Overflow)) }
+        if a == 0 || b == 0 { return Success<int>(0) }
+        let divisor = gcd(a, b)!
+        let product = multiply(a / divisor, b)!
+        return abs(product)
+    }
+}

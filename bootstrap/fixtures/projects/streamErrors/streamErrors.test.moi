@@ -1,0 +1,121 @@
+package example
+
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.core.ErrorGroup
+import moilang.library.io.stream.Reader
+import moilang.library.io.stream.Writer
+import moilang.library.io.stream.MemoryStream
+import moilang.library.io.stream.StreamCopy
+import moilang.library.io.stream.StreamError
+import moilang.library.io.stream.StreamErrorKind
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+
+class ReadProbe : Reader<int> {
+    public var status: int
+    public method readBlock(buffer: int[], offset: int, count: int): int { return status }
+}
+
+class WriteProbe : Writer<int> {
+    public var status: int
+    public var last: int = -1
+    public constructor(initial: int) { status = initial }
+    public method writeBlock(buffer: int[], offset: int, count: int): int {
+        if status == 1 && count > 0 { last = buffer[offset] }
+        return status
+    }
+}
+
+func propagate<T>(transfer: StreamCopy<T>): Result<int, StreamError> {
+    let progress = transfer.pumpResult()!
+    return Success<int>(progress)
+}
+
+func guardBuffer(checks: Assertions): void {
+    let source = MemoryStream(1)
+    checks.assertTrue(source.writeByte(42))
+    let input: Reader<int> = source
+    let output: Writer<int> = MemoryStream(1)
+    var empty: int[] = []
+    let transfer = StreamCopy<int>(input, output, empty)
+    let failed = propagate<int>(transfer)
+    checks.assertFailureCode(1, failed)
+    checks.assertFailureWhere(failed, e -> e.message() == "invalid stream scratch buffer")
+    checks.assertEqual(-2, transfer.pump())
+    checks.assertEqual(42, source.readByte())
+}
+
+func readErrors(checks: Assertions): void {
+    let probe = ReadProbe(-2)
+    let input: Reader<int> = probe
+    let output: Writer<int> = MemoryStream(1)
+    let transfer = StreamCopy<int>(input, output, [0])
+    let failed = transfer.pumpResult()
+    checks.assertFailureCode(2, failed)
+    checks.assertFailureWhere(failed, e -> e.message() == "stream read failed")
+    probe.status = 0
+    checks.assertFailureCode(2, transfer.pumpResult())
+    probe.status = 2
+    checks.assertFailureCode(2, transfer.pumpResult())
+    checks.assertEqual(0, transfer.pending())
+    probe.status = -1
+    checks.assertEqual(-1, transfer.pumpResult().valueOr(-2))
+}
+
+func retrySuffix(checks: Assertions): void {
+    let source = MemoryStream(2)
+    checks.assertEqual(2, source.writeBlock([41, 42], 0, 2))
+    let sink = WriteProbe(1)
+    let input: Reader<int> = source
+    let output: Writer<int> = sink
+    let scratch = [0, 0]
+    let transfer = StreamCopy<int>(input, output, scratch)
+    checks.assertEqual(1, transfer.pumpResult().valueOr(-2))
+    checks.assertEqual(41, sink.last)
+    sink.status = -2
+    let failed = transfer.pumpResult()
+    checks.assertFailureCode(3, failed)
+    checks.assertFailureWhere(failed, e -> e.message() == "stream write failed")
+    var errors: StreamError[] = []
+    failed.ifError(e -> {
+        let writeFailed = match e.reason() {
+            StreamErrorKind.WriteFailure -> true,
+            _ -> false
+        }
+        checks.assertTrue(writeFailed)
+        errors.push(e)
+    })
+    checks.assertEqual(-2, transfer.pump())
+    sink.status = 2
+    checks.assertFailureCode(3, transfer.pumpResult())
+    sink.status = 0
+    checks.assertEqual(0, transfer.pumpResult().valueOr(-2))
+    checks.assertEqual(1, transfer.pending())
+    let kept = scratch.pop()
+    let shortened = transfer.pumpResult()
+    checks.assertFailureCode(1, shortened)
+    shortened.ifError(e -> { errors.push(e) })
+    let failures = ErrorGroup<StreamError>(errors)
+    if checks.assertEqual(2, failures.count()) {
+        checks.assertErrorCode(3, failures.at(0, errors[1]))
+        checks.assertErrorCode(1, failures.at(1, errors[0]))
+    }
+    scratch.push(kept)
+    sink.status = 1
+    checks.assertEqual(1, transfer.pump())
+    checks.assertEqual(42, sink.last)
+    checks.assertEqual(0, transfer.pending())
+    checks.assertEqual(-1, transfer.pumpResult().valueOr(-2))
+}
+
+func main(): int {
+    let suite = TestRunner()
+    if !suite.add("scratch is required before reading", guardBuffer) { return 1 }
+    if !suite.add("read failures and EOF", readErrors) { return 2 }
+    if !suite.add("retry a partially written block", retrySuffix) { return 3 }
+    let result = suite.run()
+    if !result.isSuccessful() || result.testCount() != 3 { return 4 }
+    return 42
+}

@@ -1,0 +1,28 @@
+package moilang.library.concurrency.context
+import moilang.library.core.Error
+import moilang.library.concurrency.context.ContextStatus
+
+class ContextError : Error {
+    private var kind: int
+    public constructor(errorCode: int) { kind = errorCode }
+
+    // The legacy code is independent of the declaration order.
+    private static method codeFor(value: ContextStatus): int {
+        return match value {
+            ContextStatus.Active -> 0,
+            ContextStatus.Cancelled -> 1,
+            ContextStatus.DeadlineExceeded -> 2
+        }
+    }
+
+    public static method fromReason(value: ContextStatus): ContextError {
+        return ContextError(ContextError.codeFor(value))
+    }
+
+    public method code(): int { return kind }
+    public method message(): string {
+        if kind == ContextError.codeFor(ContextStatus.Cancelled) { return "operation cancelled" }
+        if kind == ContextError.codeFor(ContextStatus.DeadlineExceeded) { return "deadline exceeded" }
+        return "unknown context error"
+    }
+}

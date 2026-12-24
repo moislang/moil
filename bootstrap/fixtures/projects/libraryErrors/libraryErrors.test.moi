@@ -1,0 +1,198 @@
+package example
+
+import moilang.library.core.Error
+import moilang.library.core.ErrorGroup
+import moilang.library.core.Failure
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.io.Console
+import moilang.library.math.integer.Integers
+import moilang.library.serialization.json.Json
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+import moilang.library.text.TextError
+import moilang.library.text.conversion.IntegerParser
+import moilang.library.time.LocalDate
+
+class FieldError : Error {
+    public var field: string
+    public method code(): int { return 1 }
+    public method message(): string { return "required field" }
+}
+
+func parseQuantity(input: string): Result<int, TextError> {
+    let value = IntegerParser().parse(input)!
+    return Success(value)
+}
+
+func recoverQuantity(input: string, fallback: int): int {
+    return match parseQuantity(input) {
+        Success(quantity) -> quantity,
+        Failure(reason) -> fallback
+    }
+}
+
+func parserCases(checks: Assertions): void {
+    let invalid = parseQuantity("12x")
+    checks.assertFalse(invalid.isSuccess())
+    invalid.ifError(reason -> {
+        checks.assertErrorCode(3, reason)
+        checks.assertEqual(2, reason.offset)
+    })
+    checks.assertEqual(7, recoverQuantity("12x", 7))
+    checks.assertEqual(42, recoverQuantity("42", 7))
+    checks.assertFailureCode(4, parseQuantity("2147483648"))
+}
+
+func arithmeticCases(checks: Assertions): void {
+    let math = Integers()
+    checks.assertFailureCode(2, math.divide(42, 0))
+    checks.assertFailureCode(1, math.add(2147483647, 1))
+    checks.assertEqual(42, math.divide(84, 2).valueOr(-1))
+}
+
+func mixedCases(checks: Assertions): void {
+    let invalid = Json.parse("[1,]")
+    let date = LocalDate(2023, 2, 29).epochDay()
+    checks.assertFalse(invalid.isSuccess())
+    checks.assertFalse(date.isSuccess())
+    checks.assertTrue(Json.parse("[1]").isSuccess())
+    checks.assertTrue(LocalDate(2024, 2, 29).epochDay().isSuccess())
+    let missing = FieldError("name")
+    var failures: Error[] = []
+    invalid.ifError(reason -> { failures.push(reason) })
+    date.ifError(reason -> { failures.push(reason) })
+    failures.push(missing)
+    let group = ErrorGroup<Error>(failures)
+    checks.assertEqual(3, group.count())
+    checks.assertErrorCode(1, group)
+    if failures.len() != 3 { return }
+    checks.assertNotEqual(failures[0].message(), failures[1].message())
+    // Codes coincide across all three domains. Preserve each original payload.
+    checks.assertErrorCode(1, group.at(0, missing))
+    checks.assertErrorCode(1, group.at(1, missing))
+    checks.assertErrorCode(1, group.at(2, failures[1]))
+    checks.assertEqual(failures[0].message(), group.at(0, missing).message())
+    checks.assertEqual(failures[1].message(), group.at(1, missing).message())
+    checks.assertEqual(missing.message(), group.at(2, failures[1]).message())
+}
+
+func validate(name: string, email: string): Result<void, ErrorGroup<FieldError>> {
+    var problems: FieldError[] = []
+    if name == "" { problems.push(FieldError("name")) }
+    if email == "" { problems.push(FieldError("email")) }
+    if problems.len() > 0 { return Failure(ErrorGroup<FieldError>(problems)) }
+    return Success()
+}
+
+func applicationCases(checks: Assertions): void {
+    var items: FieldError[] = []
+    let empty = ErrorGroup<FieldError>(items)
+    let fallback = FieldError("missing")
+    checks.assertTrue(empty.isEmpty())
+    checks.assertErrorCode(0, empty)
+    checks.assertEqual("missing", empty.at(0, fallback).field)
+    checks.assertTrue(validate("Yuri", "user@example.org").isSuccess())
+    let invalid = validate("", "")
+    checks.assertFalse(invalid.isSuccess())
+    invalid.ifError(group -> {
+        checks.assertEqual(2, group.count())
+        checks.assertEqual("name", group.at(0, fallback).field)
+        checks.assertEqual("email", group.at(1, fallback).field)
+        checks.assertEqual("missing", group.at(-1, fallback).field)
+        checks.assertEqual("missing", group.at(group.count(), fallback).field)
+    })
+    let repeated = FieldError("city")
+    items.push(repeated)
+    items.push(repeated)
+    let snapshot = ErrorGroup<FieldError>(items)
+    items[0] = fallback
+    items.pop()
+    checks.assertTrue(empty.isEmpty())
+    checks.assertEqual(2, snapshot.count())
+    checks.assertEqual("city", snapshot.at(0, fallback).field)
+    checks.assertEqual("city", snapshot.at(1, fallback).field)
+}
+
+func callbackCases(checks: Assertions): void {
+    let original = FieldError("email")
+    let invalid: Result<int, FieldError> = Failure(original)
+    let valid: Result<int, FieldError> = Success(42)
+    var calls: int[] = [0]
+    let handled = invalid.ifError(e -> {
+        calls[0] = calls[0] + 1
+        checks.assertEqual("email", e.field)
+        e.field = "handled"
+    })
+    checks.assertEqual(1, calls[0])
+    checks.assertTrue(handled)
+    checks.assertEqual("handled", original.field)
+    let skipped = valid.ifError(e -> { calls[0] = calls[0] + 1 })
+    checks.assertFalse(skipped)
+    checks.assertEqual(1, calls[0])
+    let direct = Failure(original).ifError(e -> { e.field = "direct" })
+    checks.assertTrue(direct)
+    checks.assertEqual("direct", original.field)
+    checks.assertEqual(42, valid.valueOr(-1))
+}
+
+func predicateCases(checks: Assertions): void {
+    let isolated = Assertions(0, 0)
+    let calls = [0]
+    let valid = parseQuantity("42")
+    let invalid = parseQuantity("12x")
+    let unexpected = isolated.assertFailureWhere(valid, e -> {
+        calls[0] = calls[0] + 1
+        return true
+    })
+    checks.assertFalse(unexpected)
+    checks.assertEqual(0, calls[0])
+    let precise = isolated.assertFailureWhere(invalid, e -> {
+        calls[0] = calls[0] + 1
+        return e.offset == 2 && e.code() == 3
+    })
+    checks.assertTrue(precise)
+    checks.assertEqual(1, calls[0])
+    checks.assertFalse(isolated.assertFailureWhere(invalid, e -> e.offset == 0))
+    checks.assertEqual(2, isolated.failedCount())
+    checks.assertEqual(1, isolated.passedCount())
+}
+
+func wrongCode(checks: Assertions): void {
+    checks.assertErrorCode(2, FieldError("name"))
+    checks.assertErrorCode(1, FieldError("name"))
+}
+
+func reportingCases(checks: Assertions): void {
+    let isolated = Assertions(0, 0)
+    checks.assertFalse(isolated.assertFailureCode(0, parseQuantity("42")))
+    checks.assertFalse(isolated.assertFailureCode(4, parseQuantity("invalid")))
+    checks.assertEqual(2, isolated.failedCount())
+    checks.assertEqual(0, isolated.passedCount())
+    let probe = TestRunner()
+    probe.add("wrong code", wrongCode)
+    probe.add("next case", arithmeticCases)
+    let report = probe.run()
+    checks.assertFalse(report.isSuccessful())
+    checks.assertEqual(2, report.testCount())
+    checks.assertEqual(1, report.failedCount())
+    checks.assertEqual(4, report.passedCount())
+    checks.assertEqual("wrong code", report.failureAt(0))
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("parse and recover", parserCases)
+    suite.add("checked arithmetic", arithmeticCases)
+    suite.add("mixed library errors", mixedCases)
+    suite.add("application validation", applicationCases)
+    suite.add("observe the original error exactly once", callbackCases)
+    suite.add("report and continue", reportingCases)
+    suite.add("typed failure predicate", predicateCases)
+    let report = suite.run()
+    for index in report.failureCount() {
+        Console.printline(report.failureAt(index))
+    }
+    if !report.isSuccessful() || report.testCount() != 7 { return 1 }
+    return 42
+}

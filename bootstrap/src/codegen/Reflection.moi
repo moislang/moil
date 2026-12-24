@@ -5,6 +5,7 @@ import mois.compiler.runtime
 import mois.compiler.core.arrayOf
 import mois.compiler.core.callResultType
 import mois.compiler.core.callableType
+import mois.compiler.core.isCallableTypeCode
 import mois.compiler.core.containsValue
 import mois.compiler.core.elementType
 import mois.compiler.core.emptyArray
@@ -155,7 +156,7 @@ func foldReflectionList(src: int[], bg: CompilerState, cx: CompilerContext, code
         ty = localTypeOf(bg, cx, slot)
         if scopeFindMethod(src, bg, genericTypeBase(bg, ty), bg.nc[member], bg.nd[member]) >= 0 { return false }
     }
-    if ty == 0 || ty == -4 || ty >= 7000000 || irClosedType(bg, ty, 0) == false { return false }
+    if ty == 0 || ty == -4 || isCallableTypeCode(ty) || irClosedType(bg, ty, 0) == false { return false }
     if reflectionList(src, bg, code, genericTypeBase(bg, ty), operation, projection) == false { return false }
     if projection == -2 { cx.expr_ty = -7 } else { cx.expr_ty = -3 }
     return true
@@ -372,7 +373,7 @@ func emitInstanceReflection(src: int[], bg: CompilerState, cx: CompilerContext, 
             return true
         }
     }
-    if launch != 0 || ty == -4 || ty >= 7000000 { typeFail(src, cx, 50, at); return true }
+    if launch != 0 || ty == -4 || isCallableTypeCode(ty) { typeFail(src, cx, 50, at); return true }
     if op == 8 {
         if slot >= 0 { emitTempLoad(code, slot) }
     } else if slot < 0 { stackOp(code, 6) }

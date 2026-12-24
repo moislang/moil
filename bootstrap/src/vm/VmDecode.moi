@@ -4,20 +4,23 @@ package mois.compiler.vm
 // instructionOperand and instructionSecondOperand, and jumps point to the
 // index of the target instruction. The execution loop neither decodes bytes
 // nor computes widths.
-func vmDecodeOperand(data: int[], operandAt: int, opcode: int): int {
-    if opcode == 1 { return vmConstInt(data, operandAt) }
-    if opcode == 4 || opcode == 45 { return data[operandAt] }
-    if opcodeWidth(opcode) >= 4 { return codeU32(data, operandAt) }
-    return 0
+func vmDecodeOperand(data: int[], operandAt: int, format: ImageOperand): int {
+    return match format {
+        ImageOperand.Empty -> 0,
+        ImageOperand.Stop -> 0,
+        ImageOperand.Flag -> data[operandAt],
+        ImageOperand.Integer -> vmConstInt(data, operandAt),
+        _ -> codeU32(data, operandAt)
+    }
 }
 
-func vmDecodeFunction(vm: VmState, codeStart: int, codeLength: int): void {
+func vmDecodeFunction(layout: ImageLayout, vm: VmState, codeStart: int, codeLength: int): void {
     let firstInstruction = vm.instructionOpcode.len()
     var instructionAt: int[] = []
     var offset = 0
     var instructionCount = 0
     while offset < codeLength {
-        let width = opcodeWidth(vm.data[codeStart + offset])
+        let width = layout.widths[vm.data[codeStart + offset]]
         instructionAt.push(firstInstruction + instructionCount)
         var operandByte = 0
         while operandByte < width {
@@ -28,15 +31,27 @@ func vmDecodeFunction(vm: VmState, codeStart: int, codeLength: int): void {
         offset = offset + 1 + width
     }
     offset = 0
+    let word = imageWordBytes()
     while offset < codeLength {
         let opcode = vm.data[codeStart + offset]
-        let width = opcodeWidth(opcode)
+        let format = layout.formats[opcode]
+        let width = layout.widths[opcode]
         let nextOffset = offset + 1 + width
-        var first = vmDecodeOperand(vm.data, codeStart + offset + 1, opcode)
+        let operandAt = codeStart + offset + 1
+        var first = vmDecodeOperand(vm.data, operandAt, format)
         var second = 0
-        if width == 8 && opcode != 1 { second = codeU32(vm.data, codeStart + offset + 5) }
-        if opcode == 30 || opcode == 31 || opcode == 32 {
+        let jump = match format {
+            ImageOperand.Jump -> true,
+            ImageOperand.Branch -> true,
+            _ -> false
+        }
+        if jump {
             first = instructionAt[nextOffset + vmSigned32(first)]
+        } else if width > word {
+            second = match format {
+                ImageOperand.Integer -> 0,
+                _ -> codeU32(vm.data, operandAt + word)
+            }
         }
         vm.instructionOpcode.push(opcode)
         vm.instructionOperand.push(first)

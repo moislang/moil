@@ -1,0 +1,9 @@
+package moilang.library.net.http
+
+/// Borrowed readiness operations. The owner opens and closes the queue.
+/// Notifications stay valid only until the next poll on this queue.
+interface ReadinessQueue<T> {
+    method watch(socket: T, token: int, writable: bool, change: bool): int;
+    method poll(timeoutMs: int): int;
+    method tokenAt(index: int): int;
+}

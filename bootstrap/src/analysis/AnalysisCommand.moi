@@ -4,6 +4,7 @@ import mois.compiler.runtime
 
 import moilang.library.io.Console
 import mois.compiler.runtime.readSource
+import mois.compiler.runtime.bytesText
 
 // CLI adapter for external editor processes. The in-process AnalysisApi stays
 // data-only; this adapter owns JSON serialization and process exit status.
@@ -176,6 +177,67 @@ class AnalysisCommand {
                 index = index + 1
             }
         }
+        if schemaVersion >= 5 { printTypeSnapshot(result.types) }
         Console.printline("]}")
+    }
+
+    // Dense, document-local IDs keep internal type codes out of the public API.
+    // Zero denotes an unavailable type, including incomplete expressions.
+    private method snapshotId(types: int[], value: int): int {
+        if value == 0 { return 0 }
+        var i = 0
+        while i < types.len() {
+            if types[i] == value { return i + 1 }
+            i = i + 1
+        }
+        types.push(value)
+        return types.len()
+    }
+
+    private method printTypedSpan(start: int, end: int, id: int): void {
+        Console.print("{\"start\":")
+        Console.print(start)
+        Console.print(",\"end\":")
+        Console.print(end)
+        Console.print(",\"typeId\":")
+        Console.print(id)
+        Console.print("}")
+    }
+
+    private method printTypeSnapshot(graph: AnalysisTypes): void {
+        var types: int[] = []
+        Console.print("],\"typedLocals\":[")
+        var i = 0
+        while i < graph.localTypes.len() {
+            if i > 0 { Console.print(",") }
+            let start = graph.localStarts[i]
+            printTypedSpan(start, start + graph.localLengths[i], snapshotId(types, graph.localTypes[i]))
+            i = i + 1
+        }
+        Console.print("],\"expressions\":[")
+        var printed = false
+        i = 0
+        while i < graph.expressionTypes.len() {
+            let first = graph.expressionStarts[i]
+            let last = graph.expressionEnds[i]
+            if first >= 0 && last > first && last <= graph.sourceBytes.len() {
+                if printed { Console.print(",") }
+                printTypedSpan(first, last, snapshotId(types, graph.expressionTypes[i]))
+                printed = true
+            }
+            i = i + 1
+        }
+        Console.print("],\"types\":[")
+        i = 0
+        while i < types.len() {
+            if i > 0 { Console.print(",") }
+            Console.print("{\"id\":")
+            Console.print(i + 1)
+            Console.print(",\"text\":\"")
+            // Type spellings contain identifiers and grammar punctuation only.
+            Console.print(bytesText(graph.typeTextBytes(types[i])))
+            Console.print("\"}")
+            i = i + 1
+        }
     }
 }

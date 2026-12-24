@@ -1,0 +1,18 @@
+package moilang.library.time
+import moilang.library.time.LocalDate
+import moilang.library.time.LocalTime
+
+/// A civil date and time. Conversion to an instant requires an explicit offset.
+class LocalDateTime {
+    private var day: LocalDate
+    private var wall: LocalTime
+
+    public constructor(date: LocalDate, time: LocalTime) {
+        day = date
+        wall = time
+    }
+
+    public method date(): LocalDate { return day }
+    public method time(): LocalTime { return wall }
+    public method isValid(): bool { return this.day.isValid() && this.wall.isValid() }
+}

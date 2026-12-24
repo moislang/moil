@@ -20,5 +20,5 @@ class LensMutPointer<T> {
 }
 
 impl Pointer for LensMutPointer<T> {}
-impl Readable for LensMutPointer<T> {}
-impl Writable for LensMutPointer<T> {}
+impl Readable<T> for LensMutPointer<T> {}
+impl Writable<T> for LensMutPointer<T> {}

@@ -1,0 +1,61 @@
+package moilang.library.io.stream
+import moilang.library.io.stream.ByteReader
+import moilang.library.io.stream.Reader
+import moilang.library.collections.array.BlockBounds
+import moilang.library.binary.Octet
+
+/// Byte lookahead over a block source. One read makes at most one upstream
+/// request. Nonpositive capacities disable reads, except empty requests.
+class BufferedReader : ByteReader, Reader<int> {
+    private var source: Reader<int>
+    private var octet: Octet
+    private var bytes: int[] = []
+    private var next: int = 0
+    private var end: int = 0
+
+    public constructor(input: Reader<int>, capacity: int) {
+        source = input
+        octet = Octet()
+        while bytes.len() < capacity { bytes.push(0) }
+    }
+
+    public method available(): int { return end - next }
+
+    private method refill(): int {
+        if next < end { return end - next }
+        if bytes.len() == 0 { return -2 }
+        let n = this.source.readBlock(bytes, 0, bytes.len())
+        if n == -1 { return -1 }
+        if n <= 0 || n > bytes.len() { return -2 }
+        var i = 0
+        while i < n {
+            if !this.octet.valid(bytes[i]) { return -2 }
+            i = i + 1
+        }
+        next = 0
+        end = n
+        return n
+    }
+
+    public method readByte(): int {
+        let n = this.refill()
+        if n < 0 { return n }
+        let value = bytes[next]
+        next = next + 1
+        return value
+    }
+
+    public method readBlock(buffer: int[], offset: int, count: int): int {
+        if !BlockBounds.valid(buffer.len(), offset, count) { return -2 }
+        if count == 0 { return 0 }
+        let n = this.refill()
+        if n < 0 { return n }
+        var i = 0
+        while i < count && i < n {
+            buffer[offset + i] = bytes[next]
+            next = next + 1
+            i = i + 1
+        }
+        return i
+    }
+}

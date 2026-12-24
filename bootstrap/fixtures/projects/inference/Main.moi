@@ -1,0 +1,94 @@
+package example
+import moilang.library.core.Error
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.collections.array.Array
+import moilang.library.serialization.json.Json
+import moilang.library.serialization.DecodingError
+import moilang.library.io.Console
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+
+@Codec
+class User {
+    public var id: int
+    public var name: string
+}
+
+class Box<T> {
+    public var value: T
+}
+
+class Pair<A, B> {
+    public var first: A
+    public var second: B
+}
+
+class Factory {
+    public constructor() {}
+    public static method empty<T>(): Array<T> { return Array<T>() }
+    public method make<T>(): Array<T> { return Array<T>() }
+    public method decode<T>(bytes: int[]): Result<T, DecodingError> {
+        return Json.decode<T>(bytes)
+    }
+}
+
+func identity<T>(value: T): T { return value }
+func users(): Array<User> { return Factory.empty() }
+func count(values: Array<User>): int { return values.count() }
+
+func roundTrip(user: User, checks: Assertions): Result<User, Error> {
+    let content = Json.encode(user)!
+    let decoded: User = Json.decode(content)!
+    let factory = Factory()
+    let again: User = factory.decode(content)!
+    checks.assertEqual(decoded.id, again.id)
+    checks.assertEqual(decoded.name, again.name)
+    return Success(decoded)
+}
+
+func constructorCases(checks: Assertions): void {
+    let box = Box(identity(42))
+    let pair = Pair("Yuri", box.value)
+    let people: Array<User> = Array()
+    let user = User(pair.second, pair.first)
+    people.append(user)
+    checks.assertEqual(1, people.count())
+    checks.assertEqual(42, user.id)
+    checks.assertEqual("Yuri", user.name)
+}
+
+func factoryCases(checks: Assertions): void {
+    let nested: Array<User> = identity(Array())
+    checks.assertEqual(0, nested.count())
+    let factory = Factory()
+    let others: Array<User> = factory.make()
+    checks.assertEqual(0, count(Factory.empty()))
+    checks.assertEqual(0, users().count())
+    checks.assertEqual(0, others.count())
+}
+
+func codecCases(checks: Assertions): void {
+    let user = User(42, "Yuri")
+    let result = roundTrip(user, checks)
+    checks.assertTrue(result.isSuccess())
+    let decoded = result.valueOr(user)
+    checks.assertEqual(user.id, decoded.id)
+    checks.assertEqual(user.name, decoded.name)
+    let factory = Factory()
+    let invalid: Result<User, DecodingError> = factory.decode(textBytes("{"))
+    checks.assertFalse(invalid.isSuccess())
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("infer nested constructors and array elements", constructorCases)
+    suite.add("infer generic factories from expected types", factoryCases)
+    suite.add("infer static and instance decoders through propagation", codecCases)
+    let report = suite.run()
+    for index in report.failureCount() {
+        Console.printline(report.failureAt(index))
+    }
+    if !report.isSuccessful() || report.testCount() != 3 { return 1 }
+    return 42
+}

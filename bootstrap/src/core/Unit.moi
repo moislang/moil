@@ -193,6 +193,16 @@ class CompilerScope {
 
 }
 
+// Expected type of the expression consuming a call. A propagated call
+// constrains only the success payload, never the error branch.
+struct CallExpectation {
+    public var expected: int
+    public var propagated: bool
+}
+
+func expectedCallType(context: CallExpectation): int { return context.expected }
+func expectsPayload(context: CallExpectation): bool { return context.propagated }
+
 struct CompilerState {
     // Transitional flat view of CompilerScope. The Moic v0.3.0 bootstrap
     // root cannot lower a method call through `bg.scope`, nor a borrowed
@@ -316,6 +326,7 @@ struct CompilerState {
     public var st_tp_count: int[]
     // Interned generic type applications use codes starting at 2,000,000.
     // Pairs of type instance and source offset. Validate once all impls are known.
+    public var callExpectations: CallExpectation[]
     public var typeApplications: int[]
     public var emittedCfg: int
     public var emittedRestricted: int

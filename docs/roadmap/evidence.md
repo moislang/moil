@@ -2,6 +2,122 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-24 - Inference and typed error contracts
+
+Working tree based on `31b528b`. All issue links below track incremental
+work. The [library comparison](library-comparison.md) lists remaining gaps.
+
+| Work | Tracking |
+| --- | --- |
+| Single-payload variants, failure handlers, error groups and assertions | [#169](https://github.com/moislang/moil/issues/169), [#172](https://github.com/moislang/moil/issues/172) |
+| Contextual calls, explicit contracts and generic receiver dispatch | [#46](https://github.com/moislang/moil/issues/46), [#60](https://github.com/moislang/moil/issues/60), [#61](https://github.com/moislang/moil/issues/61), [#62](https://github.com/moislang/moil/issues/62), [#65](https://github.com/moislang/moil/issues/65) |
+| Editor type snapshots and analysis | [#71](https://github.com/moislang/moil/issues/71), [#84](https://github.com/moislang/moil/issues/84), [#107](https://github.com/moislang/moil/issues/107) |
+| Named compiler categories and wire values | [#171](https://github.com/moislang/moil/issues/171) |
+| Deque, arithmetic, stream failures and library boundaries | [#68](https://github.com/moislang/moil/issues/68), [#140](https://github.com/moislang/moil/issues/140), [#142](https://github.com/moislang/moil/issues/142), [#163](https://github.com/moislang/moil/issues/163) |
+
+The Windows x86-64 bootstrap built with `moislang/moi-toolchain`.
+Two consecutive self-build images matched, with SHA-256
+`fea8308beccab13a7154c5e84029d38b4b4e7394fe5ac264d3cfa72542e8e67c`.
+The compiler architecture check found 91 root modules and 90 native modules.
+The library check covered 240 modules in 27 domains.
+
+`make library-errors` passed five projects on the VM. The cases cover
+interface and concrete errors, callback identity and call count, successful
+controls, failure predicates, propagation, ordered groups, arithmetic and
+stream retries. The [contract launcher](../../scripts/test-library-contracts.sh)
+ran 28 consumer projects and 59 compiler rejection cases. All 28 projects
+now use Moi `TestRunner` and `Assertions`. The final grouped reruns covered
+both `Main.moi` and the optional `<project>.test.moi` convention. The
+three named test entries cover error contracts, groups and streams.
+Neither library contract target requires a Python test runner. Each rejected
+source must produce the expected code on the expected line. Examples
+include calling `ifError` on a concrete `Success`, providing a callback with
+an incompatible parameter, omitting an uninferable type and supplying
+two type arguments to either result variant.
+
+Linux x86-64 native execution of `integerMath` and the Windows VM both
+returned 42. The native memory report showed a peak of 1,536 bytes and
+zero live blocks and bytes on exit. The earlier inference consumer also
+returned 42 on both targets with a 5,472-byte native peak and zero live
+bytes. Full native coverage of the migrated suites remains open.
+
+The numeric guard reported 2,890 existing occurrences and zero new ones.
+It checks selected syntactic categories. Remaining compiler tags still
+need named representations. Schema 5 records inferred types but does not
+provide general member completion or package-qualified type identity.
+Callbacks can inspect the original error and mutate captured objects.
+Implicit writes to receiver fields inside a constructor callback failed
+with MOISL3001. The JSON constructor uses a match and explicit methods
+to handle each branch.
+
+## 2026-12-24 - Portable library contracts and iteration
+
+Working tree based on `31b528b`. See the [comparison](library-comparison.md)
+and [consumer guide](../architecture/library-foundations.md). These results
+cover preview APIs. Stable release qualification remains open.
+
+| Work | Tracking |
+| --- | --- |
+| Portable boundaries, application packages, examples and qualification | [#163](https://github.com/moislang/moil/issues/163), [#86](https://github.com/moislang/moil/issues/86), [#78](https://github.com/moislang/moil/issues/78) |
+| Import discovery, lexical bindings and lowering | [#28](https://github.com/moislang/moil/issues/28), [#54](https://github.com/moislang/moil/issues/54), [#55](https://github.com/moislang/moil/issues/55) |
+| Iterators, Flow, array snapshots and bounded queue transfers | [#65](https://github.com/moislang/moil/issues/65), [#138](https://github.com/moislang/moil/issues/138), [#140](https://github.com/moislang/moil/issues/140) |
+| Integer widths, text and shared JSON parsing | [#68](https://github.com/moislang/moil/issues/68), [#87](https://github.com/moislang/moil/issues/87), [#141](https://github.com/moislang/moil/issues/141) |
+| Host directories, socket readiness and cancellation | [#142](https://github.com/moislang/moil/issues/142), [#143](https://github.com/moislang/moil/issues/143), [#144](https://github.com/moislang/moil/issues/144) |
+| Native variant tests on Linux x86-64 | [#167](https://github.com/moislang/moil/issues/167) |
+
+### Windows x86-64
+
+The bootstrap compiler used `moislang/moi-toolchain`. Each compiler process
+had an independent temporary directory. Commands below use `$cli` for the
+newly built `mois-bootstrap.exe` and `$MOIL` for the predecessor.
+
+```sh
+make bootstrap-build BUILD_DIR=build/foundation-verified MOIL="$MOIL"
+python3 scripts/check-library-architecture.py
+python3 scripts/test-library-contracts.py "$cli"
+python3 scripts/test-codecs.py "$cli"
+MOIL_LIBRARY_ROOT="$PWD/bootstrap/library" python3 scripts/test-reflection-flow.py "$cli"
+python3 scripts/test-pulsars.py "$cli"
+make -o bootstrap-build bootstrap-library-root bootstrap-regex BUILD_DIR=build/foundation-verified
+python3 scripts/test-analysis-for.py "$cli" "$TEMP"
+SNL_OUTPUT=build/foundation-verified/stage1.mlbc "$cli" --self-build
+CC=gcc MOIL_SELF_BUILD=1 SNL_OUTPUT=build/foundation-verified/stage2.mlbc "$MOIL" run-mlbc build/foundation-verified/stage1.mlbc
+```
+
+- The architecture check passed for 233 modules across 27 domains, including
+  its negative tests for indirect host imports, cycles and missing modules.
+- All 23 consumer projects exited 42, including simulated telemetry. The
+  suite rejected 45 invalid programs at the expected diagnostic code and
+  source line. Macro, typed JSON codec, reflection, Flow and Pulsar checks passed.
+- Six historical library fixtures matched saved output and exit status both
+  as projects and from MLBC images. Regex printed `regex ok`. Analysis
+  covered shadowing, lifetime and recovery of loop bindings in schema 4.
+- An initial comparison spanned edits to compiler sources. On unchanged
+  compiler inputs both stages produced 651,781 bytes with SHA-256
+  `3eae3ec9889c88b72afd8b6996dadefee8d14a8615e2b383709ad3d1500e39b8`.
+
+### Linux x86-64
+
+Generated assembly with `"$cli" build bootstrap/fixtures/projects/$name/Main.moi --emit-asm x86_64-unknown-linux-gnu -o "$name.s"`.
+In an isolated Linux container, ran `as "$name.s" -o test.o`,
+`ld -static -e _start test.o -o test` and `MOIS_MEMORY_REPORT=1 ./test`.
+The following samples returned 42 as in the VM. Each reported zero live
+blocks and bytes at exit. Peaks are runtime allocation counters.
+
+| Consumer | Peak bytes |
+| --- | ---: |
+| forIteration | 1,344 |
+| streamBlocks | 21,312 |
+| binaryEncoding | 49,216 |
+| jsonNavigation | 10,752 |
+| textFoundation (earlier compiler build) | 150,048 |
+
+Earlier integration builds also passed collectionIteration, foundation,
+integerMath and cancellationContext on Linux. The reactor
+served two clients in the isolated socket test. The VM reports unavailable
+socket capabilities. The native sample does not qualify all 23 projects,
+other targets, native Windows host services or physical embedded hardware.
+
 ## 2026-12-24 - Static generation and application performance
 
 Working tree based on `e3b6547` for [#170](https://github.com/moislang/moil/issues/170).

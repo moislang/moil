@@ -9,7 +9,7 @@ PointerMarker MOISL4009 268..269
 PointerOverlap MOISL5005 168..173
 PointerOwnerWrite MOISL5005 157..162
 PointerPrivate MOISL4023 146..153
-PointerReadOnly MOISL4009 354..355
+PointerReadOnly MOISL4009 357..358
 PointerSignature MOISL4012 72..76
 PointerWrongType MOISL4009 126..127
 SoloPointerMoved MOISL5001 156..157

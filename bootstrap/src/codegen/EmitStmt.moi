@@ -10,6 +10,7 @@ import mois.compiler.core.callableCompiled
 import mois.compiler.core.callableLocals
 import mois.compiler.core.callableNames
 import mois.compiler.core.callableSignature
+import mois.compiler.core.callableSignatureIndex
 import mois.compiler.core.callableType
 import mois.compiler.core.clearAnalysisError
 import mois.compiler.core.elementType
@@ -18,9 +19,8 @@ import mois.compiler.core.findFunc
 import mois.compiler.core.findStruct
 import mois.compiler.core.genericTypeBase
 import mois.compiler.core.genericTypeArg
-import mois.compiler.core.internGenericType
-import mois.compiler.core.sourceWord
 import mois.compiler.core.containsValue
+import mois.compiler.core.declaredReceiverType
 import mois.compiler.core.scopeModuleAt
 import mois.compiler.core.instanceFunctionIndex
 import mois.compiler.core.instanceParameters
@@ -29,6 +29,7 @@ import mois.compiler.core.instanceResult
 import mois.compiler.core.isArrayType
 import mois.compiler.core.isBoolType
 import mois.compiler.core.isGenericTypeCode
+import mois.compiler.core.isCallableTypeCode
 import mois.compiler.core.recordAnalysisError
 import mois.compiler.core.setCallableSignature
 import mois.compiler.core.signatureParameters
@@ -223,7 +224,7 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
         return
     }
     if k == 7 {
-        emitCall(src, bg, cx, code, bg.nb[nd], bg.nc[nd], bg.nd[nd])
+        emitCall(src, bg, cx, code, nd)
         return
     }
     if k == 8 {
@@ -310,39 +311,38 @@ func contextualConstructor(src: int[], bg: CompilerState, init: int, expected: i
             fn = fn + 1
         }
     }
-    if init >= 0 && bg.nk[init] == 61 && expected >= 7000000 {
+    if init >= 0 && bg.nk[init] == 61 && isCallableTypeCode(expected) {
         let id = bg.nb[init]
         let parameters = callableNames(bg.lambdas[id]).len()
-        if parameters != signatureParameters(bg.signatures[expected - 7000000]).len() { return }
+        let wanted = callableSignatureIndex(expected)
+        if parameters != signatureParameters(bg.signatures[wanted]).len() { return }
+        let actual = callableSignatureIndex(callableSignature(bg.lambdas[id]))
         var i = 0
         while i < parameters {
-            if bg.tk[callableNames(bg.lambdas[id])[i] + 1] == 23 && signatureParameters(bg.signatures[callableSignature(bg.lambdas[id]) - 7000000])[i] != signatureParameters(bg.signatures[expected - 7000000])[i] { return }
+            if bg.tk[callableNames(bg.lambdas[id])[i] + 1] == 23 && signatureParameters(bg.signatures[actual])[i] != signatureParameters(bg.signatures[wanted])[i] { return }
             i = i + 1
         }
         // The body is checked against this result type during emission.
         setCallableSignature(bg.lambdas[id], expected)
         return
     }
-    if init < 0 || bg.nk[init] != 7 { return }
-    let callee = bg.nb[init]
-    if callee >= 0 && bg.nk[callee] == 10 && bg.na[callee] == 0 && isGenericTypeCode(expected) &&
-       codecLibrary(src,bg,expected,"moilang.library.core","Result") {
-        let receiver = bg.nb[callee]
-        if receiver < 0 || bg.nk[receiver] != 4 { return }
-        let owner = findStruct(src,bg,bg.na[receiver],bg.nb[receiver])
-        let start = bg.nc[callee]
-        let size = bg.nd[callee]
-        if codecLibrary(src,bg,owner + 1,"moilang.library.serialization.json","Json") &&
-           (sourceWord(src,start,size,"from") || sourceWord(src,start,size,"decode")) {
-            let methodId = scopeFindMethod(src,bg,owner,start,size)
-            if methodId >= 0 { bg.na[callee] = internGenericType(bg,0 - methodId - 1,[genericTypeArg(bg,expected,0)]) }
-        }
-        return
+    if init < 0 { return }
+    var call = init
+    let propagated = bg.nk[init] == 63
+    if propagated { call = bg.na[init] }
+    if call < 0 || bg.nk[call] != 7 { return }
+    let callee = bg.nb[call]
+    if callee < 0 { return }
+    // A call's first slot is a one-based index. Recompute the expectation
+    // for each specialization without changing explicit type arguments.
+    bg.na[call] = 0
+    if expected != 0 {
+        bg.callExpectations.push(CallExpectation { expected: expected, propagated: propagated })
+        bg.na[call] = bg.callExpectations.len()
     }
-    if callee < 0 || bg.nk[callee] != 4 { return }
+    if bg.nk[callee] != 4 { return }
     bg.nc[callee] = -1
-    bg.nd[callee] = expected
-    if isGenericTypeCode(expected) && findStruct(src, bg, bg.na[callee], bg.nb[callee]) == genericTypeBase(bg, expected) {
+    if propagated == false && isGenericTypeCode(expected) && findStruct(src, bg, bg.na[callee], bg.nb[callee]) == genericTypeBase(bg, expected) {
         bg.nc[callee] = expected
     }
 }
@@ -714,7 +714,7 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): void
     // A static method has no instance: no self local, no implicit fields.
     if bg.fn_static[fi] != 0 { cx.owner = -1 }
     if cx.owner >= 0 {
-        var selfType = bg.fn_own[fi] + 1
+        var selfType = declaredReceiverType(bg, cx.owner)
         if bg.activeInstance >= 0 { selfType = instanceReceiver(bg.irInstances[bg.activeInstance]) }
         addLocalWith(bg, cx, 0, 0, selfType, 0)
     }

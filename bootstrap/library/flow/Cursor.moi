@@ -1,17 +1,13 @@
 package moilang.library.flow
+import moilang.library.collections.iteration.ArrayIterator
+import moilang.library.collections.iteration.Iterator
 
 /// A private traversal position over a snapshot. Read value after advance succeeds.
-class Cursor<T> {
-    private var items: T[]
-    private var index: int = -1
+class Cursor<T> : Iterator<T> {
+    private var traversal: ArrayIterator<T>
 
-    public constructor(values: T[]) { items = values }
+    public constructor(values: T[]) { traversal = ArrayIterator<T>(values) }
 
-    public method advance(): bool {
-        if index + 1 >= items.len() { return false }
-        index = index + 1
-        return true
-    }
-
-    public method value(): T { return items[index] }
+    public method advance(): bool { return this.traversal.advance() }
+    public method value(): T { return this.traversal.value() }
 }

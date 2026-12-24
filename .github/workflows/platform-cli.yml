@@ -9,7 +9,7 @@ on:
     paths:
       - 'bootstrap/**'
       - 'scripts/check-library-architecture.py'
-      - 'scripts/test-library-contracts.py'
+      - 'scripts/test-library-contracts.sh'
       - 'scripts/test-projects.sh'
       - 'scripts/run-platform-build.sh'
       - 'scripts/test-native-linux-aarch64.py'
@@ -21,7 +21,7 @@ on:
     paths:
       - 'bootstrap/**'
       - 'scripts/check-library-architecture.py'
-      - 'scripts/test-library-contracts.py'
+      - 'scripts/test-library-contracts.sh'
       - 'scripts/test-projects.sh'
       - 'scripts/run-platform-build.sh'
       - 'scripts/test-native-linux-aarch64.py'

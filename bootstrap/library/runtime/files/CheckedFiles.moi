@@ -9,7 +9,7 @@ import moilang.library.core.Failure
 import moilang.library.text.Utf8
 import moilang.library.binary.Octet
 
-/// Whole-file operations. A successful write returns the byte count.
+/// Host file operations. A successful write returns the byte count.
 class CheckedFiles {
     private method invalidPath(path: string): int {
         let name = textBytes(path)
@@ -25,44 +25,70 @@ class CheckedFiles {
 
     public method metadata(path: string): Result<FileMetadata, FileError> {
         let bad = invalidPath(path)
-        if bad >= 0 { return Failure<void, FileError>(FileError(path,bad,1)) }
+        if bad >= 0 { return Failure<FileError>(FileError(path,bad,1)) }
         var fields = fileStat(path)
         let status = fields.pop()
-        if status != 0 { return Failure<void, FileError>(FileError(path,-1,status)) }
+        if status != 0 { return Failure<FileError>(FileError(path,-1,status)) }
         let info = FileMetadata(fields[0], fields[1], fields[2], fields[3])
-        return Success<FileMetadata, void>(info)
+        return Success<FileMetadata>(info)
+    }
+
+    /// The host encodes each entry as a kind followed by a NUL-terminated name.
+    public method listNames(path: string): Result<string[], FileError> {
+        let bad = invalidPath(path)
+        if bad >= 0 { return Failure<FileError>(FileError(path,bad,1)) }
+        let entries = read_dir(path)
+        if entries[0] == 2 { return Failure<FileError>(FileError(path,-1,5)) }
+        if entries[0] != 0 { return Failure<FileError>(FileError(path,-1,4)) }
+        let utf8 = Utf8()
+        var names: string[] = []
+        var i = 1
+        while i < entries.len() {
+            i = i + 1
+            var bytes: int[] = []
+            while i < entries.len() && entries[i] != 0 {
+                bytes.push(entries[i])
+                i = i + 1
+            }
+            if i == entries.len() || bytes.len() == 0 { return Failure<FileError>(FileError(path,-1,4)) }
+            let offset = utf8.errorOffset(bytes)
+            if offset >= 0 { return Failure<FileError>(FileError(path,offset,6)) }
+            names.push(bytesText(bytes))
+            i = i + 1
+        }
+        return Success<string[]>(names)
     }
 
     public method readBytes(path: string): Result<int[], FileError> {
         let bad = invalidPath(path)
-        if bad >= 0 { return Failure<void, FileError>(FileError(path,bad,1)) }
+        if bad >= 0 { return Failure<FileError>(FileError(path,bad,1)) }
         var data = readChecked(path)
         let status = data.pop()
-        if status != 0 { return Failure<void, FileError>(FileError(path,-1,status)) }
-        return Success<int[], void>(data)
+        if status != 0 { return Failure<FileError>(FileError(path,-1,status)) }
+        return Success<int[]>(data)
     }
 
     public method readText(path: string): Result<string, FileError> {
         let data = this.readBytes(path)!
         let utf8 = Utf8()
         let bad = utf8.errorOffset(data)
-        if bad >= 0 { return Failure<void, FileError>(FileError(path,bad,6)) }
-        return Success<string, void>(bytesText(data))
+        if bad >= 0 { return Failure<FileError>(FileError(path,bad,6)) }
+        return Success<string>(bytesText(data))
     }
 
     private method write(path: string, data: string, count: int): Result<int, FileError> {
         let bad = invalidPath(path)
-        if bad >= 0 { return Failure<void, FileError>(FileError(path,bad,1)) }
+        if bad >= 0 { return Failure<FileError>(FileError(path,bad,1)) }
         // Host strings are length-delimited, including embedded zero bytes.
-        if Runtime.writeText(path,data) { return Success<int, void>(count) }
-        return Failure<void, FileError>(FileError(path,-1,8))
+        if Runtime.writeText(path,data) { return Success<int>(count) }
+        return Failure<FileError>(FileError(path,-1,8))
     }
 
     public method writeBytes(path: string, data: int[]): Result<int, FileError> {
         let octet = Octet()
         var i = 0
         while i < data.len() {
-            if octet.valid(data[i]) == false { return Failure<void, FileError>(FileError(path,i,7)) }
+            if octet.valid(data[i]) == false { return Failure<FileError>(FileError(path,i,7)) }
             i = i + 1
         }
         return write(path,bytesText(data),data.len())
@@ -72,7 +98,7 @@ class CheckedFiles {
         let bytes = textBytes(value)
         let utf8 = Utf8()
         let bad = utf8.errorOffset(bytes)
-        if bad >= 0 { return Failure<void, FileError>(FileError(path,bad,6)) }
+        if bad >= 0 { return Failure<FileError>(FileError(path,bad,6)) }
         return write(path,value,bytes.len())
     }
 }

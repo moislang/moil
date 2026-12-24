@@ -70,9 +70,10 @@ public func validateImage(data: int[]): int {
     }
     if cursor.position() != data.len() { return 0 }
     if arities[mainIndex] != 0 { return 0 }
+    let layout = imageLayout()
     index = 0
     while index < functionCount {
-        if validateCode(data, codeStarts[index], codeLengths[index], stringCount, arities, locals[index]) == 0 { return 0 }
+        if validateImageCode(layout, data, codeStarts[index], codeLengths[index], stringCount, arities, locals[index]) == 0 { return 0 }
         index = index + 1
     }
     return 1

@@ -100,6 +100,6 @@ Strings and byte buffers are sent raw. Use `Json.toString` first to send
 a quoted JSON string. A socket write adds no HTTP headers or delimiters.
 
 Run `python scripts/test-codecs.py <compiler>` and
-`python scripts/test-library-contracts.py <compiler> --case codec`.
+`sh scripts/test-library-contracts.sh <compiler> --case codec`.
 On Linux run `python scripts/test-http-sockets.py <httpCodec-binary> --codec`
 in an isolated network namespace for the backpressure test.

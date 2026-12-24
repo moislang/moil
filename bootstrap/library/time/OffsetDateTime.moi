@@ -1,0 +1,56 @@
+package moilang.library.time
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.math.integer.Integers
+import moilang.library.time.CalendarError
+import moilang.library.time.CalendarReason
+import moilang.library.time.Duration
+import moilang.library.time.Instant
+import moilang.library.time.LocalDate
+import moilang.library.time.LocalTime
+import moilang.library.time.LocalDateTime
+import moilang.library.time.timezone.ZoneOffset
+
+/// A wall time and its fixed UTC offset. There are no daylight-saving rules.
+class OffsetDateTime {
+    private var civil: LocalDateTime
+    private var zone: ZoneOffset
+
+    public constructor(local: LocalDateTime, offset: ZoneOffset) {
+        civil = local
+        zone = offset
+    }
+
+    public method local(): LocalDateTime { return civil }
+    public method offset(): ZoneOffset { return zone }
+    public method isValid(): bool { return this.civil.isValid() && this.zone.isValid() }
+
+    public method toInstant(): Result<Instant, CalendarError> {
+        if !this.zone.isValid() { return Failure(CalendarError.fromReason(CalendarReason.InvalidOffset)) }
+        let days = this.civil.date().epochDay()!
+        let ticks = this.civil.time().millisecondsOfDay()!
+        let unit: int64 = 86400000
+        // Years 1..9999 and a validated offset fit comfortably in int64.
+        return Success<Instant>(Instant(days * unit + ticks - this.zone.totalMinutes() * 60000))
+    }
+
+    public static method fromInstant(value: Instant, offset: ZoneOffset): Result<OffsetDateTime, CalendarError> {
+        if !offset.isValid() { return Failure(CalendarError.fromReason(CalendarReason.InvalidOffset)) }
+        let shifted = value.plus(Duration(offset.totalMinutes() * 60000))
+        if !shifted.isSuccess() { return Failure(CalendarError.fromReason(CalendarReason.OutOfRange)) }
+        let ticks = shifted.valueOr(value).unixMilliseconds()
+        let unit: int64 = 86400000
+        var days = ticks / unit
+        var rest = ticks % unit
+        // Division truncates toward zero. A negative remainder belongs to
+        // the preceding calendar day, even one millisecond before the epoch.
+        if rest < 0 { days = days - 1; rest = rest + unit }
+        let integers = Integers()
+        let day = integers.fromInt64(days)
+        if !day.isSuccess() { return Failure(CalendarError.fromReason(CalendarReason.OutOfRange)) }
+        let date = LocalDate.fromEpochDay(day.valueOr(0))!
+        let time = LocalTime.fromMillisecondsOfDay(integers.fromInt64(rest).valueOr(-1))!
+        return Success<OffsetDateTime>(OffsetDateTime(LocalDateTime(date, time), offset))
+    }
+}

@@ -1,0 +1,8 @@
+package moilang.library.io.stream
+
+/// The component that prevented a transfer from making progress.
+enum StreamErrorKind {
+    InvalidBuffer,
+    ReadFailure,
+    WriteFailure
+}

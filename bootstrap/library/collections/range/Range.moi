@@ -1,0 +1,23 @@
+package moilang.library.collections.range
+import moilang.library.collections.iteration.Iterable
+import moilang.library.collections.iteration.Iterator
+import moilang.library.collections.range.RangeIterator
+import moilang.library.collections.range.Progression
+
+/// Lazy, half-open progression. Supply a strict order and a pure successor
+/// that reaches or passes the excluded end without arithmetic overflow.
+class Range<T> : Iterable<T> {
+    private var first: T
+    private var end: T
+    private var progression: Progression<T>
+
+    public constructor(start: T, stop: T, direction: Progression<T>) {
+        first = start
+        end = stop
+        progression = direction
+    }
+
+    public method iterator(): Iterator<T> {
+        return RangeIterator<T>(first, end, progression)
+    }
+}

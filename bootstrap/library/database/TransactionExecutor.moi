@@ -1,0 +1,46 @@
+package moilang.library.database
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.database.DatabaseError
+import moilang.library.database.Connection
+import moilang.library.database.PreparedStatement
+import moilang.library.database.Transaction
+
+/// Takes ownership of an open connection for one parameterized query.
+class TransactionExecutor<P, R> {
+    private method finish(rows: Result<R[], DatabaseError>, status: Result<void, DatabaseError>): Result<R[], DatabaseError> {
+        return match status {
+            Success(done) -> rows,
+            Failure(error) -> onCleanupFailure(rows, error)
+        }
+    }
+
+    private method onCleanupFailure(rows: Result<R[], DatabaseError>, error: DatabaseError): Result<R[], DatabaseError> {
+        return match rows {
+            Success(values) -> Failure<DatabaseError>(error),
+            Failure(primary) -> Failure<DatabaseError>(primary.withCleanup(error.code()))
+        }
+    }
+
+    private method execute(connection: Connection<P, R>, sql: string, parameters: P): Result<R[], DatabaseError> {
+        let statement = connection.prepare(sql)!
+        let rows = statement.query(parameters)
+        return finish(rows, statement.close())
+    }
+
+    private method run(connection: Connection<P, R>, sql: string, parameters: P): Result<R[], DatabaseError> {
+        let transaction = connection.transaction()
+        transaction.begin()!
+        let rows = execute(connection, sql, parameters)
+        if rows.isSuccess() == false { return finish(rows, transaction.rollback()) }
+        let committed = finish(rows, transaction.commit())
+        if committed.isSuccess() == false { return finish(committed, transaction.rollback()) }
+        return committed
+    }
+
+    public method query(connection: Connection<P, R>, sql: string, parameters: P): Result<R[], DatabaseError> {
+        let rows = run(connection, sql, parameters)
+        return finish(rows, connection.close())
+    }
+}

@@ -22,12 +22,12 @@ class Receiver<T> {
     }
 
     public method receive(): Result<T, ChannelError> {
-        if released { return Failure<void, ChannelError>(ChannelError(2)) }
+        if released { return Failure<ChannelError>(ChannelError(2)) }
         return this.state.take(true)
     }
 
     public method tryReceive(): Result<T, ChannelError> {
-        if released { return Failure<void, ChannelError>(ChannelError(2)) }
+        if released { return Failure<ChannelError>(ChannelError(2)) }
         return this.state.take(false)
     }
 }

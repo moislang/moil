@@ -5,7 +5,7 @@ import moilang.library.collections.list.LinkedList
 
 /// Map with linked insertion order and linear key search. Replacing a value keeps its position.
 /// @example let cars = LinkedMap<string, Car>()
-class LinkedMap<K, V> : MutableMap, Map {
+class LinkedMap<K, V> : MutableMap<K, V>, Map<K, V> {
     private var keys: LinkedList<K>
     private var values: LinkedList<V>
 

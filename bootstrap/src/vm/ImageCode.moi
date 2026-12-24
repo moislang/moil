@@ -1,44 +1,137 @@
 package mois.compiler.vm
 
+// These variants describe validation and decoding, never the byte on disk.
+// Match by name because the predecessor compares variant identity with ==.
+enum ImageOperand {
+    Invalid, Empty, Stop, Integer, Flag, Name, Local, Word, Words,
+    Jump, Branch, NamedPair, DirectCall, LimitedCall, HostCall, VirtualCall
+}
+
+// SnBC wire boundary. Preserve reserved encodings 2 and 56 accepted by
+// existing validators. Other unsupported encodings fail.
+func imageOperand(opcode: int): ImageOperand {
+    if opcode == 1 { return ImageOperand.Integer }
+    if opcode == 2 { return ImageOperand.Words }
+    if opcode == 3 || opcode == 43 { return ImageOperand.Name }
+    if opcode == 4 || opcode == 45 { return ImageOperand.Flag }
+    if opcode == 8 || opcode == 9 { return ImageOperand.Local }
+    if opcode == 30 { return ImageOperand.Jump }
+    if opcode == 31 || opcode == 32 { return ImageOperand.Branch }
+    if opcode == 33 || opcode == 54 { return ImageOperand.DirectCall }
+    if opcode == 35 || opcode == 46 || opcode == 52 { return ImageOperand.Stop }
+    if opcode == 36 || opcode == 42 { return ImageOperand.NamedPair }
+    if opcode == 37 || opcode == 38 || opcode == 39 { return ImageOperand.Word }
+    if opcode == 53 || opcode == 55 { return ImageOperand.LimitedCall }
+    if opcode == 57 { return ImageOperand.HostCall }
+    if opcode == 59 || opcode == 60 { return ImageOperand.VirtualCall }
+    if opcode == 0 || opcode == 5 || opcode == 6 || opcode == 7 ||
+       (opcode >= 12 && opcode <= 29) || opcode == 40 || opcode == 41 ||
+       (opcode >= 47 && opcode <= 51) || opcode == 56 || opcode == 58 { return ImageOperand.Empty }
+    return ImageOperand.Invalid
+}
+
+func imageWordBytes(): int { return 4 }
+
+func operandWidth(format: ImageOperand): int {
+    let word = imageWordBytes()
+    return match format {
+        ImageOperand.Invalid -> -1,
+        ImageOperand.Empty -> 0,
+        ImageOperand.Stop -> 0,
+        ImageOperand.Flag -> 1,
+        ImageOperand.Name -> word,
+        ImageOperand.Local -> word,
+        ImageOperand.Word -> word,
+        ImageOperand.Jump -> word,
+        ImageOperand.Branch -> word,
+        _ -> word + word
+    }
+}
+
+func imageTerminator(format: ImageOperand): bool {
+    return match format {
+        ImageOperand.Jump -> true,
+        ImageOperand.Stop -> true,
+        _ -> false
+    }
+}
+
+// Build once per image pass. Enum dispatch stays outside the width scans.
+class ImageLayout {
+    public var formats: ImageOperand[]
+    public var widths: int[]
+}
+
+func imageLayout(): ImageLayout {
+    let lastOpcodeByte = 60
+    var formats: ImageOperand[] = []
+    var widths: int[] = []
+    var index = 0
+    while index <= lastOpcodeByte {
+        let format = imageOperand(index)
+        widths.push(operandWidth(format))
+        formats.push(format)
+        index = index + 1
+    }
+    return ImageLayout(formats, widths)
+}
+
 func codeU32(data: int[], offset: int): int {
     return data[offset] + data[offset + 1] * 256 +
         data[offset + 2] * 65536 + data[offset + 3] * 16777216
 }
 
-func opcodeWidth(op: int): int {
-    if op == 1 || op == 2 || op == 33 || op == 34 || op == 36 || op == 42 ||
-        op == 53 || op == 54 || op == 55 || op == 57 || op == 59 || op == 60 { return 8 }
-    if op == 3 || op == 8 || op == 9 || op == 10 || op == 11 ||
-        op == 30 || op == 31 || op == 32 || op == 37 || op == 38 ||
-        op == 39 || op == 43 || op == 44 { return 4 }
-    if op == 4 || op == 45 { return 1 }
-    if op >= 0 && op <= 59 { return 0 }
+// Host ABI. Return -1 for unknown calls, including gaps in the ID space.
+func imageRuntimeArity(callId: int): int {
+    if callId == 1 || callId == 6 || callId == 13 || callId == 23 ||
+       callId == 29 || callId == 32 || callId == 33 { return 0 }
+    if callId == 4 { return 2 }
+    if callId >= 1 && callId <= 37 { return 1 }
     return -1
 }
 
-func validRuntimeCall(callId: int, argc: int): int {
-    if callId == 23 || callId == 29 || callId == 32 || callId == 33 { if argc == 0 { return 1 } return 0 }
-    if ((callId >= 24 && callId <= 31) || (callId >= 34 && callId <= 37)) && argc == 1 { return 1 }
-    if callId < 1 || callId > 22 { return 0 }
-    let expected = match callId {
-        1 -> 0,
-        4 -> 2,
-        6 -> 0,
-        13 -> 0,
-        _ -> 1
+func imageSlotLimit(): int { return 256 }
+func imageCaptureLimit(): int { return 8 }
+
+func validImageCall(arities: int[], target: int, argc: int): bool {
+    return target < arities.len() && argc <= imageSlotLimit() && argc == arities[target]
+}
+
+func validImageTarget(starts: int[], next: int, displacement: int): bool {
+    let target = next + vmSigned32(displacement)
+    return target >= 0 && target < starts.len() && starts[target] != 0
+}
+
+func validImageOperands(format: ImageOperand, first: int, second: int, next: int, starts: int[], stringCount: int, arities: int[], localCount: int): bool {
+    return match format {
+        ImageOperand.Invalid -> false,
+        ImageOperand.Flag -> first <= 1,
+        ImageOperand.Name -> first < stringCount,
+        ImageOperand.NamedPair -> first < stringCount,
+        ImageOperand.Local -> first < localCount,
+        ImageOperand.DirectCall -> validImageCall(arities, first, second),
+        ImageOperand.LimitedCall -> second <= imageCaptureLimit() && validImageCall(arities, first, second),
+        ImageOperand.HostCall -> second == imageRuntimeArity(first),
+        ImageOperand.VirtualCall -> first < stringCount && second > 0 && second <= imageSlotLimit(),
+        ImageOperand.Jump -> validImageTarget(starts, next, first),
+        ImageOperand.Branch -> validImageTarget(starts, next, first),
+        _ -> true
     }
-    if argc == expected { return 1 }
-    return 0
 }
 
 public func validateCode(data: int[], start: int, length: int, stringCount: int, arities: int[], localCount: int): int {
-    if length == 0 || localCount > 256 { return 0 }
+    return validateImageCode(imageLayout(), data, start, length, stringCount, arities, localCount)
+}
+
+func validateImageCode(layout: ImageLayout, data: int[], start: int, length: int, stringCount: int, arities: int[], localCount: int): int {
+    if length == 0 || localCount > imageSlotLimit() { return 0 }
+    let firstOpcodeByte = 0
     var starts: int[] = []
     var at = 0
-    var lastOp = 0
     while at < length {
-        let op = data[start + at]
-        let width = opcodeWidth(op)
+        let opcode = data[start + at]
+        if opcode < firstOpcodeByte || opcode >= layout.widths.len() { return 0 }
+        let width = layout.widths[opcode]
         if width < 0 || width > length - at - 1 { return 0 }
         starts.push(1)
         var i = 0
@@ -46,39 +139,27 @@ public func validateCode(data: int[], start: int, length: int, stringCount: int,
             starts.push(0)
             i = i + 1
         }
-        lastOp = op
         at = at + 1 + width
+        if at == length {
+            let terminal = imageTerminator(layout.formats[opcode])
+            if !terminal { return 0 }
+        }
     }
-    if lastOp != 35 && lastOp != 46 && lastOp != 52 && lastOp != 30 { return 0 }
     at = 0
+    let word = imageWordBytes()
     while at < length {
-        let op = data[start + at]
-        let width = opcodeWidth(op)
+        let opcode = data[start + at]
+        let format = layout.formats[opcode]
+        let width = layout.widths[opcode]
         let next = at + 1 + width
+        let operandAt = start + at + 1
         var first = 0
         var second = 0
-        if width >= 4 { first = codeU32(data, start + at + 1) }
-        if width == 8 { second = codeU32(data, start + at + 5) }
-        if (op == 3 || op == 36 || op == 42 || op == 43) && first >= stringCount { return 0 }
-        if (op == 8 || op == 9) && first >= localCount { return 0 }
-        if op == 33 || op == 53 || op == 54 || op == 55 {
-            if first >= arities.len() || second > 256 { return 0 }
-            if second != arities[first] { return 0 }
-            if (op == 53 || op == 55) && second > 8 { return 0 }
-        }
-        if op == 57 && validRuntimeCall(first, second) == 0 { return 0 }
-        if (op == 59 || op == 60) && (first >= stringCount || second == 0 || second > 256) { return 0 }
-        if op == 30 || op == 31 || op == 32 {
-            var displacement = first
-            if data[start + at + 4] >= 128 {
-                displacement = -((255 - data[start + at + 1]) + (255 - data[start + at + 2]) * 256 + (255 - data[start + at + 3]) * 65536 + (255 - data[start + at + 4]) * 16777216 + 1)
-            }
-            let target = next + displacement
-            if target < 0 || target >= length { return 0 }
-            if starts[target] == 0 { return 0 }
-        }
-        if (op == 4 || op == 45) && data[start + at + 1] > 1 { return 0 }
-        if op == 10 || op == 11 || op == 34 || op == 44 { return 0 }
+        if width == 1 { first = data[operandAt] }
+        if width >= word { first = codeU32(data, operandAt) }
+        if width > word { second = codeU32(data, operandAt + word) }
+        let valid = validImageOperands(format, first, second, next, starts, stringCount, arities, localCount)
+        if !valid { return 0 }
         at = next
     }
     return 1

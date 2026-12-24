@@ -1,0 +1,6 @@
+package moilang.library.encoding.binary
+
+enum ByteOrder {
+    BigEndian,
+    LittleEndian
+}

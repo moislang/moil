@@ -1,0 +1,204 @@
+package example
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+import moilang.library.io.stream.MemoryStream
+import moilang.library.io.stream.Reader
+import moilang.library.io.stream.Writer
+import moilang.library.io.stream.BufferedReader
+import moilang.library.io.stream.BufferedWriter
+import moilang.library.io.stream.StreamCopy
+import moilang.library.io.path.Path
+import moilang.library.io.fs.Directory
+import moilang.library.serialization.json.Json
+import moilang.library.collections.queue.RingBuffer
+
+class FaultySource : Reader<int> {
+    public constructor() {}
+    public method readBlock(buffer: int[], offset: int, count: int): int { return -2 }
+}
+
+class SingleItem : Reader<string>, Writer<string> {
+    public var item: string = ""
+    public constructor() {}
+    public method readBlock(buffer: string[], offset: int, count: int): int {
+        if count == 0 { return 0 }
+        if item == "" { return -1 }
+        buffer[offset] = item
+        item = ""
+        return 1
+    }
+    public method writeBlock(buffer: string[], offset: int, count: int): int {
+        if count == 0 { return 0 }
+        if item != "" { return -2 }
+        item = buffer[offset]
+        return 1
+    }
+}
+
+func ringBlocks(checks: Assertions): void {
+    let ring = RingBuffer<string>(4, "")
+    let input = ["skip", "a", "b", "c", "d", "e", "f", "g"]
+    let output = ["-", "-", "-", "-", "-", "-"]
+    checks.assertEqual(3, ring.offerBlock(input, 1, 3))
+    checks.assertEqual(1, ring.remaining())
+    checks.assertEqual(2, ring.dequeueBlock(output, 1, 2))
+    checks.assertEqual("a", output[1])
+    checks.assertEqual("b", output[2])
+    // The tail starts in the last slot. The next write and read both wrap.
+    checks.assertEqual(3, ring.offerBlock(input, 4, 4))
+    checks.assertTrue(ring.isFull())
+    checks.assertEqual(0, ring.offerBlock(input, 0, 1))
+    checks.assertEqual(-1, ring.offerBlock(input, 8, 1))
+    checks.assertEqual(-1, ring.dequeueBlock(output, 3, 4))
+    checks.assertEqual(4, ring.count())
+    checks.assertEqual("-", output[3])
+    checks.assertEqual(4, ring.dequeueBlock(output, 1, 5))
+    checks.assertEqual("c", output[1])
+    checks.assertEqual("d", output[2])
+    checks.assertEqual("e", output[3])
+    checks.assertEqual("f", output[4])
+    checks.assertEqual("-", output[0])
+    checks.assertEqual("-", output[5])
+    checks.assertEqual(0, ring.dequeueBlock(output, 0, 1))
+    checks.assertEqual(0, ring.offerBlock(input, 8, 0))
+    checks.assertEqual(0, ring.dequeueBlock(output, 6, 0))
+    checks.assertEqual(-1, ring.offerBlock(input, -1, 0))
+    checks.assertEqual(-1, ring.dequeueBlock(output, 1, -1))
+    let zero = RingBuffer<string>(0, "")
+    checks.assertEqual(0, zero.offerBlock(input, 1, 2))
+    checks.assertEqual(0, zero.dequeueBlock(output, 0, 1))
+}
+
+func invalidBytes(checks: Assertions): void {
+    let target = MemoryStream(8)
+    let disabled = BufferedWriter(target, 0)
+    checks.assertEqual(0, disabled.writeBlock([1], 0, 1))
+    checks.assertEqual(-2, disabled.writeBlock([-1], 0, 1))
+    let writer = BufferedWriter(target, 2)
+    checks.assertEqual(4, writer.writeBlock([1, 2, 3, 4, -1], 0, 5))
+    checks.assertEqual(1, target.readByte())
+    checks.assertEqual(-2, writer.writeBlock([256], 0, 1))
+    checks.assertEqual(2, target.readByte())
+    checks.assertEqual(-1, target.readByte())
+    checks.assertTrue(writer.flush())
+    checks.assertEqual(3, target.readByte())
+    checks.assertEqual(4, target.readByte())
+}
+
+func byteTransfers(checks: Assertions): void {
+    // Serialization also has Reader and Writer contracts.
+    checks.assertEqual("42", Json.toString(42).valueOr(""))
+    let stream = MemoryStream(4)
+    let data = [9, 9, 9, 9]
+    checks.assertEqual(-1, stream.readBlock(data, 0, 1))
+    checks.assertEqual(0, stream.readBlock(data, 4, 0))
+    checks.assertEqual(-2, stream.writeBlock(data, -1, 1))
+    checks.assertEqual(-2, stream.writeBlock(data, 3, 2))
+    checks.assertEqual(-2, stream.writeBlock([256], 0, 1))
+    checks.assertEqual(1, stream.writeBlock([0, -1], 0, 2))
+    checks.assertEqual(3, stream.writeBlock([9, 255, 1, 2, 3], 1, 4))
+    checks.assertEqual(0, stream.writeBlock(data, 0, 1))
+    let reader = BufferedReader(stream, 3)
+    checks.assertEqual(0, reader.readByte())
+    checks.assertEqual(2, reader.available())
+    checks.assertEqual(-2, reader.readBlock(data, 1, -1))
+    checks.assertEqual(0, reader.readBlock(data, 0, 0))
+    checks.assertEqual(2, reader.readBlock(data, 1, 3))
+    checks.assertEqual(9, data[0])
+    checks.assertEqual(255, data[1])
+    checks.assertEqual(1, data[2])
+    checks.assertEqual(9, data[3])
+    checks.assertEqual(2, reader.readByte())
+    checks.assertEqual(-1, reader.readByte())
+    checks.assertEqual(-2, BufferedReader(stream, 0).readByte())
+    checks.assertEqual(-2, BufferedReader(FaultySource(), 1).readByte())
+    let output = MemoryStream(1)
+    let writer = BufferedWriter(output, 2)
+    checks.assertEqual(2, writer.writeBlock([3, 4, 5, 6], 0, 4))
+    checks.assertFalse(writer.flush())
+    checks.assertEqual(1, writer.writeBlock([5], 0, 1))
+    checks.assertEqual(3, output.readByte())
+    checks.assertFalse(writer.flush())
+    checks.assertEqual(4, output.readByte())
+    checks.assertTrue(writer.flush())
+    checks.assertEqual(5, output.readByte())
+    checks.assertEqual(3, stream.writeBlock([6, 7, 8], 0, 3))
+    checks.assertEqual(-2, stream.readBlock(data, 1, 4))
+    let input: Reader<int> = reader
+    let target: Writer<int> = output
+    let transfer = StreamCopy<int>(input, target, data)
+    checks.assertEqual(0, transfer.copy())
+    checks.assertEqual(2, transfer.pending())
+    checks.assertEqual(6, output.readByte())
+    checks.assertEqual(1, transfer.pump())
+    checks.assertEqual(1, transfer.pending())
+    checks.assertEqual(7, output.readByte())
+    checks.assertEqual(-1, transfer.copy())
+    checks.assertEqual(0, transfer.pending())
+    checks.assertEqual(8, output.readByte())
+    let broken: Reader<int> = FaultySource()
+    var empty: int[] = []
+    checks.assertEqual(-2, StreamCopy<int>(input, target, empty).copy())
+    checks.assertEqual(-2, StreamCopy<int>(broken, target, data).copy())
+}
+
+func stringTransfers(checks: Assertions): void {
+    let words = SingleItem()
+    let sink = SingleItem()
+    words.item = "ok"
+    sink.item = "busy"
+    let strings: Reader<string> = words
+    let destination: Writer<string> = sink
+    let copier = StreamCopy<string>(strings, destination, [""])
+    checks.assertEqual(-2, copier.copy())
+    checks.assertEqual(1, copier.pending())
+    checks.assertEqual("busy", sink.item)
+    sink.item = ""
+    checks.assertEqual(-1, copier.copy())
+    checks.assertEqual("ok", sink.item)
+}
+
+func portablePaths(checks: Assertions): void {
+    let paths = Path()
+    checks.assertEqual(".", paths.normalize(""))
+    checks.assertEqual(".", paths.normalize("a/b/.././../"))
+    checks.assertEqual("../../b", paths.normalize("../a/../../b"))
+    checks.assertEqual("/a/b", paths.normalize("/../../a//b/."))
+    checks.assertEqual("/b", paths.join("a", "/b"))
+    checks.assertEqual("a/c", paths.join("a/b", "../c"))
+    checks.assertEqual("ação", paths.name("a/ação/"))
+    checks.assertEqual("a", paths.parent("a/b/"))
+    checks.assertEqual("/", paths.parent("/a"))
+    checks.assertEqual("", paths.normalize(bytesText([0, 97])))
+    checks.assertEqual("", paths.normalize(bytesText([255])))
+}
+
+func directoryErrors(checks: Assertions): void {
+    let directory = Directory()
+    checks.assertFailureWhere(directory.exists(""), e -> e.code() == 1 && e.offset == 0 && e.path == "")
+    checks.assertFailureWhere(directory.list(""), e -> e.code() == 1 && e.offset == 0 && e.path == "")
+    let current = directory.exists(".")
+    if current.isSuccess() {
+        checks.assertTrue(current.valueOr(false))
+    } else {
+        checks.assertFailureWhere(current, e -> e.code() == 5 && e.path == ".")
+    }
+    let entries = directory.list(".")
+    entries.ifError(e -> {
+        checks.assertErrorCode(5, e)
+        checks.assertEqual(".", e.path)
+    })
+}
+
+func main(): int {
+    let suite = TestRunner()
+    if !suite.add("wrap ring blocks and validate bounds", ringBlocks) { return 1 }
+    if !suite.add("stop before invalid byte values", invalidBytes) { return 2 }
+    if !suite.add("resume byte transfers under backpressure", byteTransfers) { return 3 }
+    if !suite.add("retry a rejected string", stringTransfers) { return 4 }
+    if !suite.add("normalize and join portable paths", portablePaths) { return 5 }
+    if !suite.add("distinguish invalid paths from unavailable host operations", directoryErrors) { return 6 }
+    let result = suite.run()
+    if !result.isSuccessful() || result.testCount() != 6 { return 7 }
+    return 42
+}

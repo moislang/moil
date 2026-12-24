@@ -1,0 +1,28 @@
+package moilang.library.io.stream
+import moilang.library.core.Error
+import moilang.library.io.stream.StreamErrorKind
+
+/// Domain-local codes are independent of the declaration order.
+class StreamError : Error {
+    private var kind: StreamErrorKind
+
+    public constructor(reason: StreamErrorKind) { kind = reason }
+
+    public method reason(): StreamErrorKind { return kind }
+
+    public method code(): int {
+        return match kind {
+            StreamErrorKind.InvalidBuffer -> 1,
+            StreamErrorKind.ReadFailure -> 2,
+            StreamErrorKind.WriteFailure -> 3
+        }
+    }
+
+    public method message(): string {
+        return match kind {
+            StreamErrorKind.InvalidBuffer -> "invalid stream scratch buffer",
+            StreamErrorKind.ReadFailure -> "stream read failed",
+            StreamErrorKind.WriteFailure -> "stream write failed"
+        }
+    }
+}

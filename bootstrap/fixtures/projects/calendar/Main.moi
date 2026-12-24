@@ -1,0 +1,124 @@
+package example
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+import moilang.library.io.Console
+import moilang.library.core.Error
+import moilang.library.time.CalendarError
+import moilang.library.time.LocalDate
+import moilang.library.time.LocalTime
+import moilang.library.time.LocalDateTime
+import moilang.library.time.OffsetDateTime
+import moilang.library.time.timezone.ZoneOffset
+import moilang.library.time.Instant
+import moilang.library.testing.Benchmark
+import moilang.library.embedded.simulation.ManualClock
+
+func tick(clock: ManualClock): void { clock.advanceTo(clock.milliseconds() + 2) }
+
+func dateCases(checks: Assertions): void {
+    let wide: int64 = 40
+    let narrow: int = 2
+    checks.assertTrue(wide + narrow == 42)
+    checks.assertTrue(narrow + wide == 42)
+    checks.assertTrue(wide - narrow == 38)
+    let epoch = LocalDate(1970, 1, 1)
+    checks.assertTrue(epoch.epochDay().valueOr(-1) == 0)
+    checks.assertEqual(4, epoch.dayOfWeek())
+    checks.assertFalse(LocalDate(1900, 2, 29).isValid())
+    checks.assertTrue(LocalDate(2000, 2, 29).isValid())
+    checks.assertFalse(LocalDate(2024, 4, 31).epochDay().isSuccess())
+    checks.assertEqual(0, LocalDate(0, 1, 1).dayOfWeek())
+    let leap = LocalDate(2024, 3, 1).plusDays(-1).valueOr(epoch)
+    checks.assertEqual(2024, leap.year())
+    checks.assertEqual(2, leap.month())
+    checks.assertEqual(29, leap.day())
+    let first = LocalDate(1, 1, 1)
+    let last = LocalDate(9999, 12, 31)
+    checks.assertTrue(first.epochDay().valueOr(0) == -719162)
+    checks.assertTrue(last.epochDay().valueOr(0) == 2932896)
+    checks.assertFalse(first.plusDays(-1).isSuccess())
+    checks.assertFalse(last.plusDays(2147483647).isSuccess())
+    checks.assertFalse(LocalDate.fromEpochDay(-719163).isSuccess())
+    checks.assertFalse(LocalDate.fromEpochDay(2932897).isSuccess())
+    let dates = [-719162, -1, 0, 1, 11016, 2932896]
+    for day in dates {
+        let value = LocalDate.fromEpochDay(day).valueOr(first)
+        checks.assertTrue(value.epochDay().valueOr(-2) == day)
+    }
+}
+
+func timeCases(checks: Assertions): void {
+    let midnight = LocalTime(0, 0, 0, 0)
+    let late = LocalTime.fromMillisecondsOfDay(86399999).valueOr(midnight)
+    checks.assertEqual(23, late.hour())
+    checks.assertEqual(59, late.minute())
+    checks.assertEqual(59, late.second())
+    checks.assertEqual(999, late.millisecond())
+    checks.assertEqual(86399999, late.millisecondsOfDay().valueOr(-1))
+    checks.assertFalse(LocalTime(24, 0, 0, 0).isValid())
+    checks.assertFalse(LocalTime(23, 59, 60, 0).isValid())
+    checks.assertFalse(LocalTime.fromMillisecondsOfDay(-1).isSuccess())
+    checks.assertFalse(LocalTime.fromMillisecondsOfDay(86400000).isSuccess())
+    let clock = ManualClock()
+    let bench = Benchmark<ManualClock>(clock, tick)
+    checks.assertFalse(bench.measure(clock, 0).isValid())
+    let sample = bench.measure(clock, 21)
+    checks.assertTrue(sample.isValid())
+    checks.assertEqual(21, sample.iterations)
+    checks.assertTrue(sample.elapsedMilliseconds == 42)
+}
+
+func offsetCases(checks: Assertions): void {
+    let epoch = LocalDate(1970, 1, 1)
+    let midnight = LocalTime(0, 0, 0, 0)
+    let first = LocalDate(1, 1, 1)
+    let last = LocalDate(9999, 12, 31)
+    let late = LocalTime(23, 59, 59, 999)
+    let utc = ZoneOffset(0)
+    let fallback = OffsetDateTime(LocalDateTime(epoch, midnight), utc)
+    let before = OffsetDateTime.fromInstant(Instant(-1), utc).valueOr(fallback)
+    checks.assertEqual(1969, before.local().date().year())
+    checks.assertEqual(999, before.local().time().millisecond())
+    checks.assertTrue(before.toInstant().valueOr(Instant(0)).unixMilliseconds() == -1)
+    let origin = Instant(0)
+    for minutes in [-1080, -180, 330, 1080] {
+        let anchored = OffsetDateTime.fromInstant(origin, ZoneOffset(minutes)).valueOr(fallback)
+        checks.assertEqual(minutes, anchored.offset().totalMinutes())
+        checks.assertTrue(anchored.isValid())
+        checks.assertTrue(anchored.toInstant().valueOr(Instant(-1)).unixMilliseconds() == 0)
+        if minutes == -180 { checks.assertEqual(21, anchored.local().time().hour()) }
+    }
+    checks.assertFalse(OffsetDateTime.fromInstant(origin, ZoneOffset(-1081)).isSuccess())
+    checks.assertFalse(OffsetDateTime(LocalDateTime(last, late), ZoneOffset(1081)).toInstant().isSuccess())
+    checks.assertFalse(OffsetDateTime(LocalDateTime(first, LocalTime(-1, 0, 0, 0)), utc).toInstant().isSuccess())
+    let boundary = OffsetDateTime(LocalDateTime(last, late), utc).toInstant().valueOr(origin)
+    checks.assertFalse(OffsetDateTime.fromInstant(boundary, ZoneOffset(1)).isSuccess())
+    checks.assertEqual(9999, OffsetDateTime.fromInstant(boundary, utc).valueOr(fallback).local().date().year())
+    let unit: int64 = 1
+    let maximum = (unit << 62) - unit + (unit << 62)
+    checks.assertFalse(OffsetDateTime.fromInstant(Instant(maximum), utc).isSuccess())
+    checks.assertFalse(OffsetDateTime.fromInstant(Instant(maximum), ZoneOffset(1)).isSuccess())
+    checks.assertFalse(OffsetDateTime.fromInstant(Instant(-maximum - 1), ZoneOffset(-1)).isSuccess())
+}
+
+func invalidCalendar(checks: Assertions): void {
+    checks.assertFailureWhere(LocalDate(1900, 2, 29).epochDay(), e -> e.code() == 1 && e.message() == "invalid Gregorian date")
+    checks.assertFailureWhere(LocalDate(1, 1, 1).plusDays(-1), e -> e.code() == 2 && e.message() == "date outside years 1 through 9999")
+    checks.assertFailureWhere(LocalTime.fromMillisecondsOfDay(-1), e -> e.code() == 3 && e.message() == "invalid wall time")
+    checks.assertFailureWhere(OffsetDateTime.fromInstant(Instant(0), ZoneOffset(-1081)), e -> e.code() == 4 && e.message() == "offset outside -18:00 through +18:00")
+    let legacy: Error = CalendarError(99)
+    checks.assertEqual(99, legacy.code())
+    checks.assertEqual("invalid wall time", legacy.message())
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("Gregorian range and leap days", dateCases)
+    suite.add("wall time and clock measurements", timeCases)
+    suite.add("fixed offsets at calendar boundaries", offsetCases)
+    suite.add("calendar error codes and messages", invalidCalendar)
+    let report = suite.run()
+    for index in report.failureCount() { Console.printline(report.failureAt(index)) }
+    if !report.isSuccessful() || report.testCount() != 4 { return 1 }
+    return 42
+}

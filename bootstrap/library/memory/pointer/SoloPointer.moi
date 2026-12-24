@@ -45,5 +45,5 @@ class SoloPointer<T> {
 
 impl Pointer for SoloPointer<T> {}
 impl Exclusive for SoloPointer<T> {}
-impl Readable for SoloPointer<T> {}
-impl Writable for SoloPointer<T> {}
+impl Readable<T> for SoloPointer<T> {}
+impl Writable<T> for SoloPointer<T> {}

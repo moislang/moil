@@ -1,0 +1,26 @@
+package moilang.library.text.format
+
+/// Emit decimal ASCII directly into a caller-owned buffer. Only individual
+/// digits are negated, so the minimum signed value needs no special case.
+class DecimalDigits {
+    public method append(output: int[], value: int): void {
+        if value < 0 { output.push(45) }
+        var first = output.len()
+        var rest = value
+        if rest == 0 { output.push(48) }
+        while rest != 0 {
+            var digit = rest % 10
+            if digit < 0 { digit = 0 - digit }
+            output.push(48 + digit)
+            rest = rest / 10
+        }
+        var last = output.len() - 1
+        while first < last {
+            let saved = output[first]
+            output[first] = output[last]
+            output[last] = saved
+            first = first + 1
+            last = last - 1
+        }
+    }
+}

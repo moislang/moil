@@ -1,0 +1,44 @@
+package bootstrap.fixture
+
+interface Lookup<K, V> {
+    method get(key: K): V;
+}
+
+trait Source<T> {
+    method read(): T
+}
+
+class Record {
+    public var id: int
+}
+
+class Box<T> {
+    public var value: T
+}
+
+// The contract reorders two parameters and nests a user-defined type.
+class Indexed<V, K> : Lookup<K, Box<V>> {
+    private var item: Box<V>
+    public constructor(entry: Box<V>) { item = entry }
+    public method get(key: K): Box<V> { return item }
+    public method read(): Box<V> { return item }
+}
+
+impl Source<Box<V>> for Indexed<V, K> {}
+
+class Fixed : Source<Record> {
+    public method read(): Record { return Record(42) }
+}
+
+func find(index: Lookup<string, Box<Record>>): int {
+    return index.get("first").value.id
+}
+
+func main(): int {
+    let row = Indexed<Record, string>(Box<Record>(Record(42)))
+    let result = find(row)
+    let bound: Source<Box<Record>> = row
+    let fixed: Source<Record> = Fixed()
+    if bound.read().value.id != 42 || fixed.read().id != 42 { return 1 }
+    return result
+}

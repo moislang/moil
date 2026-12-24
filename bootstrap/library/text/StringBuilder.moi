@@ -1,0 +1,38 @@
+package moilang.library.text
+import moilang.library.text.Utf8
+import moilang.library.text.StringWriter
+import moilang.library.text.utf8.Utf8Encoder
+
+/// Mutable UTF-8 buffer. Every successful append ends on a scalar boundary.
+/// Invalid input is rejected without consuming any of that append.
+class StringBuilder : StringWriter {
+    private var data: int[] = []
+    private var unicode: Utf8
+    private var encoder: Utf8Encoder
+
+    public constructor() {
+        unicode = Utf8()
+        encoder = Utf8Encoder()
+    }
+
+    public method byteCount(): int { return data.len() }
+    public method append(text: string): bool { return appendBytes(textBytes(text)) }
+
+    public method appendBytes(bytes: int[]): bool {
+        if this.unicode.errorOffset(bytes) >= 0 { return false }
+        var i = 0
+        while i < bytes.len() {
+            data.push(bytes[i])
+            i = i + 1
+        }
+        return true
+    }
+
+    public method appendScalar(value: int): bool { return this.encoder.append(data, value) }
+    public method toString(): string { return bytesText(data) }
+
+    public method clear(): void {
+        var empty: int[] = []
+        data = empty
+    }
+}

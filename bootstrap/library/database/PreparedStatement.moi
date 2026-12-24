@@ -1,0 +1,10 @@
+package moilang.library.database
+import moilang.library.core.Result
+import moilang.library.database.DatabaseError
+
+/// Bind one typed parameter object separately from the SQL template.
+/// Returned rows must remain usable after both resources close.
+interface PreparedStatement<P, R> {
+    method query(parameters: P): Result<R[], DatabaseError>;
+    method close(): Result<void, DatabaseError>;
+}

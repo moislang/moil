@@ -1,0 +1,8 @@
+package moilang.library.io.stream
+
+/// Fills up to count existing slots at offset. Returns progress, -1 at EOF,
+/// -2 on failure or invalid bounds, and 0 only for a zero-length request.
+/// Report progress before errors. Never retain the caller's buffer.
+interface Reader<T> {
+    method readBlock(buffer: T[], offset: int, count: int): int;
+}

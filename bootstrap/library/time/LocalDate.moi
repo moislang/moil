@@ -1,0 +1,67 @@
+package moilang.library.time
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.time.CalendarError
+import moilang.library.time.CalendarReason
+import moilang.library.time.Gregorian
+
+/// Calendar date without a time zone. A directly constructed instance must
+/// pass isValid() before conversion. Invalid dates never silently roll over.
+class LocalDate {
+    private var y: int
+    private var m: int
+    private var d: int
+
+    public constructor(year: int, month: int, day: int) { y = year; m = month; d = day }
+    public method year(): int { return y }
+    public method month(): int { return m }
+    public method day(): int { return d }
+    public method isValid(): bool { return d >= 1 && d <= Gregorian().daysInMonth(y, m) }
+
+    public method epochDay(): Result<int, CalendarError> {
+        if !isValid() { return Failure(CalendarError.fromReason(CalendarReason.InvalidDate)) }
+        let calendar = Gregorian()
+        var days = calendar.startOfYear(y) + d - 1
+        var month = 1
+        while month < m {
+            days = days + calendar.daysInMonth(y, month)
+            month = month + 1
+        }
+        return Success<int>(days)
+    }
+
+    public static method fromEpochDay(days: int): Result<LocalDate, CalendarError> {
+        let calendar = Gregorian()
+        var low = 1
+        var high = 10000
+        if days < calendar.startOfYear(low) || days >= calendar.startOfYear(high) {
+            return Failure(CalendarError.fromReason(CalendarReason.OutOfRange))
+        }
+        while high - low > 1 {
+            let middle = low + (high - low) / 2
+            if calendar.startOfYear(middle) > days { high = middle }
+            else { low = middle }
+        }
+        var rest = days - calendar.startOfYear(low)
+        var month = 1
+        while rest >= calendar.daysInMonth(low, month) {
+            rest = rest - calendar.daysInMonth(low, month)
+            month = month + 1
+        }
+        return Success<LocalDate>(LocalDate(low, month, rest + 1))
+    }
+
+    /// ISO weekday, Monday 1 through Sunday 7. Invalid dates return zero.
+    public method dayOfWeek(): int {
+        if !isValid() { return 0 }
+        let days = epochDay().valueOr(0)
+        return (days + 719162) % 7 + 1
+    }
+
+    public method plusDays(count: int): Result<LocalDate, CalendarError> {
+        let day = epochDay()!
+        if count < -719162 - day || count > 2932896 - day { return Failure(CalendarError.fromReason(CalendarReason.OutOfRange)) }
+        return LocalDate.fromEpochDay(day + count)
+    }
+}

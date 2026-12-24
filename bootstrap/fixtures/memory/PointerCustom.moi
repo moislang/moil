@@ -14,7 +14,7 @@ class CountingPointer<T> {
 }
 
 impl Pointer for CountingPointer<T> {}
-impl Readable for CountingPointer<T> {}
+impl Readable<T> for CountingPointer<T> {}
 
 func main(): int {
     let tracked: CountingPointer<int> = CountingPointer<int>(20, 0)

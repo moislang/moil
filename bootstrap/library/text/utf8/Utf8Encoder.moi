@@ -1,0 +1,21 @@
+package moilang.library.text.utf8
+import moilang.library.text.unicode.UnicodeScalar
+
+/// Append one scalar to a stream. Invalid input leaves the output unchanged.
+class Utf8Encoder {
+    public method append(output: int[], value: int): bool {
+        if UnicodeScalar.isValid(value) == false { return false }
+        if value < 128 { output.push(value); return true }
+        if value < 2048 { output.push(192 + value / 64) }
+        else {
+            if value < 65536 { output.push(224 + value / 4096) }
+            else {
+                output.push(240 + value / 262144)
+                output.push(128 + value / 4096 % 64)
+            }
+            output.push(128 + value / 64 % 64)
+        }
+        output.push(128 + value % 64)
+        return true
+    }
+}

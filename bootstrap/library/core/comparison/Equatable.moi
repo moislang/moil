@@ -1,0 +1,6 @@
+package moilang.library.core.comparison
+
+/// A reflexive, symmetric and transitive value equality relation.
+interface Equatable<T> {
+    method equals(other: T): bool;
+}

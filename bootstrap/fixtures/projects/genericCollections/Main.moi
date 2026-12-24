@@ -8,60 +8,126 @@ import moilang.library.collections.queue.Queue
 import moilang.library.collections.set.Set
 import moilang.library.collections.stack.Stack
 import moilang.library.collections.tree.Tree
+import moilang.library.io.Console
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
 
 class Row {
     public var key: int
     public var label: string
 }
 
-func main(): int {
+func orderingCases(checks: Assertions): void {
     let ordering = Ordering<Row>((left: Row, right: Row) -> left.key < right.key)
     let rows = [Row(3, "C"), Row(1, "A"), Row(1, "B")]
     let sorted = ordering.sorted(rows)
-    if sorted[0].label != "A" || sorted[1].label != "B" || rows[0].label != "C" { return 30 }
-    if ordering.lowerBound(sorted, rows[1]) != 0 || ordering.upperBound(sorted, rows[1]) != 2 { return 31 }
+    if !checks.assertEqual(3, sorted.len()) { return }
+    checks.assertEqual("A", sorted[0].label)
+    checks.assertEqual("B", sorted[1].label)
+    checks.assertEqual("C", rows[0].label)
+    checks.assertEqual(0, ordering.lowerBound(sorted, rows[1]))
+    checks.assertEqual(2, ordering.upperBound(sorted, rows[1]))
+}
+
+func descendingCases(checks: Assertions): void {
     let descending = Ordering<int>((left: int, right: int) -> left > right)
     let numbers = descending.sorted([1, 4, 3, 2, 0])
-    if numbers[0] != 4 || numbers[4] != 0 || descending.lowerBound(numbers, -1) != 5 { return 32 }
+    if checks.assertEqual(5, numbers.len()) {
+        checks.assertEqual(4, numbers[0])
+        checks.assertEqual(0, numbers[4])
+    }
+    checks.assertEqual(5, descending.lowerBound(numbers, -1))
     let empty = descending.sorted([])
-    if empty.len() != 0 || descending.upperBound(empty, 2) != 0 { return 33 }
-    let a = Array<int>()
-    a.append(42)
-    a.insert(0, 21)
-    if a.remove(0, -1) != 21 || a.at(0, -1) != 42 { return 1 }
-    let s = Stack<string>()
-    s.push("x")
-    if s.pop("") != "x" || s.pop("empty") != "empty" { return 2 }
-    let q = Queue<int>()
-    q.enqueue(5)
-    q.enqueue(6)
-    if q.dequeue(-1) != 5 { return 3 }
-    q.enqueue(7)
-    if q.count() != 2 || q.dequeue(0) != 6 || q.dequeue(0) != 7 { return 4 }
+    checks.assertEqual(0, empty.len())
+    checks.assertEqual(0, descending.upperBound(empty, 2))
+}
+
+func nestedArrays(checks: Assertions): void {
+    let values = Array<int>()
+    values.append(42)
+    values.insert(0, 21)
+    checks.assertEqual(21, values.remove(0, -1))
+    checks.assertEqual(42, values.at(0, -1))
+    let nested = Array<Array<int>>()
+    nested.append(values)
+    checks.assertEqual(42, nested.at(0, Array<int>()).at(0, 0))
+}
+
+func stackAndQueue(checks: Assertions): void {
+    let stack = Stack<string>()
+    stack.push("x")
+    checks.assertEqual("x", stack.pop(""))
+    checks.assertEqual("empty", stack.pop("empty"))
+    let queue = Queue<int>()
+    queue.enqueue(5)
+    queue.enqueue(6)
+    checks.assertEqual(5, queue.dequeue(-1))
+    queue.enqueue(7)
+    checks.assertEqual(2, queue.count())
+    checks.assertEqual(6, queue.dequeue(0))
+    checks.assertEqual(7, queue.dequeue(0))
+}
+
+func mapCases(checks: Assertions): void {
     let map = LinearMap<string, int>()
     map.put("x", 1)
     map.put("y", 42)
-    if map.put("x", 0) || map.get("x", 1) != 0 { return 5 }
+    checks.assertFalse(map.put("x", 0))
+    checks.assertEqual(0, map.get("x", 1))
     map.remove("x")
-    if map.get("y", 0) != 42 { return 6 }
+    checks.assertEqual(42, map.get("y", 0))
+}
+
+func setCases(checks: Assertions): void {
     let set = Set<string>()
     set.add("x")
-    if set.add("x") || set.contains("y") { return 7 }
+    checks.assertFalse(set.add("x"))
+    checks.assertFalse(set.contains("y"))
     let hashes = HashSet<int>((key: int) -> key % 2)
-    if hashes.add(-3) == false || hashes.add(-1) == false || hashes.add(-3) { return 34 }
-    if hashes.remove(-3) == false || hashes.contains(-1) == false || hashes.count() != 1 { return 35 }
+    checks.assertTrue(hashes.add(-3))
+    checks.assertTrue(hashes.add(-1))
+    checks.assertFalse(hashes.add(-3))
+    checks.assertTrue(hashes.remove(-3))
+    checks.assertTrue(hashes.contains(-1))
+    checks.assertEqual(1, hashes.count())
+}
+
+func heapCases(checks: Assertions): void {
     let heap = MinHeap<int, string>((a: int, b: int) -> a < b)
     heap.insert(4, "later")
     heap.insert(2, "first")
     heap.insert(3, "next")
-    if heap.removeMinimum("") != "first" || heap.removeMinimum("") != "next" { return 8 }
+    checks.assertEqual("first", heap.removeMinimum(""))
+    checks.assertEqual("next", heap.removeMinimum(""))
+}
+
+func treeCases(checks: Assertions): void {
     let tree = Tree<int, string>((a: int, b: int) -> a < b)
     tree.put(2, "two")
     tree.put(1, "one")
     tree.put(3, "three")
     let keys = tree.orderedKeys()
-    if keys[0] != 1 || keys[2] != 3 || tree.get(2, "") != "two" { return 9 }
-    let nested = Array<Array<int>>()
-    nested.append(a)
-    return nested.at(0, a).at(0, 0)
+    if checks.assertEqual(3, keys.len()) {
+        checks.assertEqual(1, keys[0])
+        checks.assertEqual(3, keys[2])
+    }
+    checks.assertEqual("two", tree.get(2, ""))
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("preserve equal keys and the original input", orderingCases)
+    suite.add("locate descending insertion bounds", descendingCases)
+    suite.add("retain nested values after insertion and removal", nestedArrays)
+    suite.add("pop and dequeue in their respective orders", stackAndQueue)
+    suite.add("replace a value without disturbing neighboring keys", mapCases)
+    suite.add("distinguish duplicates and negative hash collisions", setCases)
+    suite.add("remove the smallest key first", heapCases)
+    suite.add("enumerate keys in order and retain values", treeCases)
+    let report = suite.run()
+    for index in report.failureCount() {
+        Console.printline(report.failureAt(index))
+    }
+    if !report.isSuccessful() || report.testCount() != 8 { return 1 }
+    return 42
 }

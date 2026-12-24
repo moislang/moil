@@ -1,0 +1,8 @@
+package moilang.library.time
+
+enum CalendarReason {
+    InvalidDate,
+    OutOfRange,
+    InvalidTime,
+    InvalidOffset
+}

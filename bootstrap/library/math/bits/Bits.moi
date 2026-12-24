@@ -1,0 +1,73 @@
+package moilang.library.math.bits
+
+/// Operates on the low 32 bits. Word results use signed two's complement.
+class Bits {
+    private method word(value: int): int { return value & ((1 << 32) - 1) }
+
+    private method signed(value: int): int {
+        return (value & 2147483647) - (value & (1 << 31))
+    }
+
+    /// A mask of width low bits. Widths outside 0..32 saturate.
+    public method lowMask(width: int): int {
+        if width <= 0 { return 0 }
+        if width >= 32 { return -1 }
+        return (1 << width) - 1
+    }
+
+    public method invert(value: int): int { return signed(-1 - word(value)) }
+
+    public method countOnes(value: int): int {
+        var bits = word(value)
+        var count = 0
+        while bits != 0 {
+            bits = bits & (bits - 1)
+            count = count + 1
+        }
+        return count
+    }
+
+    public method leadingZeros(value: int): int {
+        var bits = word(value)
+        var count = 32
+        while bits != 0 {
+            bits = bits >> 1
+            count = count - 1
+        }
+        return count
+    }
+
+    public method trailingZeros(value: int): int {
+        var bits = word(value)
+        if bits == 0 { return 32 }
+        var count = 0
+        while (bits & 1) == 0 {
+            bits = bits >> 1
+            count = count + 1
+        }
+        return count
+    }
+
+    /// Distances are reduced modulo 32. A negative distance rotates right.
+    public method rotateLeft(value: int, distance: int): int {
+        let shift = distance & 31
+        let bits = word(value)
+        return signed((bits << shift) | (bits >> (32 - shift)))
+    }
+
+    public method rotateRight(value: int, distance: int): int {
+        return rotateLeft(value, 32 - (distance & 31))
+    }
+
+    public method reverse(value: int): int {
+        var bits = word(value)
+        var result = 0
+        var remaining = 32
+        while remaining > 0 {
+            result = (result << 1) | (bits & 1)
+            bits = bits >> 1
+            remaining = remaining - 1
+        }
+        return signed(result)
+    }
+}

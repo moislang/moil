@@ -1,0 +1,8 @@
+package moilang.library.time
+import moilang.library.core.Error
+
+class TimeError : Error {
+    public constructor() {}
+    public method code(): int { return 1 }
+    public method message(): string { return "millisecond overflow" }
+}

@@ -156,11 +156,25 @@ class AnalysisNames {
         }
     }
 
+    // A loop variable belongs only to the body. Its source expression may
+    // still refer to an outer declaration with the very same spelling.
+    private method loopScope(bg: CompilerState, body: int): int {
+        if body < 0 || body >= bg.nk.len() || bg.nk[body] != 26 { return -1 }
+        let opening = bg.nd[body]
+        if opening < 0 || opening >= bg.tk.len() || bg.tk[opening] != 19 { return -1 }
+        return scopeAt(bg.ts[opening])
+    }
+
     private method captureBindings(bg: CompilerState): void {
         var index = 0
         while index < bg.nk.len() {
-            if bg.nk[index] == 21 || bg.nk[index] == 36 {
-                let scope = scopeAt(bg.na[index])
+            var scope = -1
+            if bg.nk[index] == 29 {
+                scope = loopScope(bg, bg.nd[index])
+            } else if bg.nk[index] == 21 || bg.nk[index] == 36 {
+                scope = scopeAt(bg.na[index])
+            }
+            if scope >= 0 {
                 var kind = 10
                 if bg.nk[index] == 21 { kind = 11 }
                 localKinds.push(kind)
@@ -173,16 +187,30 @@ class AnalysisNames {
     }
 
     private method captureScopes(bg: CompilerState, sourceLength: int): void {
+        // Only incomplete blocks need an explicit end from the parser.
+        var recoveryEnds: int[] = []
+        var block = 0
+        while block < bg.nk.len() {
+            if bg.nk[block] == 26 && bg.na[block] > 0 && bg.nd[block] >= 0 {
+                let opening = bg.nd[block]
+                while recoveryEnds.len() <= opening { recoveryEnds.push(0) }
+                recoveryEnds[opening] = bg.na[block]
+            }
+            block = block + 1
+        }
         scopeStarts.push(0)
         scopeEnds.push(sourceLength)
         scopeParents.push(-1)
         var current = 0
         var index = 0
         while index < bg.tk.len() {
+            while current > 0 && scopeEnds[current] <= bg.ts[index] { current = scopeParents[current] }
             if bg.tk[index] == 19 {
                 let next = scopeStarts.len()
                 scopeStarts.push(bg.ts[index])
-                scopeEnds.push(sourceLength)
+                var end = sourceLength
+                if index < recoveryEnds.len() && recoveryEnds[index] > 0 { end = recoveryEnds[index] }
+                scopeEnds.push(end)
                 scopeParents.push(current)
                 current = next
             } else if bg.tk[index] == 20 && current > 0 {

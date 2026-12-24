@@ -1,0 +1,53 @@
+package moilang.library.text.conversion
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.text.TextError
+
+/// Strict ASCII decimal. Whitespace and separators are invalid.
+class IntegerParser {
+    /// Parse a signed 32-bit Moi int, accepting one optional sign.
+    public method parse(text: string): Result<int, TextError> {
+        let bytes = textBytes(text)
+        return parseSpan(bytes, 0, bytes.len(), 32, false)
+    }
+
+    /// Parse [first, end) directly in an existing byte array. The current
+    /// representation limits unsigned 64-bit inputs to 2^63 - 1.
+    public method parseSpan(bytes: int[], first: int, end: int, width: int, unsigned: bool): Result<int, TextError> {
+        if first < 0 || first > end || end > bytes.len() || width < 1 || width > 64 {
+            return Failure<TextError>(TextError(1, first, "invalid integer span or width"))
+        }
+        var i = first
+        let negative = i < end && bytes[i] == 45
+        if unsigned && negative {
+            return Failure<TextError>(TextError(2, i, "negative unsigned integer"))
+        }
+        if negative || (i < end && bytes[i] == 43) { i = i + 1 }
+        if i == end { return Failure<TextError>(TextError(3, i, "expected integer")) }
+
+        // Accumulate negative values so the signed minimum is representable.
+        var bits = width - 1
+        if unsigned { bits = width }
+        if bits > 63 { bits = 63 }
+        var limit = -1
+        while bits > 0 { limit = limit * 2; bits = bits - 1 }
+        if negative == false { limit = limit + 1 }
+        let cutoff = limit / 10
+        let last = 0 - (limit % 10)
+        var value = 0
+        while i < end {
+            let digit = bytes[i] - 48
+            if digit < 0 || digit > 9 {
+                return Failure<TextError>(TextError(3, i, "expected integer"))
+            }
+            if value < cutoff || (value == cutoff && digit > last) {
+                return Failure<TextError>(TextError(4, i, "integer overflow"))
+            }
+            value = value * 10 - digit
+            i = i + 1
+        }
+        if negative { return Success<int>(value) }
+        return Success<int>(0 - value)
+    }
+}

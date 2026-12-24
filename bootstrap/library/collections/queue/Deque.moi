@@ -1,0 +1,31 @@
+package moilang.library.collections.queue
+import moilang.library.collections.iteration.ArrayIterator
+import moilang.library.collections.iteration.Iterable
+import moilang.library.collections.iteration.Iterator
+import moilang.library.collections.queue.RingBuffer
+
+/// Bounded double-ended queue. Rejected offers leave both ends intact.
+class Deque<T> : Iterable<T> {
+    private var buffer: RingBuffer<T>
+
+    public constructor(limit: int, vacant: T) {
+        buffer = RingBuffer<T>(limit, vacant)
+    }
+
+    public method count(): int { return this.buffer.count() }
+    public method capacity(): int { return this.buffer.capacity() }
+    public method remaining(): int { return this.buffer.remaining() }
+    public method isEmpty(): bool { return this.buffer.isEmpty() }
+    public method isFull(): bool { return this.buffer.isFull() }
+
+    public method offerFirst(value: T): bool { return this.buffer.offerFirst(value) }
+    public method offerLast(value: T): bool { return this.buffer.offer(value) }
+    public method peekFirst(missing: T): T { return this.buffer.peek(missing) }
+    public method peekLast(missing: T): T { return this.buffer.peekLast(missing) }
+    public method removeFirst(missing: T): T { return this.buffer.dequeue(missing) }
+    public method removeLast(missing: T): T { return this.buffer.removeLast(missing) }
+
+    /// Shallow front-to-back snapshot. Subsequent edits do not move the cursor.
+    public method snapshot(): T[] { return this.buffer.snapshot() }
+    public method iterator(): Iterator<T> { return ArrayIterator<T>(this.snapshot()) }
+}

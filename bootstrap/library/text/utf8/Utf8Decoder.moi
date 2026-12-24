@@ -1,0 +1,56 @@
+package moilang.library.text.utf8
+
+/// Incremental UTF-8 state for one stream. Never buffers input.
+class Utf8Decoder {
+    private var remaining: int = 0
+    private var point: int = 0
+    private var lower: int = 128
+    private var upper: int = 191
+    private var offset: int = 0
+    private var failed: bool = false
+
+    /// Return a Unicode scalar, -1 for an incomplete scalar, or -2 for
+    /// malformed input. A failure persists until reset.
+    public method feed(byte: int): int {
+        if failed { return -2 }
+        if remaining == 0 {
+            if byte < 0 || (byte >= 128 && byte < 194) || byte > 244 {
+                failed = true
+                return -2
+            }
+            offset = offset + 1
+            if byte < 128 { return byte }
+            if byte < 224 { remaining = 1; point = byte - 192 }
+            else if byte < 240 { remaining = 2; point = byte - 224 }
+            else { remaining = 3; point = byte - 240 }
+            // Exclude overlong forms, surrogates and values above U+10FFFF.
+            if byte == 224 { lower = 160 }
+            if byte == 237 { upper = 159 }
+            if byte == 240 { lower = 144 }
+            if byte == 244 { upper = 143 }
+            return -1
+        }
+        if byte < lower || byte > upper { failed = true; return -2 }
+        lower = 128
+        upper = 191
+        offset = offset + 1
+        point = point * 64 + byte - 128
+        remaining = remaining - 1
+        if remaining == 0 { return point }
+        return -1
+    }
+
+    /// At EOF report the first offending or missing byte, or -1 on success.
+    public method errorOffset(): int {
+        if failed || remaining != 0 { return offset }
+        return -1
+    }
+
+    public method reset(): void {
+        remaining = 0
+        lower = 128
+        upper = 191
+        offset = 0
+        failed = false
+    }
+}

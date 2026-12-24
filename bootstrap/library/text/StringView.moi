@@ -1,0 +1,43 @@
+package moilang.library.text
+import moilang.library.binary.ByteBuffer
+import moilang.library.text.utf8.Utf8Decoder
+
+/// Read-only [first, end) region sharing its immutable byte buffer. Invalid
+/// bounds and cuts inside a scalar produce an invalid, empty view.
+class StringView {
+    private var source: ByteBuffer
+    private var start: int
+    private var size: int = 0
+    private var problem: int = -1
+
+    public constructor(input: ByteBuffer, first: int, end: int) {
+        source = input
+        start = first
+        if this.source.isValid() == false || first < 0 || end < first || end > this.source.count() {
+            problem = 0
+            return
+        }
+        let decoder = Utf8Decoder()
+        var i = first
+        while i < end {
+            if decoder.feed(this.source.at(i)) == -2 { problem = i - first; return }
+            i = i + 1
+        }
+        problem = decoder.errorOffset()
+        if problem == -1 { size = end - first }
+    }
+
+    public method errorOffset(): int { return problem }
+    public method byteCount(): int { return size }
+    public method byteAt(index: int): int {
+        if index < 0 || index >= size { return -1 }
+        return this.source.at(start + index)
+    }
+
+    public method toString(): string {
+        var bytes: int[] = []
+        var i = 0
+        while i < size { bytes.push(this.source.at(start + i)); i = i + 1 }
+        return bytesText(bytes)
+    }
+}

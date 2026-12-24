@@ -14,4 +14,4 @@ class LensPointer<T> {
 }
 
 impl Pointer for LensPointer<T> {}
-impl Readable for LensPointer<T> {}
+impl Readable<T> for LensPointer<T> {}

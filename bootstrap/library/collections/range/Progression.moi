@@ -1,0 +1,8 @@
+package moilang.library.collections.range
+
+/// A strict order and pure successor for the same direction of traversal.
+/// A step must be representable even when it reaches or passes the bound.
+interface Progression<T> {
+    method before(left: T, right: T): bool;
+    method step(value: T): T;
+}

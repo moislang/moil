@@ -1,0 +1,41 @@
+package moilang.library.testing
+import moilang.library.testing.assertions.Assertions
+
+/// Summary of a single run, independent of any reporting destination.
+class TestResult {
+    private var executed: int = 0
+    private var passed: int = 0
+    private var failed: int = 0
+    private var failures: string[] = []
+    private var valid: bool = true
+
+    public constructor() {}
+
+    /// Snapshot one case without retaining mutable counters. An invalid
+    /// summary never reports success or includes part of a rejected case.
+    public method record(name: string, checks: Assertions): bool {
+        let successes = checks.passedCount()
+        let errors = checks.failedCount()
+        if valid == false || name == "" || successes < 0 || errors < 0 ||
+           executed == 2147483647 || successes > 2147483647 - passed || errors > 2147483647 - failed {
+            valid = false
+            return false
+        }
+        executed = executed + 1
+        passed = passed + successes
+        failed = failed + errors
+        if errors != 0 { failures.push(name) }
+        return true
+    }
+
+    public method testCount(): int { return executed }
+    public method passedCount(): int { return passed }
+    public method failedCount(): int { return failed }
+    public method failureCount(): int { return failures.len() }
+    public method failureAt(index: int): string {
+        if index < 0 || index >= failures.len() { return "" }
+        return failures[index]
+    }
+    public method isValid(): bool { return valid }
+    public method isSuccessful(): bool { return valid && executed > 0 && failed == 0 }
+}
