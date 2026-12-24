@@ -55,6 +55,15 @@ func syntaxCases(checks: Assertions): void {
     checks.assertFalse(hasValue(absent))
 }
 
+func angleCases(checks: Assertions): void {
+    // The parser must split a closing >> only inside a nested type.
+    let nested: Option<Option<int>> = Some<Option<int>>(Some(84 >> 1))
+    let answer = nested.valueOr(None<int>()).valueOr(-1)
+    checks.assertEqual(42, answer)
+    checks.assertTrue(answer > 41 && answer < 43)
+    checks.assertEqual(21, answer >> 1)
+}
+
 func valueCases(checks: Assertions): void {
     let zero = Some(0)
     let missing: Option<int> = None<int>()
@@ -200,6 +209,7 @@ func repeatedRelease(checks: Assertions): void {
 func main(): int {
     let suite = TestRunner()
     suite.add("mix optional syntax and explicit generic types", syntaxCases)
+    suite.add("distinguish closing type arguments from shifts and comparisons", angleCases)
     suite.add("distinguish absent values from zero, false and empty text", valueCases)
     suite.add("run only the matching callback once", callbackCases)
     suite.add("transform present values and skip absent values", transformCases)
@@ -210,6 +220,6 @@ func main(): int {
     suite.add("release an owned resource exactly once", repeatedRelease)
     let report = suite.run()
     for index in report.failureCount() { Console.printline(report.failureAt(index)) }
-    if !report.isSuccessful() || report.testCount() != 9 { return 1 }
+    if !report.isSuccessful() || report.testCount() != 10 { return 1 }
     return 42
 }

@@ -1,5 +1,7 @@
 package mois.compiler.frontend
 import mois.compiler.core
+import mois.compiler.core.declarationTokenId
+import mois.compiler.core.typeKeyword
 import mois.compiler.core.fail
 import mois.compiler.core.lexicalPhase
 import mois.compiler.core.isDigit
@@ -54,7 +56,7 @@ func lexInterpolation(src: int[], bg: CompilerState, cx: CompilerContext, lx: Le
 func lexString(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor): void {
     var start = lx.i
     var line = lx.line
-    var segment = 3
+    var segment = declarationTokenId(DeclarationToken.StringLiteral)
     lx.i = lx.i + 1
     while lx.i < src.len() {
         let d = src[lx.i]
@@ -69,8 +71,8 @@ func lexString(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCurs
             if lx.i >= src.len() { fail(cx); return }
         } else if d == 36 && punctPair(src, lx, 36, 123) {
             let marker = lx.i
-            var kind = 66
-            if segment == 68 { kind = 67 }
+            var kind = declarationTokenId(DeclarationToken.StringStart)
+            if segment == declarationTokenId(DeclarationToken.StringEnd) { kind = declarationTokenId(DeclarationToken.StringPart) }
             lx.i = lx.i + 2
             pushTok(bg, kind, lx.firstByte + start, lx.i - start, 0, line)
             if lx.interpolationDepth >= 32 { fail(cx) }
@@ -81,19 +83,19 @@ func lexString(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCurs
             lx.interpolationDepth = lx.interpolationDepth - 1
             if cx.failed != 0 {
                 if cx.error_start < 0 {
-                    cx.error_phase = 40
+                    cx.error_phase = lexicalPhase(LexicalDiagnostic.InvalidInterpolation)
                     cx.error_start = lx.firstByte + marker
                     cx.error_end = cx.error_start + 2
                     cx.error_line = line
                 }
                 // Close the failed segment in analysis mode so a missing
                 // operand or brace does not consume the next statement.
-                if cx.analysisMode != 0 && cx.error_phase == 40 {
+                if cx.analysisMode != 0 && cx.error_phase == lexicalPhase(LexicalDiagnostic.InvalidInterpolation) {
                     recordAnalysisError(cx)
                     cx.failed = 0
                     cx.error_start = -1
                     if bg.tk.len() == firstToken {
-                        pushTok(bg, 3, lx.firstByte + lx.i, 0, 0, lx.line)
+                        pushTok(bg, declarationTokenId(DeclarationToken.StringLiteral), lx.firstByte + lx.i, 0, 0, lx.line)
                     }
                     let tail = lx.i
                     if lx.i < src.len() && src[lx.i] == 125 {
@@ -101,11 +103,11 @@ func lexString(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCurs
                         while lx.i < src.len() && src[lx.i] != 10 && src[lx.i] != 34 { lx.i = lx.i + 1 }
                         if lx.i < src.len() && src[lx.i] == 34 { lx.i = lx.i + 1 }
                     }
-                    pushTok(bg, 68, lx.firstByte + tail, lx.i - tail, 0, lx.line)
+                    pushTok(bg, declarationTokenId(DeclarationToken.StringEnd), lx.firstByte + tail, lx.i - tail, 0, lx.line)
                 }
                 return
             }
-            segment = 68
+            segment = declarationTokenId(DeclarationToken.StringEnd)
             start = lx.i
             line = lx.line
         }
@@ -426,14 +428,14 @@ func isolateRuntimeTypes(src: int[], bg: CompilerState, boundary: int): void {
     var declarations: int[] = []
     while first < bg.tk.len() && bg.ts[first] < boundary {
         let k = bg.tk[first]
-        if k == 8 || k == 50 || k == 51 || k == 52 || k == 65 {
+        if typeKeyword(k) {
             if first + 1 < bg.tk.len() { declarations.push(first + 1) }
         }
         first = first + 1
     }
     var i = first
     while i + 1 < bg.tk.len() {
-        if bg.tk[i] == 50 || bg.tk[i] == 8 {
+        if bg.tk[i] == declarationTokenId(DeclarationToken.Class) || bg.tk[i] == declarationTokenId(DeclarationToken.Struct) {
             let start = bg.ts[i + 1]
             let size = bg.tn[i + 1]
             var j = 0
@@ -457,7 +459,7 @@ func qualifyRuntimeName(src: int[], bg: CompilerState, first: int, start: int, s
     while i < size { src.push(src[start + i]); i = i + 1 }
     i = first
     while i < bg.tk.len() {
-        if bg.tk[i] == 1 && spanEq(src, start, size, bg.ts[i], bg.tn[i]) {
+        if bg.tk[i] == declarationTokenId(DeclarationToken.Identifier) && spanEq(src, start, size, bg.ts[i], bg.tn[i]) {
             bg.ts[i] = alias
             bg.tn[i] = size + 1
         }

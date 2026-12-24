@@ -27,26 +27,26 @@ func kindOf(bg: CompilerState, cx: CompilerContext): int {
     return bg.tk[cx.pos]
 }
 
-func atTok(bg: CompilerState, cx: CompilerContext, k: int): bool {
-    if kindOf(bg, cx) == k { return true }
-    return false
+func atTok(bg: CompilerState, cx: CompilerContext, expected: DeclarationToken): bool {
+    return kindOf(bg, cx) == declarationTokenId(expected)
 }
 
 func bump(cx: CompilerContext): void {
     cx.pos = cx.pos + 1
 }
 
-func expectTok(bg: CompilerState, cx: CompilerContext, k: int): void {
+func expectTok(bg: CompilerState, cx: CompilerContext, expected: DeclarationToken): void {
     if cx.failed != 0 { return }
+    let k = declarationTokenId(expected)
     // Only type argument lists expect a closing angle. Leave the second
     // byte of >> for the outer list. Expression shifts keep their token.
-    if k == 32 && atTok(bg, cx, 46) {
-        bg.tk[cx.pos] = 32
+    if k == declarationTokenId(DeclarationToken.Greater) && atTok(bg, cx, DeclarationToken.RightShift) {
+        bg.tk[cx.pos] = declarationTokenId(DeclarationToken.Greater)
         bg.ts[cx.pos] = bg.ts[cx.pos] + 1
         bg.tn[cx.pos] = 1
         return
     }
-    if atTok(bg, cx, k) {
+    if kindOf(bg, cx) == k {
         bump(cx)
         return
     }
@@ -76,26 +76,26 @@ func recoverAnalysis(src: int[], bg: CompilerState, cx: CompilerContext, stateme
     cx.failed = 0
     cx.error_expected = 0
     var depth = 0
-    if cx.pos <= origin && kindOf(bg, cx) != 0 && (kindOf(bg, cx) != 20 || statement == 0) { bump(cx) }
+    if cx.pos <= origin && atTok(bg, cx, DeclarationToken.End) == false && (atTok(bg, cx, DeclarationToken.CloseBrace) == false || statement == 0) { bump(cx) }
     var go = 1
-    while go == 1 && kindOf(bg, cx) != 0 {
+    while go == 1 && atTok(bg, cx, DeclarationToken.End) == false {
         let k = kindOf(bg, cx)
-        if k == 19 { depth = depth + 1; bump(cx) }
-        else if k == 20 {
+        if k == declarationTokenId(DeclarationToken.OpenBrace) { depth = depth + 1; bump(cx) }
+        else if k == declarationTokenId(DeclarationToken.CloseBrace) {
             if depth == 0 {
                 if statement == 0 { bump(cx) }
                 go = 0
             }
             else { depth = depth - 1; bump(cx) }
-        } else if depth == 0 && k == 24 { bump(cx); go = 0 }
+        } else if depth == 0 && k == declarationTokenId(DeclarationToken.Semicolon) { bump(cx); go = 0 }
         else if depth == 0 && analysisDeclarationStart(src, bg, cx) { go = 0 }
         else if depth == 0 && statement != 0 && analysisStatementStart(k) { go = 0 }
         else { bump(cx) }
     }
 }
 
-func acceptTok(bg: CompilerState, cx: CompilerContext, k: int): void {
-    if atTok(bg, cx, k) {
+func acceptTok(bg: CompilerState, cx: CompilerContext, expected: DeclarationToken): void {
+    if atTok(bg, cx, expected) {
         bump(cx)
     }
 }
@@ -130,28 +130,18 @@ func infixBp(k: int): int {
     return 0
 }
 
-enum RestToken { Dot, Close, Separator }
-
-func restTokenId(part: RestToken): int {
-    return match part {
-        RestToken.Dot -> 26,
-        RestToken.Close -> 18,
-        _ -> 25
-    }
-}
-
 func atEllipsis(bg: CompilerState, cx: CompilerContext): bool {
-    let dot = restTokenId(RestToken.Dot)
-    if atTok(bg, cx, dot) == false || peekKind(bg, cx, 1) != dot || peekKind(bg, cx, 2) != dot { return false }
+    let dot = declarationTokenId(DeclarationToken.Dot)
+    if kindOf(bg, cx) != dot || peekKind(bg, cx, 1) != dot || peekKind(bg, cx, 2) != dot { return false }
     return bg.ts[cx.pos + 2] == bg.ts[cx.pos] + 2
 }
 
 func parseArgs(src: int[], bg: CompilerState, cx: CompilerContext): int {
     if cx.failed != 0 { return -1 }
-    expectTok(bg, cx, 17)
+    expectTok(bg, cx, DeclarationToken.OpenParen)
     var head = -1
     if cx.failed != 0 { return -1 }
-    if atTok(bg, cx, 18) {
+    if atTok(bg, cx, DeclarationToken.CloseParen) {
         bump(cx)
         return head
     }
@@ -168,9 +158,9 @@ func parseArgs(src: int[], bg: CompilerState, cx: CompilerContext): int {
                 bump(cx)
             }
             head = node(bg, 13, 0, arg, head, -1)
-            if atTok(bg, cx, 25) {
+            if atTok(bg, cx, DeclarationToken.Comma) {
                 bump(cx)
-                if atTok(bg, cx, 18) {
+                if atTok(bg, cx, DeclarationToken.CloseParen) {
                     go = 0
                 }
             } else {
@@ -178,7 +168,7 @@ func parseArgs(src: int[], bg: CompilerState, cx: CompilerContext): int {
             }
         }
     }
-    expectTok(bg, cx, 18)
+    expectTok(bg, cx, DeclarationToken.CloseParen)
     return head
 }
 
@@ -187,7 +177,7 @@ func parseArray(src: int[], bg: CompilerState, cx: CompilerContext): int {
     let start = tokenStart(bg, cx.pos)
     bump(cx)
     var head = -1
-    if atTok(bg, cx, 22) {
+    if atTok(bg, cx, DeclarationToken.CloseBracket) {
         bump(cx)
         return node(bg, 8, start, -1, head, -1)
     }
@@ -198,9 +188,9 @@ func parseArray(src: int[], bg: CompilerState, cx: CompilerContext): int {
         } else {
             let el = parseExpr(src, bg, cx, 1)
             head = node(bg, 13, 0, el, head, -1)
-            if atTok(bg, cx, 25) {
+            if atTok(bg, cx, DeclarationToken.Comma) {
                 bump(cx)
-                if atTok(bg, cx, 22) {
+                if atTok(bg, cx, DeclarationToken.CloseBracket) {
                     go = 0
                 }
             } else {
@@ -208,7 +198,7 @@ func parseArray(src: int[], bg: CompilerState, cx: CompilerContext): int {
             }
         }
     }
-    expectTok(bg, cx, 22)
+    expectTok(bg, cx, DeclarationToken.CloseBracket)
     return node(bg, 8, start, -1, head, -1)
 }
 
@@ -224,25 +214,25 @@ func parseStructLit(src: int[], bg: CompilerState, cx: CompilerContext, lhs: int
         if cx.failed != 0 {
             go = 0
         } else {
-            if atTok(bg, cx, 20) {
+            if atTok(bg, cx, DeclarationToken.CloseBrace) {
                 go = 0
             } else {
-                if kindOf(bg, cx) == 0 {
+                if atTok(bg, cx, DeclarationToken.End) {
                     fail(cx)
                     go = 0
                 } else {
-                    if kindOf(bg, cx) != 1 {
+                    if atTok(bg, cx, DeclarationToken.Identifier) == false {
                         fail(cx)
                         go = 0
                     } else {
                         let fs = bg.ts[cx.pos]
                         let fl = bg.tn[cx.pos]
                         bump(cx)
-                        expectTok(bg, cx, 23)
+                        expectTok(bg, cx, DeclarationToken.Colon)
                         let val = parseExpr(src, bg, cx, 1)
                         let field = node(bg, 14, fs, fl, val, -1)
                         head = node(bg, 13, 0, field, head, -1)
-                        if atTok(bg, cx, 25) {
+                        if atTok(bg, cx, DeclarationToken.Comma) {
                             bump(cx)
                         } else {
                             go = 0
@@ -252,7 +242,7 @@ func parseStructLit(src: int[], bg: CompilerState, cx: CompilerContext, lhs: int
             }
         }
     }
-    expectTok(bg, cx, 20)
+    expectTok(bg, cx, DeclarationToken.CloseBrace)
     return node(bg, 11, ns, nl, head, bg.nc[lhs])
 }
 
@@ -260,10 +250,10 @@ func atStructLit(bg: CompilerState, cx: CompilerContext, lhs: int): bool {
     if cx.no_struct != 0 { return false }
     if lhs < 0 { return false }
     if bg.nk[lhs] != 4 && bg.nk[lhs] != 18 { return false }
-    if kindOf(bg, cx) != 19 { return false }
+    if atTok(bg, cx, DeclarationToken.OpenBrace) == false { return false }
     let n1 = peekKind(bg, cx, 1)
-    if n1 == 20 { return true }
-    if n1 == 1 && peekKind(bg, cx, 2) == 23 { return true }
+    if n1 == declarationTokenId(DeclarationToken.CloseBrace) { return true }
+    if n1 == declarationTokenId(DeclarationToken.Identifier) && peekKind(bg, cx, 2) == declarationTokenId(DeclarationToken.Colon) { return true }
     return false
 }
 
@@ -290,75 +280,55 @@ func parseInterpolation(src: int[], bg: CompilerState, cx: CompilerContext): int
     return -1
 }
 
-enum LambdaToken {
-    Name,
-    Close,
-    Annotation,
-    Separator,
-    Block,
-    Arrow
-}
-
-func lambdaTokenId(part: LambdaToken): int {
-    return match part {
-        LambdaToken.Name -> 1,
-        LambdaToken.Close -> 18,
-        LambdaToken.Annotation -> 23,
-        LambdaToken.Separator -> 25,
-        LambdaToken.Block -> 19,
-        _ -> 62
-    }
-}
-
 func parsePrimary(src: int[], bg: CompilerState, cx: CompilerContext): int {
-    if atTok(bg, cx, lambdaTokenId(LambdaToken.Name)) && cx.pos + 1 < bg.tk.len() && bg.tk[cx.pos + 1] == lambdaTokenId(LambdaToken.Arrow) {
+    if atTok(bg, cx, DeclarationToken.Identifier) && cx.pos + 1 < bg.tk.len() && bg.tk[cx.pos + 1] == declarationTokenId(DeclarationToken.Arrow) {
         return parseLambda(src, bg, cx)
     }
-    if atTok(bg, cx, 17) && lambdaAhead(bg, cx.pos) { return parseLambda(src, bg, cx) }
+    if atTok(bg, cx, DeclarationToken.OpenParen) && lambdaAhead(bg, cx.pos) { return parseLambda(src, bg, cx) }
     if cx.failed != 0 { return -1 }
     let k = kindOf(bg, cx)
-    if k == 2 {
+    if k == declarationTokenId(DeclarationToken.IntegerLiteral) {
         let start = bg.ts[cx.pos]
         let v = bg.tv[cx.pos]
         bump(cx)
         return node(bg, 1, v, start, -1, -1)
     }
-    if k == 66 { return parseInterpolation(src, bg, cx) }
-    if k == 3 {
+    if k == declarationTokenId(DeclarationToken.StringStart) { return parseInterpolation(src, bg, cx) }
+    if k == declarationTokenId(DeclarationToken.StringLiteral) {
         let s = bg.ts[cx.pos]
         let n = bg.tn[cx.pos]
         bump(cx)
         return node(bg, 3, s, n, -1, -1)
     }
-    if k == 4 {
+    if k == declarationTokenId(DeclarationToken.TrueLiteral) {
         let start = bg.ts[cx.pos]
         bump(cx)
         return node(bg, 2, 1, start, -1, -1)
     }
-    if k == 5 {
+    if k == declarationTokenId(DeclarationToken.FalseLiteral) {
         let start = bg.ts[cx.pos]
         bump(cx)
         return node(bg, 2, 0, start, -1, -1)
     }
-    if k == 42 || k == 35 || k == 36 {
+    if k == declarationTokenId(DeclarationToken.Bang) || k == declarationTokenId(DeclarationToken.Minus) || k == declarationTokenId(DeclarationToken.Star) {
         let opToken = cx.pos
         let op = k
         bump(cx)
         var inner = parsePrimary(src, bg, cx)
         // Negate the result of the complete postfix chain, as in !file.isFile().
-        if op == 42 { inner = parsePostfix(src, bg, cx, inner) }
+        if op == declarationTokenId(DeclarationToken.Bang) { inner = parsePostfix(src, bg, cx, inner) }
         return node(bg, 5, op, inner, -1, opToken)
     }
-    if k == 21 {
+    if k == declarationTokenId(DeclarationToken.OpenBracket) {
         return parseArray(src, bg, cx)
     }
-    if k == 17 {
+    if k == declarationTokenId(DeclarationToken.OpenParen) {
         bump(cx)
         let inner = parseExpr(src, bg, cx, 1)
-        expectTok(bg, cx, 18)
+        expectTok(bg, cx, DeclarationToken.CloseParen)
         return inner
     }
-    if k == 1 {
+    if k == declarationTokenId(DeclarationToken.Identifier) {
         let s = bg.ts[cx.pos]
         let n = bg.tn[cx.pos]
         bump(cx)
@@ -374,7 +344,7 @@ func parsePrimary(src: int[], bg: CompilerState, cx: CompilerContext): int {
 // '('. Keep comparisons and shifts intact. Function and method owners
 // are resolved after all declarations are available, including later files.
 func typeArgumentsAhead(src: int[], bg: CompilerState, cx: CompilerContext, callee: int): bool {
-    if peekKind(bg, cx, 1) != 1 { return false }
+    if peekKind(bg, cx, 1) != declarationTokenId(DeclarationToken.Identifier) { return false }
     let s = bg.ts[cx.pos + 1]
     let n = bg.tn[cx.pos + 1]
     let declared = bg.nk[callee] == 4 && (findStruct(src, bg, bg.na[callee], bg.nb[callee]) >= 0 ||
@@ -385,12 +355,17 @@ func typeArgumentsAhead(src: int[], bg: CompilerState, cx: CompilerContext, call
     var cursor = cx.pos + 1
     while cursor < bg.tk.len() {
         let k = bg.tk[cursor]
-        if k == 30 { depth = depth + 1 }
-        else if k == 32 { depth = depth - 1 }
-        else if k == 46 { depth = depth - 2 }
-        else if k != 1 && k != 25 && k != 21 && k != 22 && k != 39 { return false }
+        if k == declarationTokenId(DeclarationToken.Less) { depth = depth + 1 }
+        else if k == declarationTokenId(DeclarationToken.Greater) { depth = depth - 1 }
+        else if k == declarationTokenId(DeclarationToken.RightShift) { depth = depth - 2 }
+        else if k != declarationTokenId(DeclarationToken.Identifier) && k != declarationTokenId(DeclarationToken.Comma) && k != declarationTokenId(DeclarationToken.OpenBracket) && k != declarationTokenId(DeclarationToken.CloseBracket) && k != declarationTokenId(DeclarationToken.Ampersand) { return false }
         cursor = cursor + 1
-        if depth <= 0 { return depth == 0 && cursor < bg.tk.len() && (bg.tk[cursor] == 17 || (cursor + 1 < bg.tk.len() && bg.tk[cursor] == 23 && bg.tk[cursor + 1] == 23)) }
+        if depth <= 0 {
+            if depth != 0 || cursor >= bg.tk.len() { return false }
+            if bg.tk[cursor] == declarationTokenId(DeclarationToken.OpenParen) { return true }
+            let colon = declarationTokenId(DeclarationToken.Colon)
+            return cursor + 1 < bg.tk.len() && bg.tk[cursor] == colon && bg.tk[cursor + 1] == colon
+        }
     }
     return false
 }
@@ -401,10 +376,10 @@ func parseTypeArguments(src: int[], bg: CompilerState, cx: CompilerContext, base
     var reading = 1
     while reading == 1 && cx.failed == 0 {
         arguments.push(parseType(src, bg, cx))
-        if atTok(bg, cx, 25) { bump(cx) }
+        if atTok(bg, cx, DeclarationToken.Comma) { bump(cx) }
         else { reading = 0 }
     }
-    expectTok(bg, cx, 32)
+    expectTok(bg, cx, DeclarationToken.Greater)
     return internGenericType(bg, base, arguments)
 }
 
@@ -415,20 +390,20 @@ func parsePostfix(src: int[], bg: CompilerState, cx: CompilerContext, lhs: int):
         if cx.failed != 0 {
             go = 0
         } else {
-            if atTok(bg, cx, 23) && peekKind(bg, cx, 1) == 23 {
+            if atTok(bg, cx, DeclarationToken.Colon) && peekKind(bg, cx, 1) == declarationTokenId(DeclarationToken.Colon) {
                 bump(cx)
                 bump(cx)
-                if atTok(bg, cx, 1) == false && atTok(bg, cx, 50) == false { fail(cx); return -1 }
+                if atTok(bg, cx, DeclarationToken.Identifier) == false && atTok(bg, cx, DeclarationToken.Class) == false { fail(cx); return -1 }
                 cur = node(bg, 62, bg.ts[cx.pos], cur, bg.tn[cx.pos], cx.pos)
                 bump(cx)
-            } else if atTok(bg, cx, 42) {
+            } else if atTok(bg, cx, DeclarationToken.Bang) {
                 let bang = cx.pos
                 bump(cx)
                 cur = node(bg, 63, cur, -1, -1, bang)
-            } else if atTok(bg, cx, 26) {
+            } else if atTok(bg, cx, DeclarationToken.Dot) {
                 if atEllipsis(bg, cx) { return cur }
                 bump(cx)
-                if kindOf(bg, cx) != 1 {
+                if atTok(bg, cx, DeclarationToken.Identifier) == false {
                     cx.error_expected = 1
                     fail(cx)
                     go = 0
@@ -439,12 +414,12 @@ func parsePostfix(src: int[], bg: CompilerState, cx: CompilerContext, lhs: int):
                     cur = node(bg, 10, 0, cur, ns, nl)
                 }
             } else {
-                if atTok(bg, cx, 17) {
+                if atTok(bg, cx, DeclarationToken.OpenParen) {
                     let paren = cx.pos
                     let args = parseArgs(src, bg, cx)
                     cur = node(bg, 7, 0, cur, args, paren)
                 } else {
-                    if atTok(bg, cx, 30) && cur >= 0 && (bg.nk[cur] == 4 || bg.nk[cur] == 10) && typeArgumentsAhead(src, bg, cx, cur) {
+                    if atTok(bg, cx, DeclarationToken.Less) && cur >= 0 && (bg.nk[cur] == 4 || bg.nk[cur] == 10) && typeArgumentsAhead(src, bg, cx, cur) {
                         let member = bg.nk[cur] == 10
                         var base = -999999
                         if member == false {
@@ -457,15 +432,15 @@ func parsePostfix(src: int[], bg: CompilerState, cx: CompilerContext, lhs: int):
                         } else {
                             cur = node(bg, 18, bg.na[cur], bg.nb[cur], instance, -1)
                         }
-                    } else if atTok(bg, cx, 21) && peekKind(bg, cx, 1) == 22 && peekKind(bg, cx, 2) == 17 {
+                    } else if atTok(bg, cx, DeclarationToken.OpenBracket) && peekKind(bg, cx, 1) == declarationTokenId(DeclarationToken.CloseBracket) && peekKind(bg, cx, 2) == declarationTokenId(DeclarationToken.OpenParen) {
                         bump(cx)
                         bump(cx)
                     } else {
-                        if atTok(bg, cx, 21) {
+                        if atTok(bg, cx, DeclarationToken.OpenBracket) {
                             let bracket = cx.pos
                             bump(cx)
                             let idx = parseExpr(src, bg, cx, 1)
-                            expectTok(bg, cx, 22)
+                            expectTok(bg, cx, DeclarationToken.CloseBracket)
                             cur = node(bg, 9, 0, cur, idx, bracket)
                         } else {
                             if atStructLit(bg, cx, cur) {
@@ -494,8 +469,8 @@ func parseExpr(src: int[], bg: CompilerState, cx: CompilerContext, min_bp: int):
             let bp = infixBp(k)
             // A new line starting with *name = begins a store. Preserve
             // multiplication across lines in all other expressions.
-            if k == 36 && cx.pos > 0 && bg.tl[cx.pos] > bg.tl[cx.pos - 1] &&
-               peekKind(bg, cx, 1) == 1 && peekKind(bg, cx, 2) == 27 {
+            if k == declarationTokenId(DeclarationToken.Star) && cx.pos > 0 && bg.tl[cx.pos] > bg.tl[cx.pos - 1] &&
+               peekKind(bg, cx, 1) == declarationTokenId(DeclarationToken.Identifier) && peekKind(bg, cx, 2) == declarationTokenId(DeclarationToken.Assign) {
                 go = 0
             } else if bp == 0 || bp < min_bp {
                 go = 0
@@ -503,11 +478,11 @@ func parseExpr(src: int[], bg: CompilerState, cx: CompilerContext, min_bp: int):
                 let operatorToken = cx.pos
                 bump(cx)
                 var next = bp + 1
-                if k == 27 {
+                if k == declarationTokenId(DeclarationToken.Assign) {
                     next = bp
                 }
                 let rhs = parseExpr(src, bg, cx, next)
-                if k == 27 {
+                if k == declarationTokenId(DeclarationToken.Assign) {
                     lhs = node(bg, 12, 0, lhs, rhs, -1)
                 } else {
                     lhs = node(bg, 6, k, lhs, rhs, operatorToken)
@@ -580,10 +555,10 @@ func typeParameterCode(src: int[], bg: CompilerState, scope: int, s: int, n: int
 }
 
 func parseType(src: int[], bg: CompilerState, cx: CompilerContext): int {
-    if atTok(bg, cx, 9) { return parseCallableType(src, bg, cx) }
+    if atTok(bg, cx, DeclarationToken.Function) { return parseCallableType(src, bg, cx) }
     if cx.failed != 0 { return 0 }
-    if atTok(bg, cx, 39) { bump(cx) }
-    if kindOf(bg, cx) != 1 {
+    if atTok(bg, cx, DeclarationToken.Ampersand) { bump(cx) }
+    if atTok(bg, cx, DeclarationToken.Identifier) == false {
         fail(cx)
         return 0
     }
@@ -610,11 +585,11 @@ func parseType(src: int[], bg: CompilerState, cx: CompilerContext): int {
     }
     bump(cx)
     let namedType = findStruct(src, bg, s, n)
-    if namedType >= 0 && namedType < bg.st_tp_count.len() && bg.st_tp_count[namedType] > 0 && atTok(bg, cx, 30) == false {
+    if namedType >= 0 && namedType < bg.st_tp_count.len() && bg.st_tp_count[namedType] > 0 && atTok(bg, cx, DeclarationToken.Less) == false {
         fail(cx)
         return 0
     }
-    if atTok(bg, cx, 30) {
+    if atTok(bg, cx, DeclarationToken.Less) {
         let base = findStruct(src, bg, s, n)
         if base < 0 || base >= bg.st_tp_count.len() || bg.st_tp_count[base] == 0 {
             fail(cx)
@@ -638,15 +613,15 @@ func parseType(src: int[], bg: CompilerState, cx: CompilerContext): int {
 
 func parseCallableType(src: int[], bg: CompilerState, cx: CompilerContext): int {
     bump(cx)
-    expectTok(bg, cx, 17)
+    expectTok(bg, cx, DeclarationToken.OpenParen)
     var parameters: int[] = []
-    while cx.failed == 0 && atTok(bg, cx, 18) == false {
+    while cx.failed == 0 && atTok(bg, cx, DeclarationToken.CloseParen) == false {
         parameters.push(parseType(src, bg, cx))
-        if atTok(bg, cx, 25) == false { break }
+        if atTok(bg, cx, DeclarationToken.Comma) == false { break }
         bump(cx)
     }
-    expectTok(bg, cx, 18)
-    if atTok(bg, cx, 23) { bump(cx) } else { expectTok(bg, cx, 62) }
+    expectTok(bg, cx, DeclarationToken.CloseParen)
+    if atTok(bg, cx, DeclarationToken.Colon) { bump(cx) } else { expectTok(bg, cx, DeclarationToken.Arrow) }
     return callableType(bg, parameters, parseType(src, bg, cx))
 }
 
@@ -654,8 +629,11 @@ func lambdaAhead(bg: CompilerState, start: int): bool {
     var i = start + 1
     while i + 1 < bg.tk.len() {
         let k = bg.tk[i]
-        if k == 18 { return bg.tk[i + 1] == lambdaTokenId(LambdaToken.Arrow) }
-        if k != 1 && k != 25 && k != 23 && k != 30 && k != 32 && k != 46 && k != 21 && k != 22 { return false }
+        if k == declarationTokenId(DeclarationToken.CloseParen) { return bg.tk[i + 1] == declarationTokenId(DeclarationToken.Arrow) }
+        if k != declarationTokenId(DeclarationToken.Identifier) && k != declarationTokenId(DeclarationToken.Comma) &&
+           k != declarationTokenId(DeclarationToken.Colon) && k != declarationTokenId(DeclarationToken.Less) &&
+           k != declarationTokenId(DeclarationToken.Greater) && k != declarationTokenId(DeclarationToken.RightShift) &&
+           k != declarationTokenId(DeclarationToken.OpenBracket) && k != declarationTokenId(DeclarationToken.CloseBracket) { return false }
         i = i + 1
     }
     return false
@@ -665,30 +643,30 @@ func parseLambda(src: int[], bg: CompilerState, cx: CompilerContext): int {
     let start = bg.ts[cx.pos]
     var names: int[] = []
     var parameters: int[] = []
-    if atTok(bg, cx, lambdaTokenId(LambdaToken.Name)) {
+    if atTok(bg, cx, DeclarationToken.Identifier) {
         names.push(cx.pos)
         parameters.push(0)
         bump(cx)
     } else {
         bump(cx)
-        while cx.failed == 0 && atTok(bg, cx, lambdaTokenId(LambdaToken.Close)) == false {
+        while cx.failed == 0 && atTok(bg, cx, DeclarationToken.CloseParen) == false {
             names.push(cx.pos)
-            expectTok(bg, cx, lambdaTokenId(LambdaToken.Name))
+            expectTok(bg, cx, DeclarationToken.Identifier)
             var ty = 0
-            if atTok(bg, cx, lambdaTokenId(LambdaToken.Annotation)) { bump(cx); ty = parseType(src, bg, cx) }
+            if atTok(bg, cx, DeclarationToken.Colon) { bump(cx); ty = parseType(src, bg, cx) }
             parameters.push(ty)
-            if atTok(bg, cx, lambdaTokenId(LambdaToken.Separator)) == false { break }
+            if atTok(bg, cx, DeclarationToken.Comma) == false { break }
             bump(cx)
         }
-        expectTok(bg, cx, lambdaTokenId(LambdaToken.Close))
+        expectTok(bg, cx, DeclarationToken.CloseParen)
     }
     let arrow = cx.pos
-    expectTok(bg, cx, lambdaTokenId(LambdaToken.Arrow))
+    expectTok(bg, cx, DeclarationToken.Arrow)
     if cx.failed != 0 { return -1 }
     let first = cx.pos
     var i = bg.nk.len()
     var body = -1
-    if atTok(bg, cx, lambdaTokenId(LambdaToken.Block)) { body = parseBlock(src, bg, cx) }
+    if atTok(bg, cx, DeclarationToken.OpenBrace) { body = parseBlock(src, bg, cx) }
     else { body = node(bg, 23, 0, parseExpr(src, bg, cx, 1), -1, arrow) }
     if cx.failed != 0 { return -1 }
     // Infer constraints from literal operands only when a parameter has

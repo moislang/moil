@@ -534,138 +534,43 @@ src/diagnostics/DiagnosticFormatter.moi reportFailure error_phase <= 64
 src/diagnostics/DiagnosticFormatter.moi reportFailure error_phase == 1 10 11 12 13 14 15 17 18 19 2 20 21 3 30 31 32 33 34 35 36 37 37 38 39 39 4 40 41 42 43 44 45 48 49 5 50 51 52 53 54 55 56 57 58 59 6 60 61 62 63 64 7 8 9
 src/diagnostics/DiagnosticFormatter.moi reportFailure error_phase >= 41
 src/diagnostics/DiagnosticFormatter.moi reportFailure error_token >= 0 0
-src/frontend/Lex.moi isolateRuntimeTypes k == 50 51 52 65 8
-src/frontend/Lex.moi isolateRuntimeTypes tk == 50 8
-src/frontend/Lex.moi lexString error_phase = 40
-src/frontend/Lex.moi lexString error_phase == 40
-src/frontend/Lex.moi lexString kind = 66 67
 src/frontend/Lex.moi lexTokens phase = 1
-src/frontend/Lex.moi qualifyRuntimeName tk == 1
-src/frontend/Parse.moi atStructLit kindOf != 19
 src/frontend/Parse.moi atStructLit nk != 18 4
-src/frontend/Parse.moi atStructLit peekKind == 23
 src/frontend/Parse.moi checkAmbiguousCalls error_phase = 33
 src/frontend/Parse.moi checkAmbiguousCalls nk == 4 7
 src/frontend/Parse.moi constrainLambda nk != 4
 src/frontend/Parse.moi constrainLambda nk == 1 2 3
 src/frontend/Parse.moi constrainLambda ty = -2 -3 -7 0
-src/frontend/Parse.moi expectTok atTok arg 46
-src/frontend/Parse.moi expectTok k == 32
-src/frontend/Parse.moi expectTok tk = 32
 src/frontend/Parse.moi infixBp k == 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 43 44 45 46
-src/frontend/Parse.moi lambdaAhead k != 1 21 22 23 25 30 32 46
-src/frontend/Parse.moi lambdaAhead k == 18
-src/frontend/Parse.moi parseArgs atTok arg 18 18 25
-src/frontend/Parse.moi parseArray atTok arg 22 22 25
-src/frontend/Parse.moi parseCallableType atTok arg 18 23 25
-src/frontend/Parse.moi parseExpr k == 27 27 36
-src/frontend/Parse.moi parseExpr peekKind == 1 27
 src/frontend/Parse.moi parseLambda nk == 6
 src/frontend/Parse.moi parseLambda ty = 0
-src/frontend/Parse.moi parsePostfix atTok arg 1 17 21 21 23 26 30 42 50
-src/frontend/Parse.moi parsePostfix kindOf != 1
 src/frontend/Parse.moi parsePostfix nk == 10 10 4
-src/frontend/Parse.moi parsePostfix peekKind == 17 22 23
-src/frontend/Parse.moi parsePrimary atTok arg 17
-src/frontend/Parse.moi parsePrimary k == 1 17 2 21 3 35 36 4 42 5 66
-src/frontend/Parse.moi parsePrimary op == 42
-src/frontend/Parse.moi parseStructLit atTok arg 20 25
-src/frontend/Parse.moi parseStructLit kindOf != 1
-src/frontend/Parse.moi parseStructLit kindOf == 0
-src/frontend/Parse.moi parseType atTok arg 30 30 39 9
 src/frontend/Parse.moi parseType error_phase = 43
-src/frontend/Parse.moi parseType kindOf != 1
 src/frontend/Parse.moi parseType namedType >= 0
-src/frontend/Parse.moi parseTypeArguments atTok arg 25
-src/frontend/Parse.moi recoverAnalysis k == 19 20 24
-src/frontend/Parse.moi recoverAnalysis kindOf != 0 0 20
-src/frontend/Parse.moi typeArgumentsAhead k != 1 21 22 25 39
-src/frontend/Parse.moi typeArgumentsAhead k == 30 32 46
 src/frontend/Parse.moi typeArgumentsAhead nk == 4
-src/frontend/Parse.moi typeArgumentsAhead peekKind != 1
-src/frontend/Parse.moi typeArgumentsAhead tk == 17 23 23
 src/frontend/Parse.moi typeArgumentsAhead typeCode == 0
-src/frontend/ParseDecl.moi parseBinding atTok arg 23 27
 src/frontend/ParseDecl.moi parseBinding bindingKind = 21 36
 src/frontend/ParseDecl.moi parseBinding declaredType = 0
-src/frontend/ParseDecl.moi parseBinding kindOf != 1
-src/frontend/ParseDecl.moi parseBinding kindOf == 11
-src/frontend/ParseDecl.moi parseBlock atTok arg 20
-src/frontend/ParseDecl.moi parseBlock kindOf != 1
-src/frontend/ParseDecl.moi parseBlock kindOf == 0
-src/frontend/ParseDecl.moi parseBody atTok arg 19
-src/frontend/ParseDecl.moi parseDotted atTok arg 26
-src/frontend/ParseDecl.moi parseFile kindOf != 0
 src/frontend/ParseDecl.moi parseFile phase = 2
-src/frontend/ParseDecl.moi parseFileDeclarations atTok arg 6 60 7 8 9
 src/frontend/ParseDecl.moi parseFileDeclarations error_phase = 44 49
-src/frontend/ParseDecl.moi parseFileDeclarations kindOf == 0
-src/frontend/ParseDecl.moi parseFileDeclarations peekKind == 30
-src/frontend/ParseDecl.moi parseFileDeclarations tk != 24
-src/frontend/ParseDecl.moi parseIf atTok arg 15
-src/frontend/ParseDecl.moi parseParams atTok arg 18 18 25
-src/frontend/ParseDecl.moi parseParams kindOf != 1
 src/frontend/ParseDecl.moi parseParams ty == 0
-src/frontend/ParseDecl.moi parseReturn atTok arg 20 24
-src/frontend/ParseDecl.moi parseReturn kindOf == 0
-src/frontend/ParseDecl.moi parseRoutine atTok arg 19 19 23 27 30
 src/frontend/ParseDecl.moi parseRoutine error_phase = 16
 src/frontend/ParseDecl.moi parseRoutine fn_return_ty arg 0
-src/frontend/ParseDecl.moi parseRoutine kindOf != 1
 src/frontend/ParseDecl.moi parseRoutine returnType = -4 0
 src/frontend/ParseDecl.moi parseStmtAt error_phase = 59
-src/frontend/ParseDecl.moi parseStmtAt k == 1 11 12 13 14 16 19
-src/frontend/ParseDecl.moi parseStmtAt peekKind == 57
-src/frontend/ParseDecl.moi parseStruct atTok arg 11 12 19 20 27
-src/frontend/ParseDecl.moi parseStruct kindOf != 1 1
-src/frontend/ParseDecl.moi parseStruct kindOf == 0
 src/frontend/ParseDecl.moi parseStruct st_kind != 0
 src/frontend/ParseDecl.moi parseStruct st_kind arg 0
-src/frontend/ParseDecl.moi predeclareTypes tk != 0 19 32
-src/frontend/ParseDecl.moi predeclareTypes tk == 1 25 30
 src/frontend/ParseDecl.moi predeclareTypes typeKind = -1 0 1 2 3 4
 src/frontend/ParseDecl.moi predeclareTypes typeKind >= 0
-src/frontend/ScopeParse.moi parseScopeDecl atTok arg 50 51 52 65
-src/frontend/ScopeParse.moi parseScopeDecl kindOf == 1
-src/frontend/ScopeParse.moi parseScopePrimary kindOf == 53
-src/frontend/ScopeParse.moi parseScopeStmt k == 47 48 53 57 58
-src/frontend/ScopeParse.moi scopeClassContracts atTok arg 19 25
 src/frontend/ScopeParse.moi scopeClassContracts error_phase = 52
-src/frontend/ScopeParse.moi scopeClassContracts kindOf != 1
-src/frontend/ScopeParse.moi scopeClassContracts kindOf == 1
-src/frontend/ScopeParse.moi scopeContractApplication peekKind != 30
 src/frontend/ScopeParse.moi scopeFailContract error_phase = 30
-src/frontend/ScopeParse.moi scopeParseArms atTok arg 20
-src/frontend/ScopeParse.moi scopeParseArms kindOf == 0
-src/frontend/ScopeParse.moi scopeParseClass kindOf != 0 1 32
-src/frontend/ScopeParse.moi scopeParseEnum atTok arg 20
-src/frontend/ScopeParse.moi scopeParseEnum kindOf != 1 1
-src/frontend/ScopeParse.moi scopeParseEnum kindOf == 0
 src/frontend/ScopeParse.moi scopeParseEnum st_kind != 3
 src/frontend/ScopeParse.moi scopeParseEnum st_kind arg 3
-src/frontend/ScopeParse.moi scopeParseField atTok arg 11 12 27
-src/frontend/ScopeParse.moi scopeParseField kindOf != 1
-src/frontend/ScopeParse.moi scopeParseFor atTok arg 1 23
 src/frontend/ScopeParse.moi scopeParseFor itemType = 0
-src/frontend/ScopeParse.moi scopeParseFor kindOf != 1
-src/frontend/ScopeParse.moi scopeParseFor peekKind != 19 26
-src/frontend/ScopeParse.moi scopeParseFor peekKind == 19 20
-src/frontend/ScopeParse.moi scopeParseImpl atTok arg 0 19 20 20 30 30 30 60 9
 src/frontend/ScopeParse.moi scopeParseImpl error_phase = 48
-src/frontend/ScopeParse.moi scopeParseImpl kindOf != 1 1 1 57
-src/frontend/ScopeParse.moi scopeParseImpl kindOf == 0
 src/frontend/ScopeParse.moi scopeParseImpl st_kind != 1 2 4
-src/frontend/ScopeParse.moi scopeParsePattern atTok arg 17 26
-src/frontend/ScopeParse.moi scopeParsePattern kindOf != 1 1
-src/frontend/ScopeParse.moi scopeParsePattern kindOf == 1 2
-src/frontend/ScopeParse.moi scopeParseTypeBody atTok arg 1 11 12 20 60 9
-src/frontend/ScopeParse.moi scopeParseTypeBody kindOf == 0 1 1
-src/frontend/ScopeParse.moi scopeParseTypeBody peekKind == 60
 src/frontend/ScopeParse.moi scopeParseTypeBody st_kind != 1
 src/frontend/ScopeParse.moi scopeParseTypeBody st_kind == 2 4
-src/frontend/ScopeParse.moi scopeParseTypeBody tk == 17
-src/frontend/ScopeParse.moi scopeParseTypeParameters atTok arg 23 25 30 34
-src/frontend/ScopeParse.moi scopeParseTypeParameters kindOf != 1 1 1 1 1
 src/frontend/ScopeParse.moi scopeParseTypeParameters st_kind != 2 2 4 4
 src/frontend/ScopeParse.moi scopeValidateImplementations error_phase = 31 32
 src/frontend/ScopeParse.moi scopeValidateImplementations st_kind != 1 2 4
