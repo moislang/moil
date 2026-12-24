@@ -1632,3 +1632,23 @@ now waits only for the Linux x86-64 producer. A producer failure still blocks
 consumption. Windows and macOS retain their own required tests. The macOS
 job requests the ARM64 macOS 26 image. Local validation used actionlint
 1.7.12 and checked the shared steps and artifact dependency.
+
+## 2026-12-23 — Hosted macOS allocation retry
+
+[Platform run 51453056150](https://github.com/moislang/moil/actions/runs/51453056150)
+at `67c8f2a` passed Windows and both Linux jobs on the first attempt.
+macOS passed after a manual rerun. The first attempt recorded a cancelled
+macOS job with runner ID zero, no steps and a hosted runner acquisition
+failure annotation.
+
+For [#168](https://github.com/moislang/moil/issues/168), the completion workflow
+requests only that job again, at most twice. Manual reruns also count toward
+the limit. It checks the latest branch run and attempt before requesting a
+rerun. It does not check out code or download artifacts. A changed diagnostic
+or runner label requires review before automatic retries resume.
+
+Local validation used actionlint and a replay of the GitHub API responses for
+attempt 1 with the POST intercepted. Two eligible cases requested attempts
+2 and 3. Eleven controls, including a stale run, a newer attempt, cancellation,
+compiler failure and exhausted budget, requested no rerun. The replay did
+not exercise a live automatic rerun.

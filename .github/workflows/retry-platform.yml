@@ -1,0 +1,75 @@
+name: Retry macOS runner allocation
+
+on:
+  workflow_run:
+    workflows: [Platform CLI builds]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: retry-platform-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.path == '.github/workflows/platform-cli.yml' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      checks: read
+    steps:
+      # This workflow has write access. Never check out the triggering ref,
+      # run its code, or consume artifacts from the failed build.
+      - name: Retry only a confirmed hosted macOS allocation failure
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          skip() { echo "No retry. $1"; exit 0; }
+          repo="repos/$GITHUB_REPOSITORY"
+          runs="$repo/actions/runs"
+          (( ATTEMPT == 1 || ATTEMPT == 2 )) || skip "Attempt limit reached."
+
+          jobs=$(gh api "$runs/$RUN_ID/attempts/$ATTEMPT/jobs")
+          jobId=$(jq -r --argjson attempt "$ATTEMPT" '
+            [.jobs[] | select(.run_attempt == $attempt and
+              .name == "macOS ARM64 CLI" and .labels == ["macos-26"] and
+              .conclusion == "cancelled" and .runner_id == 0 and .steps == [])]
+            | if length == 1 then .[0].id else empty end
+          ' <<< "$jobs")
+          [[ "$jobId" =~ ^[0-9]+$ ]] || skip "No unassigned macOS job."
+
+          checkId=$(jq -r --argjson id "$jobId" '
+            .jobs[] | select(.id == $id) | .check_run_url | split("/") | last
+          ' <<< "$jobs")
+          [[ "$checkId" =~ ^[0-9]+$ ]] || skip "No check run."
+          annotations=$(gh api "$repo/check-runs/$checkId/annotations")
+          jq -e 'any(.[]; .annotation_level == "failure" and
+            .message == "The job was not acquired by Runner of type hosted even after multiple attempts")' \
+            <<< "$annotations" >/dev/null || skip "No hosted allocation error."
+
+          # A rerun shares the original concurrency group. Do not displace
+          # a newer build on this branch or retry a superseded attempt.
+          current=$(gh api "$runs/$RUN_ID")
+          jq -e --argjson attempt "$ATTEMPT" '
+            .status == "completed" and .conclusion == "failure" and
+            .run_attempt == $attempt and .path == ".github/workflows/platform-cli.yml"
+          ' <<< "$current" >/dev/null || skip "Run already changed."
+          branch=$(jq -er '.head_branch' <<< "$current")
+          workflow=$(jq -er '.workflow_id' <<< "$current")
+          recent=$(gh api --method GET "$repo/actions/workflows/$workflow/runs" -f branch="$branch")
+          latest=$(jq -r --argjson run "$current" '
+            [.workflow_runs[] | select(.head_repository.id == $run.head_repository.id)]
+            | max_by(.run_number) | .id' <<< "$recent")
+          [[ "$latest" == "$RUN_ID" ]] || skip "A newer build exists."
+
+          echo "Retrying macOS job $jobId in run $RUN_ID (attempt $((ATTEMPT + 1)) of 3)."
+          gh api --method POST "$repo/actions/jobs/$jobId/rerun"
