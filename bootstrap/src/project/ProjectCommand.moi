@@ -248,6 +248,7 @@ class ProjectCommand {
     }
 
     private method printCommandUsage(): void {
-        Console.printline("usage: moil run <entry> [--root-package <package>] [args...] | moil build <entry> [--root-package <package>] [--native | --emit-asm <triple> | --wasm] [-o <path>] | moil index <entry> [--root-package <package>]")
+        Console.printline("usage: moil <run|build|check|index> <entry> [options]")
+        Console.printline("Run 'moil --help' or 'moil help <command>' for usage.")
     }
 }

@@ -1,6 +1,7 @@
 MOIL ?= moil
 BUILD_DIR ?= build/bootstrap
 MOIS_RELEASE_VERSION ?= 0.1.0-preview.1
+export MOIL_BUILD_VERSION ?= 0.0.0-dev
 # The seed bundle only emits the self-hosted compiler on native ARM64 hosts.
 # MSYS make may omit OS even when running under MinGW.
 HOST_SYSTEM := $(shell uname -s)
@@ -45,7 +46,7 @@ RESULT_PROJECTS := applications jsonReader resultMatch
 
 .PHONY: \
 	toolchain-bootstrap-check toolchain-check toolchain-native-types \
-	bootstrap-target-cli bootstrap-native-target bootstrap-native-self-target \
+	bootstrap-cli-options bootstrap-target-cli bootstrap-native-target bootstrap-native-self-target \
 	bootstrap-native-self-emit bootstrap-native-self-run \
 	bootstrap-native-linux-aarch64-emit bootstrap-native-linux-aarch64-run \
 	bootstrap-cli-linux-x86_64 bootstrap-cli-linux-aarch64 bootstrap-cli-linux-ci \
@@ -115,6 +116,8 @@ bootstrap-root-project:
 	mkdir -p $(ROOT_PROJECT)/library
 	@find $(COMPILER_ROOT) -type f -name '*.moi' ! -path '$(COMPILER_ROOT)/app/Main.moi' -print | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/$${source#$(COMPILER_ROOT)/}; mkdir -p "$${target%/*}"; sed -E -f bootstrap/seed/compat/imports.sed "$$source" > "$$target" || exit 1; done
 	@cp $(COMPILER_ROOT)/app/Main.moi $(ROOT_PROJECT)/Main.moi
+	@case "$$MOIL_BUILD_VERSION" in ''|*[!a-zA-Z0-9.-]*) echo "Invalid MOIL_BUILD_VERSION" >&2; exit 2;; esac; \
+		sed "s/0\.0\.0-dev/$$MOIL_BUILD_VERSION/" $(COMPILER_ROOT)/app/CliVersion.moi > $(ROOT_PROJECT)/app/CliVersion.moi
 	@cp bootstrap/seed/compat/ReadBytes.moi $(ROOT_PROJECT)/runtime/ReadBytes.moi
 	@$(SEED_LIBRARY_FILES) | sort | while IFS= read -r source; do target=$(ROOT_PROJECT)/library/$${source#$(LIBRARY_ROOT)/}; mkdir -p "$${target%/*}"; sed -E -f bootstrap/seed/compat/imports.sed "$$source" > "$$target" || exit 1; done
 
@@ -746,7 +749,8 @@ bootstrap-native: bootstrap-build
 # native assembly, then use the generated executable for two further builds.
 # The assembly is the fixed-point artifact; Mach-O UUID/signature are not
 # compared. `as` and `ld` remain host toolchain dependencies (N4 is separate).
-NATIVE_COMPILER_SOURCES := $(shell awk -F'|' '$$3 == "native" || $$4 == "native" { print $$1 }' bootstrap/compiler-modules.list)
+NATIVE_MODULES := $(shell awk -F'|' '$$3 == "native" || $$4 == "native" { print $$1 }' bootstrap/compiler-modules.list)
+NATIVE_COMPILER_SOURCES := $(subst $(COMPILER_ROOT)/app/CliVersion.moi,$(ROOT_PROJECT)/app/CliVersion.moi,$(NATIVE_MODULES))
 NATIVE_COMPILER_SOURCE := $(BUILD_DIR)/compiler-joined.moi
 NATIVE_COMPILER_ASSEMBLY := $(BUILD_DIR)/compiler-native.s
 NATIVE_COMPILER_BINARY := $(BUILD_DIR)/compiler-native
@@ -827,11 +831,14 @@ endif
 # compiler); `report` prints a warning instead.
 NATIVE_STAGE1_CHECK ?= required
 
+bootstrap-cli-options: bootstrap-build
+	sh scripts/test-cli-options.sh $(COMPILER_BUNDLE) "$$MOIL_BUILD_VERSION" $(NATIVE_TARGETS)
+
 # Host-independent gate for target selection: every accepted command-line
 # form emits the same assembly for a target, each triple emits its own
 # object format, and malformed or unsupported targets fail with a message.
 # Only assembly text is checked, so it runs on every CI host.
-bootstrap-target-cli: bootstrap-build
+bootstrap-target-cli: bootstrap-cli-options
 	@dir=$(BUILD_DIR)/target-cli; mkdir -p $$dir; \
 	$(PRIVATE_SEED); export TEMP; \
 	emit_target_assembly() { \
@@ -924,6 +931,7 @@ bootstrap-reproducible:
 
 # Complete the local release gates serially because they share BUILD_DIR.
 # This assembles a local artifact only; publishing remains a separate action.
+bootstrap-prerelease: export MOIL_BUILD_VERSION = $(MOIS_RELEASE_VERSION)
 bootstrap-prerelease:
 	@set -e; for gate in bootstrap-check bootstrap-analysis-identity bootstrap-self-imports bootstrap-smoke bootstrap-image-check bootstrap-vm bootstrap-diagnostics bootstrap-generics bootstrap-oop bootstrap-project bootstrap-native bootstrap-oop-native bootstrap-library bootstrap-seed-fixed-point bootstrap-fixed-point bootstrap-vm-self bootstrap-native-self bootstrap-reproducible; do \
 		$(MAKE) -j1 --no-print-directory $$gate; \
@@ -1082,6 +1090,7 @@ install-native-cli:
 
 test-native-cli:
 	$(MAKE) install-native-cli PREFIX="$(CURDIR)/$(BUILD_DIR)/native-cli-test" DESTDIR=
+	sh scripts/test-cli-options.sh "$(BUILD_DIR)/native-cli-test/bin/moil" "$$MOIL_BUILD_VERSION" $(NATIVE_TARGETS)
 	sh scripts/test-native-cli.sh "$(BUILD_DIR)/native-cli-test/bin/moil"
 	sh scripts/test-checked-files.sh "$(BUILD_DIR)/native-cli-test/bin/moil"
 	sh scripts/test-checked-process.sh "$(BUILD_DIR)/native-cli-test/bin/moil"

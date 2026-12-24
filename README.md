@@ -4,6 +4,30 @@ This repository develops a Moislang compiler written in Mois. The compiler is th
 
 See [Using mpkg with Moil](docs/package-registry.md) for the preview registry, dependency lock and offline builds.
 
+## Inspect the CLI
+
+These commands work outside a project with a compiler built from this revision.
+
+```sh
+moil --version
+moil --help
+moil help build
+moil check -h
+moil --list-targets
+```
+
+`--version`, `-v` and `-V` print a single line such as `moil 0.0.0-dev`.
+Release builds include the full version, including any preview suffix.
+`help`, `-h` and `--help` show general usage. For `build`, `check`, `run`,
+`index`, `analyze` and `bundle`, use `moil help <command>` or append
+`--help` or `-h` to the command. The installed POSIX driver provides bundling.
+
+`--list-targets` prints one assembly triple per line for `build --emit-asm`.
+Local linking depends on the host and its tools. WebAssembly uses `--wasm`.
+Help and version queries exit with 0. Invalid options exit with 2 and
+compilation failures with 1. Use `./` before filenames starting with a dash.
+`moil run Main.moi --version` passes `--version` to Main and returns its exit status.
+
 ## Precompile to WebAssembly
 
 ```sh

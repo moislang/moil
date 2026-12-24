@@ -34,6 +34,9 @@ func isImageBytes(data: int[]): bool {
 
 func printUsage(): void {
     Console.printline("usage: moil --help | -h")
+    Console.printline("       moil help [command] | moil <command> --help | -h")
+    Console.printline("       moil --version | -v | -V")
+    Console.printline("       moil --list-targets       List assembly targets for --emit-asm.")
     Console.printline("       moil <command> <entry> [options]")
     Console.printline("       moil --ir-coverage <single-file.moi>")
     Console.printline("       moil --legacy-mlbc <single-file.moi> <output.mlbc>")
@@ -45,7 +48,7 @@ func printUsage(): void {
     Console.printline("      Compile and run in the VM. Remaining arguments go to the program.")
     Console.printline("  build <entry> [--root-package <name>] [-o <path>]")
     Console.printline("      Write bytecode (.mlbc) beside the entry unless -o is given.")
-    Console.printline("  build <entry> --wasm -o <module.wasm>")
+    Console.printline("  build <entry> --wasm -o <module.wasm>  (standalone scalar preview)")
     Console.printline("  build <entry> --native [--root-package <name>] [-o <path>]")
     Console.printline("      Link a host executable with the installed ARM64 CLI driver.")
     Console.printline("      Default output: the entry name without .moi in the current directory.")
@@ -141,7 +144,15 @@ func reportIrCoverage(path: string): int {
 func compilerMain(): int {
     let argc = cliArgumentCount()
     let resolver = NativeTargetResolver()
-    if argc > 0 && resolver.optionKind(textBytes(Runtime.argument(0))) == 14 {
+    let project = ProjectCommand()
+    if argc == 0 {
+        if Runtime.environment("MOIL_SELF_BUILD") == "" { printUsage(); return 2 }
+        return project.selfBuild()
+    }
+    let first = textBytes(Runtime.argument(0))
+    let option = resolver.optionKind(first)
+    if option == 3 && argc == 1 { return project.selfBuild() }
+    if option == 14 {
         if argc != 3 { printUsage(); return 2 }
         var legacyImage: int[] = []
         if compileLegacy(readSource(Runtime.argument(1)), legacyImage) != 0 { return 1 }
@@ -149,22 +160,26 @@ func compilerMain(): int {
         writeImageFile(Runtime.argument(2), legacyImage)
         return 0
     }
-    if argc > 0 && resolver.optionKind(textBytes(Runtime.argument(0))) == 13 {
+    if option == 13 {
         if argc != 2 { printUsage(); return 2 }
         return reportIrCoverage(Runtime.argument(1))
     }
-    if argc == 3 && Runtime.argument(0) == "--stage-bundle" {
+    let text = ProjectText("")
+    if argc == 3 && text.same(first,textBytes("--stage-bundle")) {
         return stageBundle(Runtime.argument(1), Runtime.argument(2))
     }
-    if argc == 0 && Runtime.environment("MOIL_SELF_BUILD") == "" {
-        printUsage()
-        return 2
+    let help = CliHelp()
+    let status = help.dispatch(first,argc,text)
+    if status >= 0 { return status }
+    if text.startsWith(first,[45]) { return help.usageError() }
+    if argc >= 2 {
+        let second = textBytes(Runtime.argument(1))
+        if text.startsWith(second,[45]) {
+            if argc == 2 && help.isHelpFlag(second,text) { return help.topic(first,text) }
+            return help.usageError()
+        }
     }
-    if argc == 2 && resolver.optionKind(textBytes(Runtime.argument(1))) == 4 {
-        let mode = resolver.optionKind(textBytes(Runtime.argument(0)))
-        if (mode >= 5 && mode <= 7) || mode == 10 { printUsage(); return 0 }
-    }
-    if argc > 0 && resolver.optionKind(textBytes(Runtime.argument(0))) == 10 {
+    if option == 10 {
         if argc != 2 && argc != 4 {
             printUsage()
             return 2
@@ -178,7 +193,6 @@ func compilerMain(): int {
         let command = AnalysisCommand()
         return command.run(Runtime.argument(1), schemaVersion)
     }
-    let project = ProjectCommand()
     var nativeImage: int[] = []
     var wasmRoles: int[] = []
     let assembly = AssemblyRequest(0, "", nativeImage, wasmRoles)
@@ -192,22 +206,12 @@ func compilerMain(): int {
     }
     if projectStatus >= 0 { return projectStatus }
     if argc == 1 {
-        let command = resolver.optionKind(textBytes(Runtime.argument(0)))
-        if command == 4 {
-            printUsage()
-            return 0
+        if validateImage(readSource(sourcePath())) == 0 {
+            Console.printline("invalid SnBC image")
+            return 1
         }
-        if command != 3 {
-            if validateImage(readSource(sourcePath())) == 0 {
-                Console.printline("invalid SnBC image")
-                return 1
-            }
-            Console.printline("valid SnBC image")
-            return 0
-        }
-    }
-    if argc == 0 || (argc == 1 && resolver.optionKind(textBytes(Runtime.argument(0))) == 3) {
-        return project.selfBuild()
+        Console.printline("valid SnBC image")
+        return 0
     }
     var src: int[] = []
     var userEnd = 0

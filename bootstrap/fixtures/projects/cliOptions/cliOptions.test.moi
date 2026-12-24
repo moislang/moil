@@ -1,0 +1,81 @@
+package example
+import moilang.library.io.Console
+import moilang.library.runtime.Runtime
+import moilang.library.runtime.process.ProcessArguments
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+import moilang.library.text.Regex
+
+func output(checks: Assertions, name: string, expectedStatus: int): string {
+    let status = Runtime.readText(name + ".status")
+    let actual = Runtime.readText(name + ".out")
+    if !checks.assertEqual("${expectedStatus}\n", status) { Console.printline(name + ": " + actual) }
+    return actual
+}
+
+func includes(checks: Assertions, actual: string, pattern: string): void {
+    let regex = Regex()
+    let compiled = regex.compile(textBytes(pattern))
+    if !checks.assertTrue(compiled.search(textBytes(actual))) { Console.printline("Missing " + pattern + " in " + actual) }
+}
+
+func forwarding(checks: Assertions): void {
+    checks.assertEqual(7, ProcessArguments.count())
+    let flags = ["--version", "-v", "-V", "--help", "-h", "--list-targets"]
+    for index in flags.len() { checks.assertEqual(flags[index], ProcessArguments.at(index)) }
+}
+
+func versions(checks: Assertions): void {
+    let expected = "moil " + ProcessArguments.at(6) + "\n"
+    for name in ["version", "short-version", "upper-version"] {
+        checks.assertEqual(expected, output(checks, name, 0))
+    }
+}
+
+func targets(checks: Assertions): void {
+    let actual = output(checks, "targets", 0)
+    checks.assertEqual("aarch64-apple-darwin\naarch64-unknown-linux-gnu\nx86_64-unknown-linux-gnu\n", actual)
+    let configured = Runtime.readText("expected-targets")
+    if configured != "\n" { checks.assertEqual(configured, actual) }
+}
+
+func generalHelp(checks: Assertions): void {
+    let general = output(checks, "general", 0)
+    checks.assertEqual(general, output(checks, "help-word", 0))
+    checks.assertEqual(general, output(checks, "short-help", 0))
+    checks.assertEqual(general, output(checks, "empty", 2))
+    includes(checks, general, "--version")
+    includes(checks, general, "--list-targets")
+}
+
+func topics(checks: Assertions): void {
+    for command in ["build", "check", "run", "index", "analyze", "bundle"] {
+        let topic = output(checks, command + "-topic", 0)
+        includes(checks, topic, "^usage: moil " + command + " ")
+        includes(checks, topic, "Example: moil " + command + " ")
+        checks.assertEqual(topic, output(checks, command + "-long", 0))
+        checks.assertEqual(topic, output(checks, command + "-short", 0))
+        includes(checks, output(checks, command + "-invalid", 2), "--help")
+    }
+}
+
+func failures(checks: Assertions): void {
+    for name in ["unknown", "unknown-short", "bad-version", "bad-targets", "bad-topic", "extra-topic"] {
+        includes(checks, output(checks, name, 2), "--help")
+    }
+    includes(checks, output(checks, "compile-error", 1), "MOISL4011")
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("forward flags to the program", forwarding)
+    suite.add("release version and aliases", versions)
+    suite.add("assembly targets", targets)
+    suite.add("general help", generalHelp)
+    suite.add("command help and unknown options", topics)
+    suite.add("usage and compiler failures", failures)
+    let report = suite.run()
+    for index in report.failureCount() { Console.printline(report.failureAt(index)) }
+    if !report.isSuccessful() || report.testCount() != 6 { return 1 }
+    return 42
+}

@@ -9,6 +9,7 @@ on:
     paths:
       - 'bootstrap/**'
       - 'scripts/check-library-architecture.py'
+      - 'scripts/test-cli-options.sh'
       - 'scripts/test-library-contracts.sh'
       - 'scripts/test-projects.sh'
       - 'scripts/run-platform-build.sh'
@@ -21,6 +22,7 @@ on:
     paths:
       - 'bootstrap/**'
       - 'scripts/check-library-architecture.py'
+      - 'scripts/test-cli-options.sh'
       - 'scripts/test-library-contracts.sh'
       - 'scripts/test-projects.sh'
       - 'scripts/run-platform-build.sh'

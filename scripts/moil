@@ -16,8 +16,12 @@ if [ ! -x "$core" ]; then
 fi
 # Raw assembly builds may stage a custom runtime (e.g. streaming stdin).
 if [ "${1-}" = bundle ]; then
+    if [ "$#" = 2 ] && { [ "$2" = --help ] || [ "$2" = -h ]; }; then
+        exec "$core" "$@"
+    fi
     if [ "$#" != 4 ] || [ "$3" != -o ] || [ -z "$4" ]; then
         echo "usage: moil bundle <file.mlbc> -o <directory>" >&2
+        echo "Run 'moil bundle --help' for usage." >&2
         exit 2
     fi
     case "$4" in /*) output=$4 ;; *) output="./$4" ;; esac

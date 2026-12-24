@@ -1,0 +1,96 @@
+package mois.compiler.app
+
+import moilang.library.io.Console
+import moilang.library.runtime.Runtime
+import mois.compiler.project
+import mois.compiler.runtime
+import mois.compiler.runtime.textBytes
+
+enum CliQuery { Version, Targets, Help, Other }
+
+// The seed compares strings by identity. Match command words by content.
+class CliHelp {
+    public method isHelpFlag(word: int[], text: ProjectText): bool {
+        return text.same(word,textBytes("--help")) || text.same(word,textBytes("-h"))
+    }
+
+    private method query(word: int[], text: ProjectText): CliQuery {
+        if text.same(word,textBytes("help")) { return CliQuery.Help }
+        if text.negate(text.startsWith(word,[45])) { return CliQuery.Other }
+        if text.same(word,textBytes("--version")) || text.same(word,textBytes("-v")) || text.same(word,textBytes("-V")) {
+            return CliQuery.Version
+        }
+        if text.same(word,textBytes("--list-targets")) { return CliQuery.Targets }
+        if isHelpFlag(word,text) { return CliQuery.Help }
+        return CliQuery.Other
+    }
+
+    private method version(argc: int): int {
+        if argc != 1 { return usageError() }
+        Console.printline("moil " + cliVersion())
+        return 0
+    }
+
+    private method targets(argc: int): int {
+        if argc != 1 { return usageError() }
+        Console.printline("aarch64-apple-darwin")
+        Console.printline("aarch64-unknown-linux-gnu")
+        Console.printline("x86_64-unknown-linux-gnu")
+        return 0
+    }
+
+    public method usageError(): int {
+        Console.printline("Invalid command or option. Run 'moil --help' for usage.")
+        return 2
+    }
+
+    public method topic(name: int[], text: ProjectText): int {
+        if text.same(name,textBytes("build")) {
+            Console.printline("usage: moil build <entry> [--root-package <name>] [-o <path>]")
+            Console.printline("  Default: write .mlbc bytecode beside the entry.")
+            Console.printline("  --native             Link an executable with the installed native driver.")
+            Console.printline("  --emit-asm <triple>  Write assembly. See moil --list-targets. Requires -o.")
+            Console.printline("  --wasm               Write a standalone scalar WebAssembly module. Requires -o.")
+            Console.printline("  --opt debug|balanced|speed|size")
+            Console.printline("  --codegen-report  --macro-report  --emit-generated")
+            Console.printline("Example: moil build Main.moi -o app.mlbc")
+        } else if text.same(name,textBytes("run")) {
+            Console.printline("usage: moil run <entry> [--root-package <name>] [args...]")
+            Console.printline("Compile and run in the VM. Remaining arguments and exit status belong to the program.")
+            Console.printline("Example: moil run Main.moi --name Ana")
+        } else if text.same(name,textBytes("check")) {
+            Console.printline("usage: moil check <entry> [--root-package <name>]")
+            Console.printline("Check the project and its imports without writing an output file.")
+            Console.printline("Example: moil check Main.moi")
+        } else if text.same(name,textBytes("index")) {
+            Console.printline("usage: moil index <entry> [--root-package <name>]")
+            Console.printline("List exported symbols for a source file or project directory.")
+            Console.printline("Example: moil index Main.moi")
+        } else if text.same(name,textBytes("analyze")) {
+            Console.printline("usage: moil analyze <file.moi> [--schema-version 1|2|3|4|5]")
+            Console.printline("Print JSON for one source file (default schema 1). Use check to resolve project imports.")
+            Console.printline("Example: moil analyze Main.moi --schema-version 5")
+        } else if text.same(name,textBytes("bundle")) {
+            Console.printline("usage: moil bundle <file.mlbc> -o <directory>")
+            Console.printline("The installed POSIX driver packages bytecode with its matching VM in a new directory.")
+            Console.printline("Example: moil bundle app.mlbc -o app-dist")
+        } else { return usageError() }
+        return 0
+    }
+
+    private method help(argc: int, text: ProjectText): int {
+        if argc == 1 { printUsage(); return 0 }
+        if argc == 2 { return topic(textBytes(Runtime.argument(1)),text) }
+        return usageError()
+    }
+
+    // -1 delegates to the ordinary command or legacy file/image path.
+    public method dispatch(first: int[], argc: int, text: ProjectText): int {
+        return match query(first,text) {
+            CliQuery.Version -> version(argc),
+            CliQuery.Targets -> targets(argc),
+            CliQuery.Help -> help(argc,text),
+            _ -> -1
+        }
+    }
+}

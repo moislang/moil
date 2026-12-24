@@ -82,6 +82,7 @@ jobs:
         run: bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-project bootstrap-target-cli
         env:
           MOIL: ${{ steps.moil.outputs.moil }}
+          MOIL_BUILD_VERSION: ${{ needs.plan.outputs.version }}
 
       - name: Stage files and check DLL dependencies
         run: |
@@ -127,6 +128,8 @@ jobs:
           $bin = Join-Path $env:ProgramFiles 'Moislang\Compiler\bin'
           $moil = Join-Path $bin 'moil.exe'
           if (-not (Test-Path $moil)) { throw "moil.exe not installed at $moil" }
+          $reported = & $moil --version
+          if ($LASTEXITCODE -ne 0 -or $reported -cne "moil $version") { throw "Unexpected installed version: $reported" }
           $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
           if (-not ($machinePath -split ';' | Where-Object { $_.TrimEnd('\') -ieq $bin.TrimEnd('\') })) { throw "PATH does not contain $bin" }
           & $moil bootstrap\fixtures\Hello.moi "$env:RUNNER_TEMP\hello.mlbc"

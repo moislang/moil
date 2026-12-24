@@ -24,9 +24,9 @@ class NativeTargetResolver {
     }
 
     // Command-line words: 1 for `native`, 2 for `--target`, 3 for the
-    // internal self-build command, 4 for help, 5 `run`, 6 `build`, 7 `index`,
+    // internal self-build command, 5 `run`, 6 `build`, 7 `index`,
     // 8 `--root-package`, 9 `-o` (SPEC-0003), 10 `analyze`, 11 `--schema-version`,
-    // 12 `--emit-asm`, 13 `--ir-coverage`, 0 otherwise.
+    // 12 `--emit-asm`, 13 `--ir-coverage`, 14 `--legacy-mlbc`, 0 otherwise.
     public method optionKind(value: int[]): int {
         if equalsAscii(value, [45, 45, 108, 101, 103, 97, 99, 121, 45, 109, 108, 98, 99]) { return 14 }
         if equalsAscii(value, [45, 45, 105, 114, 45, 99, 111, 118, 101, 114, 97, 103, 101]) { return 13 }
@@ -34,8 +34,6 @@ class NativeTargetResolver {
         if equalsAscii(value, [110, 97, 116, 105, 118, 101]) { return 1 }
         if equalsAscii(value, [45, 45, 116, 97, 114, 103, 101, 116]) { return 2 }
         if equalsAscii(value, [45, 45, 115, 101, 108, 102, 45, 98, 117, 105, 108, 100]) { return 3 }
-        if equalsAscii(value, [45, 104]) { return 4 }
-        if equalsAscii(value, [45, 45, 104, 101, 108, 112]) { return 4 }
         if equalsAscii(value, [114, 117, 110]) { return 5 }
         if equalsAscii(value, [98, 117, 105, 108, 100]) { return 6 }
         if equalsAscii(value, [105, 110, 100, 101, 120]) { return 7 }

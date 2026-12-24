@@ -57,6 +57,8 @@ bootstrap/src/pipeline/CompilationPipeline.moi|root|native
 bootstrap/src/pipeline/ApplicationLink.moi|root|native
 bootstrap/src/analysis/AnalysisApi.moi|root|native
 bootstrap/src/analysis/AnalysisCommand.moi|root|native
+bootstrap/src/app/CliVersion.moi|root|native
+bootstrap/src/app/CliHelp.moi|root|native
 bootstrap/src/app/Compiler.moi|root|native
 bootstrap/src/app/Main.moi|root|native
 bootstrap/src/frontend/ScopeParse.moi|root|native

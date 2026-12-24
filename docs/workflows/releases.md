@@ -17,8 +17,16 @@ also controls publication flags and excludes previews from winget. Invalid
 versions fail before packaging. Tag-triggered runs still publish automatically,
 with the channel inferred from the tag suffix. Pull requests only build artifacts.
 
-Both workflows retain their existing bootstrap tests. The MSI workflow also
-installs, runs and uninstalls the packaged compiler before publication.
+Both workflows pass the validated version as `MOIL_BUILD_VERSION` during
+compilation. The default for local builds is `0.0.0-dev`. To reproduce a
+version check locally, run `make bootstrap-cli-options MOIL_BUILD_VERSION=1.2.3-rc.1`.
+The shell harness captures command output and exit codes. The Moi
+[`TestRunner` suite](../../bootstrap/fixtures/projects/cliOptions/cliOptions.test.moi)
+checks those results from both source and bytecode. The CLI workflow repeats
+the same suite on the unpacked ZIP or tarball.
+The MSI workflow verifies that the installed `moil --version` prints the
+full release version, including the suffix, independently of the numeric
+WiX version. It runs and uninstalls the packaged compiler before publication.
 Publication requires `contents: write`; the build uses the repository's
 configured toolchain credentials. Repository tag rules still apply.
 

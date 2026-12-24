@@ -2,6 +2,31 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-24 — CLI queries and command help ([#90](https://github.com/moislang/moil/issues/90))
+
+Working tree based on `c512a77cf410a1d69c81c816c4d6675f600e56be`.
+The Windows x86-64 bootstrap passed `bootstrap-check`, `bootstrap-smoke`,
+`bootstrap-project` and `bootstrap-fixed-point`. The final stage 1 and 2
+SnBC images both had SHA-256
+`27e501a69d206fcf8fcb3ebb79c20b2924774e6fafa0a3b8452b02e773a487ca`.
+An earlier comparison overlapped edits to the CLI sources and was discarded.
+The three assembly selection forms produced identical output for each of
+Darwin ARM64, Linux ARM64 and Linux x86-64.
+
+The six Moi tests in `cliOptions.test.moi` passed from source and bytecode.
+Run `make bootstrap-cli-options MOIL_BUILD_VERSION=1.2.3-preview.7` or
+`sh scripts/test-cli-options.sh <cli> <expected-version>` for an existing build.
+The tests cover version aliases, general and per-command help, target triples,
+argument forwarding and the distinction between usage and compilation errors.
+Passing an incorrect expected version failed the named version test.
+
+Windows runs used a development build and a locally unpacked test ZIP.
+The Linux ARM64 build used `bootstrap-native-self-emit` with
+`NATIVE_TARGET=aarch64-unknown-linux-gnu`, Clang and ld.lld. The same suite
+passed under emulation against the locally unpacked test tarball and the
+POSIX launcher. Both test archives used `1.2.3-preview.7`. No release was
+published. The installed MSI and full native linker suite remain CI checks.
+
 ## 2026-12-24 - Typed parser tokens ([#171](https://github.com/moislang/moil/issues/171))
 
 Based on `3654096`. The parser now accepts `DeclarationToken` in

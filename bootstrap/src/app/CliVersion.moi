@@ -1,0 +1,4 @@
+package mois.compiler.app
+
+// Packaging replaces this literal in the staged sources only.
+func cliVersion(): string { return "0.0.0-dev" }

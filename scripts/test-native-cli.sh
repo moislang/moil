@@ -9,8 +9,6 @@ trap 'rm -rf "$work"' EXIT
 unset MOIL_RUNTIME_ROOT
 cd "$work"
 "$cli" --help >help
-"$cli" build --help >build-help
-cmp help build-help
 # Package commands belong exclusively to mpkg, even when it is on PATH.
 mkdir package-bin
 printf '#!/bin/sh\ntouch invoked-mpkg\n' >package-bin/mpkg
