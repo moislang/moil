@@ -1,0 +1,31 @@
+package moilang.library.testing.property
+import moilang.library.core.Error
+import moilang.library.testing.property.PropertyErrorKind
+
+/// The input is the failing zero-based index, or the invalid argument.
+class PropertyError : Error {
+    private var reason: PropertyErrorKind
+    private var input: int
+
+    public constructor(kind: PropertyErrorKind, value: int) {
+        reason = kind
+        input = value
+    }
+
+    public method argument(): int { return input }
+    public method kind(): PropertyErrorKind { return reason }
+    public method code(): int {
+        return match reason {
+            PropertyErrorKind.InvalidCount -> 1,
+            PropertyErrorKind.InvalidIndex -> 2,
+            PropertyErrorKind.Counterexample -> 3
+        }
+    }
+    public method message(): string {
+        return match reason {
+            PropertyErrorKind.InvalidCount -> "property check needs at least one case",
+            PropertyErrorKind.InvalidIndex -> "negative case index",
+            PropertyErrorKind.Counterexample -> "property failed for generated case"
+        }
+    }
+}

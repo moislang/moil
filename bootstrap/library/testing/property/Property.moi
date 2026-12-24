@@ -1,0 +1,42 @@
+package moilang.library.testing.property
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.testing.property.PropertyError
+import moilang.library.testing.property.PropertyErrorKind
+
+/// Supply a deterministic generator to reproduce a failure by index.
+/// Values are consumed immediately. No sample is retained by the runner.
+class Property<T> {
+    private var generate: func(int) -> T
+    private var holds: func(T) -> bool
+
+    public constructor(generator: func(int) -> T, predicate: func(T) -> bool) {
+        generate = generator
+        holds = predicate
+    }
+
+    private method evaluate(index: int): bool {
+        let sample = generate
+        let check = holds
+        return check(sample(index))
+    }
+
+    /// Run cases [0, count) in order, stopping at the first counterexample.
+    public method check(count: int): Result<int, PropertyError> {
+        if count <= 0 { return Failure(PropertyError(PropertyErrorKind.InvalidCount, count)) }
+        var index = 0
+        while index < count {
+            if !evaluate(index) { return Failure(PropertyError(PropertyErrorKind.Counterexample, index)) }
+            index = index + 1
+        }
+        return Success(count)
+    }
+
+    /// Replay exactly one case. Success reports the number evaluated.
+    public method replay(index: int): Result<int, PropertyError> {
+        if index < 0 { return Failure(PropertyError(PropertyErrorKind.InvalidIndex, index)) }
+        if !evaluate(index) { return Failure(PropertyError(PropertyErrorKind.Counterexample, index)) }
+        return Success(1)
+    }
+}

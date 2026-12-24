@@ -265,6 +265,14 @@ required capability returns `FileError` code 5.
 
 ## Tests and application adapters
 
+- [Property<T>](../../bootstrap/fixtures/projects/propertyChecks/propertyChecks.test.moi)
+  takes a generator from zero-based index to sample and a predicate over that
+  sample. `check(count)` returns the tested count or a typed `PropertyError`.
+  Match `error.kind()` against `PropertyErrorKind.Counterexample` and use
+  `property.replay(error.argument())` to run just the failing case. Provide a
+  deterministic generator and predicate for reproducibility. Invalid counts
+  and negative replay indices fail before either callback runs. The runner
+  retains no samples and requires no host, clock or random source.
 - [TestRunner](../../bootstrap/fixtures/projects/foundation/Main.moi) registers
   named functions accepting `testing.assertions.Assertions`. Empty and
   duplicate names fail registration. `run()` uses registration order and

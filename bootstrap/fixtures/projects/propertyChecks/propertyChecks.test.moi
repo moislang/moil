@@ -1,0 +1,68 @@
+package example
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+import moilang.library.testing.property.Property
+import moilang.library.testing.property.PropertyError
+import moilang.library.testing.property.PropertyErrorKind
+import moilang.library.io.Console
+
+func sample(index: int): string {
+    if index == 3 { return "" }
+    return "Moi"
+}
+
+func nonEmpty(value: string): bool { return value != "" }
+
+func counterexample(error: PropertyError): bool {
+    return match error.kind() {
+        PropertyErrorKind.Counterexample -> error.argument() == 3,
+        _ -> false
+    }
+}
+
+func replay(checks: Assertions): void {
+    let property = Property<string>(sample, nonEmpty)
+    checks.assertEqual(3, property.check(3).valueOr(0))
+    checks.assertFailureWhere(property.check(8), counterexample)
+    checks.assertFailureWhere(property.replay(3), counterexample)
+    checks.assertEqual(1, property.replay(4).valueOr(0))
+}
+
+func invalidCount(error: PropertyError): bool {
+    return match error.kind() {
+        PropertyErrorKind.InvalidCount -> error.argument() <= 0,
+        _ -> false
+    }
+}
+
+func invalidIndex(error: PropertyError): bool {
+    return match error.kind() {
+        PropertyErrorKind.InvalidIndex -> error.argument() == -1,
+        _ -> false
+    }
+}
+
+func boundaries(checks: Assertions): void {
+    var seen: int[] = []
+    let property = Property<int>(i -> { seen.push(i) return i }, value -> value < 2)
+    checks.assertFailureWhere(property.check(0), invalidCount)
+    checks.assertFailureWhere(property.check(-1), invalidCount)
+    checks.assertFailureWhere(property.replay(-1), invalidIndex)
+    checks.assertEqual(0, seen.len())
+    let stopped = property.check(10).ifError(e -> { checks.assertEqual(2, e.argument()) })
+    checks.assertTrue(stopped)
+    checks.assertEqual(3, seen.len())
+    checks.assertEqual(1, property.replay(1).valueOr(0))
+    checks.assertEqual(4, seen.len())
+    if seen.len() == 4 { checks.assertEqual(1, seen[3]) }
+}
+
+func main(): int {
+    let suite = TestRunner()
+    suite.add("replay string counterexample", replay)
+    suite.add("limits and short circuit", boundaries)
+    let report = suite.run()
+    for index in report.failureCount() { Console.printline(report.failureAt(index)) }
+    if !report.isSuccessful() || report.testCount() != 2 { return 1 }
+    return 42
+}

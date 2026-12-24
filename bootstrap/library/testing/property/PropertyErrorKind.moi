@@ -1,0 +1,7 @@
+package moilang.library.testing.property
+
+enum PropertyErrorKind {
+    InvalidCount,
+    InvalidIndex,
+    Counterexample
+}

@@ -2008,3 +2008,14 @@ with `moislang/moi-toolchain` v0.4.2. See [the API and limits](../architecture/c
   typed codec calls. The preview does not run custom executable processors.
   The macOS ARM64 native self-build gate was not run on Windows. The
   committed seed was not refreshed for this feature.
+
+## Deterministic property checks (#176)
+
+The `propertyChecks` consumer passed on the Windows VM and Linux ARM64
+under emulation using the compiler from `3654096`. Both returned 42.
+The native report showed 1,376 peak bytes and zero live blocks and bytes.
+The two named tests cover generic strings and integers, invalid counts and
+indices, early exit, typed failure handling and deterministic replay.
+Run `sh scripts/test-library-contracts.sh "$cli" --case propertyChecks`
+on a configured checkout. The native comparison used `build` with
+`--emit-asm aarch64-unknown-linux-gnu`, Clang and ld.lld.
