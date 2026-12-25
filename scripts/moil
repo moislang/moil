@@ -40,6 +40,64 @@ fi
 if [ "${1-}" = build ] || [ ! -f bootstrap/runtime-modules.list ]; then
     export MOIL_RUNTIME_ROOT="${MOIL_RUNTIME_ROOT:-$home}"
 fi
+if [ "${1-}" = test ]; then
+    native=false
+    for option do
+        if [ "$option" = --native ]; then native=true; break; fi
+    done
+    if [ "${native:-false}" != true ]; then exec "$core" "$@"; fi
+    shift
+    native_usage() {
+        echo "usage: moil test --native [file.test.moi|directory] [--filter <name>] [--report console]" >&2
+        exit 2
+    }
+    path= filter= format= selected=false
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --native) [ "$selected" = false ] || native_usage; selected=true ;;
+            --report) [ -z "$format" ] && [ "${2-}" = console ] || native_usage
+                format=console; shift ;;
+            --filter) [ -z "$filter" ] || native_usage
+                case "${2-}" in ''|-*) native_usage ;; esac
+                filter=$2; shift ;;
+            -*|'') native_usage ;;
+            *) [ -z "$path" ] || native_usage; path=$1 ;;
+        esac
+        shift
+    done
+    stage=$(mktemp -d "${TMPDIR:-/tmp}/moil-tests.XXXXXXXX")
+    trap 'rm -rf "$stage"' EXIT
+    trap 'exit 1' HUP INT TERM
+    "$core" test "${path:-.}" --list >"$stage/files" || {
+        echo "moil: no valid tests found" >&2
+        exit 1
+    }
+    passed=0 failed=0
+    while IFS= read -r file <&3; do
+        case "$file" in -*) file="./$file" ;; esac
+        if ! "$0" build "$file" --native -o "$stage/program" 3<&-; then
+            echo "compile-error $file" >&2
+            failed=1
+            continue
+        fi
+        status=0
+        if [ -n "$filter" ]; then
+            "$stage/program" --moil.test.filter "$filter" --moil.test.report native 3<&- || status=$?
+        else
+            "$stage/program" --moil.test.report console 3<&- || status=$?
+        fi
+        case "$status" in
+            0|42) if [ -z "$filter" ]; then echo "passed $file"; passed=1; continue; fi ;;
+            76) if [ -n "$filter" ]; then echo "passed $file"; passed=1; continue; fi ;;
+            77) if [ -n "$filter" ]; then echo "skipped $file"; continue; fi ;;
+        esac
+        echo "failed $file (exit $status)" >&2
+        failed=1
+    done 3<"$stage/files"
+    if [ "$failed" != 0 ]; then exit 1; fi
+    if [ "$passed" = 0 ]; then echo "No tests matched the exact filter." >&2; exit 1; fi
+    exit 0
+fi
 if [ "${1-}" != build ]; then exec "$core" "$@"; fi
 native=false
 for arg do

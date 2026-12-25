@@ -1,0 +1,22 @@
+package moilang.library.testing
+import moilang.library.testing.TestReporter
+import moilang.library.testing.TestResult
+import moilang.library.text.format.NumberFormatter
+import moilang.library.text.StringBuilder
+
+class ConsoleTestReporter : TestReporter {
+    public method render(result: TestResult): string {
+        let number = NumberFormatter()
+        let output = StringBuilder()
+        if !result.isValid() { output.append("Invalid test result\n") }
+        for index in result.failureCount() {
+            output.append("FAIL ")
+            output.append(result.failureAt(index))
+            output.append("\n")
+        }
+        output.append("Tests " + number.format(result.testCount()))
+        output.append(", assertions passed " + number.format(result.passedCount()))
+        output.append(", failed " + number.format(result.failedCount()))
+        return output.toString()
+    }
+}

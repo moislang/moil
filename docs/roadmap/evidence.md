@@ -2,6 +2,66 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-24 — Test drivers and writer compatibility ([#178](https://github.com/moislang/moil/issues/178))
+
+The continuation of #177 used the same base revision `b55c1d0`.
+Windows x86-64 ran 10 files, 42 tests and 391 successful assertions with
+`moil test --coverage --report json`. The PowerShell 7 driver found the
+portableBlocks suite without a manifest. It reported 3066 distinct executed
+instructions out of 4473 decoded in that program and 47 passing assertions.
+The CLI suite passed from source and bytecode, including XML pass and failure
+cases, guest output isolation, discovery order and bytecode coverage bounds.
+The library harness ran 35 projects in three batches with 107 expected
+compiler rejections. All checks passed.
+
+The installed-layout POSIX driver used an emulated ARM64 compiler with
+Linux x86-64 host assembly and linking in a network-disabled container.
+The exact selection in TestCommandProbe returned 0. The intentionally
+failing case returned 1. Separately, Linux ARM64 executables for portableBlocks,
+portableText and suiteContracts returned 42 under emulation. Their reported
+peaks were 3648, 3808 and 10176 bytes respectively, all with zero live bytes
+and blocks after execution. MSI installation and macOS remain CI checks.
+
+The Windows bootstrap fixed point completed on 2026-12-25. Both stages
+produced byte-identical images with SHA-256
+`9d9b952d322289f1d76065e6d8480b87ff206cb6666c3bd1e0492343b8f2302c`.
+
+## 2026-12-24 — Portable tests and streams ([#177](https://github.com/moislang/moil/issues/177))
+
+Working tree based on `b55c1d0c3fd1dfc37344a38db72f7c44bf5b6307`.
+The Windows x86-64 VM ran the [root manifest](../../tests.list) with
+`moil test --report json`. All 10 files, 42 cases and 385 assertions passed.
+The three new projects account for 7 cases and 74 assertions. The guide's
+`math/addition` example passed with the exact filter.
+
+The seven cases of `cliOptions.test.moi` passed from source and bytecode
+via `sh scripts/test-cli-options.sh <cli> 0.0.0-dev`. They exercised a CRLF
+manifest in reverse order, case selection with a failing prefix collision,
+an unmatched filter, a failing assertion, malformed options, duplicate and
+parent paths and a compilation error. The suite parsed JSON in Moi.
+The library harness `sh scripts/test-library-contracts.sh <cli>` passed
+35 consumer projects and 107 compiler rejection checks.
+
+Windows emitted Linux ARM64 assembly for the following test programs.
+Clang and ld.lld produced static executables. Under Linux ARM64 emulation
+with `MOIS_MEMORY_REPORT=1`, all returned 42 with zero live blocks and bytes.
+
+| Project | Cases | Assertions | Peak bytes |
+| --- | ---: | ---: | ---: |
+| portableBlocks | 3 | 42 | 2432 |
+| portableText | 2 | 21 | 3296 |
+| suiteContracts | 2 | 11 | 8928 |
+
+The Linux ARM64 compiler also discovered two files without a manifest,
+ran the exact selection in each and listed alpha before zeta in JSON.
+The Windows bootstrap uses an explicit file or manifest. The CLI executes
+test programs in its VM. Native parity was checked separately.
+
+The final Windows build passed the staged project check and
+`bootstrap-fixed-point`. Stage 1 and 2 had identical 682211-byte images
+with SHA-256 `e51530139dd1806af222d6d9c12b3305bb88342a2079efe827e57a059f0b8844`.
+The Python architecture checks were omitted. Test assertions ran in Moi.
+
 ## 2026-12-24 — CLI queries and command help ([#90](https://github.com/moislang/moil/issues/90))
 
 Working tree based on `c512a77cf410a1d69c81c816c4d6675f600e56be`.

@@ -88,9 +88,10 @@ jobs:
         run: |
           mkdir -p dist/stage
           cp build/bootstrap/mois-bootstrap.exe dist/stage/moil.exe
+          cp scripts/moil.ps1 dist/stage/
           cp LICENSE dist/stage/LICENSE.txt
           cp NOTICE dist/stage/NOTICE.txt
-          # The MSI ships only moil.exe: every imported DLL must come with Windows.
+          # Every DLL imported by the compiler must come with Windows.
           objdump -p dist/stage/moil.exe | sed -n 's/^\s*DLL Name: //p' | tr -d '\r' > dist/dlls.txt
           echo "Imported DLLs:"; cat dist/dlls.txt
           if grep -viE '^(kernel32|msvcrt|ucrtbase|advapi32|user32|shell32|ws2_32|bcrypt|ntdll|api-ms-win-.*)\.dll$' dist/dlls.txt; then
@@ -128,6 +129,8 @@ jobs:
           $bin = Join-Path $env:ProgramFiles 'Moislang\Compiler\bin'
           $moil = Join-Path $bin 'moil.exe'
           if (-not (Test-Path $moil)) { throw "moil.exe not installed at $moil" }
+          & (Join-Path $bin 'moil.ps1') test bootstrap/fixtures/projects/portableBlocks --filter 'short writes'
+          if ($LASTEXITCODE -ne 0) { throw "Windows test discovery failed" }
           $reported = & $moil --version
           if ($LASTEXITCODE -ne 0 -or $reported -cne "moil $version") { throw "Unexpected installed version: $reported" }
           $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')

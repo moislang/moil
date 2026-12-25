@@ -1,0 +1,53 @@
+package moilang.library.io.stream
+import moilang.library.io.stream.ByteWriter
+import moilang.library.io.stream.Writer
+import moilang.library.io.stream.ByteBlocks
+import moilang.library.io.stream.Flushable
+import moilang.library.binary.Octet
+import moilang.library.collections.queue.RingBuffer
+
+/// Explicit flush. A short write leaves the unaccepted suffix queued.
+class BufferedBlockWriter : ByteWriter, Writer<int>, Flushable {
+    private var target: Writer<int>
+    private var pending: RingBuffer<int>
+    private var octet: Octet
+
+    public constructor(destination: Writer<int>, capacity: int) {
+        target = destination
+        pending = RingBuffer<int>(capacity, 0)
+        octet = Octet()
+    }
+
+    public method writeByte(value: int): bool {
+        if this.octet.valid(value) == false { return false }
+        if this.pending.isFull() && this.flush() == false { return false }
+        return this.pending.offer(value)
+    }
+
+    public method writeBlock(buffer: int[], offset: int, count: int): int {
+        var written = 0
+        var n = ByteBlocks.offer(pending, octet, buffer, offset, count)
+        while n >= 0 {
+            written = written + n
+            if written == count { return written }
+            if n == 0 && (this.pending.capacity() == 0 || !this.flush()) { return written }
+            n = ByteBlocks.offer(pending, octet, buffer, offset + written, count - written)
+        }
+        if written > 0 { return written }
+        return -2
+    }
+
+    public method flush(): bool {
+        if this.pending.isEmpty() { return true }
+        let block = this.pending.snapshot()
+        var offset = 0
+        while offset < block.len() {
+            let remaining = block.len() - offset
+            let n = this.target.writeBlock(block, offset, remaining)
+            if n <= 0 || n > remaining { return false }
+            for i in n { this.pending.dequeue(-1) }
+            offset = offset + n
+        }
+        return true
+    }
+}

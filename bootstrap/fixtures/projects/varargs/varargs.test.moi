@@ -1,6 +1,6 @@
 package example
 import moilang.library.collections.array.Array
-import moilang.library.io.Console
+import moilang.library.cli.TestApplication
 import moilang.library.testing.TestRunner
 import moilang.library.testing.assertions.Assertions
 
@@ -103,8 +103,6 @@ func main(): int {
     suite.add("concrete and interface dispatch", dispatch)
     suite.add("mixed spreads copy elements", mixedSpreads)
     suite.add("evaluate and copy in source order", order)
-    let report = suite.run()
-    for index in report.failureCount() { Console.printline(report.failureAt(index)) }
-    if !report.isSuccessful() || report.testCount() != 4 { return 1 }
-    return 42
+    let app = TestApplication()
+    return app.runChecked(suite, 4)
 }

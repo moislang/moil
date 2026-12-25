@@ -10,6 +10,7 @@ import moilang.library.io.stream.MemoryStream
 import moilang.library.io.stream.StreamCopy
 import moilang.library.io.stream.StreamError
 import moilang.library.io.stream.StreamErrorKind
+import moilang.library.cli.TestApplication
 import moilang.library.testing.TestRunner
 import moilang.library.testing.assertions.Assertions
 
@@ -115,7 +116,6 @@ func main(): int {
     if !suite.add("scratch is required before reading", guardBuffer) { return 1 }
     if !suite.add("read failures and EOF", readErrors) { return 2 }
     if !suite.add("retry a partially written block", retrySuffix) { return 3 }
-    let result = suite.run()
-    if !result.isSuccessful() || result.testCount() != 3 { return 4 }
-    return 42
+    let app = TestApplication()
+    return app.runChecked(suite, 3)
 }

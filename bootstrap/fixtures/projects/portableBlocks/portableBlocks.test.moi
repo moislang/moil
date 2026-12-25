@@ -1,0 +1,137 @@
+package example
+import moilang.library.cli.TestApplication
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+import moilang.library.binary.MutableByteBuffer
+import moilang.library.io.stream.Reader
+import moilang.library.io.stream.Writer
+import moilang.library.io.stream.MemoryStream
+import moilang.library.io.stream.BufferedWriter
+import moilang.library.io.stream.ByteWriterAdapter
+import moilang.library.io.stream.ByteWriter
+import moilang.library.io.stream.BufferedBlockWriter
+import moilang.library.io.stream.LimitedReader
+
+class SingleByte : ByteWriter {
+    public var value: int
+    public method writeByte(byte: int): bool {
+        if value >= 0 { return false }
+        value = byte
+        return true
+    }
+}
+
+class ShortWriter : Writer<int> {
+    public var calls: int
+    public var accepted: int[]
+    public method writeBlock(buffer: int[], offset: int, count: int): int {
+        calls = calls + 1
+        if calls == 2 { return 0 }
+        if calls == 3 { return -2 }
+        if calls == 4 { return count + 1 }
+        if count == 0 { return 0 }
+        accepted.push(buffer[offset])
+        return 1
+    }
+}
+
+class Words : Reader<string> {
+    public var progress: int
+    public method readBlock(buffer: string[], offset: int, count: int): int {
+        if progress == 1 { buffer[offset] = "Moi" }
+        return progress
+    }
+}
+
+func octets(checks: Assertions): void {
+    let buffer = MutableByteBuffer()
+    let data: uint8[] = [0, 128, 255]
+    let zero: uint8 = 0
+    let high: uint8 = 255
+    checks.assertTrue(buffer.appendBlock(data, 0, 3))
+    checks.assertFalse(buffer.appendBlock(data, 1, 2147483647))
+    checks.assertTrue(buffer.appendBlock(data, 3, 0))
+    let copy = buffer.snapshot()
+    data[2] = zero
+    checks.assertEqual(high, buffer.at(2).valueOr(zero))
+    checks.assertTrue(buffer.at(-1).isNone())
+    checks.assertTrue(buffer.at(3).isNone())
+    checks.assertFalse(buffer.set(3, high))
+    checks.assertTrue(buffer.set(0, high))
+    checks.assertTrue(buffer.append(zero))
+    checks.assertEqual(4, buffer.count())
+    buffer.clear()
+    checks.assertEqual(0, buffer.count())
+    checks.assertEqual(0, copy.at(0))
+    checks.assertEqual(128, copy.at(1))
+    checks.assertEqual(255, copy.at(2))
+}
+
+func limited(checks: Assertions): void {
+    let stream = MemoryStream(3)
+    stream.writeBlock([0, 128, 255], 0, 3)
+    let source: Reader<int> = stream
+    let reader = LimitedReader<int>(source, 2)
+    let buffer = [9, 9, 9, 9]
+    checks.assertEqual(-2, reader.readBlock(buffer, 3, 2))
+    checks.assertEqual(2, reader.readBlock(buffer, 1, 3))
+    checks.assertEqual(128, buffer[2])
+    checks.assertEqual(9, buffer[3])
+    checks.assertEqual(0, reader.readBlock(buffer, 4, 0))
+    checks.assertEqual(-1, reader.readBlock(buffer, 0, 1))
+    checks.assertEqual(255, stream.readByte())
+    let input = Words(0)
+    let wordSource: Reader<string> = input
+    let words = LimitedReader<string>(wordSource, 1)
+    let items = ["a", "b"]
+    checks.assertEqual(-2, words.readBlock(items, 0, 2))
+    input.progress = 2
+    checks.assertEqual(-2, words.readBlock(items, 0, 2))
+    input.progress = -1
+    checks.assertEqual(-1, words.readBlock(items, 0, 2))
+    checks.assertEqual(1, words.remaining())
+    input.progress = 1
+    checks.assertEqual(1, words.readBlock(items, 1, 1))
+    checks.assertEqual("Moi", items[1])
+    let invalid = LimitedReader<string>(wordSource, -1)
+    checks.assertEqual(-2, invalid.readBlock(items, 0, 1))
+}
+
+func partial(checks: Assertions): void {
+    var sent: int[] = []
+    let output = ShortWriter(0, sent)
+    let writer = BufferedBlockWriter(output, 3)
+    checks.assertEqual(3, writer.writeBlock([1, 2, 3], 0, 3))
+    checks.assertFalse(writer.flush())
+    checks.assertEqual(2, output.calls)
+    checks.assertFalse(writer.flush())
+    checks.assertFalse(writer.flush())
+    checks.assertTrue(writer.flush())
+    checks.assertTrue(writer.flush())
+    checks.assertEqual(3, sent.len())
+    checks.assertEqual(1, sent[0])
+    checks.assertEqual(2, sent[1])
+    checks.assertEqual(3, sent[2])
+    let sink = MemoryStream(1)
+    let adapter = ByteWriterAdapter(sink)
+    checks.assertEqual(-2, adapter.writeBlock([256], 0, 1))
+    checks.assertEqual(1, adapter.writeBlock([2, 3], 0, 2))
+    checks.assertEqual(2, sink.readByte())
+    let single = SingleByte(-1)
+    let legacy = BufferedWriter(single, 2)
+    checks.assertEqual(2, legacy.writeBlock([128, 255], 0, 2))
+    checks.assertFalse(legacy.flush())
+    checks.assertEqual(128, single.value)
+    single.value = -1
+    checks.assertTrue(legacy.flush())
+    checks.assertEqual(255, single.value)
+}
+
+func main(): int {
+    let runner = TestRunner()
+    runner.add("unsigned octets", octets)
+    runner.add("limited reads", limited)
+    runner.add("short writes", partial)
+    let app = TestApplication()
+    return app.run(runner)
+}

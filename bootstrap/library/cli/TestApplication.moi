@@ -1,0 +1,41 @@
+package moilang.library.cli
+import moilang.library.runtime.Runtime
+import moilang.library.io.Console
+import moilang.library.testing.TestRunner
+import moilang.library.testing.TestReporter
+import moilang.library.testing.ConsoleTestReporter
+import moilang.library.testing.JsonTestReporter
+import moilang.library.testing.JunitTestReporter
+
+/// Host adapter. Keep the runner, fixtures and reporters usable without I/O.
+class TestApplication {
+    private method reporterFor(format: string): TestReporter {
+        if format == "json" { return JsonTestReporter() }
+        if format == "junit" { return JunitTestReporter() }
+        return ConsoleTestReporter()
+    }
+
+    /// Check registration before filtering so a narrow selection cannot
+    /// hide an accidentally dropped or duplicate test.
+    public method runChecked(runner: TestRunner, expected: int): int {
+        if runner.registeredCount() != expected { return 1 }
+        return this.run(runner)
+    }
+
+    public method run(runner: TestRunner): int {
+        let filter = Runtime.argument("moil.test.filter")
+        let result = runner.runMatching(filter)
+        if filter != "" && result.testCount() == 0 && result.isValid() { return 77 }
+        let format = Runtime.argument("moil.test.report")
+        if format != "" || !result.isSuccessful() {
+            let reporter = this.reporterFor(format)
+            let output = reporter.render(result)
+            if output == "" { return 1 }
+            Console.printline(output)
+        }
+        if !result.isSuccessful() { return 1 }
+        // A legacy main returning 42 cannot confirm that it honored a filter.
+        if filter != "" && format == "native" { return 76 }
+        return 42
+    }
+}

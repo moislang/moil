@@ -1,0 +1,32 @@
+package moilang.library.io.stream
+import moilang.library.io.stream.ByteWriter
+import moilang.library.io.stream.Writer
+import moilang.library.collections.array.BlockBounds
+import moilang.library.binary.Octet
+
+/// Give byte-only destinations a block interface without requiring them
+/// to implement bulk I/O. Stop at the first unaccepted element.
+class ByteWriterAdapter : Writer<int> {
+    private var output: ByteWriter
+    private var octet: Octet
+
+    public constructor(target: ByteWriter) {
+        output = target
+        octet = Octet()
+    }
+
+    public method writeBlock(buffer: int[], offset: int, count: int): int {
+        if !BlockBounds.valid(buffer.len(), offset, count) { return -2 }
+        var i = 0
+        while i < count {
+            let value = buffer[offset + i]
+            if !this.octet.valid(value) {
+                if i == 0 { return -2 }
+                return i
+            }
+            if !this.output.writeByte(value) { return i }
+            i = i + 1
+        }
+        return i
+    }
+}

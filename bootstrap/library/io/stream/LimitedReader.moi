@@ -1,0 +1,29 @@
+package moilang.library.io.stream
+import moilang.library.io.stream.Reader
+import moilang.library.collections.array.BlockBounds
+
+/// Bound the number of elements, never consuming a lookahead element.
+class LimitedReader<T> : Reader<T> {
+    private var input: Reader<T>
+    private var left: int
+
+    public constructor(source: Reader<T>, limit: int) {
+        input = source
+        left = limit
+    }
+
+    public method remaining(): int { return left }
+
+    public method readBlock(buffer: T[], offset: int, count: int): int {
+        if left < 0 || !BlockBounds.valid(buffer.len(), offset, count) { return -2 }
+        if count == 0 { return 0 }
+        if left == 0 { return -1 }
+        var request = count
+        if request > left { request = left }
+        let n = this.input.readBlock(buffer, offset, request)
+        if n == -1 { return -1 }
+        if n <= 0 || n > request { return -2 }
+        left = left - n
+        return n
+    }
+}

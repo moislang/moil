@@ -19,7 +19,7 @@ moil --list-targets
 `--version`, `-v` and `-V` print a single line such as `moil 0.0.0-dev`.
 Release builds include the full version, including any preview suffix.
 `help`, `-h` and `--help` show general usage. For `build`, `check`, `run`,
-`index`, `analyze` and `bundle`, use `moil help <command>` or append
+`test`, `index`, `analyze` and `bundle`, use `moil help <command>` or append
 `--help` or `-h` to the command. The installed POSIX driver provides bundling.
 
 `--list-targets` prints one assembly triple per line for `build --emit-asm`.
@@ -27,6 +27,23 @@ Local linking depends on the host and its tools. WebAssembly uses `--wasm`.
 Help and version queries exit with 0. Invalid options exit with 2 and
 compilation failures with 1. Use `./` before filenames starting with a dash.
 `moil run Main.moi --version` passes `--version` to Main and returns its exit status.
+
+## Run tests in the VM
+
+From the checkout root, use a compiler built from this revision.
+
+```sh
+moil test
+moil test --list
+moil test --coverage --report json
+moil test --report junit > results.xml
+moil test bootstrap/fixtures/projects/portableBlocks/portableBlocks.test.moi --filter "short writes" --report json
+```
+
+See [test discovery, fixtures and reporting](docs/architecture/library-foundations.md#running-tests)
+for the manifest format, exit codes and platform support.
+The installed POSIX driver also supports `moil test --native`. PowerShell
+uses the packaged `moil.ps1` driver for automatic discovery on Windows.
 
 ## Precompile to WebAssembly
 

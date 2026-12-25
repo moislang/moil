@@ -9,6 +9,7 @@ import mois.compiler.runtime.taskError
 // limited by vmFrameLimit(), independent of the host call stack. The most
 // frequent opcodes come first.
 func vmRun(vm: VmState, entryFunction: int): void {
+    let measuring = vm.session.coverage.enabled
     var functionIndex = entryFunction
     var base = 0
     var floor = vm.functionLocals[functionIndex]
@@ -22,6 +23,7 @@ func vmRun(vm: VmState, entryFunction: int): void {
         instruction = vm.resumeInstruction
     }
     while instruction < end {
+        if measuring { vmVisitInstruction(vm.session.coverage,instruction) }
         let opcode = vm.instructionOpcode[instruction]
         let operand = vm.instructionOperand[instruction]
         instruction = instruction + 1

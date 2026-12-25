@@ -1,0 +1,27 @@
+package moilang.library.testing
+import moilang.library.testing.TestReporter
+import moilang.library.testing.TestResult
+import moilang.library.serialization.json.JsonWriter
+
+class JsonTestReporter : TestReporter {
+    public method render(result: TestResult): string {
+        let writer = JsonWriter()
+        writer.initialize()
+        writer.beginObject()
+        writer.putKey("successful")
+        writer.writeBoolean(result.isSuccessful())
+        writer.putKey("tests")
+        writer.writeInteger(result.testCount())
+        writer.putKey("passedAssertions")
+        writer.writeInteger(result.passedCount())
+        writer.putKey("failedAssertions")
+        writer.writeInteger(result.failedCount())
+        writer.putKey("failures")
+        writer.beginArray()
+        for index in result.failureCount() { writer.putText(result.failureAt(index)) }
+        writer.endArray()
+        writer.endObject()
+        if !writer.isValid() { return "" }
+        return bytesText(writer.takeBytes())
+    }
+}

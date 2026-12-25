@@ -1,0 +1,8 @@
+package moilang.library.testing
+import moilang.library.testing.assertions.Assertions
+
+/// Hooks share the case's counters. Teardown also runs after failed checks.
+interface Fixture {
+    method setUp(checks: Assertions): void;
+    method tearDown(checks: Assertions): void;
+}

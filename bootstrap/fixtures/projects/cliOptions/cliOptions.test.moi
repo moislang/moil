@@ -5,6 +5,11 @@ import moilang.library.runtime.process.ProcessArguments
 import moilang.library.testing.TestRunner
 import moilang.library.testing.assertions.Assertions
 import moilang.library.text.Regex
+import moilang.library.text.conversion.IntegerParser
+import moilang.library.text.Strings
+import moilang.library.serialization.json.Json
+import moilang.library.serialization.json.JsonValue
+import moilang.library.serialization.json.JsonDocument
 
 func output(checks: Assertions, name: string, expectedStatus: int): string {
     let status = Runtime.readText(name + ".status")
@@ -49,7 +54,7 @@ func generalHelp(checks: Assertions): void {
 }
 
 func topics(checks: Assertions): void {
-    for command in ["build", "check", "run", "index", "analyze", "bundle"] {
+    for command in ["build", "check", "run", "index", "analyze", "bundle", "test"] {
         let topic = output(checks, command + "-topic", 0)
         includes(checks, topic, "^usage: moil " + command + " ")
         includes(checks, topic, "Example: moil " + command + " ")
@@ -66,6 +71,38 @@ func failures(checks: Assertions): void {
     includes(checks, output(checks, "compile-error", 1), "MOISL4011")
 }
 
+func testCommand(checks: Assertions): void {
+    let missing = JsonValue(JsonDocument([]), -1)
+    let result = Json.parse(output(checks, "tests-json", 0)).valueOr(missing)
+    checks.assertEqual("2", result.field("passed").raw())
+    let files = result.field("files")
+    checks.assertEqual("alpha.test.moi", files.at(0).field("file").textOr(""))
+    checks.assertEqual("zeta.test.moi", files.at(1).field("file").textOr(""))
+    checks.assertEqual("1", files.at(0).field("result").field("tests").raw())
+    let coverage = files.at(0).field("coverage")
+    let parser = IntegerParser()
+    let executed = parser.parse(coverage.field("executedInstructions").raw()).valueOr(-1)
+    let total = parser.parse(coverage.field("totalInstructions").raw()).valueOr(-1)
+    checks.assertTrue(executed > 0 && executed < total)
+    checks.assertEqual("alpha.test.moi\nzeta.test.moi\n", output(checks, "tests-list", 0))
+    let junit = output(checks, "tests-junit", 1)
+    checks.assertTrue(Strings.startsWith(junit, "<testsuites>"))
+    checks.assertTrue(Strings.contains(junit, "<testcase name=\"exact\"/>"))
+    checks.assertTrue(Strings.contains(junit, "<testcase name=\"exact suffix\"><failure"))
+    checks.assertTrue(Strings.endsWith(junit, "</testsuites>\n"))
+    checks.assertFalse(Strings.contains(junit, "guest output"))
+    let broken = Json.parse(output(checks, "tests-compile", 1)).valueOr(missing)
+    checks.assertEqual("compile-error", broken.field("files").at(0).field("status").textOr(""))
+    includes(checks, output(checks, "tests-failed", 1), "FAIL exact suffix")
+    includes(checks, output(checks, "tests-unmatched", 1), "No tests matched")
+    for name in ["tests-invalid", "tests-parent"] {
+        includes(checks, output(checks, name, 1), "No tests found")
+    }
+    for name in ["tests-usage", "tests-format", "tests-duplicate", "tests-mixed"] {
+        includes(checks, output(checks, name, 2), "--help")
+    }
+}
+
 func main(): int {
     let suite = TestRunner()
     suite.add("forward flags to the program", forwarding)
@@ -74,8 +111,9 @@ func main(): int {
     suite.add("general help", generalHelp)
     suite.add("command help and unknown options", topics)
     suite.add("usage and compiler failures", failures)
+    suite.add("test discovery, filtering, reporting and status", testCommand)
     let report = suite.run()
     for index in report.failureCount() { Console.printline(report.failureAt(index)) }
-    if !report.isSuccessful() || report.testCount() != 6 { return 1 }
+    if !report.isSuccessful() || report.testCount() != 7 { return 1 }
     return 42
 }

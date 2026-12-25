@@ -1,5 +1,6 @@
 package example
 
+import moilang.library.cli.TestApplication
 import moilang.library.testing.TestRunner
 import moilang.library.testing.assertions.Assertions
 import moilang.library.core.Error
@@ -137,7 +138,6 @@ func main(): int {
     suite.add("typed failure retains its payload", typedFailure)
     suite.add("distinguish host failures and preserve unknown codes", hostReasons)
     suite.add("preserve concurrency status codes and messages", concurrencyReasons)
-    let summary = suite.run()
-    if !summary.isSuccessful() || summary.testCount() != 5 { return 1 }
-    return 42
+    let app = TestApplication()
+    return app.runChecked(suite, 5)
 }

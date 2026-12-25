@@ -1,0 +1,109 @@
+package mois.compiler.project
+
+import moilang.library.io.Console
+import moilang.library.runtime.Runtime
+import mois.compiler.vm
+import mois.compiler.vm.runImageWithSession
+
+class TestCommand {
+    private method usage(): int {
+        Console.printline("usage: moil test [file.test.moi|directory] [--filter <name>] [--report console|json|junit] [--coverage] [--list]")
+        Console.printline("Run 'moil test --help' for examples.")
+        return 2
+    }
+
+    public method dispatch(argc: int, text: ProjectText, project: ProjectCommand): int {
+        var path: int[] = []
+        var filter: int[] = []
+        var formatSet = false
+        var json = false
+        var junit = false
+        var measure = false
+        var listOnly = false
+        var i = 1
+        while i < argc {
+            let arg = text.bytesOf(Runtime.argument(i))
+            if arg.len() == 0 { return usage() }
+            if text.same(arg,text.bytesOf("--coverage")) && text.negate(measure) {
+                measure = true
+            } else if text.same(arg,text.bytesOf("--list")) && text.negate(listOnly) {
+                listOnly = true
+            } else if arg[0] == 45 {
+                if i + 1 >= argc { return usage() }
+                let value = text.bytesOf(Runtime.argument(i + 1))
+                if value.len() == 0 || value[0] == 45 { return usage() }
+                if text.same(arg,text.bytesOf("--filter")) && filter.len() == 0 {
+                    filter = value
+                } else if text.same(arg,text.bytesOf("--report")) && text.negate(formatSet) {
+                    formatSet = true
+                    json = text.same(value,text.bytesOf("json"))
+                    junit = text.same(value,text.bytesOf("junit"))
+                    if text.negate(json || junit) && text.negate(text.same(value,text.bytesOf("console"))) { return usage() }
+                } else { return usage() }
+                i = i + 1
+            } else if path.len() == 0 {
+                path = text.normalPath(arg)
+            } else { return usage() }
+            i = i + 1
+        }
+        if path.len() == 0 { path = [46] }
+        let discovery = TestDiscovery()
+        let files = discovery.discover(path,text)
+        if listOnly {
+            if measure || formatSet || filter.len() > 0 { return usage() }
+            let entries = ProjectListing()
+            let count = entries.nameCount(files)
+            if count == 0 { return 1 }
+            var index = 0
+            while index < count {
+                let file = entries.nameAt(files,index)
+                var pos = 0
+                while pos < file.len() {
+                    if file[pos] < 32 { return usage() }
+                    pos = pos + 1
+                }
+                Console.printline(text.text(file))
+                index = index + 1
+            }
+            return 0
+        }
+        return runFiles(files,filter,TestOutput(json,junit,measure),argc,text,project)
+    }
+
+    private method runFiles(files: int[], filter: int[], output: TestOutput, argc: int, text: ProjectText, project: ProjectCommand): int {
+        let list = ProjectListing()
+        let count = list.nameCount(files)
+        var failed = 0
+        var ran = 0
+        var i = 0
+        output.begin()
+        while i < count {
+            let path = list.nameAt(files,i)
+            var hits: int[] = []
+            let coverage = VmCoverage(output.measure,hits,0)
+            let session = VmTestSession(true,output.json || output.junit,text.text(filter),false,false,"",output.junit,coverage)
+            var image: int[] = []
+            var status = "compile-error"
+            if project.compileTest(path,text,image,session.json) == 0 {
+                let code = runImageWithSession(image,argc,session)
+                if filter.len() > 0 && text.negate(session.filterRequested) {
+                    status = "unsupported-filter"
+                    failed = failed + 1
+                } else if code == 77 && session.filterRequested && filter.len() > 0 {
+                    status = "skipped"
+                } else if code == 42 || code == 0 {
+                    status = "passed"
+                    ran = ran + 1
+                } else {
+                    status = "failed"
+                    failed = failed + 1
+                }
+            } else { failed = failed + 1 }
+            output.file(i,path,status,session.report,text,coverage)
+            i = i + 1
+        }
+        output.finish(count,ran,failed)
+        if failed > 0 || ran == 0 { return 1 }
+        return 0
+    }
+}

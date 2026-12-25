@@ -1,0 +1,63 @@
+package example
+import moilang.library.cli.TestApplication
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+import moilang.library.testing.Fixture
+import moilang.library.testing.TestReporter
+import moilang.library.testing.ConsoleTestReporter
+import moilang.library.testing.JsonTestReporter
+import moilang.library.testing.JunitTestReporter
+import moilang.library.testing.TestSuite
+
+class Hooks : Fixture {
+    public var events: int
+    public var ready: bool
+    public method setUp(checks: Assertions): void {
+        events = events * 10 + 1
+        checks.assertTrue(ready)
+    }
+    public method tearDown(checks: Assertions): void {
+        events = events * 10 + 3
+    }
+}
+
+func lifecycle(checks: Assertions): void {
+    let runner = TestRunner()
+    let group = TestSuite(runner, "group")
+    let hooks = Hooks(0, true)
+    checks.assertTrue(group.addWithFixture("case", hooks, (inner) -> {
+        hooks.events = hooks.events * 10 + 2
+        inner.assertTrue(false)
+    }))
+    checks.assertFalse(group.add("case", lifecycle))
+    checks.assertFalse(group.add("", lifecycle))
+    checks.assertFalse(runner.runMatching("case").isSuccessful())
+    checks.assertEqual(0, hooks.events)
+    let result = runner.runMatching("group/case")
+    checks.assertEqual(123, hooks.events)
+    checks.assertEqual(1, result.failedCount())
+    checks.assertEqual("group/case", result.failureAt(0))
+    hooks.ready = false
+    runner.run()
+    checks.assertEqual(12313, hooks.events)
+}
+
+func reporting(checks: Assertions): void {
+    let runner = TestRunner()
+    runner.add("a\"b", (inner) -> { inner.assertTrue(false) })
+    let result = runner.run()
+    let console: TestReporter = ConsoleTestReporter()
+    let json: TestReporter = JsonTestReporter()
+    let xml: TestReporter = JunitTestReporter()
+    checks.assertEqual("<testcase name=\"a&quot;b\"><failure message=\"Assertion failed\"/></testcase>", xml.render(result))
+    checks.assertEqual("FAIL a\"b\nTests 1, assertions passed 0, failed 1", console.render(result))
+    checks.assertEqual("{\"successful\":false,\"tests\":1,\"passedAssertions\":0,\"failedAssertions\":1,\"failures\":[\"a\\\"b\"]}", json.render(result))
+}
+
+func main(): int {
+    let runner = TestRunner()
+    runner.add("fixture lifecycle", lifecycle)
+    runner.add("report escaping", reporting)
+    let app = TestApplication()
+    return app.run(runner)
+}

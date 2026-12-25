@@ -5,7 +5,7 @@ import moilang.library.core.ErrorGroup
 import moilang.library.core.Failure
 import moilang.library.core.Result
 import moilang.library.core.Success
-import moilang.library.io.Console
+import moilang.library.cli.TestApplication
 import moilang.library.math.integer.Integers
 import moilang.library.serialization.json.Json
 import moilang.library.testing.TestRunner
@@ -205,10 +205,6 @@ func main(): int {
     suite.add("observe the original error exactly once", callbackCases)
     suite.add("report and continue", reportingCases)
     suite.add("typed failure predicate", predicateCases)
-    let report = suite.run()
-    for index in report.failureCount() {
-        Console.printline(report.failureAt(index))
-    }
-    if !report.isSuccessful() || report.testCount() != 7 { return 1 }
-    return 42
+    let app = TestApplication()
+    return app.runChecked(suite, 7)
 }

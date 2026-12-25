@@ -1,0 +1,40 @@
+package moilang.library.testing
+import moilang.library.testing.TestReporter
+import moilang.library.testing.TestResult
+import moilang.library.text.StringBuilder
+import moilang.library.text.StringReader
+
+/// Render testcase children. The host supplies the suite and file identity.
+class JunitTestReporter : TestReporter {
+    private method attribute(out: StringBuilder, name: string): void {
+        let reader = StringReader(name)
+        var point = reader.read()
+        while point >= 0 {
+            if point == 38 { out.append("&amp;") }
+            else if point == 34 { out.append("&quot;") }
+            else if point == 60 { out.append("&lt;") }
+            else if point == 62 { out.append("&gt;") }
+            else if point == 10 { out.append("&#10;") }
+            else if point == 13 { out.append("&#13;") }
+            else if point == 9 { out.append("&#9;") }
+            else if point < 32 || point == 65534 || point == 65535 { out.appendScalar(65533) }
+            else { out.appendScalar(point) }
+            point = reader.read()
+        }
+    }
+
+    public method render(result: TestResult): string {
+        let out = StringBuilder()
+        for i in result.testCount() {
+            out.append("<testcase name=\"")
+            this.attribute(out, result.nameAt(i))
+            if result.failedAt(i) {
+                out.append("\"><failure message=\"Assertion failed\"/></testcase>")
+            } else { out.append("\"/>") }
+        }
+        if !result.isValid() || result.testCount() == 0 {
+            out.append("<testcase name=\"registration\"><error message=\"Invalid or empty run\"/></testcase>")
+        }
+        return out.toString()
+    }
+}

@@ -150,6 +150,8 @@ the surrogate range. These operations do not normalize or segment graphemes.
 
 | Type under `text` | Operation and failure behavior |
 | --- | --- |
+| [Strings](../../bootstrap/fixtures/projects/portableText/portableText.test.moi) | Exact `startsWith`, `endsWith`, `contains` and `indexOf`. The empty needle starts at zero. A missing needle gives −1. `trimAscii` handles space and codes 9 through 13. |
+| `StringScanner` | `nextWord()` skips leading ASCII whitespace and consumes one separator after the word. `nextLine()` strips LF or CRLF. Both return `string?`. On absence check `errorOffset()` for malformed input. A final newline adds no extra line. |
 | `StringBuilder`, `StringWriter` | `append(text)` is the minimal writer contract. Builder also supports `appendBytes`, `appendScalar`, `byteCount`, `clear` and `toString`. Rejected appends preserve the buffer. |
 | `StringReader`, `StringView` | `read()` gives a scalar, −1 at EOF or −2 for bad input. `StringView(buffer, first, end)` shares an immutable byte buffer and validates the selected bytes. Check `errorOffset()` before using the view. |
 | `StringTokenizer`, `StringJoiner` | `split(text, delimiter)` uses one scalar and retains empty fields. `join<T>(values, delimiter, render)` returns a typed result. `write<T>` may leave a prefix in the caller's writer on failure. |
@@ -157,6 +159,12 @@ the surrogate range. These operations do not normalize or segment graphemes.
 | `format.StringFormatter` | `format(pattern, values)` consumes one string per `{}`. Double braces escape braces. Malformed patterns and argument count mismatches return `TextError`. |
 | `utf8.Utf8Decoder`, `utf8.Utf8Encoder` | Feed one unsigned byte at a time. A nonnegative result is a scalar, −1 denotes pending bytes and −2 a sticky error. Check `errorOffset()` at EOF, then `reset()` before reuse. `append(output, scalar)` leaves output intact on invalid input. |
 | `utf16.Utf16` | `encode` and `decode` convert strings and UTF-16 code units. Unpaired surrogates fail. The caller chooses byte order and BOM policy. |
+
+[`binary.MutableByteBuffer`](../../bootstrap/fixtures/projects/portableBlocks/portableBlocks.test.moi)
+stores `uint8[]` so the entire octet range fits. `at(index)` returns `uint8?`.
+`set`, `append` and `appendBlock(values, offset, count)` reject invalid
+input before mutation. `snapshot()` copies into the existing immutable
+`ByteBuffer`. The VM still stores numbers in full slots.
 
 [Binary examples](../../bootstrap/fixtures/projects/binaryEncoding/Main.moi)
 use immutable `binary.ByteBuffer` and `Result` with `encoding.BinaryError`.
@@ -205,8 +213,18 @@ buffer only during the call.
 per call. Its `available()` counts unread buffered bytes. Flush
 `BufferedWriter` explicitly. Byte destinations can accept a prefix before a
 later invalid octet. The FIFO transfers blocks across wraparound directly.
-Flushing a `BufferedWriter` to its `ByteWriter` still calls `writeByte`
-for each byte. A rejected byte and the remaining suffix stay queued.
+`BufferedWriter(sink, capacity)` accepts the original `ByteWriter` contract
+and adapts it internally. For a `Writer<int>` use
+`BufferedBlockWriter(sink, capacity)` to submit whole blocks. A flush snapshots the
+queue once and submits blocks until it drains or encounters backpressure,
+failure or an invalid count. Only the acknowledged prefix leaves the queue.
+Existing stream contracts keep signed counts and integer slots for checked
+input, EOF and failures.
+
+`LimitedReader<T>(source, limit)` takes an explicitly typed `Reader<T>`.
+It caps each request at `remaining()` and consumes only reported progress.
+A positive request at the limit returns −1 without reading ahead. A negative
+limit, invalid interval, zero progress or over-report returns −2.
 
 Use explicitly typed `Reader<T>` and `Writer<T>` variables when constructing
 `StreamCopy<T>(input, output, scratch)`. Supply a nonempty scratch array.
@@ -295,3 +313,90 @@ required capability returns `FileError` code 5.
   the application. [HTTP readiness](../../bootstrap/library/net/http/ReadinessQueue.moi)
   is borrowed from the queue owner for one poll cycle. The existing socket
   owner retains responsibility for descriptor cleanup.
+
+## Running tests
+
+Each `*.test.moi` file is a program with its own `main`. For a project whose
+root package is `example`, save this as `math.test.moi`.
+
+```moi
+package example
+import moilang.library.cli.TestApplication
+import moilang.library.testing.TestRunner
+import moilang.library.testing.TestSuite
+import moilang.library.testing.assertions.Assertions
+
+func addition(checks: Assertions): void {
+    checks.assertEqual(42, 20 + 22)
+}
+
+func main(): int {
+    let runner = TestRunner()
+    let suite = TestSuite(runner, "math")
+    suite.add("addition", addition)
+    let app = TestApplication()
+    return app.runChecked(runner, 1)
+}
+```
+
+```sh
+moil test math.test.moi
+moil test math.test.moi --filter math/addition --report json
+```
+
+The runner owns registration order. A suite prefixes each case with its
+group and a slash. A [fixture](../../bootstrap/fixtures/projects/suiteContracts/suiteContracts.test.moi)
+receives the same assertion counters during setup, execution and teardown.
+Failed setup skips the body. Teardown runs after ordinary assertion failures,
+including setup failures. A VM trap aborts the program. Both implementations
+of `TestReporter` return strings, so portable consumers can choose their own
+output destination. The CLI adapter reads the selection and prints the report.
+Use `runChecked` to validate the number of registered cases before filtering,
+or `run` when the count is dynamic.
+
+| Environment | Discovery and execution |
+| --- | --- |
+| All test-capable VM drivers | Accept a file or a directory, defaulting to the current directory. An explicit file bypasses discovery. |
+| Hosts with directory enumeration | Discover direct children ending in `.test.moi`, without recursion. |
+| Windows PowerShell driver | The installed `moil.ps1` enumerates direct children and passes a private temporary list to the bootstrap. The driver removes the list after execution. |
+| Direct Windows `moil.exe` and hosts without directory enumeration | Use an explicit file or supply `tests.list`. This also works when the PowerShell execution policy blocks scripts. |
+| Installed POSIX driver | `moil test --native` compiles, links and runs each selected file in a temporary directory using the host toolchain. It accepts `--filter` and console reporting. |
+
+If present, [tests.list](../../tests.list) takes precedence over enumeration.
+Use one relative path per line with forward slashes. LF and CRLF work.
+Empty lines are ignored. Missing files, duplicates, absolute paths and
+`.` or `..` segments invalidate the selection. Files execute in UTF-8 byte
+order, each with fresh VM state. The repository manifest selects standalone
+test programs. The CLI integration suite requires the process captures from
+`scripts/test-cli-options.sh` and runs separately.
+
+`--filter` matches a complete, case-sensitive name. A file without a match
+is skipped. If nothing matches, the command fails. Existing programs returning
+0 or 42 work unfiltered. Use `TestApplication` for exact selection and
+per-case reporting. A legacy entry may execute before the driver detects an
+unsupported filter. The command returns 0 for success, 1 for a failure or
+empty selection and 2 for invalid arguments.
+
+`--report console` is the default. `--report json` writes one object with
+file counts `passed` and `failed` plus a `files` array. Each entry has a path
+in `file`, a `status` and, for participating suites, a `result` with test and
+assertion counts and failed names. Console mode provides compiler diagnostics.
+
+`--list` prints one selected path per line without compiling or running code.
+It is exclusive with filtering, coverage and report selection. The native
+driver consumes this listing. A native filter requires `TestApplication`.
+An unsupported native flag combination exits with 2.
+
+`--coverage` measures distinct decoded VM instruction positions visited
+in each image. The denominator includes the test harness and imported
+library code, including uncalled functions. Repeating a loop does not
+increase the count after the first visit. This is bytecode coverage.
+Source lines, branch coverage and native instrumentation remain outside
+this metric. Pulsar workers with isolated VM snapshots do not merge their
+private counters into the parent.
+
+`--report junit` emits one XML document with a suite for each file,
+named test cases and failure elements. Compile errors and legacy entries
+use a synthetic case. With coverage enabled, JUnit properties and the JSON
+`coverage` object expose `executedInstructions` and `totalInstructions`.
+Use the process status to distinguish a fully skipped selection from success.

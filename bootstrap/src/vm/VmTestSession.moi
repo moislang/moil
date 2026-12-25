@@ -1,0 +1,13 @@
+package mois.compiler.vm
+
+// Scoped to one VM image. Ordinary execution never intercepts guest arguments.
+class VmTestSession {
+    public var enabled: bool
+    public var json: bool
+    public var filter: string
+    public var filterRequested: bool
+    public var captureReport: bool
+    public var report: string
+    public var junit: bool
+    public var coverage: VmCoverage
+}

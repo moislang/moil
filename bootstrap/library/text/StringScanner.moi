@@ -1,0 +1,49 @@
+package moilang.library.text
+import moilang.library.core.Option
+import moilang.library.core.Some
+import moilang.library.core.None
+import moilang.library.text.StringReader
+import moilang.library.text.StringBuilder
+import moilang.library.text.Strings
+
+/// Forward-only UTF-8 scanner. None signals EOF or a decoding error, with
+/// the latter distinguished by errorOffset(). Positions are byte offsets.
+class StringScanner {
+    private var reader: StringReader
+
+    public constructor(input: string) { reader = StringReader(input) }
+
+    public method position(): int { return this.reader.position() }
+    public method errorOffset(): int { return this.reader.errorOffset() }
+
+    /// Consume leading ASCII whitespace and the first separator after the word.
+    public method nextWord(): string? {
+        let output = StringBuilder()
+        var point = this.reader.read()
+        while Strings.isAsciiSpace(point) { point = this.reader.read() }
+        if point < 0 { return None<string>() }
+        while point >= 0 && !Strings.isAsciiSpace(point) {
+            output.appendScalar(point)
+            point = this.reader.read()
+        }
+        if point == -2 { return None<string>() }
+        return Some(output.toString())
+    }
+
+    /// Strip LF or CRLF. Keep a lone CR and preserve empty lines.
+    public method nextLine(): string? {
+        let output = StringBuilder()
+        var point = this.reader.read()
+        if point < 0 { return None<string>() }
+        var pendingCR = false
+        while point >= 0 && point != 10 {
+            if pendingCR { output.appendScalar(13) }
+            pendingCR = point == 13
+            if !pendingCR { output.appendScalar(point) }
+            point = this.reader.read()
+        }
+        if point == -2 { return None<string>() }
+        if point == -1 && pendingCR { output.appendScalar(13) }
+        return Some(output.toString())
+    }
+}

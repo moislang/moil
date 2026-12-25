@@ -34,6 +34,14 @@ status=0
 ./app >result || status=$?
 test "$status" = 42
 grep -Fx 'project app ok' result
+mkdir 'native cases'
+cp "$root/bootstrap/fixtures/TestCommandProbe.moi" 'native cases/selection.test.moi'
+sed '/^library.paths/d' "$root/bootstrap/fixtures/projects/cliOptions/moislang.properties" >'native cases/moislang.properties'
+printf 'library.paths = %s\n' "$root/bootstrap/library" >>'native cases/moislang.properties'
+"$cli" test 'native cases' --native --filter exact
+status=0
+"$cli" test 'native cases' --native --filter 'exact suffix' || status=$?
+test "$status" = 1
 # The CLI must resolve memory types without a compiler checkout in the CWD.
 cp "$root/bootstrap/fixtures/memory/OrbitPointerLocal.moi" Memory.moi
 status=0

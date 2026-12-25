@@ -35,6 +35,8 @@ bootstrap/src/vm/VmExec.moi|root|native
 bootstrap/src/vm/VmDecode.moi|root|native
 bootstrap/src/vm/VmFast.moi|root|native
 bootstrap/src/vm/VmFrame.moi|root|native
+bootstrap/src/vm/VmCoverage.moi|root|native
+bootstrap/src/vm/VmTestSession.moi|root|native
 bootstrap/src/vm/VmLoad.moi|root|native
 bootstrap/src/backend/native/NativeImage.moi|root|native
 bootstrap/src/backend/native/NativeRoles.moi|root|native
@@ -82,6 +84,9 @@ bootstrap/src/project/ProjectLoader.moi|root|native
 bootstrap/src/project/ProjectSourceUnit.moi|root|native
 bootstrap/src/project/ProjectResolver.moi|root|native
 bootstrap/src/project/ProjectIndexer.moi|root|native
+bootstrap/src/project/TestDiscovery.moi|root|native
+bootstrap/src/project/TestOutput.moi|root|native
+bootstrap/src/project/TestCommand.moi|root|native
 bootstrap/src/project/ProjectCommand.moi|root|native
 bootstrap/src/project/PackageDigest.moi|root|native
 bootstrap/src/project/PackageCatalog.moi|root|native

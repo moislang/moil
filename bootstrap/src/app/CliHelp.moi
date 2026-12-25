@@ -58,6 +58,14 @@ class CliHelp {
             Console.printline("usage: moil run <entry> [--root-package <name>] [args...]")
             Console.printline("Compile and run in the VM. Remaining arguments and exit status belong to the program.")
             Console.printline("Example: moil run Main.moi --name Ana")
+        } else if text.same(name,textBytes("test")) {
+            Console.printline("usage: moil test [file.test.moi|directory] [--filter <name>] [--report console|json|junit] [--coverage] [--list] [--native]")
+            Console.printline("  --coverage counts distinct VM instructions per image. --list prints paths only.")
+            Console.printline("  --native runs via the installed POSIX linker driver with console reporting.")
+            Console.printline("Run *.test.moi files in byte order in the VM. Default directory is .")
+            Console.printline("Use tests.list on hosts without directory listing. Filters match exact TestApplication names.")
+            Console.printline("Exit 0 for success, 1 for failures or no tests, 2 for invalid options.")
+            Console.printline("Example: moil test math.test.moi --filter addition --report json")
         } else if text.same(name,textBytes("check")) {
             Console.printline("usage: moil check <entry> [--root-package <name>]")
             Console.printline("Check the project and its imports without writing an output file.")

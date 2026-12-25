@@ -1,0 +1,7 @@
+package moilang.library.testing
+import moilang.library.testing.TestResult
+
+/// Render one run without writing to a host device.
+interface TestReporter {
+    method render(result: TestResult): string;
+}

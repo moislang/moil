@@ -56,6 +56,10 @@ try {
 
     Expand-Archive -LiteralPath $ArchivePath -DestinationPath $TemporaryDirectory -Force
     Copy-Item -Force (Join-Path $TemporaryDirectory 'moil.exe') (Join-Path $InstallDirectory 'moil.exe')
+    $Driver = Join-Path $TemporaryDirectory 'moil.ps1'
+    if (Test-Path -LiteralPath $Driver) {
+        Copy-Item -Force $Driver (Join-Path $InstallDirectory 'moil.ps1')
+    }
 
     $UserPath = [Environment]::GetEnvironmentVariable('Path', 'User')
     $PathEntries = @($UserPath -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })

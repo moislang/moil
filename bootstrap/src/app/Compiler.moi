@@ -43,6 +43,7 @@ func printUsage(): void {
     Console.printline("")
     Console.printline("Projects")
     Console.printline("  check <entry> [--root-package <name>]")
+    Console.printline("  test [file.test.moi|directory] [--filter <name>] [--report console|json|junit] [--coverage] [--list] [--native]")
     Console.printline("  build options --opt debug|balanced|speed|size --codegen-report --macro-report --emit-generated")
     Console.printline("  run <entry> [--root-package <name>] [args...]")
     Console.printline("      Compile and run in the VM. Remaining arguments go to the program.")
@@ -171,6 +172,11 @@ func compilerMain(): int {
     let help = CliHelp()
     let status = help.dispatch(first,argc,text)
     if status >= 0 { return status }
+    if text.same(first,textBytes("test")) {
+        if argc == 2 && help.isHelpFlag(textBytes(Runtime.argument(1)),text) { return help.topic(first,text) }
+        let tests = TestCommand()
+        return tests.dispatch(argc,text,project)
+    }
     if text.startsWith(first,[45]) { return help.usageError() }
     if argc >= 2 {
         let second = textBytes(Runtime.argument(1))

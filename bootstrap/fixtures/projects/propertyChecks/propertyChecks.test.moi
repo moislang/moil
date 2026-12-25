@@ -4,7 +4,7 @@ import moilang.library.testing.assertions.Assertions
 import moilang.library.testing.property.Property
 import moilang.library.testing.property.PropertyError
 import moilang.library.testing.property.PropertyErrorKind
-import moilang.library.io.Console
+import moilang.library.cli.TestApplication
 
 func sample(index: int): string {
     if index == 3 { return "" }
@@ -61,8 +61,6 @@ func main(): int {
     let suite = TestRunner()
     suite.add("replay string counterexample", replay)
     suite.add("limits and short circuit", boundaries)
-    let report = suite.run()
-    for index in report.failureCount() { Console.printline(report.failureAt(index)) }
-    if !report.isSuccessful() || report.testCount() != 2 { return 1 }
-    return 42
+    let app = TestApplication()
+    return app.runChecked(suite, 2)
 }

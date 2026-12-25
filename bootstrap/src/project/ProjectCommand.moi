@@ -105,6 +105,17 @@ class ProjectCommand {
         return execute(command, entry, rootFlag, output, index, text, assembly, profile, reporting)
     }
 
+    // Like check, retaining the image for the test VM. In JSON mode the
+    // caller reports failures within the document instead of printing prose.
+    public method compileTest(entry: int[], text: ProjectText, image: int[], json: bool): int {
+        var root: int[] = []
+        var output: int[] = []
+        var roles: int[] = []
+        var reporting = 0
+        if json { reporting = 8 }
+        return execute(8,entry,root,output,0,text,AssemblyRequest(0,"",image,roles),1,reporting)
+    }
+
     private method execute(command: int, entry: int[], rootFlag: int[], output: int[], argumentBase: int, text: ProjectText, assembly: AssemblyRequest, profile: int, reporting: int): int {
         var reportPath: int[] = []
         let report = ProjectReport(0, 0, 0, 0, reportPath)
@@ -135,7 +146,7 @@ class ProjectCommand {
         let loader = ProjectLoader()
         let entryFile = loader.load(model, props, entry, rootFlag, command == 7, text, report)
         if report.failed() {
-            describeProjectDiagnostic(report, text)
+            if (reporting & 8) == 0 { describeProjectDiagnostic(report, text) }
             return 1
         }
         if command == 7 {
@@ -159,13 +170,13 @@ class ProjectCommand {
         let closure = ProjectResolver()
         closure.visit(model, entryFile, entryFile, text, report)
         if report.failed() {
-            describeProjectDiagnostic(report, text)
+            if (reporting & 8) == 0 { describeProjectDiagnostic(report, text) }
             return 1
         }
         let indexer = ProjectIndexer()
         let exports = indexer.closureExports(model, text, report)
         if report.failed() {
-            describeProjectDiagnostic(report, text)
+            if (reporting & 8) == 0 { describeProjectDiagnostic(report, text) }
             return 1
         }
         var storage: int[] = []
@@ -186,7 +197,7 @@ class ProjectCommand {
         var failure: int[] = []
         let analysis = AnalysisResult()
         if compileForTarget(storage, assembly.image, userEnd, failure, 0, analysis, scope, assembly.targetKind < 0, assembly.wasmRoles) != 0 {
-            printLocation(model, failure, text)
+            if (reporting & 8) == 0 { printLocation(model, failure, text) }
             return 1
         }
         if validateImage(assembly.image) == 0 {

@@ -3,7 +3,7 @@ import moilang.library.core.Option
 import moilang.library.core.Some
 import moilang.library.core.None
 import moilang.library.core.Releasable
-import moilang.library.io.Console
+import moilang.library.cli.TestApplication
 import moilang.library.memory.pointer.OrbitPointer
 import moilang.library.testing.TestRunner
 import moilang.library.testing.assertions.Assertions
@@ -218,8 +218,6 @@ func main(): int {
     suite.add("transfer a match result to the receiving local", matchTransfer)
     suite.add("release an unnamed owner after a wildcard match", matchWildcard)
     suite.add("release an owned resource exactly once", repeatedRelease)
-    let report = suite.run()
-    for index in report.failureCount() { Console.printline(report.failureAt(index)) }
-    if !report.isSuccessful() || report.testCount() != 10 { return 1 }
-    return 42
+    let app = TestApplication()
+    return app.runChecked(suite, 10)
 }

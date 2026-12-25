@@ -1,0 +1,28 @@
+package moilang.library.testing
+import moilang.library.testing.TestRunner
+import moilang.library.testing.Fixture
+import moilang.library.testing.assertions.Assertions
+
+/// Register a group on an existing runner. Case names are group/name.
+class TestSuite {
+    private var runner: TestRunner
+    private var group: string
+
+    public constructor(target: TestRunner, name: string) {
+        runner = target
+        group = name
+    }
+
+    public method add(name: string, body: func(Assertions) -> void): bool {
+        if group == "" || name == "" { return false }
+        return this.runner.add(group + "/" + name, body)
+    }
+
+    public method addWithFixture(name: string, fixture: Fixture, body: func(Assertions) -> void): bool {
+        return add(name, (checks) -> {
+            fixture.setUp(checks)
+            if checks.isSuccessful() { body(checks) }
+            fixture.tearDown(checks)
+        })
+    }
+}

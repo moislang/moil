@@ -101,6 +101,7 @@ func vmErrorText(failureCode: int): string {
 }
 
 func vmReportError(vm: VmState): void {
+    if vm.session.json { return }
     Console.print("runtime error: ")
     Console.print(vmErrorText(vm.failed))
     if vm.failed == 2 || vm.failed == 4 || vm.failed == 6 || vm.failed == 8 || vm.failed == 12 {
@@ -113,7 +114,13 @@ func vmReportError(vm: VmState): void {
 // number of host arguments consumed before the program's arguments.
 // Returns the program's exit status, or 70 on a runtime error.
 public func runImage(data: int[], argumentBase: int): int {
+    var hits: int[] = []
+    return runImageWithSession(data,argumentBase,VmTestSession(false,false,"",false,false,"",false,VmCoverage(false,hits,0)))
+}
+
+public func runImageWithSession(data: int[], argumentBase: int, session: VmTestSession): int {
     var vm = VmState {
+        session: session,
         fibers: [], shared: [], failedChildren: [], leases: [], leaseTypes: [], current: 0, progressed: false, paused: 0, active: 0, lastTask: 0,
         data: data, functionFirst: [], functionLength: [], instructionOpcode: [], instructionOperand: [], instructionSecondOperand: [], functionArity: [], functionLocals: [], functionName: [], functionOrder: [],
         poolHandles: [], strings: [], stringSpans: [], stringBytes: [], stack: [], frames: [], arrays: [],
@@ -139,6 +146,7 @@ public func runImage(data: int[], argumentBase: int): int {
         vmPush(vm, 0, 0)
         index = index + 1
     }
+    vmPrepareCoverage(session.coverage,vm.instructionOpcode.len())
     vmSchedule(vm)
     if vm.failed != 0 {
         // Submit the main failure before join so a child cannot report a
@@ -147,6 +155,6 @@ public func runImage(data: int[], argumentBase: int): int {
         vmReportError(vm)
         return 70
     }
-    if vm.halted != 0 || vm.returnTag != 1 { return 0 }
+    if vm.halted != 0 || vm.returnTag != vmIntegerTag() { return 0 }
     return vm.returnValue
 }

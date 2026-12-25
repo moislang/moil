@@ -1,5 +1,8 @@
 package mois.compiler.vm
 
+func vmIntegerTag(): int { return 1 }
+func vmStringTag(): int { return 3 }
+
 // Values of the SnBC executor: each value is a (tag, value) pair.
 // tag 0 void, 1 int, 2 bool, 3 string (value = handle into strings),
 // 4 array (value = index into arrays), 5 object (value = index into
@@ -50,6 +53,7 @@ class VmFiber {
 }
 
 struct VmState {
+    public var session: VmTestSession
     public var fibers: VmFiber[]
     public var shared: int[]
     public var failedChildren: int[]

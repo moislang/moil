@@ -81,6 +81,12 @@ func vmNamedArgument(vm: VmState, key: string): string {
     return ""
 }
 
+// Keep the structured report on stdout even when a case writes raw bytes.
+func vmStandardOutput(vm: VmState, input: string): int[] {
+    if vm.session.json { return stderrWrite(input) }
+    return stdoutWrite(input)
+}
+
 func vmRuntimeCall(vm: VmState, callId: int): void {
     if callId == 34 || callId == 35 {
         vmPop(vm)
@@ -117,6 +123,21 @@ func vmRuntimeCall(vm: VmState, callId: int): void {
         return
     }
     if callId == 7 && argumentTag == 3 {
+        if vm.session.enabled {
+            if vmStringsEqual(vm,argumentValue,vmNewString(vm,"moil.test.filter")) {
+                vm.session.filterRequested = true
+                vmPush(vm,vmStringTag(),vmNewString(vm,vm.session.filter))
+                return
+            }
+            if vmStringsEqual(vm,argumentValue,vmNewString(vm,"moil.test.report")) {
+                if vm.session.json {
+                    vm.session.captureReport = vm.session.filterRequested
+                    if vm.session.junit { vmPush(vm,vmStringTag(),vmNewString(vm,"junit")) }
+                    else { vmPush(vm,vmStringTag(),vmNewString(vm,"json")) }
+                } else { vmPush(vm,vmStringTag(),vmNewString(vm,"console")) }
+                return
+            }
+        }
         let value = vmNamedArgument(vm, vm.strings[argumentValue])
         vmPush(vm, 3, vmNewString(vm, value))
         return
@@ -174,7 +195,7 @@ func vmRuntimeCall(vm: VmState, callId: int): void {
             16 -> fileStat(input),
             17 -> envChecked(input),
             18 -> stdinChecked(input),
-            19 -> stdoutWrite(input),
+            19 -> vmStandardOutput(vm,input),
             20 -> stderrWrite(input),
             21 -> envChange(input),
             _ -> runProgram(input)

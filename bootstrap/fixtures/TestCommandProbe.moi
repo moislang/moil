@@ -1,0 +1,22 @@
+package example
+import moilang.library.cli.TestApplication
+import moilang.library.io.Console
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+
+func passing(checks: Assertions): void {
+    Console.printline("guest output")
+    checks.assertEqual(42, 40 + 2)
+}
+
+func failing(checks: Assertions): void {
+    checks.assertTrue(false)
+}
+
+func main(): int {
+    let runner = TestRunner()
+    runner.add("exact", passing)
+    runner.add("exact suffix", failing)
+    let app = TestApplication()
+    return app.runChecked(runner, 2)
+}

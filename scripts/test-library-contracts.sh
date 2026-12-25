@@ -13,7 +13,8 @@ codec applications resultMatch telemetry collectionIteration forIteration
 foundation streamBlocks textFoundation binaryEncoding integerMath
 cancellationContext structuredLogging calendar databaseContracts jsonNavigation
 hashContracts tarContracts inference dequeContracts errorContracts libraryErrors
-streamErrors dateTimeNow optionContracts varargs propertyChecks'
+streamErrors dateTimeNow optionContracts varargs propertyChecks
+suiteContracts portableBlocks portableText'
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --library) library=$2; shift ;;

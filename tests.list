@@ -1,0 +1,10 @@
+bootstrap/fixtures/projects/suiteContracts/suiteContracts.test.moi
+bootstrap/fixtures/projects/portableText/portableText.test.moi
+bootstrap/fixtures/projects/portableBlocks/portableBlocks.test.moi
+bootstrap/fixtures/projects/varargs/varargs.test.moi
+bootstrap/fixtures/projects/optionContracts/optionContracts.test.moi
+bootstrap/fixtures/projects/propertyChecks/propertyChecks.test.moi
+bootstrap/fixtures/projects/streamErrors/streamErrors.test.moi
+bootstrap/fixtures/projects/libraryErrors/libraryErrors.test.moi
+bootstrap/fixtures/projects/errorContracts/errorContracts.test.moi
+bootstrap/fixtures/projects/dateTimeNow/dateTimeNow.test.moi

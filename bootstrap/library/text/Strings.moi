@@ -1,0 +1,56 @@
+package moilang.library.text
+/// Exact, case-sensitive UTF-8 matches. Positions count bytes, like StringReader.
+class Strings {
+    private static method matchesAt(data: int[], part: int[], start: int): bool {
+        if start < 0 || part.len() > data.len() - start { return false }
+        var i = 0
+        while i < part.len() {
+            if data[start + i] != part[i] { return false }
+            i = i + 1
+        }
+        return true
+    }
+
+    public static method startsWith(text: string, prefix: string): bool {
+        return Strings.matchesAt(textBytes(text), textBytes(prefix), 0)
+    }
+
+    public static method endsWith(text: string, suffix: string): bool {
+        let bytes = textBytes(text)
+        let part = textBytes(suffix)
+        return Strings.matchesAt(bytes, part, bytes.len() - part.len())
+    }
+
+    public static method indexOf(text: string, value: string): int {
+        let bytes = textBytes(text)
+        let part = textBytes(value)
+        var start = 0
+        while start <= bytes.len() - part.len() {
+            if Strings.matchesAt(bytes, part, start) { return start }
+            start = start + 1
+        }
+        return -1
+    }
+
+    public static method contains(text: string, value: string): bool {
+        return Strings.indexOf(text, value) >= 0
+    }
+
+    public static method isAsciiSpace(point: int): bool {
+        return point == 32 || (point >= 9 && point <= 13)
+    }
+
+    public static method trimAscii(text: string): string {
+        let bytes = textBytes(text)
+        var first = 0
+        var end = bytes.len()
+        while first < end && Strings.isAsciiSpace(bytes[first]) { first = first + 1 }
+        while end > first && Strings.isAsciiSpace(bytes[end - 1]) { end = end - 1 }
+        var result: int[] = []
+        while first < end {
+            result.push(bytes[first])
+            first = first + 1
+        }
+        return bytesText(result)
+    }
+}

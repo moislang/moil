@@ -1,0 +1,44 @@
+package example
+import moilang.library.cli.TestApplication
+import moilang.library.testing.TestRunner
+import moilang.library.testing.assertions.Assertions
+import moilang.library.text.Strings
+import moilang.library.text.StringScanner
+
+func matching(checks: Assertions): void {
+    checks.assertEqual(0, Strings.indexOf("", ""))
+    checks.assertEqual(2, Strings.indexOf("éMoi", "Mo"))
+    checks.assertEqual(-1, Strings.indexOf("Moi", "moi"))
+    checks.assertTrue(Strings.contains("abcabc", "cab"))
+    checks.assertTrue(Strings.startsWith("ação", "aç"))
+    checks.assertTrue(Strings.endsWith("ação", "ão"))
+    checks.assertFalse(Strings.endsWith("a", "aa"))
+    checks.assertEqual("", Strings.trimAscii(" \t\n"))
+    checks.assertEqual("é o", Strings.trimAscii(" \té o \n"))
+}
+
+func scanning(checks: Assertions): void {
+    let words = StringScanner("  café\t月  ")
+    checks.assertEqual("café", words.nextWord().valueOr("-"))
+    checks.assertEqual(8, words.position())
+    checks.assertEqual("月", words.nextWord().valueOr("-"))
+    checks.assertTrue(words.nextWord().isNone())
+    checks.assertEqual(-1, words.errorOffset())
+    let lines = StringScanner("x\r\n\né\r")
+    checks.assertEqual("x", lines.nextLine().valueOr("-"))
+    checks.assertEqual("", lines.nextLine().valueOr("-"))
+    checks.assertEqual("é\r", lines.nextLine().valueOr("-"))
+    checks.assertTrue(lines.nextLine().isNone())
+    checks.assertTrue(StringScanner("").nextLine().isNone())
+    let end = StringScanner("\n")
+    checks.assertTrue(end.nextLine().isSome())
+    checks.assertTrue(end.nextLine().isNone())
+}
+
+func main(): int {
+    let runner = TestRunner()
+    runner.add("UTF-8 matching", matching)
+    runner.add("words and lines", scanning)
+    let app = TestApplication()
+    return app.run(runner)
+}

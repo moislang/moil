@@ -96,6 +96,7 @@ jobs:
           mkdir -p dist/stage
           if [ "$RUNNER_OS" = Windows ]; then
             cp build/bootstrap/mois-bootstrap.exe dist/stage/moil.exe
+            cp scripts/moil.ps1 dist/stage/
           else
             cp build/bootstrap/mois-bootstrap dist/stage/moil
             chmod +x dist/stage/moil

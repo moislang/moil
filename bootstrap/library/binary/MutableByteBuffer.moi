@@ -1,0 +1,59 @@
+package moilang.library.binary
+import moilang.library.binary.ByteBuffer
+import moilang.library.binary.Octet
+import moilang.library.collections.array.BlockBounds
+import moilang.library.core.Option
+import moilang.library.core.Some
+import moilang.library.core.None
+
+/// Growable octets. A failed operation leaves the previous contents intact.
+class MutableByteBuffer {
+    private var storage: uint8[] = []
+    private var octet: Octet
+
+    public constructor() { octet = Octet() }
+    public method count(): int { return storage.len() }
+
+    public method at(index: int): uint8? {
+        if index < 0 || index >= storage.len() { return None<uint8>() }
+        return Some<uint8>(storage[index])
+    }
+
+    public method set(index: int, value: uint8): bool {
+        if index < 0 || index >= storage.len() || !this.octet.valid(value) { return false }
+        storage[index] = value
+        return true
+    }
+
+    public method append(value: uint8): bool {
+        if !this.octet.valid(value) { return false }
+        storage.push(value)
+        return true
+    }
+
+    public method appendBlock(values: uint8[], offset: int, count: int): bool {
+        if !BlockBounds.valid(values.len(), offset, count) { return false }
+        var i = 0
+        while i < count {
+            if !this.octet.valid(values[offset + i]) { return false }
+            i = i + 1
+        }
+        i = 0
+        while i < count {
+            storage.push(values[offset + i])
+            i = i + 1
+        }
+        return true
+    }
+
+    public method snapshot(): ByteBuffer {
+        var bytes: int[] = []
+        for value in storage { bytes.push(value) }
+        return ByteBuffer(bytes)
+    }
+
+    public method clear(): void {
+        var empty: uint8[] = []
+        storage = empty
+    }
+}

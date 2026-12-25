@@ -39,7 +39,7 @@ capture bad-version --version extra
 capture bad-targets --list-targets extra
 capture bad-topic help bogus
 capture extra-topic help run extra
-for command in build check run index analyze bundle; do
+for command in build check run index analyze bundle test; do
     capture "$command-topic" help "$command"
     capture "$command-long" "$command" --help
     capture "$command-short" "$command" -h
@@ -53,6 +53,24 @@ grep -v '^library.paths' "$fixture/moislang.properties" >moislang.properties
 printf 'library.paths = %s\n' "$library" >>moislang.properties
 printf 'package example\nfunc main(): int { return true }\n' >Bad.moi
 capture compile-error check Bad.moi
+cp Bad.moi broken.test.moi
+cp "$root/bootstrap/fixtures/TestCommandProbe.moi" alpha.test.moi
+cp alpha.test.moi zeta.test.moi
+printf 'zeta.test.moi\r\nalpha.test.moi\r\n' >tests.list
+capture tests-json test --filter exact --report json --coverage
+capture tests-list test --list
+capture tests-junit test alpha.test.moi --report junit
+capture tests-mixed test --coverage --list
+capture tests-failed test alpha.test.moi --report console
+capture tests-unmatched test alpha.test.moi --filter ex
+capture tests-compile test broken.test.moi --report json
+capture tests-usage test --filter
+capture tests-format test --report xml
+capture tests-duplicate test --filter one --filter two
+printf 'alpha.test.moi\nalpha.test.moi\n' >tests.list
+capture tests-invalid test
+printf '../alpha.test.moi\n' >tests.list
+capture tests-parent test
 
 run_suite() {
     result=0

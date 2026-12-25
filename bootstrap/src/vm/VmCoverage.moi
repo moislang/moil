@@ -1,0 +1,32 @@
+package mois.compiler.vm
+
+func vmVisitInstruction(coverage: VmCoverage, index: int): void {
+    coverage.visit(index)
+}
+
+func vmPrepareCoverage(coverage: VmCoverage, count: int): void {
+    coverage.prepare(count)
+}
+
+// One bit of logical state per decoded instruction in this image.
+// Repeated visits, including loop backedges, count only once.
+class VmCoverage {
+    public var enabled: bool
+    public var visited: int[]
+    public var executed: int
+
+    public method prepare(count: int): void {
+        if enabled {
+            while visited.len() < count { visited.push(0) }
+        }
+    }
+
+    public method visit(index: int): void {
+        if visited[index] == 0 {
+            visited[index] = 1
+            executed = executed + 1
+        }
+    }
+
+    public method total(): int { return visited.len() }
+}

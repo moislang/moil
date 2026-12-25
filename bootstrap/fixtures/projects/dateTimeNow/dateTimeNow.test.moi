@@ -5,6 +5,7 @@ import moilang.library.core.Success
 import moilang.library.core.Failure
 import moilang.library.io.Console
 import moilang.library.runtime.Runtime
+import moilang.library.cli.TestApplication
 import moilang.library.testing.TestRunner
 import moilang.library.testing.assertions.Assertions
 import moilang.library.time.ClockError
@@ -141,8 +142,6 @@ func main(): int {
     suite.add("provider errors and calendar limits", propagation)
     suite.add("validated clock readings", decoding)
     suite.add("host clock or explicit unsupported error", hostClock)
-    let report = suite.run()
-    for index in report.failureCount() { Console.printline(report.failureAt(index)) }
-    if !report.isSuccessful() || report.testCount() != 4 { return 1 }
-    return 42
+    let app = TestApplication()
+    return app.runChecked(suite, 4)
 }

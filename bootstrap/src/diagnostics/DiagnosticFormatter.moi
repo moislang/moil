@@ -10,6 +10,8 @@ import moilang.library.io.Console
 import mois.compiler.vm.printSourceSpan
 
 func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): void {
+    // The test driver emits its own machine-readable file status.
+    if (bg.reporting & 8) != 0 { return }
     if cx.error_phase == 1 {
         Console.print("error[MOISL1001]: lexical error at line ")
         Console.print(cx.error_line)
@@ -345,6 +347,7 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): void {
 }
 
 func reportWarnings(bg: CompilerState): void {
+    if (bg.reporting & 8) != 0 { return }
     var index = 0
     while index < bg.warningCodes.len() {
         Console.print("warning[MOISW000")

@@ -7,6 +7,8 @@ class TestResult {
     private var passed: int = 0
     private var failed: int = 0
     private var failures: string[] = []
+    private var names: string[] = []
+    private var failedCases: bool[] = []
     private var valid: bool = true
 
     public constructor() {}
@@ -22,6 +24,8 @@ class TestResult {
             return false
         }
         executed = executed + 1
+        names.push(name)
+        failedCases.push(errors > 0)
         passed = passed + successes
         failed = failed + errors
         if errors != 0 { failures.push(name) }
@@ -29,6 +33,13 @@ class TestResult {
     }
 
     public method testCount(): int { return executed }
+    public method nameAt(index: int): string {
+        if index < 0 || index >= executed { return "" }
+        return names[index]
+    }
+    public method failedAt(index: int): bool {
+        return index >= 0 && index < executed && failedCases[index]
+    }
     public method passedCount(): int { return passed }
     public method failedCount(): int { return failed }
     public method failureCount(): int { return failures.len() }

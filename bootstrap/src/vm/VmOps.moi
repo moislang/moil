@@ -155,6 +155,13 @@ func vmIsVariant(vm: VmState, nameIndex: int): void {
 }
 
 func vmPrintValue(vm: VmState, tag: int, value: int, newline: int): void {
+    if vm.session.json {
+        if vm.session.captureReport && tag == vmStringTag() && newline != 0 {
+            vm.session.report = vm.strings[value]
+            vm.session.captureReport = false
+        }
+        return
+    }
     if newline != 0 {
         if tag == 1 { Console.printline(value) }
         else if tag == 2 { Console.printline(value != 0) }

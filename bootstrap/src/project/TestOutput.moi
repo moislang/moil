@@ -1,0 +1,118 @@
+package mois.compiler.project
+
+import moilang.library.io.Console
+import mois.compiler.vm
+
+// File-level report. The guest framework renders its own assertion summary.
+class TestOutput {
+    public var json: bool
+    public var junit: bool
+    public var measure: bool
+
+    private method xmlName(path: int[], text: ProjectText): string {
+        var bytes: int[] = []
+        var i = 0
+        while i < path.len() {
+            let ch = path[i]
+            if ch == 38 { text.appendBytes(bytes,text.bytesOf("&amp;")) }
+            else if ch == 60 { text.appendBytes(bytes,text.bytesOf("&lt;")) }
+            else if ch == 62 { text.appendBytes(bytes,text.bytesOf("&gt;")) }
+            else if ch == 34 { text.appendBytes(bytes,text.bytesOf("&quot;")) }
+            else if ch >= 32 { bytes.push(ch) }
+            i = i + 1
+        }
+        return text.text(bytes)
+    }
+
+    private method quoted(path: int[], text: ProjectText): string {
+        var bytes: int[] = [34]
+        let hex = text.bytesOf("0123456789abcdef")
+        var i = 0
+        while i < path.len() {
+            let ch = path[i]
+            if ch < 32 {
+                text.appendBytes(bytes,[92,117,48,48])
+                bytes.push(hex[ch / 16])
+                bytes.push(hex[ch % 16])
+            } else {
+                if ch == 34 || ch == 92 { bytes.push(92) }
+                bytes.push(ch)
+            }
+            i = i + 1
+        }
+        bytes.push(34)
+        return text.text(bytes)
+    }
+
+    public method begin(): void {
+        if junit { Console.printline("<testsuites>") }
+        if json { Console.print("{\"files\":[") }
+    }
+
+    public method file(index: int, path: int[], status: string, result: string, text: ProjectText, coverage: VmCoverage): void {
+        if junit {
+            Console.printline("<testsuite name=\"" + xmlName(path,text) + "\">")
+            if measure {
+                Console.print("<properties><property name=\"executedInstructions\" value=\"")
+                Console.print(coverage.executed)
+                Console.print("\"/><property name=\"totalInstructions\" value=\"")
+                Console.print(coverage.total())
+                Console.printline("\"/></properties>")
+            }
+            if text.bytesOf(result).len() > 0 { Console.printline(result) }
+            else {
+                Console.print("<testcase name=\"main\">")
+                if text.same(text.bytesOf(status),text.bytesOf("skipped")) { Console.print("<skipped/>") }
+                else if text.negate(text.same(text.bytesOf(status),text.bytesOf("passed"))) {
+                    Console.print("<error message=\"" + status + "\"/>")
+                }
+                Console.printline("</testcase>")
+            }
+            Console.printline("</testsuite>")
+            return
+        }
+        if json {
+            if index > 0 { Console.print(",") }
+            Console.print("{\"file\":")
+            Console.print(quoted(path,text))
+            Console.print(",\"status\":\"" + status + "\"")
+            if measure {
+                Console.print(",\"coverage\":{\"executedInstructions\":")
+                Console.print(coverage.executed)
+                Console.print(",\"totalInstructions\":")
+                Console.print(coverage.total())
+                Console.print("}")
+            }
+            if text.bytesOf(result).len() > 0 {
+                Console.print(",\"result\":")
+                Console.print(result)
+            }
+            Console.print("}")
+        } else {
+            Console.printline(status + " " + text.text(path))
+            if measure {
+                Console.print("VM instructions covered ")
+                Console.print(coverage.executed)
+                Console.print("/")
+                Console.printline(coverage.total())
+            }
+        }
+    }
+
+    public method finish(count: int, passed: int, failed: int): void {
+        if junit {
+            if count == 0 { Console.printline("<testsuite name=\"discovery\"><testcase name=\"selection\"><error message=\"No tests found\"/></testcase></testsuite>") }
+            Console.printline("</testsuites>")
+            return
+        }
+        if json {
+            Console.print("],\"passed\":")
+            Console.print(passed)
+            Console.print(",\"failed\":")
+            Console.print(failed)
+            Console.printline("}")
+        } else if count == 0 {
+            Console.printline("No tests found. Check *.test.moi paths or provide a valid tests.list.")
+        } else if passed == 0 && failed == 0 { Console.printline("No tests matched the exact filter.") }
+    }
+}
