@@ -71,6 +71,19 @@ jobs:
         shell: ${{ matrix.shell }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/packaging
+      - id: client
+        shell: bash
+        run: |
+          revision=$(cat bootstrap/mpkg.revision)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: moislang/mpkg
+          ref: ${{ steps.client.outputs.revision }}
+          path: build/mpkg-client
+          persist-credentials: false
       - if: runner.os == 'Windows'
         uses: msys2/setup-msys2@66cd2cce69caa17b53920067426061ca1de3a884 # v2.32.0
         with:
@@ -120,16 +133,58 @@ jobs:
             shasum -a 256 "$archive" > "$archive.sha256"
           fi
           cat "$archive.sha256"
+      - name: Build and smoke-test the complete Moi SDK
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -eu
+          export MOIL="$PWD/dist/stage/moil"
+          if [ "$RUNNER_OS" = Windows ]; then export MOIL="$MOIL.exe"; fi
+          "$MOIL" run packaging/sdk/Tests.moi
+          bash packaging/scripts/moi-sdk.sh pack dist "$VERSION" "$PLATFORM" dist/stage build/mpkg-client
+          sh packaging/scripts/test-sdk.sh dist "$VERSION" "$PLATFORM"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: moil-cli-${{ matrix.platform }}
-          path: dist/moil-*
+          path: |
+            dist/moil-*
+            dist/moi-*.zip*
+            dist/moi-*.tar.gz*
+          if-no-files-found: error
+
+  catalog:
+    name: Verify the five SDKs and assemble the download catalog
+    needs: [plan, cli]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/packaging
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: moil-cli-*
+          path: dist
+          merge-multiple: true
+      - name: Assemble the YAML catalog using the checked Linux CLI
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -eu
+          archive="dist/moil-$VERSION-linux-x86_64.tar.gz"
+          sha256sum -c "$archive.sha256"
+          mkdir -p build/catalog-cli
+          tar -xzf "$archive" -C build/catalog-cli
+          MOIL="$PWD/build/catalog-cli/moil" bash packaging/scripts/moi-sdk.sh index dist "$VERSION"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: moil-cli-catalog
+          path: dist/moi-*.yaml*
           if-no-files-found: error
 
   release:
     name: Publish validated release artifacts
     if: needs.plan.outputs.mode != 'artifacts'
-    needs: [plan, cli]
+    needs: [plan, cli, catalog]
     runs-on: ubuntu-24.04
     concurrency:
       group: publish-${{ needs.plan.outputs.tag }}

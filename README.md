@@ -2,8 +2,19 @@
 
 This repository develops a Moislang compiler written in Mois. The compiler is the only public piece of the project; the source of the compiler and of its runtime stays in `.moi` and evolves through bootstrap stages.
 
-Extract the entire CLI archive. Keep the launcher beside its versioned
+For a complete development environment, use the [Moi SDK](docs/workflows/releases.md#moi-sdk-format-v1)
+when available. Extract it to a fresh directory and add `moi/bin` to PATH
+to use `moil` and `mpkg` together. The [quick start](https://github.com/moislang/packaging/blob/main/sdk.md)
+includes Windows PowerShell and POSIX shell examples.
+
+For standalone Moil, extract the entire CLI archive. Keep the launcher beside its versioned
 `moil-dist` directory so it can find the [standard library](docs/workflows/releases.md#using-the-bundled-library).
+[Moil](https://github.com/moislang/moil) owns the compiler and library.
+[Packaging](https://github.com/moislang/packaging) owns SDK assembly and
+installer assets. [mpkg](https://github.com/moislang/mpkg) is the package
+manager. [Registry](https://github.com/moislang/registry) serves packages
+and handles reviewed publication.
+
 See [Using mpkg with Moil](docs/package-registry.md) for workspace commands,
 the preview registry, dependency lock and offline builds.
 
@@ -126,7 +137,7 @@ Executable sources must declare exactly one top-level, zero-argument `func main`
 - `<input.moi> <output.s> --target <triple>` (or the older `native [<triple>]`, also `native --target <triple>`) to generate native assembly for the program and Mois runtime. The triple selects the executable format: `aarch64-apple-darwin` emits Mach-O (the default when no triple is given) and `aarch64-unknown-linux-gnu` emits ELF with a Linux syscall runtime. `x86_64-unknown-linux-gnu` emits static Linux ELF assembly in preview. There is no Windows native format. A malformed command line exits with status 2 and the usage text.
 - In `make`, `NATIVE_TARGET=<triple>` selects the native build: `make bootstrap-native-target NATIVE_TARGET=aarch64-unknown-linux-gnu` builds and runs the native fixtures and builds the compiler itself as a native executable for that target (`build/bootstrap/native-<triple>/snl`, checked by a stage 2 = stage 3 assembly fixed point). It needs the target's `as`/`ld`, so run it on a matching host or through `make bootstrap-cli-linux-aarch64`, which emits on the host and assembles and runs in a Linux ARM64 container that has no `moil`. `make bootstrap-target-cli` checks every command-line form and format marker without assembling, so it runs on any host. In CI, `gh workflow run platform-cli.yml -f native_target=<triple|all|none>` chooses which native builds run.
 
-Tagged releases publish `moil` CLI archives for Linux x86_64, macOS x86_64 and ARM64, and Windows x86_64 and ARM64. Extract the entire archive from GitHub Releases. New packages include the CLI, [versioned standard library and manifest](docs/workflows/releases.md#using-the-bundled-library), license, supported subset and known limitations. These packages use the bootstrap VM and do not imply native-backend support for every target. Windows x86_64 also gets an MSI, prepared for winget as `Moislang.Compiler` ([ADR-0010](docs/decisions/ADR-0010-windows-msi-and-winget.md), proposed). Once a release is published and accepted by winget, install it with `winget install Moislang.Compiler`; the MSI installs `moil.exe` in `%ProgramFiles%\Moislang\Compiler\bin` and adds it to `PATH`. `.github/workflows/release-windows.yml` builds, installs, runs and uninstalls the MSI on every packaging change; a `vX.Y.Z[-pre]` tag attaches it to the release and submits it to winget only when the `WINGET_TOKEN` secret is configured.
+Tagged releases publish `moil` CLI archives for Linux x86_64, macOS x86_64 and ARM64, and Windows x86_64 and ARM64. Extract the entire archive from GitHub Releases. New packages include the CLI, [versioned standard library and manifest](docs/workflows/releases.md#using-the-bundled-library), license, supported subset and known limitations. These packages use the bootstrap VM and do not imply native-backend support for every target. Windows x86_64 also gets an MSI, prepared for winget as `Moislang.Compiler` ([ADR-0010](docs/decisions/ADR-0010-windows-msi-and-winget.md), proposed). Once a release is published and accepted by winget, install it with `winget install Moislang.Compiler`; the MSI installs `moil.exe` in `%ProgramFiles%\Moislang\Compiler\bin` and adds it to `PATH`. `.github/workflows/release-windows.yml` builds, installs, runs and uninstalls the MSI when the pinned packaging revision changes; a `vX.Y.Z[-pre]` tag attaches it to the release and submits it to winget only when the `WINGET_TOKEN` secret is configured.
 
 The installers select the newest published GitHub release with both the CLI archive and its SHA-256 file for your OS and architecture. They skip incomplete uploads, including releases with only an MSI. An explicit `MOIL_VERSION` pin always requests that exact version. A checksum mismatch stops installation.
 

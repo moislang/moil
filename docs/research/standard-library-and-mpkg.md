@@ -16,9 +16,9 @@ All library comparisons describe preview behavior.
 ## Implementation status
 
 The [integration guide](../package-registry.md) describes the working
-preview. The [pinned mpkg revision](../../bootstrap/mpkg.revision) adds the
-client and project driver on
-[`feature/project-client`](https://github.com/moislang/mpkg/tree/e10491a7ab69db5fa44eab39f7943b6f937f6950).
+preview. The [pinned mpkg revision](../../bootstrap/mpkg.revision) extends the
+[original client and project driver](https://github.com/moislang/mpkg/tree/e10491a7ab69db5fa44eab39f7943b6f937f6950)
+with YAML manifests, metadata and command plans.
 Moil's snapshot now verifies locked rows without
 searching versions. New registry policy lives in mpkg. The
 [compatibility adapter](../../bootstrap/runtime/RegistryCompatibility.moi)

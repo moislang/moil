@@ -2294,3 +2294,100 @@ WiX built an MSI with a prior development compiler. Inspection found all 269 Moi
 sources. Eleven release workflow tests and lint on the four edited
 workflows passed. The local runs did not install the MSI, run the hosted
 platform matrix, contact a live HTTPS registry or publish a release.
+
+## Moi SDK format v1 preview
+
+For [#97](https://github.com/moislang/moil/issues/97) and
+[#104](https://github.com/moislang/moil/issues/104), the
+[SDK procedure](../workflows/releases.md#moi-sdk-format-v1) was exercised
+on the packaging working tree based on Moil `a68ed8d3d480866033f53a40757591dce6e1081b`
+with library 0.1.0 and mpkg `70a729d70346f7d2647e49a6012ad412ec4b2923`.
+The compiler used the existing patched `moislang/moi-toolchain@40c9ed59`
+bootstrap. The Windows run reused the staged compiler from the preceding
+check. Linux used a fresh x86_64 compiler built in Ubuntu 26.04.
+
+| Local preview | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `moi-0.0.0-dev-windows-x86_64.zip` | 493931 | `3200c33b9ef1bd7da46fd5d2b045d1111b41c3f8197bcab2e96f74bb94b5e74f` |
+| `moi-0.0.0-dev-linux-x86_64.tar.gz` | 348582 | `89e8c89451a27f3c36a377c739f67f1aabe137d38bca137adf53ecd6335c32b7` |
+
+- `moil run packaging/sdk/Tests.moi` passed on both hosts. Two Linux
+  builds produced identical archives. Appending one byte caused verification
+  to fail. Git text conversion is disabled on the temporary archive tree.
+- Both SDKs contain only YAML manifests. An independent YAML reader
+  matched all 270 library inventory entries and all 43 direct intrinsic
+  groups to the staged inputs. Neither archive contained .py or .json files.
+- `sh scripts/test-sdk.sh <directory> 0.0.0-dev <host>` passed on Windows
+  and network-isolated Linux x86_64. `bash scripts/moi-sdk.sh index build/moi-yaml 0.0.0-dev linux-x86_64 windows-x86_64`
+  verified both archives and generated the combined YAML catalog. Each
+  catalog size and hash matched its archive. All three sidecars passed
+  `sha256sum -c`.
+- For [mpkg#1](https://github.com/moislang/mpkg/issues/1), `make test`
+  passed on the Windows VM. New projects used mpkg.yaml. Legacy projects
+  were readable and conflicting manual properties were preserved.
+  The tests rejected duplicate keys, unsupported versions and parent
+  traversal. Metadata and command plans parsed as YAML. The Windows driver
+  ran one test and the Linux launcher preserved spaces, wildcards, empty
+  arguments, backslashes and newlines in a project returning 42.
+- `make mpkg-compare` passed from a clean clone of the local Git bundle.
+  The pinned client needs publication before a remote build can fetch it.
+  Actionlint checked both edited workflows.
+- Other hosts used format fixtures only. No hosted release, signing,
+  independent DDC verdict or stable platform qualification was attempted.
+
+## Moi Registry and SDK downloads
+
+The local previews for [Moil #165](https://github.com/moislang/moil/issues/165)
+and [mpkg #1](https://github.com/moislang/mpkg/issues/1) used the packaging
+working tree based on `a68ed8d3` and client
+`048ebbe347d49f4b4b420331d003cb697a9c77cc`. The client revision is local.
+The compiler snapshot comparison passed from a fresh clone of its bundle.
+
+- Linux x86_64 passed the resolver, lock, transport, project and package
+  fixtures. Versionless add chose 1.10.0 over 1.2.0 after 2.0.0 was
+  withdrawn. Duplicate YAML declarations, conflicting legacy requirements
+  and a stale lock failed as expected.
+- The packaged Linux client and BusyBox 1.37.0 ran the [HTTP test](../../registry/test.sh)
+  with external networking disabled. Two exports compared equal. The
+  archive checksum passed. Duplicate publication and a damaged blob were
+  rejected. The CGI search returned matching and empty YAML results, 400
+  for an invalid query and 405 for POST. Fetch restored a deleted cache.
+  With the server stopped, locked check passed and the consumer returned 42.
+- The Windows VM adapter read the public preview index over HTTPS and
+  downloaded demo.math from a loopback-only HTTP fixture. The generated
+  YAML selected ^1.0.0. Locked offline fetch and check passed.
+- Actionlint checked the registry workflow. The offline R2 transport
+  fixture covered retry, stale ETag, immutable object conflict and removal
+  of a prior version. No signed write, hosted Actions run or production
+  deployment was performed. The public preview index was a single byte.
+
+### Repository separation
+
+The SDK and launcher sources moved to
+[moislang/packaging#1](https://github.com/moislang/packaging/issues/1).
+The service and publication workflow moved to
+[moislang/registry#1](https://github.com/moislang/registry/issues/1).
+The client revision 048ebbe is published on feature/project-client.
+Using Moil a68ed8d and the split SDK scripts produced the same Linux
+archive digest a963ed5dafa24ed19fb77e6288d0f29fc0f68106de24c771546a9ec7607a9172.
+The archive smoke passed. The standalone registry also passed the
+offline Linux HTTP consumer test with the published preview.10 CLI
+and the separate library checkout. No DNS records changed.
+
+### Serverless read path for #165
+
+The [Cloudflare Worker](../../registry/worker/README.md) was built on
+Windows x86_64 with Moi SDK 0.0.0-dev, Node 26.13.1 and cf 1.4.0.
+The compiler produced the scalar WebAssembly policy. Miniflare exercised
+the actual bundled module with ephemeral R2 and a catalog generated by
+the Linux exporter. Both tests passed with the optional fixture enabled.
+The client added demo.math, recorded ^1.0.0, fetched offline under the
+lock and checked the importing project. Tests covered filtered YAML,
+malformed queries, conditional GET, HEAD, rejected writes, unavailable
+indexes, object restrictions and binary downloads.
+
+The extracted archive passed a fresh npm install using the lockfile.
+The local server returned HTTP 200 for the index, search and tarball.
+The prebuilt deploy dry run identified the intended R2 binding, and
+actionlint passed. No account traffic changed. Hosted CI, signed R2
+publication, external ingress and production availability remain unverified.

@@ -14,3 +14,6 @@ __pycache__/
 .DS_Store
 Thumbs.db
 .claude/settings.local.json
+
+# Optional external distribution checkout
+/packaging/

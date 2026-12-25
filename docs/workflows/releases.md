@@ -30,6 +30,30 @@ WiX version. It runs and uninstalls the packaged compiler before publication.
 Publication requires `contents: write`; the build uses the repository's
 configured toolchain credentials. Repository tag rules still apply.
 
+## Moi SDK format v1
+
+[moislang/packaging](https://github.com/moislang/packaging) owns the
+[SDK format](https://github.com/moislang/packaging/blob/main/FORMAT.md),
+launchers and MSI/winget templates. CI checks out the version recorded
+in `bootstrap/packaging.revision` only for distribution jobs. A standard
+compiler build requires no packaging checkout. For local installer tests
+or release staging, start from the compiler root and run
+
+```sh
+git clone https://github.com/moislang/packaging.git packaging
+git -C packaging checkout --detach "$(cat bootstrap/packaging.revision)"
+cmp packaging/mpkg.revision bootstrap/mpkg.revision
+export MOIL_REPO="$PWD"
+```
+
+Run `bash packaging/scripts/moi-sdk.sh` with the arguments in the format
+guide. Keep the compiler checkout and client revision consistent when
+advancing the packaging pin. The signed-in release workflow can attach
+SDKs to Moil releases. Set `MOIL_DOWNLOAD_BASE` for compiler archives,
+`MOI_SDK_BASE` for SDK archives in the packaging downloader and
+`MOIL_REGISTRY` for dependencies. The services may use independent HTTPS
+origins without DNS changes.
+
 ## Using the bundled library
 
 Extract the entire archive. Keep `moil` or `moil.exe` beside
@@ -40,7 +64,7 @@ The launcher needs a POSIX shell on Linux and macOS, or .NET Framework 4.x
 on Windows. The Windows packaging step builds the AnyCPU launcher with the
 framework's `csc.exe`. Compiler and library behavior remain in Moi.
 
-The [staging script](../../scripts/stage_cli.py) generates
+For the older standalone CLI and MSI, the [staging script](../../scripts/stage_cli.py) generates
 `moil-dist/<version>/manifest.json` with schema version, host, compiler
 version and SHA-256, library version, root package and per-file SHA-256
 values. The `directIntrinsics` object maps library-relative source paths to

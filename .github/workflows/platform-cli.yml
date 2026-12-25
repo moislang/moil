@@ -12,8 +12,8 @@ on:
       - 'scripts/library_intrinsics.py'
       - 'scripts/stage_cli.py'
       - 'scripts/test-distribution.py'
-      - 'packaging/moil.sh'
-      - 'packaging/windows/Launcher.cs'
+      - 'bootstrap/packaging.revision'
+      - '.github/actions/packaging/**'
       - 'scripts/test-cli-options.sh'
       - 'scripts/test-library-contracts.sh'
       - 'scripts/test-projects.sh'
@@ -31,8 +31,8 @@ on:
       - 'scripts/library_intrinsics.py'
       - 'scripts/stage_cli.py'
       - 'scripts/test-distribution.py'
-      - 'packaging/moil.sh'
-      - 'packaging/windows/Launcher.cs'
+      - 'bootstrap/packaging.revision'
+      - '.github/actions/packaging/**'
       - 'scripts/test-cli-options.sh'
       - 'scripts/test-library-contracts.sh'
       - 'scripts/test-projects.sh'
@@ -80,6 +80,7 @@ jobs:
       CLI_ARTIFACT: linux-x86_64
     steps: &cliSteps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/packaging
       - if: runner.os == 'Windows'
         uses: msys2/setup-msys2@66cd2cce69caa17b53920067426061ca1de3a884 # v2.32.0
         with:

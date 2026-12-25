@@ -11,7 +11,8 @@ on:
     tags: ['v*']
   pull_request:
     paths:
-      - 'packaging/**'
+      - 'bootstrap/packaging.revision'
+      - '.github/actions/packaging/**'
       - 'bootstrap/library/**'
       - 'scripts/library_intrinsics.py'
       - 'scripts/stage_cli.py'
@@ -72,6 +73,7 @@ jobs:
         shell: msys2 {0}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/packaging
       - uses: msys2/setup-msys2@66cd2cce69caa17b53920067426061ca1de3a884 # v2.32.0
         with:
           msystem: MINGW64

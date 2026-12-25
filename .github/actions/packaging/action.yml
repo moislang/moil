@@ -1,0 +1,21 @@
+name: Fetch pinned distribution assets
+description: Obtain launcher templates and SDK tools for this compiler revision
+runs:
+  using: composite
+  steps:
+    - id: pin
+      shell: bash
+      run: |
+        revision=$(cat bootstrap/packaging.revision)
+        [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || exit 1
+        echo "revision=$revision" >> "$GITHUB_OUTPUT"
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        repository: moislang/packaging
+        ref: ${{ steps.pin.outputs.revision }}
+        path: packaging
+        persist-credentials: false
+    - shell: bash
+      run: |
+        cmp packaging/mpkg.revision bootstrap/mpkg.revision
+        echo "MOIL_REPO=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
