@@ -12,6 +12,11 @@ on:
   pull_request:
     paths:
       - 'packaging/**'
+      - 'bootstrap/library/**'
+      - 'scripts/library_intrinsics.py'
+      - 'scripts/stage_cli.py'
+      - 'scripts/test-distribution.py'
+      - 'scripts/moil.ps1'
       - 'scripts/release-workflow.py'
       - 'scripts/test-release-workflow.py'
       - 'scripts/run-platform-build.sh'
@@ -85,16 +90,17 @@ jobs:
           MOIL_BUILD_VERSION: ${{ needs.plan.outputs.version }}
 
       - name: Stage files and check DLL dependencies
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
           mkdir -p dist/stage
-          cp build/bootstrap/mois-bootstrap.exe dist/stage/moil.exe
-          cp scripts/moil.ps1 dist/stage/
+          python3 scripts/stage_cli.py build/bootstrap/mois-bootstrap.exe dist/stage "$VERSION" windows-x86_64
           cp LICENSE dist/stage/LICENSE.txt
           cp NOTICE dist/stage/NOTICE.txt
           # Every DLL imported by the compiler must come with Windows.
-          objdump -p dist/stage/moil.exe | sed -n 's/^\s*DLL Name: //p' | tr -d '\r' > dist/dlls.txt
+          objdump -p dist/stage/moil.exe "dist/stage/moil-dist/$VERSION/moil-core.exe" | sed -n 's/^\s*DLL Name: //p' | tr -d '\r' > dist/dlls.txt
           echo "Imported DLLs:"; cat dist/dlls.txt
-          if grep -viE '^(kernel32|msvcrt|ucrtbase|advapi32|user32|shell32|ws2_32|bcrypt|ntdll|api-ms-win-.*)\.dll$' dist/dlls.txt; then
+          if grep -viE '^(kernel32|msvcrt|mscoree|ucrtbase|advapi32|user32|shell32|ws2_32|bcrypt|ntdll|api-ms-win-.*)\.dll$' dist/dlls.txt; then
             echo "::error::moil.exe imports DLLs that Windows does not provide (listed above)"
             exit 1
           fi
@@ -105,8 +111,9 @@ jobs:
           dotnet tool install --global wix --version 5.0.2
           $version = '${{ needs.plan.outputs.version }}'
           $msi = "dist/moil-$version-x86_64.msi"
+          $stage = (Resolve-Path dist/stage).Path
           wix build packaging/windows/MoislangCompiler.wxs -arch x64 `
-            -d Version=${{ needs.plan.outputs.msiVersion }} -d SourceDir=dist/stage -o $msi
+            -d Version=${{ needs.plan.outputs.msiVersion }} -d "SourceDir=$stage" -o $msi
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $installer = New-Object -ComObject WindowsInstaller.Installer
           $database = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @((Resolve-Path $msi).Path, 0))
@@ -129,6 +136,8 @@ jobs:
           $bin = Join-Path $env:ProgramFiles 'Moislang\Compiler\bin'
           $moil = Join-Path $bin 'moil.exe'
           if (-not (Test-Path $moil)) { throw "moil.exe not installed at $moil" }
+          python scripts/test-distribution.py $bin $version windows-x86_64
+          if ($LASTEXITCODE -ne 0) { throw "Installed library consumer failed" }
           & (Join-Path $bin 'moil.ps1') test bootstrap/fixtures/projects/portableBlocks --filter 'short writes'
           if ($LASTEXITCODE -ne 0) { throw "Windows test discovery failed" }
           $reported = & $moil --version
@@ -153,6 +162,7 @@ jobs:
           $remove = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /l*v dist\uninstall.log" -Wait -PassThru
           if ($remove.ExitCode -ne 0) { Get-Content dist\uninstall.log -Tail 40; throw "uninstall failed: $($remove.ExitCode)" }
           if (Test-Path $moil) { throw "moil.exe still present after uninstall" }
+          if (Test-Path (Join-Path $bin "moil-dist\$version\manifest.json")) { throw "Compiler payload still present after uninstall" }
           $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
           if ($machinePath -split ';' | Where-Object { $_.TrimEnd('\') -ieq $bin.TrimEnd('\') }) { throw "PATH still contains $bin after uninstall" }
           Write-Host "uninstall ok"

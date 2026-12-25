@@ -30,6 +30,43 @@ WiX version. It runs and uninstalls the packaged compiler before publication.
 Publication requires `contents: write`; the build uses the repository's
 configured toolchain credentials. Repository tag rules still apply.
 
+## Using the bundled library
+
+Extract the entire archive. Keep `moil` or `moil.exe` beside
+`moil-dist/<version>/`. The launcher selects the matching compiler and
+sets `MOIL_LIBRARY_ROOT` to its bundled `library` directory unless the
+caller supplies an override. Explicit domain overrides still take precedence.
+The launcher needs a POSIX shell on Linux and macOS, or .NET Framework 4.x
+on Windows. The Windows packaging step builds the AnyCPU launcher with the
+framework's `csc.exe`. Compiler and library behavior remain in Moi.
+
+The [staging script](../../scripts/stage_cli.py) generates
+`moil-dist/<version>/manifest.json` with schema version, host, compiler
+version and SHA-256, library version, root package and per-file SHA-256
+values. The `directIntrinsics` object maps library-relative source paths to
+sorted, unique names of known compiler and runtime calls. For example,
+`time/SystemClock.moi` calls `wallClock`. Paths without detected calls are
+omitted. The [scanner](../../scripts/library_intrinsics.py) skips comments,
+string literals and declarations. This lexical inventory cannot resolve
+shadowing, expressions inside interpolated strings or transitive imports.
+It grants no privileges and makes no guarantee of host support.
+
+The [distribution test](../../scripts/test-distribution.py) verifies
+the extracted contents against the checkout, then compiles and runs an
+isolated consumer with no project file or root overrides. It also checks
+that an invalid override fails. Versions identify host distributions.
+They do not certify native code generation for that host.
+
+The shell and PowerShell installers copy the complete version directory
+before switching launchers. They preserve older versions and reject conflicting
+files when reinstalling an existing version. A standalone archive from an
+older release still installs as a single executable. Set
+`MOIL_NO_MODIFY_PATH=1` for a Windows installation without PATH changes.
+Run `sh scripts/test-install.sh` and `pwsh -File scripts/test-install.ps1`
+on their respective hosts to exercise these paths using local fixtures.
+See [#95](https://github.com/moislang/moil/issues/95) and
+[#97](https://github.com/moislang/moil/issues/97) for release qualification.
+
 ## Publish CLI archives and MSI together
 
 Run both workflows with the **same selected revision, version and mode**.

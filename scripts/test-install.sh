@@ -40,6 +40,34 @@ cp compact releases.json
 sh < "$root/scripts/install.sh"
 cmp moil "$MOIL_INSTALL_DIR/moil"
 test "$(wc -l < requests)" -eq 3
+
+# Install a relocatable launcher and library next to an older binary.
+payload=moil-dist/0.1.0-preview.8
+mkdir -p "$payload/library"
+printf 'project.version = 0.1.0\n' >"$payload/library/moislang.properties"
+printf '{}\n' >"$payload/manifest.json"
+sed 's/@VERSION@/0.1.0-preview.8/' "$root/packaging/moil.sh" > moil
+cat > "$payload/moil-core" <<'EOF'
+#!/bin/sh
+test -f "$MOIL_LIBRARY_ROOT/moislang.properties" && test "$1" = 'test path' || exit 1
+exit 42
+EOF
+chmod +x "$payload/moil-core"
+bundle() {
+    tar -czf "$archive" moil moil-dist
+    if command -v sha256sum >/dev/null; then sha256sum "$archive"; else shasum -a 256 "$archive"; fi > "$archive.sha256"
+}
+bundle
+unset MOIL_LIBRARY_ROOT
+sh < "$root/scripts/install.sh"
+sh < "$root/scripts/install.sh"
+status=0
+"$MOIL_INSTALL_DIR/moil" 'test path' || status=$?
+test "$status" -eq 42
+echo 'different content' > "$payload/manifest.json"
+bundle
+if sh < "$root/scripts/install.sh"; then exit 1; fi
+grep -Fx '{}' "$MOIL_INSTALL_DIR/$payload/manifest.json"
 : > requests
 if MOIL_VERSION=v0.1.0-preview.9 sh < "$root/scripts/install.sh"; then exit 1; fi
 test "$(wc -l < requests)" -eq 1
@@ -49,4 +77,4 @@ if sh < "$root/scripts/install.sh"; then exit 1; fi
 echo invalid > "$archive.sha256"
 if MOIL_VERSION=0.1.0-preview.8 sh < "$root/scripts/install.sh"; then exit 1; fi
 cmp moil "$MOIL_INSTALL_DIR/moil"
-echo 'PASS release selection, exact pin and checksum failure'
+echo 'PASS standalone, versioned install, reinstall, conflicts, pin and checksum failure'

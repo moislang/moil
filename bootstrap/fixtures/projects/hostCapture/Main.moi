@@ -1,0 +1,42 @@
+package example
+
+import moilang.library.core.Failure
+import moilang.library.core.Success
+import moilang.library.runtime.files.CheckedFiles
+import moilang.library.runtime.process.CheckedProcess
+
+func main(): int {
+    let process = CheckedProcess()
+    let files = CheckedFiles()
+    var none: string[] = []
+    if process.capture("relative", none, "").isSuccess() { return 1 }
+    if process.capture("/bin/cat", [bytesText([0])], "").isSuccess() { return 2 }
+    if !files.supportsAtomicReplace() {
+        let unavailable = match process.capture("/bin/cat", none, "input") {
+            Success(value) -> false,
+            Failure(reason) -> reason.code() == 5
+        }
+        if unavailable { return 42 }
+        return 3
+    }
+    if process.capture("/bin/cat", none, "").valueOr("failed") != "" { return 4 }
+    if process.capture("/bin/false", none, "ignored").isSuccess() { return 5 }
+    if process.capture("/missing-moil-executable", none, "").isSuccess() { return 6 }
+    let args = ["%s|%s", "a * b", ""]
+    if process.capture("/usr/bin/printf", args, "").valueOr("") != "a * b|" { return 7 }
+    var input = "abc"
+    var i = 0
+    while i < 16 {
+        input = input + input
+        i = i + 1
+    }
+    if process.capture("/bin/cat", none, input).valueOr("") != input { return 8 }
+    if process.capture("/bin/false", none, input).isSuccess() { return 9 }
+    if process.capture("/usr/bin/head", ["-c", "2097408", "/dev/zero"], "").isSuccess() { return 10 }
+    if !files.lockForProcess("capture.lock") { return 11 }
+    if files.replaceNext("missing") { return 12 }
+    if !files.writeText("capture.next", "new").isSuccess() { return 13 }
+    if !files.replaceNext("capture") { return 14 }
+    if files.readText("capture").valueOr("") != "new" { return 15 }
+    return 42
+}

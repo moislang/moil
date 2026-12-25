@@ -89,18 +89,26 @@ toolchain-native-types: toolchain-check
 # Hash the adapted files so an offline check also covers the seed headers.
 MPKG_MODULES := PackageCatalog.moi PackageDigest.moi PackageLock.moi
 MPKG_PINS := $(abspath bootstrap/mpkg.sha256)
-.PHONY: mpkg-check mpkg-sync
+.PHONY: mpkg-check mpkg-sync mpkg-compare
 mpkg-check:
 	@cd bootstrap/src/project && $(SHA256) -c "$(MPKG_PINS)"
+	@if grep -E 'method (resolve|solve)\(' bootstrap/src/project/PackageCatalog.moi; then \
+		echo "Version selection belongs to mpkg" >&2; exit 1; fi
 
-mpkg-sync:
+mpkg-compare mpkg-sync:
 	@test -n "$(MPKG_REPO)" || { echo "Set MPKG_REPO to a checkout of moislang/mpkg" >&2; exit 1; }
+	@test "$$(git -C "$(MPKG_REPO)" rev-parse HEAD)" = "$$(cat bootstrap/mpkg.revision)" || \
+		{ echo "Expected moislang/mpkg at the revision in bootstrap/mpkg.revision" >&2; exit 1; }
+	@git -C "$(MPKG_REPO)" diff --exit-code HEAD -- $(MPKG_MODULES)
 	@set -e; stage=$$(mktemp -d); trap 'rm -rf "$$stage"' EXIT; \
 		for file in $(MPKG_MODULES); do \
 			sed -f bootstrap/mpkg-adapt.sed "$(MPKG_REPO)/$$file" > "$$stage/$$file"; \
 		done; \
 		(cd "$$stage" && $(SHA256) -c "$(MPKG_PINS)"); \
-		for file in $(MPKG_MODULES); do cp "$$stage/$$file" "bootstrap/src/project/$$file"; done
+		for file in $(MPKG_MODULES); do \
+			if test "$@" = mpkg-sync; then cp "$$stage/$$file" "bootstrap/src/project/$$file"; \
+			else cmp "$$stage/$$file" "bootstrap/src/project/$$file"; fi; \
+		done
 	@$(MAKE) mpkg-check
 
 bootstrap-architecture: compiler-architecture
@@ -283,6 +291,7 @@ bootstrap-project: bootstrap-build
 		test "$$status" -eq 1 && grep -Fq 'MOISL2001' $(BUILD_DIR)/split-source.txt && \
 		tr -d '\r' < $(BUILD_DIR)/split-source.txt | grep -Fqx "note: source span 38..38 in $$fixture/left/Item.moi"
 	sh scripts/test-projects.sh portable $(COMPILER_BUNDLE) $(BUILD_DIR)
+	sh scripts/test-locked-packages.sh "$(COMPILER_BUNDLE)"
 	@for fixture in $(RESULT_PROJECTS); do \
 		status=0; $(COMPILER_BUNDLE) run bootstrap/fixtures/projects/$$fixture/Main.moi || status=$$?; \
 		test "$$status" -eq 42 || { echo "$$fixture: expected exit 42, got $$status"; exit 1; }; \

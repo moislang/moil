@@ -1,5 +1,9 @@
 # Standard library comparison and qualification
 
+See the [package inventory and mpkg review](../research/standard-library-and-mpkg.md)
+for the 185 Go paths grouped by capability, Rust workspace comparison,
+distribution gaps and proposed compiler and package manager responsibilities.
+
 The review used `738c479`. Counting tracked `.moi` files under
 `bootstrap/library` gives 131 files across 23 top-level domains there,
 and 150 across 24 domains at `31b528b`. The latter already included

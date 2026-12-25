@@ -11,6 +11,21 @@ import moilang.library.binary.Octet
 
 /// Host file operations. A successful write returns the byte count.
 class CheckedFiles {
+    /// Capability probe for native process-scoped locks and sibling rename.
+    public method supportsAtomicReplace(): bool {
+        return registryIO("A") == "1"
+    }
+
+    /// Acquire once per process. The OS releases the lock at process exit.
+    public method lockForProcess(path: string): bool {
+        return invalidPath(path) < 0 && registryIO("L" + path) == "1"
+    }
+
+    /// Atomically rename the already written path.next over path.
+    public method replaceNext(path: string): bool {
+        return invalidPath(path) < 0 && registryIO("R" + path) == "1"
+    }
+
     private method invalidPath(path: string): int {
         let name = textBytes(path)
         if name.len() == 0 { return 0 }

@@ -94,13 +94,9 @@ jobs:
         run: |
           set -e
           mkdir -p dist/stage
-          if [ "$RUNNER_OS" = Windows ]; then
-            cp build/bootstrap/mois-bootstrap.exe dist/stage/moil.exe
-            cp scripts/moil.ps1 dist/stage/
-          else
-            cp build/bootstrap/mois-bootstrap dist/stage/moil
-            chmod +x dist/stage/moil
-          fi
+          compiler=build/bootstrap/mois-bootstrap
+          if [ "$RUNNER_OS" = Windows ]; then compiler="$compiler.exe"; fi
+          python3 scripts/stage_cli.py "$compiler" dist/stage "$VERSION" "$PLATFORM"
           cp LICENSE NOTICE dist/stage/
           cp docs/roadmap/subset.md dist/stage/supported-subset.md
           cp docs/roadmap/maturity.md dist/stage/known-limitations.md
@@ -116,6 +112,7 @@ jobs:
             tar -xzf "$archive" -C dist/verify
             cli=dist/verify/moil
           fi
+          python3 scripts/test-distribution.py dist/verify "$VERSION" "$PLATFORM"
           sh scripts/test-cli-options.sh "$cli" "$VERSION"
           if command -v sha256sum > /dev/null; then
             sha256sum "$archive" > "$archive.sha256"

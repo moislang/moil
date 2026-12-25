@@ -1,0 +1,124 @@
+package mois.runtime
+
+// Synchronous process I/O for a borrowed argv and input buffer. The parent
+// drains stdout while a separate writer feeds stdin. A broken pipe therefore
+// terminates at most the writer, even when the child exits before reading.
+class HostCapture {
+    private static method waitSuccess(child: int, scratch: int): bool {
+        if child <= 0 { return false }
+        Primitive.store(scratch, 0)
+        var waited = System.registry(7, child, scratch, 0)
+        while waited == -4 { waited = System.registry(7, child, scratch, 0) }
+        return waited == child && Primitive.load(scratch) == 0
+    }
+
+    private static method collect(descriptor: int): int {
+        // Leave space for a trailing result byte. A full buffer is overflow.
+        let limit = 2097408
+        let result = Text.create(limit)
+        var length = 0
+        while length < limit {
+            let count = System.read(descriptor, result + 8 + length, limit - length)
+            if count == 0 {
+                Primitive.store(result, length)
+                return result
+            }
+            if count < 0 { break }
+            length = length + count
+        }
+        Heap.free(result)
+        return 0
+    }
+
+    // Own both pipes. Return an owned text on success or zero on failure.
+    private static method exchange(args: int, data: int, size: int, pipes: int): int {
+        let input = Primitive.load(pipes)
+        let reader = input & ((1 << 32) - 1)
+        let writer = input >> 32
+        if System.registry(3, pipes + 8, 0, 0) != 0 {
+            System.close(reader)
+            System.close(writer)
+            return 0
+        }
+        let output = Primitive.load(pipes + 8)
+        let response = output & ((1 << 32) - 1)
+        let sender = output >> 32
+        let child = System.registry(4, 0, 0, 0)
+        if child == 0 {
+            System.close(writer)
+            System.close(response)
+            if reader != 0 {
+                if System.registry(5, reader, 0, 0) < 0 { System.exit(127) }
+                System.close(reader)
+            }
+            if sender != 1 {
+                if System.registry(5, sender, 1, 0) < 0 { System.exit(127) }
+                System.close(sender)
+            }
+            System.registry(6, Primitive.load(args), args, Primitive.load(Primitive.state() + 16))
+            System.exit(127)
+        }
+        System.close(reader)
+        System.close(sender)
+        var feeder = -1
+        if child > 0 && size > 0 {
+            feeder = System.registry(4, 0, 0, 0)
+            if feeder == 0 {
+                System.close(response)
+                if Runtime.output(writer, data, size) == false { System.exit(1) }
+                System.exit(0)
+            }
+        }
+        System.close(writer)
+        var answer = 0
+        if child > 0 { answer = HostCapture.collect(response) }
+        System.close(response)
+        let exited = HostCapture.waitSuccess(child, pipes)
+        let sent = size == 0 || HostCapture.waitSuccess(feeder, pipes)
+        if exited && sent { return answer }
+        if answer != 0 { Heap.free(answer) }
+        return 0
+    }
+
+    public static method invoke(args: int, data: int, size: int): int {
+        let pipes = Heap.allocate(16)
+        var result = 0
+        if System.registry(3, pipes, 0, 0) == 0 {
+            result = HostCapture.exchange(args, data, size, pipes)
+        }
+        Heap.free(pipes)
+        return result
+    }
+
+    // Call 14 extension C, little-endian u32 argv byte count, NUL-separated
+    // argv (absolute executable first), then arbitrary stdin bytes. An empty
+    // result is reserved for unavailable runtimes. Otherwise status is last.
+    public static method capture(request: int): int {
+        let length = Text.byteCount(request)
+        if length < 6 { return Text.empty() }
+        var count = 0
+        var pos = 4
+        while pos > 0 {
+            count = count * 256 + Primitive.loadByte(request + 8 + pos)
+            pos = pos - 1
+        }
+        if count < 1 || count > 1048576 || count + 5 > length || length - count - 5 > 2097152 { return Text.empty() }
+        if Primitive.loadByte(request + 13) != 47 { return Text.empty() }
+        let raw = Heap.allocate(count + 1)
+        Heap.copyBytes(raw, request + 13, count)
+        Primitive.storeByte(raw + count, 0)
+        let args = Host.programArguments(raw, count)
+        let result = HostCapture.invoke(args, request + 13 + count, length - 5 - count)
+        Heap.free(args)
+        Heap.free(raw)
+        if result == 0 {
+            let error = Text.create(1)
+            Primitive.storeByte(error + 8, 11)
+            return error
+        }
+        let size = Text.byteCount(result)
+        Primitive.storeByte(result + 8 + size, 0)
+        Primitive.store(result, size + 1)
+        return result
+    }
+}

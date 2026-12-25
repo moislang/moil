@@ -1,0 +1,102 @@
+package mois.runtime
+
+// Existing call 14 clients send G, P, S or U. Keep their wire protocol
+// isolated here while new clients build their own transport arguments.
+class RegistryCompatibility {
+    private static method option(vector: int, index: int, value: string): void {
+        Primitive.store(vector + index * 8, Text.toC(Runtime.address(value)))
+    }
+
+    // Use the OS curl binary without a shell or curlrc. Only the child expands
+    // the token from its environment. Neither tokens nor bodies appear in argv.
+    public static method transfer(request: int, kind: int): int {
+        let signedGet = kind == Host.registryId(RuntimeRegistryRequest.SignedGet)
+        let signedPut = kind == Host.registryId(RuntimeRegistryRequest.SignedPut)
+        let post = kind == Host.registryId(RuntimeRegistryRequest.Post) || signedPut
+        let length = Text.byteCount(request)
+        var end = 1
+        while end < length && Primitive.loadByte(request + 8 + end) != 10 {
+            let ch = Primitive.loadByte(request + 8 + end)
+            if ch < 33 || ch > 126 { return Text.empty() }
+            end = end + 1
+        }
+        if end <= 1 || end > 2049 || (post && end >= length) { return Text.empty() }
+        let urlEnd = end
+        if signedPut {
+            end = end + 1
+            while end < length && Primitive.loadByte(request + 8 + end) != 10 {
+                let byte = Primitive.loadByte(request + 8 + end)
+                if byte < 32 || byte > 126 { return Text.empty() }
+                end = end + 1
+            }
+            if end >= length || end <= urlEnd + 1 || end - urlEnd > 128 || Primitive.loadByte(request + 9 + urlEnd) != 73 { return Text.empty() }
+        }
+        let url = Text.create(urlEnd - 1)
+        Heap.copyBytes(url + 8, request + 9, urlEnd - 1)
+        let args = Heap.allocate(272)
+        RegistryCompatibility.option(args, 0, "/usr/bin/curl")
+        RegistryCompatibility.option(args, 1, "-q")
+        RegistryCompatibility.option(args, 2, "--silent")
+        RegistryCompatibility.option(args, 3, "--globoff")
+        RegistryCompatibility.option(args, 4, "--proto")
+        RegistryCompatibility.option(args, 5, "=https,http")
+        RegistryCompatibility.option(args, 6, "--max-time")
+        RegistryCompatibility.option(args, 7, "30")
+        RegistryCompatibility.option(args, 8, "--max-filesize")
+        RegistryCompatibility.option(args, 9, "2097152")
+        RegistryCompatibility.option(args, 10, "--write-out")
+        if signedGet { RegistryCompatibility.option(args, 11, "\n%header{etag}\n%{http_code}") }
+        else { RegistryCompatibility.option(args, 11, "%{http_code}") }
+        RegistryCompatibility.option(args, 12, "--url")
+        Primitive.store(args + 104, Text.toC(url))
+        Heap.free(url)
+        var count = 14
+        if signedGet || signedPut {
+            RegistryCompatibility.option(args, 14, "--variable")
+            RegistryCompatibility.option(args, 15, "%MOIL_BKTREGISTRY_ACCESS_KEY_ID")
+            RegistryCompatibility.option(args, 16, "--variable")
+            RegistryCompatibility.option(args, 17, "%MOIL_BKTREGISTRY_SECRET_ACCESS_KEY")
+            RegistryCompatibility.option(args, 18, "--expand-user")
+            RegistryCompatibility.option(args, 19, "{{MOIL_BKTREGISTRY_ACCESS_KEY_ID}}:{{MOIL_BKTREGISTRY_SECRET_ACCESS_KEY}}")
+            RegistryCompatibility.option(args, 20, "--aws-sigv4")
+            RegistryCompatibility.option(args, 21, "aws:amz:auto:s3")
+            count = 22
+            if signedPut {
+                RegistryCompatibility.option(args, 22, "--request")
+                RegistryCompatibility.option(args, 23, "PUT")
+                RegistryCompatibility.option(args, 24, "--data-binary")
+                RegistryCompatibility.option(args, 25, "@-")
+                RegistryCompatibility.option(args, 26, "--header")
+                RegistryCompatibility.option(args, 27, "Content-Type: application/octet-stream")
+                RegistryCompatibility.option(args, 28, "--header")
+                let condition = Text.create(end - urlEnd - 1)
+                Heap.copyBytes(condition + 8, request + 9 + urlEnd, end - urlEnd - 1)
+                Primitive.store(args + 232, Text.toC(condition))
+                Heap.free(condition)
+                count = 30
+            }
+        } else if post {
+            RegistryCompatibility.option(args, 14, "--variable")
+            RegistryCompatibility.option(args, 15, "%MOIL_REGISTRY_TOKEN")
+            RegistryCompatibility.option(args, 16, "--expand-header")
+            RegistryCompatibility.option(args, 17, "Authorization: Bearer {{MOIL_REGISTRY_TOKEN}}")
+            RegistryCompatibility.option(args, 18, "--data-binary")
+            RegistryCompatibility.option(args, 19, "@-")
+            RegistryCompatibility.option(args, 20, "--header")
+            RegistryCompatibility.option(args, 21, "Content-Type: application/octet-stream")
+            count = 22
+        }
+        Primitive.store(args + count * 8, 0)
+        var size = 0
+        if post { size = length - end - 1 }
+        let answer = HostCapture.invoke(args, request + 9 + end, size)
+        var index = 0
+        while index < count {
+            Heap.free(Primitive.load(args + index * 8))
+            index = index + 1
+        }
+        Heap.free(args)
+        if answer == 0 { return Text.empty() }
+        return answer
+    }
+}

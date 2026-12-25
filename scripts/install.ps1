@@ -41,6 +41,7 @@ $InstallDirectory = if ([string]::IsNullOrWhiteSpace($env:MOIL_INSTALL_DIR)) {
     $env:MOIL_INSTALL_DIR
 }
 
+$Stage = Join-Path $InstallDirectory ('.moil-install-' + [guid]::NewGuid().ToString())
 try {
     New-Item -ItemType Directory -Force -Path $TemporaryDirectory, $InstallDirectory | Out-Null
     $ArchivePath = Join-Path $TemporaryDirectory $Archive
@@ -55,12 +56,40 @@ try {
     }
 
     Expand-Archive -LiteralPath $ArchivePath -DestinationPath $TemporaryDirectory -Force
-    Copy-Item -Force (Join-Path $TemporaryDirectory 'moil.exe') (Join-Path $InstallDirectory 'moil.exe')
+    New-Item -ItemType Directory -Path $Stage | Out-Null
+    $Launcher = Join-Path $Stage 'moil.exe'
+    Copy-Item -LiteralPath (Join-Path $TemporaryDirectory 'moil.exe') -Destination $Launcher
+    # Preserve standalone archives. New launchers select an immutable payload
+    # by version, so an upgrade can finish copying before activation.
+    if (Test-Path -LiteralPath (Join-Path $TemporaryDirectory 'moil-dist')) {
+        $Payload = Join-Path $TemporaryDirectory "moil-dist\$Version"
+        $Target = Join-Path $InstallDirectory "moil-dist\$Version"
+        foreach ($Item in 'moil-core.exe', 'manifest.json', 'library\moislang.properties') {
+            if (!(Test-Path -LiteralPath (Join-Path $Payload $Item) -PathType Leaf)) {
+                throw "Incomplete compiler distribution for $Version"
+            }
+        }
+        if (Test-Path -LiteralPath $Target) {
+            foreach ($File in Get-ChildItem -LiteralPath $Payload -File -Recurse) {
+                $Destination = Join-Path $Target $File.FullName.Substring($Payload.Length + 1)
+                if (!(Test-Path -LiteralPath $Destination -PathType Leaf) -or
+                    (Get-FileHash -LiteralPath $File.FullName).Hash -ne (Get-FileHash -LiteralPath $Destination).Hash) {
+                    throw "Conflicting compiler distribution at $Target"
+                }
+            }
+        } else {
+            New-Item -ItemType Directory -Force -Path (Join-Path $InstallDirectory 'moil-dist') | Out-Null
+            Copy-Item -Recurse -LiteralPath $Payload -Destination (Join-Path $Stage 'payload')
+            Move-Item -LiteralPath (Join-Path $Stage 'payload') -Destination $Target
+        }
+    }
     $Driver = Join-Path $TemporaryDirectory 'moil.ps1'
     if (Test-Path -LiteralPath $Driver) {
         Copy-Item -Force $Driver (Join-Path $InstallDirectory 'moil.ps1')
     }
+    Move-Item -Force -LiteralPath $Launcher -Destination (Join-Path $InstallDirectory 'moil.exe')
 
+    if ($env:MOIL_NO_MODIFY_PATH -eq '1') { return }
     $UserPath = [Environment]::GetEnvironmentVariable('Path', 'User')
     $PathEntries = @($UserPath -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
     if (-not ($PathEntries | Where-Object { $_.TrimEnd('\') -ieq $InstallDirectory.TrimEnd('\') })) {
@@ -73,5 +102,6 @@ try {
     Write-Host "Installed Moil $Version at $(Join-Path $InstallDirectory 'moil.exe')"
     Write-Host 'Run: moil --help'
 } finally {
+    if (Test-Path -LiteralPath $Stage) { Remove-Item -Recurse -Force -LiteralPath $Stage }
     Remove-Item -Recurse -Force $TemporaryDirectory -ErrorAction SilentlyContinue
 }

@@ -2149,3 +2149,148 @@ indices, early exit, typed failure handling and deterministic replay.
 Run `sh scripts/test-library-contracts.sh "$cli" --case propertyChecks`
 on a configured checkout. The native comparison used `build` with
 `--emit-asm aarch64-unknown-linux-gnu`, Clang and ld.lld.
+
+## Standard library and locked imports review (#163, #165, #93)
+
+Reviewed [Moil a8d185b](https://github.com/moislang/moil/tree/a8d185b36b9b000e439f75b9e6660d298ef0ad82)
+with [mpkg 4ce6125](https://github.com/moislang/mpkg/tree/4ce6125282fe217a41f5e44d3693d6c15b6129ce).
+See the [comparison and migration proposal](../research/standard-library-and-mpkg.md).
+Windows x86-64 probes used an existing local development VM CLI reporting
+`moil 0.0.0-dev`, SHA-256
+`0abe8af172c9b7295ddb47f9b4083e44b92ed9564c34877e46d0a4c38dc1217d`.
+The executable was not rebuilt for this review. The CLI on PATH rejected
+`--version`, so the commands below use `$cli` for the explicit development
+executable.
+
+- `python scripts/check-library-architecture.py` passed for 269 files and
+  27 domains. Counting distinct package declarations gave 76.
+- `bash scripts/test-library-contracts.sh "$cli" --library bootstrap/library`
+  passed all 35 consumer projects in the VM and 107 compiler rejection checks.
+- `make mpkg-check SHA256=sha256sum` passed all three local hashes.
+  Applying `sed -f bootstrap/mpkg-adapt.sed` to upstream `PackageCatalog.moi`
+  reproduced the local file byte for byte. In a separate directory with
+  the two upstream Moi files and their properties, `"$cli" run Contracts.moi`
+  exited 0. The published tree lacks the other two inputs to `mpkg-sync`.
+
+### Offline dependency probe
+
+In a temporary project with no mpkg on PATH, set `root.package = example`,
+`source.dir = src`, `project.name = demo` and `project.version = 0.1.0`.
+Use the following three sources, separated here by blank lines. Put the first
+in `src/Main.moi`. Store each other source as
+`.moil-<digest>-<class>.moipkg` beside `moislang.properties`, using the
+lowercase SHA-256 of its exact bytes.
+
+```moi
+package example
+import demo.math.Answer
+func main(): int { return Answer().value() }
+
+package demo.math
+import demo.lib.Base
+class Answer { public constructor() {} public method value(): int { return Base().value() + 2 } }
+
+package demo.lib
+class Base { public constructor() {} public method value(): int { return 40 } }
+```
+
+Set `mod.deps` to `demo.math ^1.0.0`. Write these two LF-terminated lines
+to `mod.lock`, substituting the respective digests.
+
+```text
+demo.math 1.0.0 Answer <answerDigest> demo.lib ^1.0.0
+demo.lib 1.0.0 Base <baseDigest>
+```
+
+- `check src/Main.moi` succeeded. `run src/Main.moi` returned 42. Two
+  `build src/Main.moi -o <output>` invocations produced identical bytes.
+  `index src/Main.moi` listed both exports without a module manifest.
+  `index .` returned `MOISL6010` because this VM lacks directory listing.
+- Omitting the lock, requesting `demo.math ^2.0.0` with the original lock,
+  or requesting `moilang.library.example 1.0.0` produced `MOISL6019`.
+  Restoring the request and replacing the Base source with `corrupt`
+  produced `MOISL6020`. The cache and lock were prepared manually.
+
+### Library discovery probe
+
+Copy the development executable alone into a temporary bin directory.
+From a separate empty directory, clear Moil root overrides and run
+`"$cli" run Main.moi` with this source.
+
+```moi
+package example
+import moilang.library.core.Some
+import moilang.library.core.Option
+func main(): int { let answer: Option<int> = Some(42) return answer.valueOr(0) }
+```
+
+The import failed with `MOISL6010`. Setting `MOIL_LIBRARY_ROOT` to the
+absolute path of the reviewed `bootstrap/library` tree yielded exit 42.
+This simulated a compiler-only installation. Native execution, release
+archive installation and registry publication were outside these probes.
+
+## mpkg client and bundled library
+
+Follow-up to the [comparison](../research/standard-library-and-mpkg.md).
+The working tree was tested with the `moislang/mpkg` commit
+`e10491a7ab69db5fa44eab39f7943b6f937f6950` on `feature/project-client`.
+This revision is available from [GitHub](https://github.com/moislang/mpkg/commit/e10491a7ab69db5fa44eab39f7943b6f937f6950)
+and the local Git bundle. The original
+resolver-only revision cannot reproduce this integration.
+
+### Compiler and project inputs
+
+- `make mpkg-compare` checked the Git pin, clean shared sources, adapted
+  hashes and byte equality. Offline `make mpkg-check` also passed.
+  With `moislang/moi-toolchain@40c9ed59` and the bootstrap patch,
+  `make bootstrap-fixed-point` produced two identical 685181-byte images.
+  Both have SHA-256
+  `f7faac03da42fe65903d48e1f3bf05447d97f7ad6b6fb154c55e8adc6a023694`.
+- The portable project suite and [locked import test](../../scripts/test-locked-packages.sh)
+  passed. Valid transitive imports reached check, index, two identical
+  builds and exit 42. Missing and invalid graphs, duplicates and corrupted
+  content retained diagnostics 6019, 6012 and 6020. The lock was unchanged.
+- The Windows VM passed 35 library consumers and 107 compiler rejection
+  checks. Compiler and library architecture checks passed. The source
+  inventory covers 269 library files in 27 domains. It identifies direct
+  intrinsic calls in 43 modules. Removing the clock call from the manifest
+  made the distribution test fail as expected.
+
+### Client and native host
+
+- The mpkg VM suite covered resolution, locks, injected HTTP transport,
+  client and project contracts. On Windows the PowerShell driver created a
+  project, checked it offline with a locked graph, built the release
+  profile, emitted metadata v1, propagated exit 42 and ran one test.
+- In an isolated Linux ARM64 container under emulation, the cross-compiled
+  native client ran project and local registry tests. Six simultaneous
+  publications of four distinct versions produced four successes and two
+  duplicate refusals. A caret request selected 1.0.4. After withdrawal,
+  locked offline fetch preserved that version and update selected 1.0.3.
+  Client, project and transport contract programs reported zero live blocks.
+  Native client SHA-256
+  `3e04dc7ebb02f1fadf8bad4c4f4aa4a008e10b0756e7fc45966201c73bd7cef2`.
+- The [capture fixture](../../bootstrap/fixtures/projects/hostCapture/Main.moi)
+  exercised 196608 bytes of simultaneous input and output, bounded reads,
+  child failures, process locking and atomic replacement on Linux ARM64
+  and x86_64. Both returned 42 with zero live blocks and peak usage of
+  5702880 bytes. The final x86_64 run used the rebuilt compiler and a
+  network-isolated container. The VM checked the unavailable-provider branch.
+
+### Distribution coverage
+
+The local Windows x86_64 preview ZIP contained 284 files including the
+client image and drivers. The extracted CLI passed the source and bytecode
+option suites, locked imports and an isolated consumer importing generic
+options, maps and JSON without a checkout library override. The PowerShell
+project test also passed with only Windows tools on PATH. Rebuilding the
+client from a fresh bundle clone against the extracted compiler produced
+the same image, SHA-256
+`bce13ba708478f450a8ca3b666591eff1740837eae68a62ef0319ca817f0cc79`.
+The combined preview ZIP is a local convenience. The Moil release workflow
+packages the compiler and library independently of mpkg.
+
+WiX built an MSI with a prior development compiler. Inspection found all 269 Moi
+sources. Eleven release workflow tests and lint on the four edited
+workflows passed. The local runs did not install the MSI, run the hosted
+platform matrix, contact a live HTTPS registry or publish a release.

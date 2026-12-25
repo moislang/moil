@@ -68,17 +68,17 @@ class CheckedProcess {
         return change(name)
     }
 
-    /// Wait for a program without shell expansion. Nonzero exits are results.
-    public method run(path: string, arguments: string[]): Result<int, ProcessError> {
+    private method commandBytes(path: string, arguments: string[]): int[] {
+        var invalid: int[] = []
         var request = textBytes(path)
-        if request.len() == 0 || request[0] != 47 { return Failure<ProcessError>(ProcessError(10)) }
-        if !validText(path) { return Failure<ProcessError>(ProcessError(10)) }
+        if request.len() == 0 || request.len() > 1048576 || request[0] != 47 { return invalid }
+        if !validText(path) { return invalid }
         var index = 0
         while index < arguments.len() {
             let value = arguments[index]
-            if !validText(value) { return Failure<ProcessError>(ProcessError(10)) }
+            if !validText(value) { return invalid }
             let bytes = textBytes(value)
-            if request.len() + bytes.len() >= 1048576 { return Failure<ProcessError>(ProcessError(10)) }
+            if request.len() + bytes.len() >= 1048576 { return invalid }
             request.push(0)
             var i = 0
             while i < bytes.len() {
@@ -87,10 +87,36 @@ class CheckedProcess {
             }
             index = index + 1
         }
+        return request
+    }
+
+    /// Wait for a program without shell expansion. Nonzero exits are results.
+    public method run(path: string, arguments: string[]): Result<int, ProcessError> {
+        let request = commandBytes(path, arguments)
+        if request.len() == 0 { return Failure<ProcessError>(ProcessError(10)) }
         var result = runProgram(bytesText(request))
         let status = result.pop()
         if status != 0 { return Failure<ProcessError>(ProcessError(status)) }
         return Success<int>(result.pop())
+    }
+
+    /// Return bounded UTF-8 stdout only after a successful program exit.
+    /// Input travels through stdin and never becomes an argument.
+    public method capture(path: string, arguments: string[], input: string): Result<string, ProcessError> {
+        let command = commandBytes(path, arguments)
+        if command.len() == 0 || textBytes(input).len() > 2097152 { return Failure<ProcessError>(ProcessError(10)) }
+        var header: int[] = [67]
+        var size = command.len()
+        var i = 0
+        while i < 4 {
+            header.push(size % 256)
+            size = size / 256
+            i = i + 1
+        }
+        let response = registryIO(bytesText(header) + bytesText(command) + input)
+        let data = textBytes(response)
+        if data.len() == 0 { return Failure<ProcessError>(ProcessError(5)) }
+        return decode(data)
     }
 
     public method argument(index: int): Result<string, ProcessError> {

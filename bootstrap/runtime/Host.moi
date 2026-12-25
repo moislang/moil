@@ -5,9 +5,11 @@ package mois.runtime
 // File, text and host-call operands are borrowed; results are new owners.
 class Host {
     // The registry protocol uses ASCII bytes independent of enum order.
-    private static method registryId(request: RuntimeRegistryRequest): int {
+    public static method registryId(request: RuntimeRegistryRequest): int {
         return match request {
+            RuntimeRegistryRequest.Available -> 65,
             RuntimeRegistryRequest.ReadBody -> 66,
+            RuntimeRegistryRequest.Capture -> 67,
             RuntimeRegistryRequest.Get -> 71,
             RuntimeRegistryRequest.Lock -> 76,
             RuntimeRegistryRequest.Post -> 80,
@@ -21,11 +23,18 @@ class Host {
     // An empty result denotes an unavailable operation or I/O failure.
     private static method registry(request: int): int {
         let length = Text.byteCount(request)
-        if length < 2 { return Text.empty() }
+        if length < 1 { return Text.empty() }
         let kind = Primitive.loadByte(request + 8)
+        if kind == Host.registryId(RuntimeRegistryRequest.Capture) { return HostCapture.capture(request) }
+        if kind == Host.registryId(RuntimeRegistryRequest.Available) {
+            let available = Text.create(1)
+            Primitive.storeByte(available + 8, 49)
+            return available
+        }
+        if length < 2 { return Text.empty() }
         if kind == Host.registryId(RuntimeRegistryRequest.Get) || kind == Host.registryId(RuntimeRegistryRequest.Post) ||
            kind == Host.registryId(RuntimeRegistryRequest.SignedGet) || kind == Host.registryId(RuntimeRegistryRequest.SignedPut) {
-            return Host.transfer(request, kind)
+            return RegistryCompatibility.transfer(request, kind)
         }
         if kind == Host.registryId(RuntimeRegistryRequest.ReadBody) {
             var count = 0
@@ -45,7 +54,9 @@ class Host {
         if kind == Host.registryId(RuntimeRegistryRequest.Lock) {
             let fd = Host.openPath(name, 1537, 384)
             if fd >= 0 {
-                status = System.registry(1, fd, 2, 0)
+                // Do not pass the process-scoped lock to child executables.
+                status = System.registry(8, fd, 2, 1)
+                if status == 0 { status = System.registry(1, fd, 2, 0) }
                 if status != 0 { System.close(fd) }
             }
         }
@@ -90,138 +101,6 @@ class Host {
         let bytes = Host.readBounded(fd, 32768, false)
         if System.close(fd) < 0 { Primitive.store(bytes, 0) }
         return bytes
-    }
-
-    private static method option(vector: int, index: int, value: string): void {
-        Primitive.store(vector + index * 8, Text.toC(Runtime.address(value)))
-    }
-
-    // Use the OS curl binary without a shell or curlrc. Only the child expands
-    // the token from its environment. Neither tokens nor bodies appear in argv.
-    private static method transfer(request: int, kind: int): int {
-        let signedGet = kind == Host.registryId(RuntimeRegistryRequest.SignedGet)
-        let signedPut = kind == Host.registryId(RuntimeRegistryRequest.SignedPut)
-        let post = kind == Host.registryId(RuntimeRegistryRequest.Post) || signedPut
-        let length = Text.byteCount(request)
-        var end = 1
-        while end < length && Primitive.loadByte(request + 8 + end) != 10 {
-            let ch = Primitive.loadByte(request + 8 + end)
-            if ch < 33 || ch > 126 { return Text.empty() }
-            end = end + 1
-        }
-        if end <= 1 || end > 2049 || (post && end >= length) { return Text.empty() }
-        let urlEnd = end
-        if signedPut {
-            end = end + 1
-            while end < length && Primitive.loadByte(request + 8 + end) != 10 {
-                let byte = Primitive.loadByte(request + 8 + end)
-                if byte < 32 || byte > 126 { return Text.empty() }
-                end = end + 1
-            }
-            if end >= length || end <= urlEnd + 1 || end - urlEnd > 128 || Primitive.loadByte(request + 9 + urlEnd) != 73 { return Text.empty() }
-        }
-        let url = Text.create(urlEnd - 1)
-        Heap.copyBytes(url + 8, request + 9, urlEnd - 1)
-        let args = Heap.allocate(272)
-        Host.option(args, 0, "/usr/bin/curl")
-        Host.option(args, 1, "-q")
-        Host.option(args, 2, "--silent")
-        Host.option(args, 3, "--globoff")
-        Host.option(args, 4, "--proto")
-        Host.option(args, 5, "=https,http")
-        Host.option(args, 6, "--max-time")
-        Host.option(args, 7, "30")
-        Host.option(args, 8, "--max-filesize")
-        Host.option(args, 9, "2097152")
-        Host.option(args, 10, "--write-out")
-        if signedGet { Host.option(args, 11, "\n%header{etag}\n%{http_code}") }
-        else { Host.option(args, 11, "%{http_code}") }
-        Host.option(args, 12, "--url")
-        Primitive.store(args + 104, Text.toC(url))
-        Heap.free(url)
-        var count = 14
-        if signedGet || signedPut {
-            Host.option(args, 14, "--variable")
-            Host.option(args, 15, "%MOIL_BKTREGISTRY_ACCESS_KEY_ID")
-            Host.option(args, 16, "--variable")
-            Host.option(args, 17, "%MOIL_BKTREGISTRY_SECRET_ACCESS_KEY")
-            Host.option(args, 18, "--expand-user")
-            Host.option(args, 19, "{{MOIL_BKTREGISTRY_ACCESS_KEY_ID}}:{{MOIL_BKTREGISTRY_SECRET_ACCESS_KEY}}")
-            Host.option(args, 20, "--aws-sigv4")
-            Host.option(args, 21, "aws:amz:auto:s3")
-            count = 22
-            if signedPut {
-                Host.option(args, 22, "--request")
-                Host.option(args, 23, "PUT")
-                Host.option(args, 24, "--data-binary")
-                Host.option(args, 25, "@-")
-                Host.option(args, 26, "--header")
-                Host.option(args, 27, "Content-Type: application/octet-stream")
-                Host.option(args, 28, "--header")
-                let condition = Text.create(end - urlEnd - 1)
-                Heap.copyBytes(condition + 8, request + 9 + urlEnd, end - urlEnd - 1)
-                Primitive.store(args + 232, Text.toC(condition))
-                Heap.free(condition)
-                count = 30
-            }
-        } else if post {
-            Host.option(args, 14, "--variable")
-            Host.option(args, 15, "%MOIL_REGISTRY_TOKEN")
-            Host.option(args, 16, "--expand-header")
-            Host.option(args, 17, "Authorization: Bearer {{MOIL_REGISTRY_TOKEN}}")
-            Host.option(args, 18, "--data-binary")
-            Host.option(args, 19, "@-")
-            Host.option(args, 20, "--header")
-            Host.option(args, 21, "Content-Type: application/octet-stream")
-            count = 22
-        }
-        Primitive.store(args + count * 8, 0)
-        let pipes = Heap.allocate(24)
-        var answer = Text.empty()
-        if System.registry(3, pipes, 0, 0) == 0 {
-            let input = Primitive.load(pipes)
-            let reader = input & ((1 << 32) - 1)
-            let writer = input >> 32
-            if System.registry(3, pipes + 8, 0, 0) == 0 {
-                let output = Primitive.load(pipes + 8)
-                let response = output & ((1 << 32) - 1)
-                let sender = output >> 32
-                let child = System.registry(4, 0, 0, 0)
-                if child == 0 {
-                    System.close(writer)
-                    System.close(response)
-                    if System.registry(5, reader, 0, 0) < 0 || System.registry(5, sender, 1, 0) < 0 { System.exit(127) }
-                    System.close(reader)
-                    System.close(sender)
-                    System.registry(6, Primitive.load(args), args, Primitive.load(Primitive.state() + 16))
-                    System.exit(127)
-                }
-                System.close(reader)
-                System.close(sender)
-                if child > 0 && post { Runtime.output(writer, request + 9 + end, length - end - 1) }
-                System.close(writer)
-                if child > 0 {
-                    let body = Host.readBounded(response, 2097408, false)
-                    Primitive.store(pipes + 16, 0)
-                    if System.registry(7, child, pipes + 16, 0) == child && Primitive.load(pipes + 16) == 0 {
-                        Heap.free(answer)
-                        answer = body
-                    } else { Heap.free(body) }
-                }
-                System.close(response)
-            } else {
-                System.close(reader)
-                System.close(writer)
-            }
-        }
-        Heap.free(pipes)
-        var index = 0
-        while index < count {
-            Heap.free(Primitive.load(args + index * 8))
-            index = index + 1
-        }
-        Heap.free(args)
-        return answer
     }
 
     private static method openPath(path: int, flags: int, mode: int): int {
@@ -696,13 +575,28 @@ class Host {
         if length == 0 || Primitive.loadByte(request + 8) != 47 { return Host.statusResult(10) }
         if length > 1048576 { return Host.statusResult(10) }
         let raw = Text.toC(request)
+        let args = Host.programArguments(raw, length)
+        let scratch = Heap.allocate(8)
+        let status = Host.waitProgram(args, scratch)
+        Heap.free(scratch)
+        Heap.free(args)
+        Heap.free(raw)
+        if status < 0 { return Host.statusResult(0 - status) }
+        let data = Container.newArray(2)
+        Container.append(data, 1, status)
+        Container.append(data, 1, 0)
+        return Primitive.tagged(4, data)
+    }
+
+    // Vector entries borrow the NUL-separated command buffer.
+    public static method programArguments(raw: int, length: int): int {
         var count = 1
         var i = 0
         while i < length {
             if Primitive.loadByte(raw + i) == 0 { count = count + 1 }
             i = i + 1
         }
-        let args = Heap.allocate((count + 2) * 8)
+        let args = Heap.allocate((count + 1) * 8)
         Primitive.store(args, raw)
         var cursor = args + 8
         i = 0
@@ -714,14 +608,7 @@ class Host {
             i = i + 1
         }
         Primitive.store(cursor, 0)
-        let status = Host.waitProgram(args, cursor + 8)
-        Heap.free(args)
-        Heap.free(raw)
-        if status < 0 { return Host.statusResult(0 - status) }
-        let data = Container.newArray(2)
-        Container.append(data, 1, status)
-        Container.append(data, 1, 0)
-        return Primitive.tagged(4, data)
+        return args
     }
 
     private static method existsResult(path: int): int {

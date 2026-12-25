@@ -9,9 +9,15 @@ on:
     paths:
       - 'bootstrap/**'
       - 'scripts/check-library-architecture.py'
+      - 'scripts/library_intrinsics.py'
+      - 'scripts/stage_cli.py'
+      - 'scripts/test-distribution.py'
+      - 'packaging/moil.sh'
+      - 'packaging/windows/Launcher.cs'
       - 'scripts/test-cli-options.sh'
       - 'scripts/test-library-contracts.sh'
       - 'scripts/test-projects.sh'
+      - 'scripts/test-locked-packages.sh'
       - 'scripts/run-platform-build.sh'
       - 'scripts/test-native-linux-aarch64.py'
       - 'Makefile'
@@ -22,9 +28,15 @@ on:
     paths:
       - 'bootstrap/**'
       - 'scripts/check-library-architecture.py'
+      - 'scripts/library_intrinsics.py'
+      - 'scripts/stage_cli.py'
+      - 'scripts/test-distribution.py'
+      - 'packaging/moil.sh'
+      - 'packaging/windows/Launcher.cs'
       - 'scripts/test-cli-options.sh'
       - 'scripts/test-library-contracts.sh'
       - 'scripts/test-projects.sh'
+      - 'scripts/test-locked-packages.sh'
       - 'scripts/run-platform-build.sh'
       - 'scripts/test-native-linux-aarch64.py'
       - 'Makefile'
@@ -74,7 +86,7 @@ jobs:
           msystem: MINGW64
           update: false
           cache: true
-          install: make diffutils python mingw-w64-x86_64-gcc
+          install: make diffutils python mingw-w64-x86_64-gcc zip
       - name: Check standard library boundaries
         run: make library-architecture
       - id: toolchain
@@ -103,12 +115,20 @@ jobs:
         run: |
           make install-native-cli MOIL_NATIVE_CORE=build/bootstrap/mois-bootstrap PREFIX="$RUNNER_TEMP/standard-library"
           make library-contracts LIBRARY_CLI="$RUNNER_TEMP/standard-library/bin/moil" LIBRARY_ROOT="$RUNNER_TEMP/standard-library/libexec/moil/bootstrap/library"
-      - name: Package standalone Moil CLI for Linux and macOS
-        if: runner.os != 'Windows'
-        run: tar -czf "build/bootstrap/moil-${{ env.CLI_ARTIFACT }}.tar.gz" -C build/bootstrap mois-bootstrap
-      - name: Stage standalone Moil CLI for Windows
-        if: runner.os == 'Windows'
-        run: cp build/bootstrap/mois-bootstrap.exe "build/bootstrap/moil-${{ env.CLI_ARTIFACT }}.exe"
+      - name: Package and test the CLI and standard library
+        run: |
+          set -eu
+          compiler=build/bootstrap/mois-bootstrap
+          if [ "$RUNNER_OS" = Windows ]; then compiler="$compiler.exe"; fi
+          stage=build/bootstrap/distribution
+          python3 scripts/stage_cli.py "$compiler" "$stage" 0.0.0-dev "$CLI_ARTIFACT"
+          cp LICENSE NOTICE "$stage/"
+          python3 scripts/test-distribution.py "$stage" 0.0.0-dev "$CLI_ARTIFACT"
+          if [ "$RUNNER_OS" = Windows ]; then
+            (cd "$stage" && zip -qr "../moil-$CLI_ARTIFACT.zip" .)
+          else
+            tar -czf "build/bootstrap/moil-$CLI_ARTIFACT.tar.gz" -C "$stage" .
+          fi
       - name: Upload standalone Moil CLI
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

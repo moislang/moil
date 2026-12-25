@@ -97,4 +97,3 @@ class PackageDigest {
         return bytesText(result)
     }
 }
-

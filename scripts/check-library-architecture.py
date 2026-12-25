@@ -5,6 +5,9 @@ from pathlib import Path
 import re
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from library_intrinsics import hostCalls
+
 ROOT = Path(__file__).resolve().parents[1] / "bootstrap/library"
 PREFIX = "moilang.library."
 INTRINSICS = {"runtime.Runtime", "io.Console", "reflection.Reflection"}
@@ -12,6 +15,12 @@ PORTABLE = {"core", "math", "binary", "collections", "algorithms", "embedded",
             "text", "encoding", "time", "testing", "archive", "hash",
             "serialization", "database"}
 HOST = {"runtime", "io", "system", "net", "concurrency", "cli", "logging"}
+# These packages are independent of the filesystem and console adapters.
+PORTABLE_IO = ("io.stream.", "io.path.")
+# The civil types expose now() as well as injected nowWith(). Restrict
+# their exception to the one clock adapter, even through transitive imports.
+CLOCK_CLIENTS = {"time.LocalDate", "time.LocalTime", "time.LocalDateTime",
+                 "time.OffsetDateTime", "time.SystemClock"}
 # Existing modules containing implementation helpers in addition to the entry type.
 HELPERS = {
     "flow.Flow": {"FlowBatch"},
@@ -19,11 +28,39 @@ HELPERS = {
 }
 
 
+def portableDependencies(edges, calls):
+    for name in sorted(edges):
+        domain = name.partition(".")[0]
+        if domain not in PORTABLE and not name.startswith(PORTABLE_IO):
+            continue
+        queue = [[name]]
+        seen = {name}
+        for chain in queue:
+            current = chain[-1]
+            for call in sorted(calls.get(current, ())):
+                if call == "wallClock" and current == "time.SystemClock" and name in CLOCK_CLIENTS:
+                    continue
+                yield "forbidden host call: " + " -> ".join(chain + [call])
+            for other in sorted(edges.get(current, ())):
+                if other in seen:
+                    continue
+                seen.add(other)
+                route = chain + [other]
+                otherDomain = other.partition(".")[0]
+                host = otherDomain in HOST and not other.startswith(PORTABLE_IO)
+                if host or (domain == "core" and otherDomain != "core"):
+                    yield "forbidden dependency: " + " -> ".join(route)
+                else:
+                    queue.append(route)
+
+
 def check(root):
     sources = sorted(root.rglob("*.moi"))
     if not sources:
         raise ValueError(f"no library sources under {root}")
     graph = defaultdict(set)
+    edges = defaultdict(set)
+    calls = {}
     errors = []
     names = {".".join(p.relative_to(root).with_suffix("").parts) for p in sources}
     for path in sources:
@@ -32,6 +69,8 @@ def check(root):
         domain = name.split(".")[0]
         graph[domain]
         text = path.read_text(encoding="utf-8")
+        edges[name]
+        calls[name] = hostCalls(text)
         if re.findall(r"^\s*package\s+([\w.]+)", text, re.M) != [PREFIX + package]:
             errors.append(f"{path}: expected package {PREFIX}{package}")
         types = set(re.findall(r"^(?:public +)?(?:class|trait|interface|enum|struct) +(\w+)", text, re.M))
@@ -61,6 +100,7 @@ def check(root):
                 errors.append(f"{path}: unresolved library import {target}")
                 continue
             other = dep.split(".")[0]
+            edges[name].add(dep)
             if domain != other:
                 graph[domain].add(other)
             if name.startswith("embedded.") and not name.startswith("embedded.simulation.") and dep.startswith("embedded.simulation."):
@@ -77,18 +117,7 @@ def check(root):
 
     for domain in sorted(graph):
         visit(domain, [])
-    for domain in sorted(PORTABLE & graph.keys()):
-        queue = [[domain]]
-        seen = {domain}
-        for chain in queue:
-            for other in sorted(graph.get(chain[-1], ())):
-                if other in seen:
-                    continue
-                seen.add(other)
-                route = chain + [other]
-                if other in HOST or (domain == "core" and other != "core"):
-                    errors.append("forbidden dependency: " + " -> ".join(route))
-                queue.append(route)
+    errors.extend(portableDependencies(edges, calls))
     if errors:
         raise ValueError("\n".join(errors))
     return len(sources), len(graph)
@@ -107,7 +136,7 @@ def test():
         module("text")
         module("io")
         check(root)
-        for target, expected in [("binary", "domain cycle"), ("io", "binary -> text -> io"),
+        for target, expected in [("binary", "domain cycle"), ("io", "binary.Sample -> text.Sample -> io.Sample"),
                                  ("missing", "unresolved library import")]:
             module("text", target)
             try:
@@ -123,11 +152,41 @@ def test():
             try:
                 check(root)
             except ValueError as error:
-                if f"{package} -> io" not in str(error):
+                if f"{package}.Sample -> io.Sample" not in str(error):
                     raise
             else:
                 raise AssertionError(f"accepted host I/O from {package}")
             module(package)
+        stream = root / "io/stream/Sample.moi"
+        stream.parent.mkdir()
+        stream.write_text(f"package {PREFIX}io.stream\nclass Sample {{}}\n")
+        module("archive", "io.stream")
+        check(root)
+        stream.write_text(f"package {PREFIX}io.stream\nimport {PREFIX}io.Console\nclass Sample {{}}\n")
+        try:
+            check(root)
+        except ValueError as error:
+            if "archive.Sample -> io.stream.Sample -> io.Console" not in str(error):
+                raise
+        else:
+            raise AssertionError("accepted transitive host access through a stream")
+        stream.write_text(f"package {PREFIX}io.stream\nclass Sample {{}}\n")
+        if hostCalls('// wallClock("")\n"registryIO(" /* readChecked() */'):
+            raise AssertionError("counted examples in strings or comments as host calls")
+        clock = root / "time/SystemClock.moi"
+        clock.write_text(f'package {PREFIX}time\nclass SystemClock {{ method read() {{ wallClock("") }} }}\n')
+        check(root)
+        (root / "time/Sample.moi").write_text(
+            f"package {PREFIX}time\nimport {PREFIX}time.SystemClock\nclass Sample {{}}\n")
+        module("archive", "time")
+        try:
+            check(root)
+        except ValueError as error:
+            if "archive.Sample -> time.Sample -> time.SystemClock -> wallClock" not in str(error):
+                raise
+        else:
+            raise AssertionError("accepted an implicit transitive clock dependency")
+        module("time")
         failure = root / "core" / "SampleError.moi"
         failure.write_text("package moilang.library.core\nclass SampleError {}\n")
         try:

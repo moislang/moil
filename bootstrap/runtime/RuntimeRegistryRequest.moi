@@ -8,5 +8,7 @@ enum RuntimeRegistryRequest {
     Post,
     Replace,
     SignedGet,
-    SignedPut
+    SignedPut,
+    Available,
+    Capture
 }

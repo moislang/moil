@@ -13,6 +13,9 @@ import tarfile
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from stage_cli import stage
+
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -46,7 +49,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="mois-prerelease-") as temporary:
         staging = Path(temporary) / f"mois-{version}-aarch64-apple-darwin"
         staging.mkdir()
-        shutil.copy2(compiler, staging / "moil")
+        stage(compiler, staging, version, "darwin-aarch64")
         shutil.copy2(provenance, staging / "provenance.json")
         shutil.copy2(ROOT / "bootstrap" / "README.md", staging / "bootstrap-README.md")
         shutil.copy2(ROOT / "LICENSE", staging / "LICENSE")
@@ -60,7 +63,7 @@ def main() -> int:
             "name": "Moislang restricted compiler pre-release",
             "version": version,
             "target": "aarch64-apple-darwin",
-            "compiler_sha256": digest(staging / "moil"),
+            "compiler_sha256": digest(compiler),
             "source_revision": bootstrap["repository_revision"],
             "source_worktree_dirty": bootstrap["working_tree_dirty"],
             "bootstrap_root": bootstrap["toolchain"]["moil"],
@@ -72,8 +75,9 @@ def main() -> int:
             json.dumps(notes, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
         checksums = []
-        for path in sorted(staging.iterdir()):
-            checksums.append(f"{digest(path)}  {path.name}")
+        for path in sorted(staging.rglob("*")):
+            if path.is_file():
+                checksums.append(f"{digest(path)}  {path.relative_to(staging).as_posix()}")
         (staging / "SHA256SUMS").write_text("\n".join(checksums) + "\n", encoding="utf-8")
 
         archive = output / f"mois-{version}-aarch64-apple-darwin.tar.gz"
@@ -82,8 +86,10 @@ def main() -> int:
 
             with gzip.GzipFile(fileobj=archive_stream, mode="wb", mtime=0) as gzip_stream:
                 with tarfile.open(fileobj=gzip_stream, mode="w") as tar:
-                    for path in sorted(staging.iterdir()):
-                        info = tar.gettarinfo(str(path), arcname=f"mois-{version}-aarch64-apple-darwin/{path.name}")
+                    for path in sorted(staging.rglob("*")):
+                        if not path.is_file():
+                            continue
+                        info = tar.gettarinfo(str(path), arcname=f"{staging.name}/{path.relative_to(staging).as_posix()}")
                         info.mtime = 0
                         info.uid = 0
                         info.gid = 0

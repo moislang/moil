@@ -135,6 +135,9 @@ class NativeRoles {
         // RuntimeClock and RuntimeZone
         addName(names, [82,117,110,116,105,109,101,67,108,111,99,107])
         addName(names, [82,117,110,116,105,109,101,90,111,110,101])
+        // HostCapture and RegistryCompatibility own native buffers directly.
+        addName(names, [72,111,115,116,67,97,112,116,117,114,101])
+        addName(names, [82,101,103,105,115,116,114,121,67,111,109,112,97,116,105,98,105,108,105,116,121])
         return names
     }
 

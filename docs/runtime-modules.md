@@ -75,6 +75,7 @@ Each method returns `Result<T, ProcessError>`. Errors expose `code()`,
 | `exitStatus(value)` | An integer in 0 through 255 for the caller to return from `main` | 8 out of range |
 | `setVariable(name, value)`, `removeVariable(name)` | `true`, including removal of an absent name | 1 invalid name, 6 invalid value, 9 shared environment |
 | `run(path, arguments)` | Integer exit status after waiting for a child | 10 invalid request, 11 launch or wait failure, 12 termination by signal |
+| `capture(path, arguments, input)` | UTF-8 stdout after a successful native child exit, including empty output | 5 unavailable, 6 invalid UTF-8 output, 10 invalid request, 11 unsuccessful child or transfer |
 
 Names must be nonempty UTF-8 without NUL or `=`. Changes apply to Moi
 lookups and the environment passed to future child processes. They do
@@ -114,6 +115,18 @@ The call is synchronous and exposes no child handle or timeout.
 Run `sh scripts/test-child-process.sh /path/to/moil` for inheritance,
 argument boundaries, repeated launch failures and relocating the bundle.
 
+`capture` accepts the same executable and argument format as `run`. It sends
+up to 2 MiB through stdin, reads stdout concurrently and inherits stderr.
+The native adapter rejects output of 2,097,408 bytes or more. Failed calls
+discard partial output. Callers choose any timeout supported by the child.
+The bootstrap VM reports unavailable. The
+[host capture fixture](../bootstrap/fixtures/projects/hostCapture/Main.moi)
+checks both paths, including a transfer larger than the pipe buffer.
+
+Package client policy lives in [mpkg](https://github.com/moislang/mpkg).
+New clients supply their own process arguments. Native runtime call 14
+retains its prior request bytes for compatibility with existing clients.
+
 Run `sh scripts/test-checked-process.sh /path/to/moil` for the VM and
 native executable. For cross-target tests pass `--executable /path/to/program`
 or `--vm /path/to/compiler /path/to/process.mlbc`. The script controls
@@ -123,7 +136,7 @@ checks exit codes, closed descriptors and malformed text.
 ## Checked file operations
 
 Use a `CheckedFiles` instance when callers need to distinguish an empty file
-from a failed read. Each operation returns a `Result`. This example treats
+from a failed read. Reads and writes return a `Result`. This example treats
 an absent optional file as empty and reports all other failures.
 
 ```mois
@@ -156,6 +169,15 @@ func main(): int {
 | `writeText(path, value)` | Number of UTF-8 bytes written |
 | `writeBytes(path, data)` | Number of bytes written, including zero bytes |
 | `metadata(path)` | A `FileMetadata` snapshot of the target |
+
+For single-command native tools, `supportsAtomicReplace()` reports support
+for two additional boolean operations. `lockForProcess(path)` creates or
+truncates a dedicated lock file, waits for the exclusive lock and holds its
+descriptor until process exit. Acquire it once per lock path and never use
+the data file itself as the lock. After successfully writing `path.next`,
+`replaceNext(path)` atomically renames that sibling over `path`. Writers
+must coordinate access to the staging file. The bootstrap VM returns
+`false` for all three methods.
 
 Import `moilang.library.runtime.files.FileMetadata` for the success type of
 `Result<FileMetadata, FileError>`. For example, `let info = files.metadata("notes.txt")!`

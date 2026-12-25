@@ -19,7 +19,8 @@ case "$os:$arch" in
 esac
 
 tmp_dir=$(mktemp -d)
-trap 'rm -rf "$tmp_dir"' EXIT HUP INT TERM
+stage=
+trap 'rm -rf "$tmp_dir"; if [ -n "$stage" ]; then rm -rf "$stage"; fi' EXIT HUP INT TERM
 pattern='^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
 if [ -z "$version" ]; then
     # The MSI can be published before the CLI archives. Keep each pair
@@ -92,7 +93,30 @@ fi
 
 mkdir -p "$tmp_dir/extracted" "$install_dir"
 tar -xzf "$tmp_dir/$archive" -C "$tmp_dir/extracted"
-install "$tmp_dir/extracted/moil" "$install_dir/moil"
+stage=$(mktemp -d "$install_dir/.moil-install.XXXXXXXX")
+install "$tmp_dir/extracted/moil" "$stage/moil"
+# Older releases shipped a standalone executable. For new releases publish
+# the complete version directory before switching the active launcher.
+if [ -d "$tmp_dir/extracted/moil-dist" ]; then
+    payload="$tmp_dir/extracted/moil-dist/$version"
+    target="$install_dir/moil-dist/$version"
+    if [ ! -x "$payload/moil-core" ] || [ ! -f "$payload/manifest.json" ] ||
+            [ ! -f "$payload/library/moislang.properties" ]; then
+        echo "Incomplete compiler distribution for $version" >&2
+        exit 1
+    fi
+    mkdir -p "$install_dir/moil-dist"
+    if [ -e "$target" ]; then
+        diff -r "$payload" "$target" >/dev/null || {
+            echo "Conflicting compiler distribution at $target" >&2
+            exit 1
+        }
+    else
+        cp -R "$payload" "$stage/payload"
+        mv "$stage/payload" "$target"
+    fi
+fi
+mv -f "$stage/moil" "$install_dir/moil"
 echo "Installed Moil $version at $install_dir/moil"
 case ":$PATH:" in
     *":$install_dir:"*) ;;

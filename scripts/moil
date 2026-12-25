@@ -6,10 +6,6 @@ bindir=${0%/*}
 home=$(CDPATH= cd -P "$bindir/../libexec/moil" && pwd)
 core="$home/moil-core"
 export MOIL_LIBRARY_ROOT="${MOIL_LIBRARY_ROOT:-$home/bootstrap/library}"
-export MOIL_MEMORY_ROOT="${MOIL_MEMORY_ROOT:-$home/bootstrap/library/memory}"
-export MOIL_FLOW_ROOT="${MOIL_FLOW_ROOT:-$home/bootstrap/library/flow}"
-export MOIL_REFLECTION_ROOT="${MOIL_REFLECTION_ROOT:-$home/bootstrap/library/reflection}"
-export MOIL_COLLECTIONS_ROOT="${MOIL_COLLECTIONS_ROOT:-$home/bootstrap/library/collections}"
 if [ ! -x "$core" ]; then
     echo "moil: missing compiler at $core" >&2
     exit 1

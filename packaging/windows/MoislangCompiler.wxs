@@ -2,7 +2,8 @@
 <!--
   Windows installer for the Moislang Compiler (command: moil) (WiX v5, docs/decisions/ADR-0010).
   Build: wix build MoislangCompiler.wxs -arch x64 -d Version=X.Y.Z[.N] -d SourceDir=<stage> -o moil.msi
-  The stage holds moil.exe, moil.ps1, LICENSE.txt and NOTICE.txt.
+  SourceDir is the absolute stage path containing moil.exe, moil.ps1,
+  moil-dist, LICENSE.txt and NOTICE.txt.
 
   UpgradeCode is fixed for the life of the product: every release uses the
   same value so MajorUpgrade replaces the previous version in place.
@@ -35,6 +36,7 @@
     </StandardDirectory>
 
     <ComponentGroup Id="MoilFiles">
+      <Files Include="$(var.SourceDir)\moil-dist\**" Directory="BINFOLDER" Subdirectory="moil-dist" />
       <Component Directory="BINFOLDER">
         <File Id="MoilExe" Source="$(var.SourceDir)\moil.exe" KeyPath="yes" />
       </Component>
