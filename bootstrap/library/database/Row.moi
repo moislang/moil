@@ -1,0 +1,62 @@
+package moilang.library.database
+import moilang.library.core.Failure
+import moilang.library.core.Option
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.database.DatabaseError
+import moilang.library.database.SqlValue
+import moilang.library.math.Float64
+
+/// Preserve column order and duplicate labels. Ambiguous names require an index.
+public class Row {
+    private var names: string[] = []
+    private var values: SqlValue[] = []
+
+    public method add(name: string, value: SqlValue): void {
+        names.push(name)
+        values.push(value)
+    }
+
+    public method count(): int { return values.len() }
+
+    public method at(index: int): Result<SqlValue, DatabaseError> {
+        if index < 0 || index >= count() {
+            return Failure<DatabaseError>(DatabaseError("column", 5, "unknown column"))
+        }
+        return Success<SqlValue>(values[index])
+    }
+
+    public method get(name: string): Result<SqlValue, DatabaseError> {
+        var index = -1
+        var i = 0
+        while i < count() {
+            if names[i] == name {
+                if index >= 0 { return Failure<DatabaseError>(DatabaseError("column", 6, "ambiguous column")) }
+                index = i
+            }
+            i = i + 1
+        }
+        return at(index)
+    }
+
+    public method optional(name: string): Result<Option<SqlValue>, DatabaseError> {
+        let value = this.get(name)!
+        if value.isNull() { return Success<Option<SqlValue>>(Option<SqlValue>()) }
+        return Success<Option<SqlValue>>(Option.of<SqlValue>(value))
+    }
+
+    public method getString(name: string): Result<string, DatabaseError> {
+        let value = this.get(name)!
+        return value.asText()
+    }
+
+    public method getFloat64(name: string): Result<Float64, DatabaseError> {
+        let value = this.get(name)!
+        return value.asFloat64()
+    }
+
+    public method getInt64(name: string): Result<int64, DatabaseError> {
+        let value = this.get(name)!
+        return value.asInt64()
+    }
+}

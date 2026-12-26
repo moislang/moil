@@ -1,0 +1,117 @@
+package demo.client
+import moilang.library.core.Failure
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.database.DatabaseError
+import moilang.library.database.DatabaseSession
+import moilang.library.database.DriverRegistry
+import moilang.library.database.Row
+import moilang.library.database.RowMapper
+import moilang.library.database.SqlValue
+
+import moilang.library.math.Float64
+import demo.drivers.Probe
+import demo.drivers.FullDriver
+import demo.drivers.LimitedDriver
+
+class User {
+    public var id: int64
+    public var name: string
+}
+
+class UserMapper : RowMapper<User> {
+    public method map(row: Row): Result<User, DatabaseError> {
+        let id = row.getInt64("id")!
+        let name = row.getString("name")!
+        return Success<User>(User(id, name))
+    }
+}
+
+func change(tx: DatabaseSession): Result<void, DatabaseError> {
+    let mapper: RowMapper<User> = UserMapper()
+    let users = tx.queryAs<User>("select id, name from users where name = ?", [SqlValue.text("o'neil")], mapper)!
+    let user = users[0]
+    if user.id != 42 || user.name != "o'neil" { return Failure<DatabaseError>(DatabaseError("map", 30, "wrong row")) }
+    let result = tx.execute("update users set active = ? where id = ?", [SqlValue.boolean(true), SqlValue.int64(user.id)])!
+    if result.affectedRows().valueOr(0) != 1 { return Failure<DatabaseError>(DatabaseError("count", 31, "wrong count")) }
+    tx.executeDdl("create table audit (id integer)")!
+    return Success<void>()
+}
+
+func borrow(session: DatabaseSession): Result<DatabaseSession, DatabaseError> {
+    return Success<DatabaseSession>(session)
+}
+
+func values(): Result<int, DatabaseError> {
+    let row = Row()
+    row.add("missing", SqlValue.nullValue())
+    let absent = row.optional("missing")!
+    if !absent.isNone() || row.getString("missing").isSuccess() { return Success<int>(21) }
+    if row.at(-1).isSuccess() || row.get("other").isSuccess() { return Success<int>(22) }
+    row.add("missing", SqlValue.text(""))
+    if row.get("missing").isSuccess() { return Success<int>(23) }
+    let binary = SqlValue.binary([0, 255])!
+    let bytes = binary.asBinary()!
+    if bytes[1] != 255 || SqlValue.binary([256]).isSuccess() { return Success<int>(24) }
+    let amount = Float64.fromInt64(3).divide(Float64.fromInt64(2))
+    row.add("amount", SqlValue.float64(amount))
+    let decoded = row.getFloat64("amount")!
+    if !decoded.equal(amount) { return Success<int>(25) }
+    let clock = SqlValue.time(86399999)!
+    if clock.asTime().valueOr(0) != 86399999 || SqlValue.time(86400000).isSuccess() { return Success<int>(26) }
+    let date = SqlValue.date(-1)!
+    let stamp = SqlValue.timestamp(-1)!
+    if date.asDate().valueOr(0) != -1 || stamp.asTimestamp().valueOr(0) != -1 || date.asTimestamp().isSuccess() { return Success<int>(27) }
+    return Success<int>(42)
+}
+
+func test(): Result<int, DatabaseError> {
+    let registry = DriverRegistry()
+    let trace = Probe()
+    registry.register("full", FullDriver(trace))!
+    let db = registry.open("full", "local")!
+    let changed = db.transaction<void>(change)
+    let closed = db.close()
+    if !changed.isSuccess() || !closed.isSuccess() { return Success<int>(15) }
+    if trace.events != "connectbeginpreparequeryreleaseprepareexecutereleaseddlcommitclose" { return Success<int>(1) }
+    if trace.bound != "o'neil" || db.ping().isSuccess() { return Success<int>(2) }
+    db.close()!
+    if registry.register("full", FullDriver(trace)).isSuccess() { return Success<int>(3) }
+    if registry.open("unknown", "private").isSuccess() { return Success<int>(4) }
+
+    let other = Probe()
+    registry.register("limited", LimitedDriver(other))!
+    let limited = registry.open("limited", "local")!
+    if limited.transaction<void>(change).isSuccess() { return Success<int>(5) }
+    if other.events != "connectbeginpreparequeryreleaseprepareexecutereleaserollback" { return Success<int>(6) }
+    limited.executeDdl("create table audit (id integer)")!
+    let expired = limited.transaction<DatabaseSession>(borrow)!
+    var empty: SqlValue[] = []
+    if expired.query("select 1", empty).isSuccess() { return Success<int>(7) }
+    let rows = limited.query("select 1", empty)!
+    if rows.len() != 0 { return Success<int>(8) }
+    limited.close()!
+
+    trace.failAt = "connect"
+    if registry.open("full", "private").isSuccess() { return Success<int>(9) }
+    trace.failAt = "query"
+    trace.failCleanup = true
+    let failed = registry.open("full", "local")!
+    let result = failed.transaction<void>(change)
+    let error = result.errorOr(DatabaseError("none", 99, "unexpected success"))
+    if error.code() != 20 || error.cleanupCount() != 2 { return Success<int>(10) }
+    if error.cleanupCode(0) != 22 || error.cleanupCode(1) != 13 { return Success<int>(11) }
+    if failed.ping().isSuccess() { return Success<int>(12) }
+    failed.close()!
+
+    trace.failAt = "commit"
+    trace.failCleanup = false
+    trace.events = ""
+    let uncertain = registry.open("full", "local")!
+    if uncertain.transaction<void>(change).isSuccess() || uncertain.ping().isSuccess() { return Success<int>(13) }
+    uncertain.close()!
+    if trace.events != "connectbeginpreparequeryreleaseprepareexecutereleaseddlcommitrollbackclose" { return Success<int>(14) }
+    return values()
+}
+
+func main(): int { return test().valueOr(99) }

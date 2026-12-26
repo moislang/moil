@@ -2,6 +2,31 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-26 — Numeric library and database providers (#68, #69, #181)
+
+The Windows VM ran `numbers64`, `databaseDrivers` and `databaseContracts`
+with exit status 42. A separate local comparison checked 160 binary64
+arithmetic results against JavaScript Number and DataView. The packaged
+mock driver ran offline after a local mpkg install.
+
+```moi
+import moilang.library.math.Int64
+import moilang.library.math.Float64
+
+func main(): int {
+    let sum = Int64.add(40, 2)
+    let ratio = Float64.fromInt64(3).divide(Float64.fromInt64(2))
+    if ratio.toInt64().valueOr(0) != 1 { return 1 }
+    return sum.valueOr(0)
+}
+```
+
+`Int64` checks arithmetic on primitive `int64`. Overflow and integer division
+by zero return None. `Float64` is a software binary64 class with explicit
+operations and raw bit conversion. Conversion to int64 truncates toward zero
+and rejects nonfinite and out-of-range values. Native lowercase `float64`
+syntax and floating literals are outside this library change.
+
 ## 2026-12-24 — Test drivers and writer compatibility ([#178](https://github.com/moislang/moil/issues/178))
 
 The continuation of #177 used the same base revision `b55c1d0`.

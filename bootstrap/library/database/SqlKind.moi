@@ -1,0 +1,4 @@
+package moilang.library.database
+import moilang.library.math.Decimal
+
+enum SqlKind { Null, Binary, Boolean, Int64, RealBits, Text, Decimal, Date, Time, Timestamp }

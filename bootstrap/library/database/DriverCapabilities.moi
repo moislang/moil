@@ -1,0 +1,28 @@
+package moilang.library.database
+
+
+/// Prepared statements may be emulated by a driver with safe native binding.
+public class DriverCapabilities {
+    private var tx: bool
+    private var ddl: bool
+    private var txDdl: bool
+    private var prepared: bool
+    private var batches: bool
+    private var points: bool
+
+    public constructor(transactions: bool, schema: bool, transactionalDdl: bool, preparedStatements: bool, batch: bool, savepoints: bool) {
+        tx = transactions
+        ddl = schema
+        txDdl = transactions && schema && transactionalDdl
+        prepared = preparedStatements
+        batches = batch
+        points = transactions && savepoints
+    }
+
+    public method transactions(): bool { return tx }
+    public method ddl(): bool { return ddl }
+    public method transactionalDdl(): bool { return txDdl }
+    public method preparedStatements(): bool { return prepared }
+    public method batchesSupported(): bool { return batches }
+    public method savepoints(): bool { return points }
+}

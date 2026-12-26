@@ -1,0 +1,85 @@
+package moilang.library.database
+import moilang.library.core.Failure
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.database.CommandResult
+import moilang.library.database.DatabaseError
+import moilang.library.database.DriverCapabilities
+import moilang.library.database.DriverConnection
+import moilang.library.database.Row
+import moilang.library.database.RowMapper
+import moilang.library.database.SqlValue
+
+/// A borrowed view. The callback's view expires before commit or rollback.
+public class DatabaseSession {
+    private var connection: DriverConnection
+    private var features: DriverCapabilities
+    private var transactional: bool
+    private var active: bool = true
+
+    public constructor(handle: DriverConnection, capabilities: DriverCapabilities, inTransaction: bool) {
+        connection = handle
+        features = capabilities
+        transactional = inTransaction
+    }
+
+    public static method invoke<T>(handle: DriverConnection, capabilities: DriverCapabilities, work: func(DatabaseSession) -> Result<T, DatabaseError>): Result<T, DatabaseError> {
+        let session = DatabaseSession(handle, capabilities, true)
+        let result = work(session)
+        session.active = false
+        return result
+    }
+
+    private method checkActive(): Result<void, DatabaseError> {
+        if !active { return Failure<DatabaseError>(DatabaseError("session", 7, "expired database session")) }
+        return Success<void>()
+    }
+
+    private method finish<T>(result: Result<T, DatabaseError>, status: Result<void, DatabaseError>): Result<T, DatabaseError> {
+        return match status {
+            Success(done) -> result,
+            Failure(error) -> match result {
+                Success(data) -> Failure<DatabaseError>(error),
+                Failure(first) -> Failure<DatabaseError>(first.withCleanup(error.code()))
+            }
+        }
+    }
+
+    public method query(sql: string, parameters: SqlValue[]): Result<Row[], DatabaseError> {
+        this.checkActive()!
+        let handle = connection
+        let statement = handle.prepare(sql)!
+        let rows = statement.query(parameters)
+        return this.finish<Row[]>(rows, statement.close())
+    }
+
+    public method queryAs<T>(sql: string, parameters: SqlValue[], mapper: RowMapper<T>): Result<T[], DatabaseError> {
+        let rows = this.query(sql, parameters)!
+        var mapped: T[] = []
+        var i = 0
+        while i < rows.len() {
+            let value = mapper.map(rows[i])!
+            mapped.push(value)
+            i = i + 1
+        }
+        return Success<T[]>(mapped)
+    }
+
+    public method execute(sql: string, parameters: SqlValue[]): Result<CommandResult, DatabaseError> {
+        this.checkActive()!
+        let handle = connection
+        let statement = handle.prepare(sql)!
+        let result = statement.execute(parameters)
+        return this.finish<CommandResult>(result, statement.close())
+    }
+
+    public method executeDdl(sql: string): Result<CommandResult, DatabaseError> {
+        this.checkActive()!
+        let caps = features
+        if !caps.ddl() || (transactional && !caps.transactionalDdl()) {
+            return Failure<DatabaseError>(DatabaseError("ddl", 8, "unsupported schema operation"))
+        }
+        let handle = connection
+        return handle.executeDdl(sql)
+    }
+}

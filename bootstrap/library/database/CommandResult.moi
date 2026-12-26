@@ -1,0 +1,17 @@
+package moilang.library.database
+import moilang.library.core.Option
+import moilang.library.database.SqlValue
+
+/// Absent counts and generated keys are distinct from zero.
+public class CommandResult {
+    private var count: Option<int64>
+    private var key: Option<SqlValue>
+
+    public constructor(affected: Option<int64>, generated: Option<SqlValue>) {
+        count = affected
+        key = generated
+    }
+
+    public method affectedRows(): Option<int64> { return count }
+    public method generatedId(): Option<SqlValue> { return key }
+}

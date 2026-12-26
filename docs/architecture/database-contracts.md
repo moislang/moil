@@ -6,7 +6,57 @@ driver distributed separately through [mpkg](https://github.com/moislang/mpkg).
 The standard library owns the execution policy. The driver owns the SQL
 dialect, parameter binding, row decoding and physical resource handles.
 
-## Calling the executor
+## Selecting a driver
+
+Install a provider with mpkg and import its public driver class. Each
+`DriverRegistry` owns its case-sensitive names. Empty or duplicate names and
+unknown providers return errors. Registration does not connect to a server.
+The [consumer](../../bootstrap/fixtures/projects/databaseDrivers/Main.moi)
+uses two [test drivers](../../bootstrap/fixtures/projects/driverMocks).
+
+```moi
+let registry = DriverRegistry()
+let trace = Probe()
+registry.register("full", FullDriver(trace))!
+let db = registry.open("full", "local")!
+let result = db.transaction<void>(change)
+let closed = db.close()
+```
+
+Check both results. Close the database even after a failed operation. Closing
+is idempotent. A database owns one connection and is for sequential use.
+The application must serialize access and keep credentials out of diagnostics.
+
+Implement `DatabaseDriver`, `DriverConnection`, `DriverStatement` and
+`Transaction` in the provider. Every successful prepare transfers one
+statement to the library. Providers must safely bind parameters even when
+preparation is emulated. Reject unsupported operations. The capability flags
+for native preparation, batches and savepoints are descriptive. There is no
+portable batch or savepoint method on Database yet.
+
+## Mixing operations
+
+Use `query` for detached rows, `queryAs<T>` with a `RowMapper<T>` for
+domain values, and `execute` for optional affected counts and generated
+keys. Pass values separately from SQL. Placeholder syntax belongs to the
+provider. Use trusted schema text with `executeDdl`. It checks DDL and
+transactional DDL capabilities. The library does not parse arbitrary SQL.
+
+A successful callback commits. Propagate failures with `!` inside the
+callback to request rollback. Use only the borrowed session inside it.
+It expires before finalization. Each statement closes before the next
+operation. A failed commit triggers a best-effort rollback. Failed commit
+or rollback leaves only close available. Inspect the primary DatabaseError
+and ordered cleanup codes before considering recovery. Never assume a
+failed commit means the server discarded the change.
+
+`Row.optional` distinguishes SQL NULL from missing or ambiguous names.
+Use `at` to disambiguate columns. Binary values copy octets on both sides.
+Date counts days from 1970-01-01, time counts milliseconds since midnight
+in [0, 86400000), and timestamp counts Unix milliseconds. The provider
+handles zone conversion and precision loss explicitly.
+
+## Calling the original executor
 
 The [executable consumer](../../bootstrap/fixtures/projects/databaseContracts/Main.moi)
 defines a `ByName` parameter object, a `User` row and a deterministic provider.
@@ -79,6 +129,8 @@ Run `moil run bootstrap/fixtures/projects/databaseContracts/Main.moi` with
 the self-hosted compiler. Exit status 42 covers binding, detached rows, empty
 results, each lifecycle failure and three simultaneous cleanup failures.
 The fixture uses no credentials, network, filesystem or database service.
-It exercises the portable contracts on the bootstrap VM. Native execution,
-external drivers, pooling, streaming cursors and multiple SQL templates
-require separate qualification.
+Run `scripts/test-host-apis.sh` with the compiler path and optional
+`--linux` for native x86-64. With mpkg on PATH, run
+`bash scripts/test-database-drivers.sh /absolute/path/to/moil` to install
+the fixture provider from a temporary registry and run offline. These tests
+do not qualify a vendor protocol, pooling or streaming cursors.

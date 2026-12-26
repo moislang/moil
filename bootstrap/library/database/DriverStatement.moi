@@ -1,0 +1,12 @@
+package moilang.library.database
+import moilang.library.core.Result
+import moilang.library.database.CommandResult
+import moilang.library.database.DatabaseError
+import moilang.library.database.Row
+import moilang.library.database.SqlValue
+
+interface DriverStatement {
+    method query(parameters: SqlValue[]): Result<Row[], DatabaseError>;
+    method execute(parameters: SqlValue[]): Result<CommandResult, DatabaseError>;
+    method close(): Result<void, DatabaseError>;
+}

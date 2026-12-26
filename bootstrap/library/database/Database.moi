@@ -1,0 +1,112 @@
+package moilang.library.database
+import moilang.library.core.Failure
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.database.CommandResult
+import moilang.library.database.DatabaseError
+import moilang.library.database.DatabaseSession
+import moilang.library.database.DriverCapabilities
+import moilang.library.database.DriverConnection
+import moilang.library.database.Row
+import moilang.library.database.RowMapper
+import moilang.library.database.SqlValue
+import moilang.library.database.Transaction
+
+/// Owns one connection. Use the supplied session during a transaction.
+public class Database {
+    private var connection: DriverConnection
+    private var features: DriverCapabilities
+    private var busy: bool = false
+    private var closed: bool = false
+    private var uncertain: bool = false
+
+    public constructor(handle: DriverConnection, capabilities: DriverCapabilities) {
+        connection = handle
+        features = capabilities
+    }
+
+    public method capabilities(): DriverCapabilities { return features }
+
+    private method available(): Result<void, DatabaseError> {
+        if closed || busy || uncertain {
+            return Failure<DatabaseError>(DatabaseError("connection", 9, "connection closed, busy or indeterminate"))
+        }
+        return Success<void>()
+    }
+
+    public method ping(): Result<void, DatabaseError> {
+        this.available()!
+        let handle = connection
+        return handle.ping()
+    }
+
+    public method close(): Result<void, DatabaseError> {
+        if closed { return Success<void>() }
+        if busy { return Failure<DatabaseError>(DatabaseError("close", 9, "transaction active")) }
+        closed = true
+        let handle = connection
+        return handle.close()
+    }
+
+    public method query(sql: string, parameters: SqlValue[]): Result<Row[], DatabaseError> {
+        this.available()!
+        let session = DatabaseSession(connection, features, false)
+        return session.query(sql, parameters)
+    }
+
+    public method queryAs<T>(sql: string, parameters: SqlValue[], mapper: RowMapper<T>): Result<T[], DatabaseError> {
+        this.available()!
+        let session = DatabaseSession(connection, features, false)
+        return session.queryAs<T>(sql, parameters, mapper)
+    }
+
+    public method execute(sql: string, parameters: SqlValue[]): Result<CommandResult, DatabaseError> {
+        this.available()!
+        let session = DatabaseSession(connection, features, false)
+        return session.execute(sql, parameters)
+    }
+
+    public method executeDdl(sql: string): Result<CommandResult, DatabaseError> {
+        this.available()!
+        let session = DatabaseSession(connection, features, false)
+        return session.executeDdl(sql)
+    }
+
+    private method abort(tx: Transaction, first: DatabaseError): DatabaseError {
+        let status = tx.rollback()
+        if !status.isSuccess() { uncertain = true }
+        return match status {
+            Success(done) -> first,
+            Failure(error) -> first.withCleanup(error.code())
+        }
+    }
+
+    private method run<T>(work: func(DatabaseSession) -> Result<T, DatabaseError>): Result<T, DatabaseError> {
+        let handle = connection
+        let tx = handle.transaction()
+        tx.begin()!
+        let result = DatabaseSession.invoke<T>(connection, features, work)
+        if !result.isSuccess() {
+            return match result {
+                Failure(error) -> Failure<DatabaseError>(this.abort(tx, error)),
+                Success(data) -> result
+            }
+        }
+        let committed = tx.commit()
+        if !committed.isSuccess() { uncertain = true }
+        return match committed {
+            Failure(error) -> Failure<DatabaseError>(this.abort(tx, error)),
+            Success(done) -> result
+        }
+    }
+
+    public method transaction<T>(work: func(DatabaseSession) -> Result<T, DatabaseError>): Result<T, DatabaseError> {
+        this.available()!
+        let caps = features
+        if !caps.transactions() { return Failure<DatabaseError>(DatabaseError("begin", 8, "transactions unsupported")) }
+        busy = true
+        let result = this.run<T>(work)
+        busy = false
+        return result
+    }
+}

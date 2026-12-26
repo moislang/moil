@@ -1,0 +1,25 @@
+package demo.drivers
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.database.DatabaseDriver
+import moilang.library.database.DatabaseError
+import moilang.library.database.DriverCapabilities
+import moilang.library.database.DriverConnection
+
+import demo.drivers.Probe
+import demo.drivers.MockConnection
+
+public class FullDriver : DatabaseDriver {
+    private var log: Probe
+    public constructor(trace: Probe) { log = trace }
+    public method name(): string { return "full" }
+    public method capabilities(): DriverCapabilities {
+        return DriverCapabilities(true, true, true, true, false, false)
+    }
+    public method connect(connectionString: string): Result<DriverConnection, DatabaseError> {
+        let trace = log
+        trace.step("connect", 10)!
+        let handle: DriverConnection = MockConnection(trace)
+        return Success<DriverConnection>(handle)
+    }
+}

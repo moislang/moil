@@ -1,0 +1,11 @@
+package moilang.library.database
+import moilang.library.core.Result
+import moilang.library.database.DatabaseError
+import moilang.library.database.DriverCapabilities
+import moilang.library.database.DriverConnection
+
+interface DatabaseDriver {
+    method name(): string;
+    method capabilities(): DriverCapabilities;
+    method connect(connectionString: string): Result<DriverConnection, DatabaseError>;
+}

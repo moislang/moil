@@ -1,0 +1,39 @@
+package moilang.library.database
+import moilang.library.core.Failure
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.database.Database
+import moilang.library.database.DatabaseDriver
+import moilang.library.database.DatabaseError
+
+/// Local to the application. Names are case sensitive and may be aliases.
+public class DriverRegistry {
+    private var names: string[] = []
+    private var drivers: DatabaseDriver[] = []
+
+    private method find(name: string): int {
+        var i = 0
+        while i < names.len() {
+            if names[i] == name { return i }
+            i = i + 1
+        }
+        return -1
+    }
+
+    public method register(name: string, driver: DatabaseDriver): Result<void, DatabaseError> {
+        if name == "" || find(name) >= 0 {
+            return Failure<DatabaseError>(DatabaseError("register", 1, "empty or duplicate driver name"))
+        }
+        names.push(name)
+        drivers.push(driver)
+        return Success<void>()
+    }
+
+    public method open(name: string, connectionString: string): Result<Database, DatabaseError> {
+        let index = find(name)
+        if index < 0 { return Failure<DatabaseError>(DatabaseError("open", 2, "unknown database driver")) }
+        let driver = drivers[index]
+        let connection = driver.connect(connectionString)!
+        return Success<Database>(Database(connection, driver.capabilities()))
+    }
+}

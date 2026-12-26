@@ -35,15 +35,17 @@ if "$compiler" "$root/visibility/InvalidHost.moi" "$tmp/host.mlbc" > "$tmp/error
 grep -F 'error[MOISL3001]' "$tmp/error"
 test ! -e "$tmp/host.mlbc"
 expect42 "$compiler" run "$root/databaseContracts/Main.moi"
+expect42 "$compiler" run "$root/databaseDrivers/Main.moi"
+expect42 "$compiler" run "$root/numbers64/Main.moi"
 if [[ ${2:-} != --linux ]]; then exit 0; fi
-for fixture in loopbackPeers checkedIo databaseContracts httpsLoopback; do
+for fixture in loopbackPeers checkedIo databaseContracts databaseDrivers numbers64 httpsLoopback; do
     "$compiler" build "$root/$fixture/Main.moi" --emit-asm x86_64-unknown-linux-gnu -o "$tmp/$fixture.s"
     as "$tmp/$fixture.s" -o "$tmp/$fixture.o"
     ld -static -e _start "$tmp/$fixture.o" -o "$tmp/$fixture"
 done
 (
     cd "$tmp"
-    for test in loopbackPeers checkedIo databaseContracts; do expect42 timeout 20 "./$test"; done
+    for test in loopbackPeers checkedIo databaseContracts databaseDrivers numbers64; do expect42 timeout 20 "./$test"; done
     # Run in a disposable test environment with an isolated trust store.
     # The HTTPS test server is only reachable over the loopback interface.
     openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 1 \

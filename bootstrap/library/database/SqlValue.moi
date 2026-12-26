@@ -1,0 +1,161 @@
+package moilang.library.database
+import moilang.library.core.Failure
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.database.DatabaseError
+import moilang.library.database.SqlKind
+import moilang.library.math.Decimal
+import moilang.library.math.Float64
+
+/// A tagged SQL parameter or detached field. REAL uses IEEE 754 binary64 bits.
+public class SqlValue {
+    private var tag: SqlKind
+    private var octets: int[] = []
+    private var rawBoolean: bool
+    private var rawInt64: int64
+    private var rawRealBits: int64
+    private var rawText: string
+    private var rawDecimal: Decimal
+
+    public constructor() { tag = SqlKind.Null }
+    public method kind(): SqlKind { return tag }
+    public method isNull(): bool { return tag == SqlKind.Null }
+    public static method nullValue(): SqlValue { return SqlValue() }
+
+    private method mismatch(): DatabaseError {
+        return DatabaseError("decode", 3, "incompatible SQL value")
+    }
+
+    public static method boolean(data: bool): SqlValue {
+        let value = SqlValue()
+        value.tag = SqlKind.Boolean
+        value.rawBoolean = data
+        return value
+    }
+
+    public method asBoolean(): Result<bool, DatabaseError> {
+        if tag != SqlKind.Boolean { return Failure<DatabaseError>(mismatch()) }
+        return Success<bool>(rawBoolean)
+    }
+
+    public static method int64(data: int64): SqlValue {
+        let value = SqlValue()
+        value.tag = SqlKind.Int64
+        value.rawInt64 = data
+        return value
+    }
+
+    public method asInt64(): Result<int64, DatabaseError> {
+        if tag != SqlKind.Int64 { return Failure<DatabaseError>(mismatch()) }
+        return Success<int64>(rawInt64)
+    }
+
+    public static method float64(data: Float64): SqlValue {
+        return SqlValue.realBits(data.bits())
+    }
+
+    public method asFloat64(): Result<Float64, DatabaseError> {
+        let bits = this.asRealBits()!
+        return Success<Float64>(Float64.fromBits(bits))
+    }
+
+    public static method realBits(data: int64): SqlValue {
+        let value = SqlValue()
+        value.tag = SqlKind.RealBits
+        value.rawRealBits = data
+        return value
+    }
+
+    public method asRealBits(): Result<int64, DatabaseError> {
+        if tag != SqlKind.RealBits { return Failure<DatabaseError>(mismatch()) }
+        return Success<int64>(rawRealBits)
+    }
+
+    public static method text(data: string): SqlValue {
+        let value = SqlValue()
+        value.tag = SqlKind.Text
+        value.rawText = data
+        return value
+    }
+
+    public method asText(): Result<string, DatabaseError> {
+        if tag != SqlKind.Text { return Failure<DatabaseError>(mismatch()) }
+        return Success<string>(rawText)
+    }
+
+    public static method decimal(data: Decimal): SqlValue {
+        let value = SqlValue()
+        value.tag = SqlKind.Decimal
+        value.rawDecimal = data
+        return value
+    }
+
+    public method asDecimal(): Result<Decimal, DatabaseError> {
+        if tag != SqlKind.Decimal { return Failure<DatabaseError>(mismatch()) }
+        return Success<Decimal>(rawDecimal)
+    }
+
+    public static method date(epochDay: int64): Result<SqlValue, DatabaseError> {
+        let value = SqlValue()
+        value.tag = SqlKind.Date
+        value.rawInt64 = epochDay
+        return Success<SqlValue>(value)
+    }
+
+    public method asDate(): Result<int64, DatabaseError> {
+        if tag != SqlKind.Date { return Failure<DatabaseError>(mismatch()) }
+        return Success<int64>(rawInt64)
+    }
+
+    public static method time(millisOfDay: int64): Result<SqlValue, DatabaseError> {
+        if millisOfDay < 0 || millisOfDay >= 86400000 {
+            return Failure<DatabaseError>(DatabaseError("time", 4, "invalid milliseconds of day"))
+        }
+        let value = SqlValue()
+        value.tag = SqlKind.Time
+        value.rawInt64 = millisOfDay
+        return Success<SqlValue>(value)
+    }
+
+    public method asTime(): Result<int64, DatabaseError> {
+        if tag != SqlKind.Time { return Failure<DatabaseError>(mismatch()) }
+        return Success<int64>(rawInt64)
+    }
+
+    public static method timestamp(epochMillis: int64): Result<SqlValue, DatabaseError> {
+        let value = SqlValue()
+        value.tag = SqlKind.Timestamp
+        value.rawInt64 = epochMillis
+        return Success<SqlValue>(value)
+    }
+
+    public method asTimestamp(): Result<int64, DatabaseError> {
+        if tag != SqlKind.Timestamp { return Failure<DatabaseError>(mismatch()) }
+        return Success<int64>(rawInt64)
+    }
+
+    public static method binary(data: int[]): Result<SqlValue, DatabaseError> {
+        let value = SqlValue()
+        value.tag = SqlKind.Binary
+        var i = 0
+        while i < data.len() {
+            if data[i] < 0 || data[i] > 255 {
+                return Failure<DatabaseError>(DatabaseError("binary", 4, "invalid octet"))
+            }
+            value.octets.push(data[i])
+            i = i + 1
+        }
+        return Success<SqlValue>(value)
+    }
+
+    public method asBinary(): Result<int[], DatabaseError> {
+        if tag != SqlKind.Binary { return Failure<DatabaseError>(mismatch()) }
+        var data: int[] = []
+        var i = 0
+        while i < octets.len() {
+            data.push(octets[i])
+            i = i + 1
+        }
+        return Success<int[]>(data)
+    }
+}

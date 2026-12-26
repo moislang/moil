@@ -1,0 +1,8 @@
+package moilang.library.database
+import moilang.library.core.Result
+import moilang.library.database.DatabaseError
+import moilang.library.database.Row
+
+interface RowMapper<T> {
+    method map(row: Row): Result<T, DatabaseError>;
+}

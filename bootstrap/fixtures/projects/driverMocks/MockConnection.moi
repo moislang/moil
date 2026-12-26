@@ -1,0 +1,76 @@
+package demo.drivers
+import moilang.library.core.Failure
+import moilang.library.core.Option
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.database.CommandResult
+import moilang.library.database.DatabaseError
+import moilang.library.database.DriverConnection
+import moilang.library.database.DriverStatement
+import moilang.library.database.Row
+import moilang.library.database.SqlValue
+import moilang.library.database.Transaction
+
+import demo.drivers.Probe
+
+private class MockTransaction : Transaction {
+    private var log: Probe
+    public constructor(trace: Probe) { log = trace }
+    public method begin(): Result<void, DatabaseError> { return this.log.step("begin", 11) }
+    public method commit(): Result<void, DatabaseError> { return this.log.step("commit", 12) }
+    public method rollback(): Result<void, DatabaseError> { return this.log.step("rollback", 13) }
+}
+
+private class MockStatement : DriverStatement {
+    private var log: Probe
+    public constructor(trace: Probe) { log = trace }
+
+    public method query(parameters: SqlValue[]): Result<Row[], DatabaseError> {
+        let trace = log
+        trace.step("query", 20)!
+        var rows: Row[] = []
+        if parameters.len() > 0 {
+            let decoded = parameters[0].asText()
+            if !decoded.isSuccess() { return Failure<DatabaseError>(DatabaseError("bind", 23, "expected text")) }
+            let name = decoded.valueOr("")
+            trace.bound = name
+            let row = Row()
+            row.add("name", SqlValue.text(name))
+            row.add("id", SqlValue.int64(42))
+            rows.push(row)
+        }
+        return Success<Row[]>(rows)
+    }
+
+    public method execute(parameters: SqlValue[]): Result<CommandResult, DatabaseError> {
+        let trace = log
+        trace.step("execute", 21)!
+        return Success<CommandResult>(CommandResult(Option.of<int64>(1), Option.of<SqlValue>(SqlValue.int64(42))))
+    }
+
+    public method close(): Result<void, DatabaseError> { return this.log.step("release", 22) }
+}
+
+public class MockConnection : DriverConnection {
+    private var log: Probe
+    public constructor(trace: Probe) { log = trace }
+    public method transaction(): Transaction { return MockTransaction(log) }
+
+    public method prepare(sql: string): Result<DriverStatement, DatabaseError> {
+        let trace = log
+        trace.sql = sql
+        trace.step("prepare", 14)!
+        let statement: DriverStatement = MockStatement(trace)
+        return Success<DriverStatement>(statement)
+    }
+
+    public method executeDdl(sql: string): Result<CommandResult, DatabaseError> {
+        let trace = log
+        trace.sql = sql
+        trace.step("ddl", 15)!
+        return Success<CommandResult>(CommandResult(Option<int64>(), Option<SqlValue>()))
+    }
+
+    public method ping(): Result<void, DatabaseError> { return this.log.step("ping", 16) }
+    public method close(): Result<void, DatabaseError> { return this.log.step("close", 17) }
+}

@@ -1,0 +1,43 @@
+package moilang.library.math
+import moilang.library.core.Option
+
+/// Checked operations on the built-in signed int64. None means overflow or division by zero.
+public class Int64 {
+    public static method maximum(): int64 {
+        let high: int64 = 2147483647
+        let one: int64 = 1
+        return (high * 2 + one) * (high + one) + high
+    }
+
+    public static method minimum(): int64 {
+        let max = Int64.maximum()
+        return -max - 1
+    }
+
+    public static method add(a: int64, b: int64): Option<int64> {
+        if b > 0 && a > Int64.maximum() - b { return Option<int64>() }
+        if b < 0 && a < Int64.minimum() - b { return Option<int64>() }
+        return Option.of<int64>(a + b)
+    }
+
+    public static method subtract(a: int64, b: int64): Option<int64> {
+        if b > 0 && a < Int64.minimum() + b { return Option<int64>() }
+        if b < 0 && a > Int64.maximum() + b { return Option<int64>() }
+        return Option.of<int64>(a - b)
+    }
+
+    public static method multiply(a: int64, b: int64): Option<int64> {
+        if a > 0 {
+            if b > Int64.maximum() / a || b < Int64.minimum() / a { return Option<int64>() }
+        } else if a < 0 {
+            if b < Int64.maximum() / a { return Option<int64>() }
+            if a != -1 && b > Int64.minimum() / a { return Option<int64>() }
+        }
+        return Option.of<int64>(a * b)
+    }
+
+    public static method divide(a: int64, b: int64): Option<int64> {
+        if b == 0 || (a == Int64.minimum() && b == -1) { return Option<int64>() }
+        return Option.of<int64>(a / b)
+    }
+}

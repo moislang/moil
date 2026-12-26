@@ -1,0 +1,31 @@
+package numeric
+import moilang.library.math.Int64
+import moilang.library.math.Float64
+
+func main(): int {
+    let max = Int64.maximum()
+    let min = Int64.minimum()
+    if !Int64.add(max, 1).isNone() || !Int64.subtract(min, 1).isNone() { return 1 }
+    if !Int64.divide(min, -1).isNone() || !Int64.multiply(min, -1).isNone() { return 2 }
+    if Int64.multiply(-7, 6).valueOr(0) != -42 || Int64.divide(-42, 6).valueOr(0) != -7 { return 3 }
+    let one = Float64.fromInt64(1)
+    let two = Float64.fromInt64(2)
+    let three = Float64.fromInt64(3)
+    let zero = Float64.fromBits(0)
+    let half = one.divide(two)
+    if !half.add(half).equal(one) || !three.subtract(two).equal(one) { return 4 }
+    if !one.divide(three).multiply(three).equal(one) { return 5 }
+    if !zero.divide(zero).isNaN() || !one.divide(zero).isInfinite() { return 6 }
+    if !zero.negate().signBit() || !zero.equal(zero.negate()) { return 7 }
+    if !half.less(one) || !two.negate().less(one.negate()) { return 8 }
+    if Float64.fromInt64(min).toInt64().valueOr(0) != min { return 9 }
+    if !Float64.fromInt64(max).toInt64().isNone() { return 10 }
+    if Float64.fromBits(1).divide(two).bits() != 0 || Float64.fromBits(3).divide(two).bits() != 2 { return 11 }
+    if Float64.fromInt64(-7).divide(two).toInt64().valueOr(0) != -3 { return 12 }
+    let high: int64 = 67108864
+    let unit = high * high
+    if one.bits() != 1023 * unit || one.divide(three).bits() != 1021 * unit + unit / 3 { return 13 }
+    if Float64.fromInt64(2 * unit + 1).toInt64().valueOr(0) != 2 * unit { return 14 }
+    if !Int64.divide(1, 0).isNone() || Int64.multiply(min, 1).valueOr(0) != min { return 15 }
+    return 42
+}

@@ -1,0 +1,21 @@
+package demo.drivers
+import moilang.library.core.Failure
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.database.DatabaseError
+
+public class Probe {
+    public var events: string = ""
+    public var failAt: string = ""
+    public var failCleanup: bool = false
+    public var sql: string = ""
+    public var bound: string = ""
+
+    public method step(stage: string, number: int): Result<void, DatabaseError> {
+        events = events + stage
+        if failAt == stage || (failCleanup && (stage == "release" || stage == "rollback")) {
+            return Failure<DatabaseError>(DatabaseError(stage, number, "simulated failure"))
+        }
+        return Success<void>()
+    }
+}

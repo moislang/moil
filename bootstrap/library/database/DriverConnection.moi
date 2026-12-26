@@ -1,0 +1,14 @@
+package moilang.library.database
+import moilang.library.core.Result
+import moilang.library.database.CommandResult
+import moilang.library.database.DatabaseError
+import moilang.library.database.DriverStatement
+import moilang.library.database.Transaction
+
+interface DriverConnection {
+    method prepare(sql: string): Result<DriverStatement, DatabaseError>;
+    method executeDdl(sql: string): Result<CommandResult, DatabaseError>;
+    method transaction(): Transaction;
+    method ping(): Result<void, DatabaseError>;
+    method close(): Result<void, DatabaseError>;
+}
