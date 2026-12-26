@@ -23,6 +23,10 @@ class NumericWide {
         return WideMagnitude.cut(a, NumericWide.width(format))
     }
 
+    public static method fromBinary64(value: int64, format: int): int[] {
+        return WideFloat.fromBinary64(NumericText.limbs(value), NumericWide.precision(format))
+    }
+
     public static method promote(a: int[], source: int, target: int): int[] {
         let p = NumericWide.precision(source)
         if p > 0 { return WideFloat.promote(a, p, NumericWide.precision(target)) }

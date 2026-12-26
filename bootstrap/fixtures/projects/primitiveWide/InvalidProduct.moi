@@ -1,0 +1,7 @@
+package wide
+
+func main(): int {
+    let signed: int64 = -12
+    let invalid: uint128 = signed * signed
+    return 42
+}

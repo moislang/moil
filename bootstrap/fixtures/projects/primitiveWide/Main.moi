@@ -4,6 +4,8 @@ import moilang.library.math.integer.WideProducts
 func twice(x: int128): int128 { return x + x }
 func identity<T>(value: T): T { return value }
 
+func matchesProduct(value: int128): bool { return value == 18446744073709551614 }
+
 func main(): int {
     let small: int8 = -128
     let byte: uint8 = 255
@@ -34,5 +36,29 @@ func main(): int {
     if WideProducts.signed128(x, x) != 2025 || WideProducts.signed64(-7, 6) != -42 { return 14 }
     if WideProducts.real128(q, q) != f { return 15 }
     if "${x} ${part}" != "-45 1.5" { return 16 }
+    let a: int64 = 9223372036854775807
+    let b: int64 = 2
+    let product: int128 = a * b
+    if product != 18446744073709551614 || a * b != -2 { return 17 }
+    let signedProduct: int256 = signed * x
+    if signedProduct != 7656353255721115427925928667214784757760 { return 18 }
+    var unsignedProduct: uint128 = 0
+    unsignedProduct = mask * mask
+    if unsignedProduct != 340282366920938463426481119284349108225 { return 19 }
+    let products: uint256[] = [divisor * divisor]
+    if products[0] != 340282366920938463463374607431768211456 { return 20 }
+    let decimal: float64 = 4503599627370497.0
+    let precise: float128 = decimal * decimal
+    if precise != 20282409603651679431146506027009.0 { return 21 }
+    let quad: float128 = 5192296858534827628530496329220097.0
+    let extended: float256 = quad * quad
+    if extended != 26959946667150639794667015087019641058230861492195829542096268689409.0 { return 22 }
+    let m: uint32 = 4294967295
+    let doubleWidth: uint64 = m * m
+    if doubleWidth != 18446744065119617025 { return 23 }
+    if !matchesProduct(a * b) { return 24 }
+    let c: int32 = 2147483647
+    let normal: int64 = c * c
+    if normal != 4611686014132420609 { return 25 }
     return 42
 }

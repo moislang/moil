@@ -64,6 +64,17 @@ class WideFloat {
         return WideFloat.pack(quotient, scale - extra, sign, p)
     }
 
+    // Decode the original binary64 word without a decimal round trip.
+    public static method fromBinary64(words: int[], p: int): int[] {
+        let sign = words[3] >> 15
+        let exponent = (words[3] >> 4) & 2047
+        var digits = WideMagnitude.cut(words, 52)
+        if exponent == 2047 { return WideFloat.special(sign, WideMagnitude.size(digits) != 0, p) }
+        if exponent == 0 { return WideFloat.pack(digits, -1074, sign, p) }
+        digits[3] = digits[3] | 16
+        return WideFloat.pack(digits, exponent - 1075, sign, p)
+    }
+
     public static method promote(a: int[], source: int, target: int): int[] {
         let digits = WideMagnitude.cut(a, source)
         if WideFloat.power(a) > WideFloat.bound(source) {

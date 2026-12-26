@@ -6,6 +6,7 @@ import mois.compiler.core.signed64Code
 import mois.compiler.core.booleanCode
 import mois.compiler.core.stringCode
 import mois.compiler.core.syntaxKindId
+import mois.compiler.core.declarationTokenId
 import mois.compiler.core.isDigit
 import mois.compiler.core.decimalExponentLimit
 import mois.compiler.core.numericRangePhase
@@ -243,8 +244,40 @@ func wideBinary(src: int[], bg: CompilerState, cx: CompilerContext, code: StackP
     else { supportCall(src, bg, cx, code, "NumericWide", "calculate", 4, left) }
 }
 
-// Destination hints are confined to literal nodes. A negative literal keeps
-// the unary node so diagnostics and signed minimum values retain their span.
+// Promote at the point each operand reaches the stack. This preserves
+// evaluation order and avoids evaluating an expression twice.
+func promoteProductOperand(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, target: int, start: int): void {
+    let original = cx.expr_ty
+    if cx.failed != 0 || target == 0 || original == target { return }
+    if wideNumber(target) {
+        if wideNumber(original) {
+            if wideWidth(original) >= wideWidth(target) || wideFloat(original) != wideFloat(target) || wideUnsigned(original) != wideUnsigned(target) {
+                typeFail(src, cx, numericOperatorPhase(), start)
+                return
+            }
+            numericWord(code, original)
+            numericWord(code, target)
+            supportCall(src, bg, cx, code, "NumericWide", "promote", 3, target)
+            return
+        }
+        if original == float64Code() && wideFloat(target) {
+            numericWord(code, target)
+            supportCall(src, bg, cx, code, "NumericWide", "fromBinary64", 2, target)
+            return
+        }
+        if isIntType(original) == false || wideFloat(target) || (wideUnsigned(target) && isUnsignedIntegerType(original) == false) {
+            typeFail(src, cx, numericOperatorPhase(), start)
+            return
+        }
+        widenOperand(src, bg, cx, code, target, start)
+        return
+    }
+    // Narrow integer operands already occupy a full machine word.
+    if isIntType(original) && integerWidth(original) < integerWidth(target) { cx.expr_ty = target }
+}
+
+// A negative literal keeps its unary node and source span. Products keep
+// their token offsets too, so the destination has a separate slot.
 func constrainNumber(bg: CompilerState, init: int, expected: int, negative: bool): void {
     if init < 0 { return }
     let syntax = bg.nk[init]
@@ -263,7 +296,11 @@ func constrainNumber(bg: CompilerState, init: int, expected: int, negative: bool
         // the sign in bit zero, leaving the unannotated sentinel untouched.
         bg.nd[init] = (0 - expected) * 2
         if negative { bg.nd[init] = bg.nd[init] + 1 }
-    } else if syntax == syntaxKindId(SyntaxKind.Binary) && wideNumber(expected) {
+    } else if syntax == syntaxKindId(SyntaxKind.Binary) &&
+        (wideNumber(expected) || expected == signed64Code() || expected == unsigned64Code()) {
+        if bg.na[init] == declarationTokenId(DeclarationToken.Star) {
+            bg.productTargets[init] = expected
+        } else if wideNumber(expected) == false { return }
         constrainNumber(bg, bg.nb[init], expected, false)
         constrainNumber(bg, bg.nc[init], expected, false)
     }
@@ -463,10 +500,16 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
             emitOr(src, bg, cx, code, bg.nb[nd], bg.nc[nd], start)
             return
         }
+        let productTarget = bg.productTargets[nd]
+        bg.productTargets[nd] = 0
         emitExpr(src, bg, cx, code, bg.nb[nd])
+        promoteProductOperand(src, bg, cx, code, productTarget, start)
+        if cx.failed != 0 { return }
         let leftType = cx.expr_ty
         if wideNumber(leftType) { constrainNumber(bg, bg.nc[nd], leftType, false) }
         emitExpr(src, bg, cx, code, bg.nc[nd])
+        promoteProductOperand(src, bg, cx, code, productTarget, start)
+        if cx.failed != 0 { return }
         let rightType = cx.expr_ty
         if numericBinary(src, bg, cx, code, bg.na[nd], leftType, rightType, start) { return }
         if checkBinaryTypes(src, cx, bg.na[nd], leftType, rightType, start) != 0 { return }
@@ -480,7 +523,7 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
         }
         stackOp(code, op)
         cx.expr_ty = binaryExprType(bg.na[nd], leftType, rightType)
-        if ir >= 0 { cx.expr_ty = irBinaryType(bg.ir_integer_binaries[ir]) }
+        if ir >= 0 && productTarget == 0 { cx.expr_ty = irBinaryType(bg.ir_integer_binaries[ir]) }
         return
     }
     if k == 7 {
@@ -1092,6 +1135,7 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): void
 
 func emitUnit(src: int[], bg: CompilerState, cx: CompilerContext): void {
     while bg.irExpressionTypes.len() < bg.nk.len() { bg.irExpressionTypes.push(0) }
+    while bg.productTargets.len() < bg.nk.len() { bg.productTargets.push(0) }
     var fi = 0
     while fi < bg.fn_ns.len() {
         if cx.failed != 0 { return }

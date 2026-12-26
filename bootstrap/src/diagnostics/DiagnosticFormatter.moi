@@ -242,7 +242,7 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): void {
         Console.printline("")
         return
     }
-    if cx.error_phase >= 41 && cx.error_phase <= numericRangePhase() {
+    if (cx.error_phase >= 41 && cx.error_phase <= 64) || cx.error_phase == numericRangePhase() {
         if cx.error_phase == numericRangePhase() { Console.print("error[MOISL4047]: numeric literal outside the destination range at line ") }
         if cx.error_phase == 64 { Console.print("error[MOISL4046]: invalid generated member, unsafe conversion or incompatible field at line ") }
         if cx.error_phase == 62 { Console.print("error[MOISL4044]: invalid Macro arguments, target or duplicate declaration at line ") }

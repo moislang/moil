@@ -112,7 +112,7 @@ func main(): int {
         scopeImportStarts: [], scopeImportCounts: [], tk: [0], ts: [0], tn: [0],
         tv: [0], tl: [1], nk: [], na: [], nb: [],
         nc: [], nd: [], ir_integers: [], ir_integer_index: [], ir_integer_binaries: [],
-        ir_integer_binary_index: [], irExpressionTypes: [], irInstances: [], activeInstance: -1, ir_direct_calls: [], ir_direct_call_index: [], ir_return_blocks: [], ir_return_block_index: [],
+        ir_integer_binary_index: [], irExpressionTypes: [], productTargets: [], irInstances: [], activeInstance: -1, ir_direct_calls: [], ir_direct_call_index: [], ir_return_blocks: [], ir_return_block_index: [],
         ir_local_return_blocks: [], ir_local_return_block_index: [], ir_if_return_blocks: [], ir_if_return_block_index: [], ir_while_return_blocks: [],
         objectLayouts: [], fieldSlots: [],
         ir_while_return_block_index: [], cfg_ops: [], cfg_blocks: [], cfg_functions: [], cfg_function_index: [],

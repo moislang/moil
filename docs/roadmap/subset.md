@@ -182,10 +182,32 @@ let fraction: float64 = 1.5
 let exact: float256 = 340282366920938463463374607431768211456.0
 ```
 
-For a full-width product, import `moilang.library.math.integer.WideProducts`.
-Its signed64 and unsigned64 methods return 128-bit results. The signed128,
-unsigned128 and real128 methods widen both inputs to 256 bits before
-multiplication. Explicit conversions from int128 to int256, uint128 to
+### Contextual multiplication
+
+A wider numeric destination promotes the operands before multiplication.
+The compiler reads the destination from an annotated binding, assignment,
+function parameter, return type or array element. Each operand is evaluated
+once, left to right. An unannotated product still uses the operand types.
+
+```moi
+let a: int64 = 9223372036854775807
+let b: int64 = 2
+let product: int128 = a * b   // 18446744073709551614
+let wrapped = a * b           // -2
+```
+
+Use int64 for int32 products, int128 for int64 products and int256 for
+int128 products. The unsigned widths follow the same progression. For
+floating-point inputs, float128 can retain a float64 product and float256
+can retain a float128 product. A value already rounded or wrapped in a
+previous statement cannot recover those lost bits through promotion.
+
+Existing calls to `moilang.library.math.integer.WideProducts` use the same
+rule through the declared method return types.
+
+### Representation and conversions
+
+Explicit conversions from int128 to int256, uint128 to
 uint256 and float128 to float256 preserve the source value. Converting
 a wide integer to int64 or uint64 keeps the low 64 bits.
 

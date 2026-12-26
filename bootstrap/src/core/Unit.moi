@@ -360,7 +360,7 @@ class TypedCfgFunction {
 // binary256 reaches roughly 78914 decimal places. Include the full
 // coefficient budget before saturation, even when the exponent is negative.
 func decimalExponentLimit(): int { return 82000 }
-func numericRangePhase(): int { return 65 }
+func numericRangePhase(): int { return 66 }
 func signed128Code(): int { return -13 }
 func unsigned128Code(): int { return -14 }
 func float128Code(): int { return -15 }
@@ -500,6 +500,7 @@ struct CompilerState {
     public var ir_integer_binaries: TypedIrIntegerBinary[]
     public var ir_integer_binary_index: int[]
     public var irExpressionTypes: int[]
+    public var productTargets: int[]
     public var signatures: CallableSignature[]
     public var lambdas: CallableBody[]
     public var closures: CallableBody[]

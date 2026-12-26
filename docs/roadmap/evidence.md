@@ -2,6 +2,20 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-26 — Contextual multiplication (#68 and #69)
+
+On top of `a88d3ab`, the Windows x86-64 VM returned 42 for primitive64
+and the expanded primitiveWide fixture. An annotated int128 product
+preserved twice INT64_MAX and the unannotated control wrapped to -2.
+The matrix also covers narrowing loss in floating products, unsigned
+assignment, array elements, arguments and WideProducts return types.
+
+The signed-to-unsigned wide product failed with MOISL4008. A separate
+check of the failing macOS resultMatch example on Windows restored
+MOISL1003 for the reserved word while retaining MOISL4047 for negative
+uint and overflowing int8 literals. The analysis fixture passed the
+bootstrap project type check.
+
 ## 2026-12-26 — Numeric primitives (#68 and #69)
 
 The compiler built from the changes on top of `486fe9d` ran the

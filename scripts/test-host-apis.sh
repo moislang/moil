@@ -45,7 +45,7 @@ for fixture in primitive64 primitiveWide; do
             exit 1
         fi
         case "$source" in
-            */InvalidMix.moi) code=4008 ;;
+            */InvalidMix.moi|*/InvalidProduct.moi) code=4008 ;;
             *) code=4047 ;;
         esac
         grep -F "error[MOISL$code]" "$tmp/error"

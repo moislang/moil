@@ -268,7 +268,7 @@ class AnalysisTypes {
     private method expressionType(bg: CompilerState, nodeIndex: int): int {
         let kind = bg.nk[nodeIndex]
         if nodeIndex < bg.irExpressionTypes.len() && bg.irExpressionTypes[nodeIndex] != 0 &&
-            (kind == syntaxKindId(SyntaxKind.Call) || kind == syntaxKindId(SyntaxKind.Index) || kind == syntaxKindId(SyntaxKind.Field)) { return bg.irExpressionTypes[nodeIndex] }
+            (kind == syntaxKindId(SyntaxKind.Binary) || kind == syntaxKindId(SyntaxKind.Call) || kind == syntaxKindId(SyntaxKind.Index) || kind == syntaxKindId(SyntaxKind.Field)) { return bg.irExpressionTypes[nodeIndex] }
         if kind == syntaxKindId(SyntaxKind.Integer) {
             if nodeIndex < bg.ir_integer_index.len() {
                 let irIndex = bg.ir_integer_index[nodeIndex]
