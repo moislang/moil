@@ -1,0 +1,5 @@
+package wide
+func main(): int {
+    let x: int64 = 9223372036854775808
+    return 42
+}

@@ -2,6 +2,22 @@
 
 This file started with no technical results. Entries must record observed facts, not goals.
 
+## 2026-12-26 — Numeric primitives (#68 and #69)
+
+The compiler built from the changes on top of `486fe9d` ran the
+`primitive64` and `primitiveWide` fixtures on the Windows x86-64 VM
+with exit 42. The Linux x86-64 assembly for the 64-bit arithmetic
+fixture assembled and exited 42. The negative matrix rejected all
+12 invalid programs. Eleven produced MOISL4047, including a negative
+uint argument, a negative array element, int8 overflow and UINT256_MAX
+plus one. The mixed integer and floating expression produced MOISL4008.
+The tests run from `scripts/test-host-apis.sh`.
+
+The contract and remaining limits are in [the numeric subset](subset.md#numeric-primitives).
+The original Float64 library tests remain useful for its software kernel.
+The wider floating tests check exact differences above the precision of
+binary64, not exhaustive conformance or ABI interoperability.
+
 ## 2026-12-26 — Numeric library and database providers (#68, #69, #181)
 
 The Windows VM ran `numbers64`, `databaseDrivers` and `databaseContracts`

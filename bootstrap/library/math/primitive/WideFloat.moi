@@ -1,0 +1,156 @@
+package moilang.library.math.primitive
+import moilang.library.math.primitive.WideMagnitude
+
+// Binary128 and binary256 share the arithmetic. The internal encoding stores
+// the explicit leading bit, unbiased exponent and sign separately.
+class WideFloat {
+    private static method bound(p: int): int {
+        if p == 113 { return 16383 }
+        return 262143
+    }
+
+    private static method make(a: int[], e: int, sign: int, p: int): int[] {
+        var out = WideMagnitude.cut(a, p)
+        out.push(e)
+        out.push(sign)
+        return out
+    }
+
+    private static method special(sign: int, nan: bool, p: int): int[] {
+        var payload = 0
+        if nan { payload = 1 }
+        return WideFloat.make([payload], WideFloat.bound(p) + 1, sign, p)
+    }
+
+    private static method power(a: int[]): int { return a[a.len() - 2] }
+    private static method sign(a: int[]): int { return a[a.len() - 1] }
+
+    public static method negative(a: int[], p: int): int[] {
+        return WideFloat.make(a, WideFloat.power(a), 1 - WideFloat.sign(a), p)
+    }
+
+    // Round magnitude * 2^scale once, including gradual underflow.
+    private static method pack(a: int[], scale: int, sign: int, p: int): int[] {
+        let bound = WideFloat.bound(p)
+        let size = WideMagnitude.bits(a)
+        if size == 0 { return WideFloat.make([0], 1 - bound, sign, p) }
+        var e = scale + size - 1
+        if e > bound { return WideFloat.special(sign, false, p) }
+        if e < 1 - bound { e = 1 - bound }
+        let drop = e - p + 1 - scale
+        var rounded = WideMagnitude.shift(a, 0 - drop)
+        if drop > 0 && WideMagnitude.bit(a, drop - 1) {
+            if WideMagnitude.bit(a, drop) || WideMagnitude.discarded(a, drop - 1) {
+                rounded = WideMagnitude.add(rounded, [1])
+            }
+        }
+        if WideMagnitude.bits(rounded) > p {
+            rounded = WideMagnitude.shift(rounded, -1)
+            e = e + 1
+        }
+        if e > bound { return WideFloat.special(sign, false, p) }
+        return WideFloat.make(rounded, e, sign, p)
+    }
+
+    private static method ratio(a: int[], b: int[], scale: int, sign: int, p: int): int[] {
+        let extra = p + 3 + WideMagnitude.bits(b) - WideMagnitude.bits(a)
+        var rem: int[] = []
+        var top = WideMagnitude.cut(a, a.len() * 16)
+        var bottom = WideMagnitude.cut(b, b.len() * 16)
+        if extra >= 0 { top = WideMagnitude.shift(a, extra) }
+        else { bottom = WideMagnitude.shift(b, 0 - extra) }
+        var quotient = WideMagnitude.divide(top, bottom, rem)
+        if WideMagnitude.size(rem) > 0 { quotient[0] = quotient[0] | 1 }
+        return WideFloat.pack(quotient, scale - extra, sign, p)
+    }
+
+    public static method promote(a: int[], source: int, target: int): int[] {
+        let digits = WideMagnitude.cut(a, source)
+        if WideFloat.power(a) > WideFloat.bound(source) {
+            return WideFloat.special(WideFloat.sign(a), WideMagnitude.size(digits) != 0, target)
+        }
+        return WideFloat.pack(digits, WideFloat.power(a) - source + 1, WideFloat.sign(a), target)
+    }
+
+    public static method literal(a: int[], scale: int, p: int): int[] {
+        if scale == 0 || WideMagnitude.size(a) == 0 { return WideFloat.pack(a, 0, 0, p) }
+        // Factor 10^scale into a binary exponent and a power of five.
+        var count = scale
+        if count < 0 { count = 0 - count }
+        var result: int[] = [1]
+        var base: int[] = [5]
+        var adjust = 0
+        var baseScale = 0
+        while count > 0 {
+            if count % 2 == 1 {
+                result = WideMagnitude.product(result, base)
+                adjust = adjust + baseScale
+            }
+            count = count / 2
+            if count > 0 {
+                base = WideMagnitude.product(base, base)
+                baseScale = baseScale * 2
+                let trim = WideMagnitude.bits(base) - p - 96
+                if trim > 0 {
+                    base = WideMagnitude.stickyShift(base, trim)
+                    baseScale = baseScale + trim
+                }
+            }
+        }
+        if scale < 0 { return WideFloat.ratio(a, result, scale - adjust, 0, p) }
+        return WideFloat.pack(WideMagnitude.product(a, result), scale + adjust, 0, p)
+    }
+
+    public static method compare(a: int[], b: int[], p: int): int {
+        let x = WideMagnitude.cut(a, p)
+        let y = WideMagnitude.cut(b, p)
+        let ea = WideFloat.power(a)
+        let eb = WideFloat.power(b)
+        let bound = WideFloat.bound(p)
+        if (ea > bound && WideMagnitude.size(x) != 0) || (eb > bound && WideMagnitude.size(y) != 0) { return 2 }
+        if ea <= bound && eb <= bound && WideMagnitude.size(x) == 0 && WideMagnitude.size(y) == 0 { return 0 }
+        var direction = 1
+        if WideFloat.sign(a) == 1 { direction = -1 }
+        if WideFloat.sign(a) != WideFloat.sign(b) { return direction }
+        if ea < eb { return 0 - direction }
+        if ea > eb { return direction }
+        return direction * WideMagnitude.compare(x, y)
+    }
+
+    public static method calculate(a: int[], b: int[], operation: int, p: int): int[] {
+        let x = WideMagnitude.cut(a, p)
+        let y = WideMagnitude.cut(b, p)
+        let ea = WideFloat.power(a)
+        let eb = WideFloat.power(b)
+        let sa = WideFloat.sign(a)
+        var sb = WideFloat.sign(b)
+        if operation == 35 { sb = 1 - sb }
+        let sign = sa ^ sb
+        let ix = ea > WideFloat.bound(p)
+        let iy = eb > WideFloat.bound(p)
+        let zx = WideMagnitude.size(x) == 0 && !ix
+        let zy = WideMagnitude.size(y) == 0 && !iy
+        if WideFloat.compare(a, b, p) == 2 { return WideFloat.special(0, true, p) }
+        if operation == 36 {
+            if ix || iy { return WideFloat.special(sign, zx || zy, p) }
+            return WideFloat.pack(WideMagnitude.product(x, y), ea + eb - 2 * (p - 1), sign, p)
+        }
+        if operation == 37 {
+            if ix || zy { return WideFloat.special(sign, (ix && iy) || (zx && zy), p) }
+            if zx || iy { return WideFloat.pack([0], 0, sign, p) }
+            return WideFloat.ratio(x, y, ea - eb, sign, p)
+        }
+        if ix { return WideFloat.special(sa, iy && sa != sb, p) }
+        if iy { return WideFloat.special(sb, false, p) }
+        var e = ea
+        if eb > e { e = eb }
+        let l = WideMagnitude.stickyShift(x, e - ea - 3)
+        let r = WideMagnitude.stickyShift(y, e - eb - 3)
+        let scale = e - p - 2
+        if sa == sb { return WideFloat.pack(WideMagnitude.add(l, r), scale, sa, p) }
+        let order = WideMagnitude.compare(l, r)
+        if order == 0 { return WideFloat.pack([0], 0, 0, p) }
+        if order > 0 { return WideFloat.pack(WideMagnitude.subtract(l, r, l.len()), scale, sa, p) }
+        return WideFloat.pack(WideMagnitude.subtract(r, l, r.len()), scale, sb, p)
+    }
+}

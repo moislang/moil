@@ -37,15 +37,30 @@ test ! -e "$tmp/host.mlbc"
 expect42 "$compiler" run "$root/databaseContracts/Main.moi"
 expect42 "$compiler" run "$root/databaseDrivers/Main.moi"
 expect42 "$compiler" run "$root/numbers64/Main.moi"
+for fixture in primitive64 primitiveWide; do
+    expect42 "$compiler" run "$root/$fixture/Main.moi"
+    for source in "$root/$fixture"/Invalid*.moi; do
+        if "$compiler" check "$source" > "$tmp/error" 2>&1; then
+            echo "Expected compiler rejection for $source" >&2
+            exit 1
+        fi
+        case "$source" in
+            */InvalidMix.moi) code=4008 ;;
+            *) code=4047 ;;
+        esac
+        grep -F "error[MOISL$code]" "$tmp/error"
+        grep -F "$(basename "$source")" "$tmp/error"
+    done
+done
 if [[ ${2:-} != --linux ]]; then exit 0; fi
-for fixture in loopbackPeers checkedIo databaseContracts databaseDrivers numbers64 httpsLoopback; do
+for fixture in loopbackPeers checkedIo databaseContracts databaseDrivers numbers64 primitive64 primitiveWide httpsLoopback; do
     "$compiler" build "$root/$fixture/Main.moi" --emit-asm x86_64-unknown-linux-gnu -o "$tmp/$fixture.s"
     as "$tmp/$fixture.s" -o "$tmp/$fixture.o"
     ld -static -e _start "$tmp/$fixture.o" -o "$tmp/$fixture"
 done
 (
     cd "$tmp"
-    for test in loopbackPeers checkedIo databaseContracts databaseDrivers numbers64; do expect42 timeout 20 "./$test"; done
+    for test in loopbackPeers checkedIo databaseContracts databaseDrivers numbers64 primitive64 primitiveWide; do expect42 timeout 20 "./$test"; done
     # Run in a disposable test environment with an isolated trust store.
     # The HTTPS test server is only reachable over the loopback interface.
     openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 1 \

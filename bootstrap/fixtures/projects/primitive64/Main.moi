@@ -1,0 +1,37 @@
+package scalar
+
+func scale(value: float64, factor: float64): float64 {
+    return value * factor
+}
+
+func identity<T>(value: T): T { return value }
+
+func main(): int {
+    let max: int64 = 9223372036854775807
+    let min: int64 = -9223372036854775808
+    let high: uint64 = 9223372036854775808
+    let all: uint64 = 18446744073709551615
+    if min >= 0 || max <= 0 || max + 1 != min { return 1 }
+    if all <= high || high <= 1 || all + 1 != 0 { return 2 }
+    if all / 3 != 6148914691236517205 || all % 7 != 1 { return 3 }
+    if all / high != 1 || all % high != max { return 4 }
+    if all >> 1 != max || high >> 63 != 1 { return 5 }
+    let pi: float64 = 3.14
+    let half = 5e-1
+    if scale(pi, 2.0) != 6.28 || -half >= 0.0 { return 6 }
+    if 1.5 + half != 2.0 || 1.5 - half != 1.0 || 1.0 / 2.0 != half { return 7 }
+    if 0.1 + 0.2 == 0.3 || 1e3 != 1000.0 { return 8 }
+    let zero = 0.0
+    let nan = zero / zero
+    if nan == nan || nan <= zero || nan > zero { return 9 }
+    if 1.0 / -zero >= zero || 1.0 / zero <= zero { return 10 }
+    if 5e-324 == zero || 1e-325 != zero { return 11 }
+    let values: float64[] = [pi, half]
+    if identity<float64>(values[1]) != half { return 12 }
+    if int64(pi) != 3 || float64(42) != 42.0 { return 13 }
+    if int64(all) != -1 || uint64(min) != high { return 14 }
+    if float64(all) != 18446744073709551616.0 { return 15 }
+    if "${all} ${pi}" != "18446744073709551615 3.14" { return 16 }
+    if uint64(42.75) != 42 { return 17 }
+    return 42
+}

@@ -1,0 +1,6 @@
+package wide
+func accept(value: uint): void {}
+func main(): int {
+    accept(-12)
+    return 42
+}

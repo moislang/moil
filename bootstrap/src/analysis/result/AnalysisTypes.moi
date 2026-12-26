@@ -1,5 +1,12 @@
 package mois.compiler.analysis.result
 import mois.compiler.core
+import mois.compiler.core.float64Code
+import mois.compiler.core.signed128Code
+import mois.compiler.core.unsigned128Code
+import mois.compiler.core.float128Code
+import mois.compiler.core.signed256Code
+import mois.compiler.core.unsigned256Code
+import mois.compiler.core.float256Code
 import mois.compiler.core.syntaxKindId
 import mois.compiler.core.isTypeVariable
 import mois.compiler.core.typeVariableIndex
@@ -97,6 +104,13 @@ class AnalysisTypes {
         if ty == -4 { word = [118, 111, 105, 100] }
         if ty == -5 { word = [105, 110, 116, 56] }
         if ty == -6 { word = [105, 110, 116, 49, 54] }
+        if ty == signed128Code() { word = [105, 110, 116, 49, 50, 56] }
+        if ty == unsigned128Code() { word = [117, 105, 110, 116, 49, 50, 56] }
+        if ty == float128Code() { word = [102, 108, 111, 97, 116, 49, 50, 56] }
+        if ty == signed256Code() { word = [105, 110, 116, 50, 53, 54] }
+        if ty == unsigned256Code() { word = [117, 105, 110, 116, 50, 53, 54] }
+        if ty == float256Code() { word = [102, 108, 111, 97, 116, 50, 53, 54] }
+        if ty == float64Code() { word = [102, 108, 111, 97, 116, 54, 52] }
         if ty == -7 { word = [105, 110, 116, 51, 50] }
         if ty == -9 { word = [117, 105, 110, 116, 56] }
         if ty == -10 { word = [117, 105, 110, 116, 49, 54] }

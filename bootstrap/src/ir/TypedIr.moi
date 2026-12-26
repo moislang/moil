@@ -8,6 +8,7 @@ import mois.compiler.core.findStruct
 import mois.compiler.core.genericInstanceSatisfiesBounds
 import mois.compiler.core.genericTypeBase
 import mois.compiler.core.integerLiteralType
+import mois.compiler.core.numericLiteralType
 import mois.compiler.core.isGenericTypeCode
 import mois.compiler.core.isWord
 import mois.compiler.core.spanEq
@@ -234,7 +235,7 @@ func buildTypedIr(src: int[], bg: CompilerState, cx: CompilerContext): int {
     while nodeId < bg.nk.len() {
         if bg.nk[nodeId] == 1 {
             let index = bg.ir_integers.len()
-            bg.ir_integers.push(TypedIrInteger(nodeId, bg.na[nodeId], integerLiteralType(bg.na[nodeId]), bg.nb[nodeId]))
+            bg.ir_integers.push(TypedIrInteger(nodeId, bg.na[nodeId], numericLiteralType(bg, nodeId), bg.nb[nodeId]))
             bg.ir_integer_index.push(index)
         } else {
             bg.ir_integer_index.push(-1)
@@ -286,7 +287,7 @@ func buildTypedIr(src: int[], bg: CompilerState, cx: CompilerContext): int {
         let start = irStart(bg.ir_integers[index])
         if node != nodeId ||
            bg.nk[node] != 1 || value != bg.na[node] ||
-           ty != integerLiteralType(value) ||
+           ty != numericLiteralType(bg, node) ||
            start != bg.nb[node] ||
            start < 0 || start >= src.len() {
             cx.phase = 3
@@ -738,7 +739,7 @@ func cfgLowerExpr(src: int[], bg: CompilerState, env: CfgBuildEnv, block: int, n
     if nd < 0 || env.failed != 0 { env.failed = 1; return 0 }
     let kind = bg.nk[nd]
     if kind == syntaxKindId(SyntaxKind.Integer) {
-        let ty = integerLiteralType(bg.na[nd])
+        let ty = numericLiteralType(bg, nd)
         cfgAddOp(bg, block, CfgOperation.Integer, bg.na[nd], ty, bg.nb[nd])
         return ty
     }

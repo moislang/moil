@@ -1,0 +1,5 @@
+package wide
+func main(): int {
+    let value: uint128 = -12
+    return 42
+}

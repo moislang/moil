@@ -149,6 +149,21 @@ class ProjectResolver {
             position = position + 1
         }
         if report.failed() { return }
+        var mode = 0
+        while mode < 2 {
+            let wide = mode == 1
+            mode = mode + 1
+            if header.needsNumericSupport(source, wide) == false { continue }
+            var support = text.bytesOf("moilang.library.math.primitive.Numeric64")
+            if wide { support = text.bytesOf("moilang.library.math.primitive.NumericWide") }
+            addLibraryRoot(model, support, text)
+            let dependencies = resolveImport(model, support, path, 1, 0, text, report)
+            var dependency = 0
+            while dependency < dependencies.len() {
+                visit(model, dependencies[dependency], entryFile, text, report)
+                dependency = dependency + 1
+            }
+        }
         model.appendOrder(file)
     }
 

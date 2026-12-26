@@ -1,0 +1,96 @@
+package moilang.library.math.primitive
+
+// Decimal rendering of a magnitude times a binary power. Keep decimal
+// digits little-endian until rounding, including for subnormal values.
+class NumericText {
+    public static method limbs(value: int64): int[] {
+        var words: int[] = []
+        var i = 0
+        while i < 64 {
+            var word = 0
+            var j = 0
+            while j < 16 {
+                if ((value >> (i + j)) & 1) != 0 { word = word | (1 << j) }
+                j = j + 1
+            }
+            words.push(word)
+            i = i + 16
+        }
+        return words
+    }
+
+    private static method accumulate(digits: int[], multiplier: int, extra: int): void {
+        var carry = extra
+        var i = 0
+        while i < digits.len() {
+            let v = digits[i] * multiplier + carry
+            digits[i] = v % 10
+            carry = v / 10
+            i = i + 1
+        }
+        while carry > 0 {
+            digits.push(carry % 10)
+            carry = carry / 10
+        }
+    }
+
+    public static method render(words: int[], binary: int, negative: bool, precision: int): string {
+        let labels = ["0","1","2","3","4","5","6","7","8","9"]
+        var digits: int[] = [0]
+        var i = words.len()
+        while i > 0 {
+            i = i - 1
+            NumericText.accumulate(digits, 65536, words[i])
+        }
+        var result = ""
+        if negative { result = "-" }
+        if digits.len() == 1 && digits[0] == 0 { return result + "0" }
+        var exponent = binary
+        var suffix = ""
+        // Bound output work even for binary256 near its exponent limit.
+        if binary > 1100 || binary < -1100 {
+            suffix = " * 2^${binary}"
+            exponent = 0
+        }
+        var places = 0
+        while exponent < 0 {
+            NumericText.accumulate(digits, 5, 0)
+            places = places + 1
+            exponent = exponent + 1
+        }
+        while exponent > 0 {
+            NumericText.accumulate(digits, 2, 0)
+            exponent = exponent - 1
+        }
+        let drop = digits.len() - precision
+        if drop > 0 && suffix == "" {
+            var up = digits[drop - 1] > 5
+            if digits[drop - 1] == 5 {
+                up = digits[drop] % 2 == 1
+                i = 0
+                while i < drop - 1 { if digits[i] != 0 { up = true }
+                    i = i + 1
+                }
+            }
+            i = 0
+            while i < drop { digits[i] = 0; i = i + 1 }
+            while up {
+                if i == digits.len() { digits.push(0) }
+                digits[i] = (digits[i] + 1) % 10
+                up = digits[i] == 0
+                i = i + 1
+            }
+        }
+        var last = 0
+        while last < places && digits[last] == 0 { last = last + 1 }
+        i = digits.len() - 1
+        if i < places { i = places }
+        while i >= last {
+            if i == places - 1 { result = result + "." }
+            if i >= digits.len() { result = result + "0" }
+            else { result = result + labels[digits[i]] }
+            i = i - 1
+        }
+        return result + suffix
+    }
+}

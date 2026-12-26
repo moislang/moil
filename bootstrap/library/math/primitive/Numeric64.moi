@@ -1,0 +1,145 @@
+package moilang.library.math.primitive
+import moilang.library.math.primitive.NumericText
+import moilang.library.math.Float64
+import moilang.library.math.Int64
+
+// Compiler support. Scalars cross calls as one 64-bit word. The provider
+// remains internal and is linked only for programs using these operations.
+class Numeric64 {
+    private static method half(a: int64): int64 {
+        return (a >> 1) & Int64.maximum()
+    }
+
+    public static method shift(a: int64, b: int64): int64 {
+        let count = b & 63
+        if count == 0 { return a }
+        return Numeric64.half(a) >> (count - 1)
+    }
+
+    public static method unsignedLess(a: int64, b: int64): bool {
+        if (a < 0) != (b < 0) { return b < 0 }
+        return a < b
+    }
+
+    public static method unsignedGreater(a: int64, b: int64): bool { return Numeric64.unsignedLess(b, a) }
+    public static method unsignedAtMost(a: int64, b: int64): bool { return !Numeric64.unsignedLess(b, a) }
+    public static method unsignedAtLeast(a: int64, b: int64): bool { return !Numeric64.unsignedLess(a, b) }
+
+    public static method quotient(a: int64, b: int64): int64 {
+        if b < 0 {
+            if Numeric64.unsignedLess(a, b) { return 0 }
+            return 1
+        }
+        if a >= 0 || b == 0 { return a / b }
+        // Divide a halved dividend, then recover the one missing bit.
+        let estimate = (Numeric64.half(a) / b) * 2
+        if Numeric64.unsignedLess(a - estimate * b, b) { return estimate }
+        return estimate + 1
+    }
+
+    public static method remainder(a: int64, b: int64): int64 {
+        return a - Numeric64.quotient(a, b) * b
+    }
+
+    public static method fromSigned(a: int64): int64 { return Float64.fromInt64(a).bits() }
+    public static method fromUnsigned(a: int64): int64 {
+        if a >= 0 { return Numeric64.fromSigned(a) }
+        let high = Float64.fromInt64(Numeric64.half(a) | (a & 1))
+        return high.add(high).bits()
+    }
+
+    public static method toSigned(a: int64): int64 {
+        return Float64.fromBits(a).toInt64().valueOr(Int64.minimum())
+    }
+
+    public static method toUnsigned(a: int64): int64 {
+        let x = Float64.fromBits(a)
+        if x.signBit() || x.isNaN() { return 0 }
+        let boundary = Float64.fromInt64(Int64.minimum()).negate()
+        if x.less(boundary) { return x.toInt64().valueOr(0) }
+        let rest = x.subtract(boundary).toInt64()
+        if rest.isNone() { return -1 }
+        return Int64.minimum() + rest.valueOr(0)
+    }
+
+    public static method negative(a: int64): int64 { return Float64.fromBits(a).negate().bits() }
+
+    public static method plus(a: int64, b: int64): int64 {
+        let x = Float64.fromBits(a)
+        let y = Float64.fromBits(b)
+        return x.add(y).bits()
+    }
+
+    public static method minus(a: int64, b: int64): int64 {
+        let x = Float64.fromBits(a)
+        let y = Float64.fromBits(b)
+        return x.subtract(y).bits()
+    }
+
+    public static method times(a: int64, b: int64): int64 {
+        let x = Float64.fromBits(a)
+        let y = Float64.fromBits(b)
+        return x.multiply(y).bits()
+    }
+
+    public static method divide(a: int64, b: int64): int64 {
+        let x = Float64.fromBits(a)
+        let y = Float64.fromBits(b)
+        return x.divide(y).bits()
+    }
+
+    public static method equal(a: int64, b: int64): bool {
+        let x = Float64.fromBits(a)
+        let y = Float64.fromBits(b)
+        return x.equal(y)
+    }
+
+    public static method different(a: int64, b: int64): bool {
+        let x = Float64.fromBits(a)
+        let y = Float64.fromBits(b)
+        return !x.equal(y)
+    }
+
+    public static method less(a: int64, b: int64): bool {
+        let x = Float64.fromBits(a)
+        let y = Float64.fromBits(b)
+        return x.less(y)
+    }
+
+    public static method atMost(a: int64, b: int64): bool {
+        let x = Float64.fromBits(a)
+        let y = Float64.fromBits(b)
+        return x.less(y) || x.equal(y)
+    }
+
+    public static method greater(a: int64, b: int64): bool {
+        let x = Float64.fromBits(a)
+        let y = Float64.fromBits(b)
+        return y.less(x)
+    }
+
+    public static method atLeast(a: int64, b: int64): bool {
+        let x = Float64.fromBits(a)
+        let y = Float64.fromBits(b)
+        return y.less(x) || x.equal(y)
+    }
+
+    public static method unsignedText(a: int64): string {
+        return NumericText.render(NumericText.limbs(a), 0, false, 20)
+    }
+
+    public static method realText(a: int64): string {
+        let value = Float64.fromBits(a)
+        if value.isNaN() { return "NaN" }
+        if value.isInfinite() {
+            if value.signBit() { return "-Infinity" }
+            return "Infinity"
+        }
+        var words = NumericText.limbs(a)
+        var exponent = (words[3] >> 4) & 2047
+        words[3] = words[3] & 15
+        if exponent == 0 { exponent = 1 }
+        else { words[3] = words[3] | 16 }
+        return NumericText.render(words, exponent - 1075, value.signBit(), 16)
+    }
+}

@@ -1,5 +1,18 @@
 package mois.compiler.codegen
 import mois.compiler.core
+import mois.compiler.core.float64Code
+import mois.compiler.core.unsigned64Code
+import mois.compiler.core.signed64Code
+import mois.compiler.core.booleanCode
+import mois.compiler.core.stringCode
+import mois.compiler.core.syntaxKindId
+import mois.compiler.core.isDigit
+import mois.compiler.core.numericRangePhase
+import mois.compiler.core.unsigned256Code
+import mois.compiler.core.wideNumber
+import mois.compiler.core.wideFloat
+import mois.compiler.core.wideUnsigned
+import mois.compiler.core.wideWidth
 import mois.compiler.frontend
 import mois.compiler.ir
 import mois.compiler.core.analysisDependentError
@@ -99,6 +112,207 @@ func emitOperand(src: int[], bg: CompilerState, cx: CompilerContext, code: Stack
     }
 }
 
+// The helper's integer ABI carries raw bits. Preserve the language type
+// in the stack plan so generic calls and later operators see a scalar.
+func supportCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, provider: string, name: string, arity: int, result: int): void {
+    var owner = 0
+    while owner < bg.st_ns.len() {
+        if libraryTypeNamed(src, bg, owner + 1, "moilang.library.math.primitive", provider) {
+            let target = methodNamed(src, bg, owner, name)
+            if target >= 0 && bg.fn_static[target] != 0 && bg.fn_ar[target] == arity {
+                scopeCallOp(bg, code, target, arity, 0)
+                cx.expr_ty = result
+                return
+            }
+        }
+        owner = owner + 1
+    }
+    fail(cx)
+}
+
+func formatNumeric(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan): bool {
+    if wideNumber(cx.expr_ty) {
+        numericWord(code, cx.expr_ty)
+        supportCall(src, bg, cx, code, "NumericWide", "text", 2, stringCode())
+        return true
+    }
+    if cx.expr_ty != float64Code() && cx.expr_ty != unsigned64Code() { return false }
+    var name = "realText"
+    if cx.expr_ty == unsigned64Code() { name = "unsignedText" }
+    supportCall(src, bg, cx, code, "Numeric64", name, 1, stringCode())
+    return true
+}
+
+func numericOperatorPhase(): int { return 11 }
+func numericUnaryPhase(): int { return 12 }
+
+func numericWord(code: StackPlan, value: int): void {
+    stackOp(code, restOpcode(RestOperation.Integer))
+    stackArg(code, value)
+}
+
+func widenOperand(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, expected: int, start: int): void {
+    if isIntType(cx.expr_ty) == false { typeFail(src, cx, argumentMismatchPhase(), start); return }
+    var signed = 1
+    if isUnsignedIntegerType(cx.expr_ty) { signed = 0 }
+    numericWord(code, signed)
+    numericWord(code, expected)
+    supportCall(src, bg, cx, code, "NumericWide", "extend", 3, expected)
+}
+
+// Convert decimal digits into 16-bit limbs, checking the destination before
+// emitting any truncating operation. Floating literals keep the decimal scale.
+func wideLiteral(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, start: int, expected: int, negative: bool): void {
+    var limbs: int[] = [0]
+    var i = start
+    var fractional = false
+    var scale = 0
+    while i < src.len() {
+        if isDigit(src[i]) {
+            var carry = src[i] - 48
+            var j = 0
+            while j < limbs.len() {
+                let v = limbs[j] * 10 + carry
+                limbs[j] = v & 65535
+                carry = v >> 16
+                j = j + 1
+            }
+            if carry > 0 { limbs.push(carry) }
+            if fractional { scale = scale - 1 }
+        } else if src[i] == 46 && i + 1 < src.len() && isDigit(src[i + 1]) {
+            fractional = true
+        } else { break }
+        i = i + 1
+    }
+    if i < src.len() && (src[i] == 101 || src[i] == 69) {
+        fractional = true
+        i = i + 1
+        var direction = 1
+        if src[i] == 43 || src[i] == 45 {
+            if src[i] == 45 { direction = -1 }
+            i = i + 1
+        }
+        var e = 0
+        while i < src.len() && isDigit(src[i]) {
+            if e < 1000000 { e = e * 10 + (src[i] - 48) }
+            i = i + 1
+        }
+        scale = scale + direction * e
+    }
+    if wideFloat(expected) == false {
+        let limit = wideWidth(expected) / 16
+        if fractional || limbs.len() > limit || (negative && wideUnsigned(expected)) {
+            typeFail(src, cx, numericRangePhase(), start)
+            return
+        }
+        if wideUnsigned(expected) == false && limbs.len() == limit && limbs[limit - 1] >= 32768 {
+            var valid = negative && limbs[limit - 1] == 32768
+            var j = 0
+            while j < limit - 1 {
+                if limbs[j] != 0 { valid = false }
+                j = j + 1
+            }
+            if valid == false { typeFail(src, cx, numericRangePhase(), start); return }
+        }
+    }
+    var n = 0
+    while n < limbs.len() {
+        numericWord(code, limbs[n])
+        n = n + 1
+    }
+    stackOp(code, restOpcode(RestOperation.Array))
+    stackArg(code, limbs.len())
+    numericWord(code, scale)
+    numericWord(code, expected)
+    supportCall(src, bg, cx, code, "NumericWide", "literal", 3, expected)
+}
+
+func wideBinary(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, operator: int, left: int, right: int, start: int): void {
+    if wideNumber(left) == false || (wideFloat(left) && operator > 37) {
+        typeFail(src, cx, numericOperatorPhase(), start)
+        return
+    }
+    if left != right {
+        widenOperand(src, bg, cx, code, left, start)
+        if cx.failed != 0 { return }
+    }
+    numericWord(code, operator)
+    numericWord(code, left)
+    if isCompareOp(operator) { supportCall(src, bg, cx, code, "NumericWide", "compare", 4, booleanCode()) }
+    else { supportCall(src, bg, cx, code, "NumericWide", "calculate", 4, left) }
+}
+
+// Destination hints are confined to literal nodes. A negative literal keeps
+// the unary node so diagnostics and signed minimum values retain their span.
+func constrainNumber(bg: CompilerState, init: int, expected: int, negative: bool): void {
+    if init < 0 { return }
+    let syntax = bg.nk[init]
+    if syntax == syntaxKindId(SyntaxKind.ArrayLiteral) && isArrayType(expected) {
+        var entry = bg.nc[init]
+        while entry >= 0 {
+            constrainNumber(bg, bg.nb[entry], elementType(expected), false)
+            entry = bg.nc[entry]
+        }
+    }
+    if integerWidth(expected) == 0 && wideNumber(expected) == false && expected != float64Code() { return }
+    if syntax == syntaxKindId(SyntaxKind.Unary) && bg.na[init] == 35 {
+        constrainNumber(bg, bg.nb[init], expected, true)
+    } else if syntax == syntaxKindId(SyntaxKind.Integer) {
+        // Primitive codes are negative. Store a positive magnitude with
+        // the sign in bit zero, leaving the unannotated sentinel untouched.
+        bg.nd[init] = (0 - expected) * 2
+        if negative { bg.nd[init] = bg.nd[init] + 1 }
+    } else if syntax == syntaxKindId(SyntaxKind.Binary) && wideNumber(expected) {
+        constrainNumber(bg, bg.nb[init], expected, false)
+        constrainNumber(bg, bg.nc[init], expected, false)
+    }
+}
+
+func fitsScalar(value: int, expected: int, negative: bool): bool {
+    let width = integerWidth(expected)
+    if width == 0 { return true }
+    if isUnsignedIntegerType(expected) {
+        if negative { return false }
+        if width == 64 { return true }
+        return value >= 0 && value < (1 << width)
+    }
+    if width == 64 { return value >= 0 || (negative && value == 0 - value) }
+    let limit = 1 << (width - 1)
+    return value >= 0 && (value < limit || (negative && value == limit))
+}
+
+func numericBinary(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, operator: int, left: int, right: int, start: int): bool {
+    if wideNumber(left) || wideNumber(right) {
+        wideBinary(src, bg, cx, code, operator, left, right, start)
+        return true
+    }
+    if left == float64Code() || right == float64Code() {
+        if left != right || operator < 28 || operator > 37 {
+            typeFail(src, cx, numericOperatorPhase(), start)
+            return true
+        }
+        let methods = ["equal", "different", "less", "atMost", "greater", "atLeast", "plus", "minus", "times", "divide"]
+        var result = float64Code()
+        if isCompareOp(operator) { result = booleanCode() }
+        supportCall(src, bg, cx, code, "Numeric64", methods[operator - 28], 2, result)
+        return true
+    }
+    if left != unsigned64Code() && right != unsigned64Code() { return false }
+    if isIntType(left) == false || isIntType(right) == false { return false }
+    if isRelOp(operator) {
+        let relations = ["unsignedLess", "unsignedAtMost", "unsignedGreater", "unsignedAtLeast"]
+        supportCall(src, bg, cx, code, "Numeric64", relations[operator - 30], 2, booleanCode())
+        return true
+    }
+    var action = ""
+    if operator == 37 { action = "quotient" }
+    if operator == 38 { action = "remainder" }
+    if operator == 46 && left == unsigned64Code() { action = "shift" }
+    if action == "" { return false }
+    supportCall(src, bg, cx, code, "Numeric64", action, 2, unsigned64Code())
+    return true
+}
+
 func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPlan, nd: int): void {
     if cx.failed != 0 { return }
     if nd < 0 {
@@ -116,6 +330,21 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
     }
     if scopeEmitExpr(src, bg, cx, code, nd) != 0 { return }
     if k == 1 {
+        let expected = 0 - (bg.nd[nd] / 2)
+        let negative = bg.nd[nd] > 0 && bg.nd[nd] % 2 == 1
+        if wideNumber(expected) {
+            wideLiteral(src, bg, cx, code, bg.nb[nd], expected, negative)
+            return
+        }
+        let raw = bg.na[nd]
+        if bg.nc[nd] == unsigned256Code() || (bg.nc[nd] == float64Code() && raw < 0) {
+            typeFail(src, cx, numericRangePhase(), bg.nb[nd])
+            return
+        }
+        if bg.nc[nd] != float64Code() && bg.nd[nd] > 0 && fitsScalar(raw, expected, negative) == false {
+            typeFail(src, cx, numericRangePhase(), bg.nb[nd])
+            return
+        }
         let ir = typedIrIntegerAt(bg, nd)
         if ir < 0 { fail(cx); return }
         stackOp(code, 1)
@@ -171,6 +400,7 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
         emitExpr(src, bg, cx, code, bg.nb[nd])
         if bg.na[nd] == 66 {
             if cx.failed != 0 { return }
+            if formatNumeric(src, bg, cx, code) { return }
             if isIntType(cx.expr_ty) { emitDecimalText(bg, cx, code) }
             else if isBoolType(cx.expr_ty) { emitBooleanText(bg, code) }
             else if isStringType(cx.expr_ty) == false {
@@ -183,6 +413,23 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
         let operandType = cx.expr_ty
         let start = tokenStart(bg, bg.nd[nd])
         if bg.na[nd] == 35 {
+            if wideNumber(operandType) {
+                if wideUnsigned(operandType) { typeFail(src, cx, numericUnaryPhase(), start); return }
+                numericWord(code, operandType)
+                supportCall(src, bg, cx, code, "NumericWide", "negative", 2, operandType)
+                return
+            }
+            if operandType == float64Code() {
+                supportCall(src, bg, cx, code, "Numeric64", "negative", 1, float64Code())
+                return
+            }
+            if operandType == unsigned64Code() && bg.nk[bg.nb[nd]] == syntaxKindId(SyntaxKind.Integer) {
+                let magnitude = bg.na[bg.nb[nd]]
+                if magnitude < 0 && magnitude == 0 - magnitude {
+                    cx.expr_ty = signed64Code()
+                    return
+                }
+            }
             if isUnsignedIntegerType(operandType) { typeFail(src, cx, 12, start); return }
             if operandType != 0 && isIntType(operandType) == false {
                 typeFail(src, cx, 12, start)
@@ -217,8 +464,10 @@ func emitExpressionValue(src: int[], bg: CompilerState, cx: CompilerContext, cod
         }
         emitExpr(src, bg, cx, code, bg.nb[nd])
         let leftType = cx.expr_ty
+        if wideNumber(leftType) { constrainNumber(bg, bg.nc[nd], leftType, false) }
         emitExpr(src, bg, cx, code, bg.nc[nd])
         let rightType = cx.expr_ty
+        if numericBinary(src, bg, cx, code, bg.na[nd], leftType, rightType, start) { return }
         if checkBinaryTypes(src, cx, bg.na[nd], leftType, rightType, start) != 0 { return }
         let ir = typedIrIntegerBinaryAt(bg, nd)
         var operator = bg.na[nd]
@@ -309,6 +558,7 @@ func emitStmt(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
 // Both a binding and a return annotation can constrain an otherwise
 // underdetermined constructor. Never replace explicit type arguments.
 func contextualConstructor(src: int[], bg: CompilerState, init: int, expected: int): void {
+    constrainNumber(bg, init, expected, false)
     if init >= 0 && bg.nk[init] == 61 && expected > 0 && expected <= bg.st_kind.len() && (bg.st_kind[expected - 1] == 2 || bg.st_kind[expected - 1] == 4) {
         var fn = 0
         while fn < bg.fn_own.len() {
@@ -394,7 +644,7 @@ func emitStmtAt(src: int[], bg: CompilerState, cx: CompilerContext, code: StackP
         let inferredType = cx.expr_ty
         let emptyOrValidIntegerArray = isArrayType(declaredType) && isIntType(elementType(declaredType)) && integerArrayLiteralFits(src, exprStart(bg, bg.nc[nd]), elementType(declaredType))
         if bg.nc[nd] >= 0 && (integerWidth(declaredType) > 0 || (isArrayType(declaredType) && isIntType(elementType(declaredType)))) && inferredType == 0 && emptyOrValidIntegerArray == false {
-            typeFail(src, cx, 10, exprStart(bg, bg.nc[nd]))
+            typeFail(src, cx, argumentMismatchPhase(), exprStart(bg, bg.nc[nd]))
             return
         }
         let fitsInteger = integerWidth(declaredType) > 0 && integerWidth(declaredType) <= 32 && integerWidth(inferredType) > integerWidth(declaredType) && integerLiteralFits(src, exprStart(bg, bg.nc[nd]), declaredType)
@@ -747,7 +997,7 @@ func emitFunc(src: int[], bg: CompilerState, cx: CompilerContext, fi: int): void
     let localReturnBlock = typedIrLocalReturnBlockAt(bg, fi)
     let ifReturnBlock = typedIrIfReturnBlockAt(bg, fi)
     let whileReturnBlock = typedIrWhileReturnBlockAt(bg, fi)
-    if cx.analysisMode != 0 {
+    if cx.analysisMode != 0 || wideNumber(cx.ret_ty) || cx.ret_ty == float64Code() {
         // Visit every source statement, including ones omitted by optimized IR.
         if bg.fn_body[fi] >= 0 { emitStmt(src, bg, cx, code, bg.fn_body[fi]) }
     } else if useTypedCfg(bg, fi) {

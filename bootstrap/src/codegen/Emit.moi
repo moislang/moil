@@ -335,6 +335,7 @@ func emitPrint(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPl
         stackArg(code, si)
     } else {
         emitExpr(src, bg, cx, code, consFirst(bg, args))
+        formatNumeric(src, bg, cx, code)
     }
     stackOp(code, 45)
     if which == 2 {

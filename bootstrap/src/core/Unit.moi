@@ -357,6 +357,34 @@ class TypedCfgFunction {
     public var localCount: int
 }
 
+func numericRangePhase(): int { return 65 }
+func signed128Code(): int { return -13 }
+func unsigned128Code(): int { return -14 }
+func float128Code(): int { return -15 }
+func signed256Code(): int { return -16 }
+func unsigned256Code(): int { return -17 }
+func float256Code(): int { return -18 }
+func wideNumber(value: int): bool { return value <= signed128Code() && value >= float256Code() }
+func wideFloat(value: int): bool { return value == float128Code() || value == float256Code() }
+func wideUnsigned(value: int): bool { return value == unsigned128Code() || value == unsigned256Code() }
+func wideWidth(value: int): int {
+    if value <= signed256Code() { return 256 }
+    return 128
+}
+func float64Code(): int { return -8 }
+func unsigned64Code(): int { return -12 }
+func signed64Code(): int { return -1 }
+func stringCode(): int { return -3 }
+func booleanCode(): int { return -2 }
+
+// Numeric syntax shares a 64-bit payload, with a separate type for decimals.
+func numericLiteralType(bg: CompilerState, index: int): int {
+    if bg.nc[index] == unsigned256Code() { return unsigned256Code() }
+    if bg.nc[index] == float64Code() { return float64Code() }
+    if bg.na[index] < 0 { return unsigned64Code() }
+    return integerLiteralType(bg.na[index])
+}
+
 func integerLiteralType(value: int): int {
     if value < -2147483647 - 1 || value > 2147483647 { return -1 }
     return -7

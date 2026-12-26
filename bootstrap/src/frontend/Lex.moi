@@ -116,33 +116,133 @@ func lexString(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCurs
     fail(cx)
 }
 
-func lexNumber(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor): void {
-    let start = lx.i
-    let line = lx.line
-    var v = 0
-    var digits = 0
-    var go = 1
-    while go == 1 {
-        if lx.i >= src.len() {
-            go = 0
+// Convert the decimal digits directly to significand bits. Long division
+// extracts the integer part, doubling extracts the fraction. Keep the
+// complete decimal remainder until the final ties-to-even rounding step.
+func decimalBits(digits: int[], point: int, cx: CompilerContext): int {
+    var whole: int[] = []
+    var fraction: int[] = []
+    var first = 0
+    while first < digits.len() && digits[first] == 0 { first = first + 1 }
+    if first == digits.len() { return 0 }
+    if point - first > 309 { return -1 }
+    if point - first < -323 { return 0 }
+    var i = first
+    while i < point {
+        if i < digits.len() { whole.push(digits[i]) } else { whole.push(0) }
+        i = i + 1
+    }
+    i = point
+    while i < digits.len() {
+        if i < first { fraction.push(0) } else { fraction.push(digits[i]) }
+        i = i + 1
+    }
+    var bits: int[] = []
+    var head = 0
+    while head < whole.len() {
+        var carry = 0
+        i = head
+        while i < whole.len() {
+            let v = carry * 10 + whole[i]
+            whole[i] = v / 2
+            carry = v % 2
+            i = i + 1
+        }
+        bits.push(carry)
+        if whole[head] == 0 { head = head + 1 }
+    }
+    var exponent = bits.len() - 1
+    var count = 0
+    var mantissa = 0
+    var remaining = bits.len()
+    while count < 54 {
+        var bit = 0
+        if remaining > 0 {
+            remaining = remaining - 1
+            bit = bits[remaining]
         } else {
-            if isDigit(src[lx.i]) {
-                if digits == 18 {
-                    fail(cx)
-                    go = 0
-                } else {
-                    v = v * 10 + (src[lx.i] - 48)
-                    lx.i = lx.i + 1
-                    digits = digits + 1
-                }
-            } else {
-                go = 0
+            i = fraction.len()
+            while i > 0 {
+                i = i - 1
+                let v = fraction[i] * 2 + bit
+                fraction[i] = v % 10
+                bit = v / 10
             }
         }
+        if count == 0 && bit == 0 && exponent > -1022 {
+            exponent = exponent - 1
+        } else {
+            mantissa = mantissa * 2 + bit
+            count = count + 1
+        }
     }
-    if cx.failed == 0 {
-        pushTok(bg, 2, lx.firstByte + start, lx.i - start, v, line)
+    var sticky = false
+    i = 0
+    while i < remaining {
+        if bits[i] != 0 { sticky = true }
+        i = i + 1
     }
+    i = 0
+    while i < fraction.len() {
+        if fraction[i] != 0 { sticky = true }
+        i = i + 1
+    }
+    var rounded = mantissa / 2
+    if mantissa % 2 == 1 && (sticky || rounded % 2 == 1) { rounded = rounded + 1 }
+    let unit = 67108864 * 67108864
+    if exponent > 1023 || (exponent == 1023 && rounded == unit * 2) { return -1 }
+    return (exponent + 1022) * unit + rounded
+}
+
+func lexNumber(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor): void {
+    let start = lx.i
+    while lx.i < src.len() && isDigit(src[lx.i]) { lx.i = lx.i + 1 }
+    let point = lx.i
+    if lx.i + 1 < src.len() && src[lx.i] == 46 && isDigit(src[lx.i + 1]) {
+        lx.i = lx.i + 1
+        while lx.i < src.len() && isDigit(src[lx.i]) { lx.i = lx.i + 1 }
+    }
+    let end = lx.i
+    var scale = 0
+    if lx.i < src.len() && (src[lx.i] == 101 || src[lx.i] == 69) {
+        lx.i = lx.i + 1
+        var sign = 1
+        if lx.i < src.len() && (src[lx.i] == 43 || src[lx.i] == 45) {
+            if src[lx.i] == 45 { sign = -1 }
+            lx.i = lx.i + 1
+        }
+        if lx.i >= src.len() || isDigit(src[lx.i]) == false { fail(cx); return }
+        while lx.i < src.len() && isDigit(src[lx.i]) {
+            if scale < 10000 { scale = scale * 10 + (src[lx.i] - 48) }
+            lx.i = lx.i + 1
+        }
+        scale = scale * sign
+    }
+    var v = 0
+    var i = start
+    if lx.i != point {
+        if end - start > 1100 { fail(cx); return }
+        var digits: int[] = []
+        while i < end {
+            if i != point { digits.push(src[i] - 48) }
+            i = i + 1
+        }
+        v = decimalBits(digits, point - start + scale, cx)
+    } else {
+        // UINT64_MAX / 10 and the final digit. Only the last step may wrap.
+        let cutoff = 184467440737095516 * 10 + 1
+        while i < end {
+            let digit = src[i] - 48
+            if v < 0 || v > cutoff || (v == cutoff && digit > 5) {
+                // Wider literals are validated after the destination is known.
+                v = 0
+                break
+            }
+            v = v * 10 + digit
+            i = i + 1
+        }
+    }
+    if cx.failed == 0 { pushTok(bg, 2, lx.firstByte + start, lx.i - start, v, lx.line) }
 }
 
 func lexIdent(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCursor): void {

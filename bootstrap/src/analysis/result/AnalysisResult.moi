@@ -1,5 +1,6 @@
 package mois.compiler.analysis.result
 import mois.compiler.core
+import mois.compiler.core.numericRangePhase
 import mois.compiler.core.typeKeyword
 import mois.compiler.core.routineKeyword
 import mois.compiler.core.visibilityModifier
@@ -466,6 +467,7 @@ class AnalysisResult {
         if cx.error_phase == 60 { code = 5008 }
         if cx.error_phase == 61 { code = 5006 }
         if cx.error_phase == 64 { code = 4046 }
+        if cx.error_phase == numericRangePhase() { code = 4047 }
         if cx.error_phase == 62 { code = 4044 }
         if cx.error_phase == 63 { code = 4045 }
         var start = cx.error_start
@@ -525,6 +527,7 @@ class AnalysisResult {
 
     private method errorMessage(code: int): string {
         if code == 4041 { return "non-exhaustive match on Result or Option. Handle both cases or add a catch-all" }
+        if code == 4047 { return "numeric literal outside the destination range" }
         if code == 4046 { return "invalid generated member, unsafe conversion or incompatible field" }
         if code == 4044 { return "invalid Macro arguments, target or duplicate declaration" }
         if code == 4045 { return "missing or incompatible codec, field or constructor" }

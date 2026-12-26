@@ -1,0 +1,5 @@
+package scalar
+func main(): int {
+    let value: uint64 = 18446744073709551616
+    return 42
+}

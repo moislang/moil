@@ -1,0 +1,162 @@
+package moilang.library.math.primitive
+
+// Immutable little-endian base-65536 magnitudes. Every operation that
+// changes a value writes fresh storage, including truncation and shifts.
+class WideMagnitude {
+    public static method size(a: int[]): int {
+        var n = a.len()
+        while n > 0 && a[n - 1] == 0 { n = n - 1 }
+        return n
+    }
+
+    public static method at(a: int[], i: int): int {
+        if i < 0 || i >= a.len() { return 0 }
+        return a[i]
+    }
+
+    public static method bits(a: int[]): int {
+        let n = WideMagnitude.size(a)
+        if n == 0 { return 0 }
+        var v = a[n - 1]
+        var count = (n - 1) * 16
+        while v > 0 { v = v >> 1; count = count + 1 }
+        return count
+    }
+
+    public static method compare(a: int[], b: int[]): int {
+        var i = WideMagnitude.size(a)
+        let n = WideMagnitude.size(b)
+        if i != n { if i < n { return -1 } return 1 }
+        while i > 0 {
+            i = i - 1
+            if a[i] < b[i] { return -1 }
+            if a[i] > b[i] { return 1 }
+        }
+        return 0
+    }
+
+    public static method cut(a: int[], width: int): int[] {
+        var out: int[] = []
+        var i = 0
+        while i * 16 < width {
+            let v = WideMagnitude.at(a, i)
+            if width - i * 16 < 16 { out.push(v & ((1 << (width % 16)) - 1)) }
+            else { out.push(v) }
+            i = i + 1
+        }
+        return out
+    }
+
+    public static method shift(a: int[], count: int): int[] {
+        var out: int[] = []
+        let n = WideMagnitude.size(a)
+        if n == 0 || count <= 0 - n * 16 { return out }
+        var offset = count / 16
+        var rest = count % 16
+        if rest < 0 { rest = rest + 16; offset = offset - 1 }
+        var i = 0
+        while i < n + offset + 1 {
+            let lo = WideMagnitude.at(a, i - offset)
+            let hi = WideMagnitude.at(a, i - offset - 1)
+            out.push(((lo << rest) & 65535) | (hi >> (16 - rest)))
+            i = i + 1
+        }
+        return out
+    }
+
+    public static method add(a: int[], b: int[]): int[] {
+        var out: int[] = []
+        var carry = 0
+        var i = 0
+        while i < a.len() || i < b.len() || carry > 0 {
+            let v = WideMagnitude.at(a, i) + WideMagnitude.at(b, i) + carry
+            out.push(v & 65535)
+            carry = v >> 16
+            i = i + 1
+        }
+        return out
+    }
+
+    // The caller supplies the output width, including for modular subtraction.
+    public static method subtract(a: int[], b: int[], limbs: int): int[] {
+        var out: int[] = []
+        var borrow = 0
+        var i = 0
+        while i < limbs {
+            let v = WideMagnitude.at(a, i) - WideMagnitude.at(b, i) - borrow
+            out.push(v & 65535)
+            borrow = 0
+            if v < 0 { borrow = 1 }
+            i = i + 1
+        }
+        return out
+    }
+
+    public static method product(a: int[], b: int[]): int[] {
+        let n = WideMagnitude.size(a)
+        let m = WideMagnitude.size(b)
+        var out: int[] = []
+        while out.len() < n + m { out.push(0) }
+        var i = 0
+        while i < n {
+            var j = 0
+            var carry = 0
+            while j < m {
+                let v = out[i + j] + a[i] * b[j] + carry
+                out[i + j] = v & 65535
+                carry = v >> 16
+                j = j + 1
+            }
+            out[i + m] = carry
+            i = i + 1
+        }
+        return out
+    }
+
+    // Return quotient and residual separately through a caller-owned buffer.
+    public static method divide(a: int[], b: int[], residual: int[]): int[] {
+        var out: int[] = []
+        var rem = WideMagnitude.cut(a, a.len() * 16)
+        if WideMagnitude.size(b) == 0 {
+            out.push(1 / WideMagnitude.size(b))
+            return out
+        }
+        var shift = WideMagnitude.bits(a) - WideMagnitude.bits(b)
+        while out.len() * 16 <= shift { out.push(0) }
+        while shift >= 0 {
+            let trial = WideMagnitude.shift(b, shift)
+            if WideMagnitude.compare(rem, trial) >= 0 {
+                rem = WideMagnitude.subtract(rem, trial, rem.len())
+                out[shift / 16] = out[shift / 16] | (1 << (shift % 16))
+            }
+            shift = shift - 1
+        }
+        var i = 0
+        while i < rem.len() { residual.push(rem[i]); i = i + 1 }
+        return out
+    }
+
+    public static method bit(a: int[], index: int): bool {
+        return (WideMagnitude.at(a, index / 16) & (1 << (index % 16))) != 0
+    }
+
+    public static method discarded(a: int[], count: int): bool {
+        var i = 0
+        while i < a.len() && i * 16 < count {
+            let left = count - i * 16
+            if left >= 16 {
+                if a[i] != 0 { return true }
+            } else if (a[i] & ((1 << left) - 1)) != 0 { return true }
+            i = i + 1
+        }
+        return false
+    }
+
+    public static method stickyShift(a: int[], count: int): int[] {
+        var out = WideMagnitude.shift(a, 0 - count)
+        if WideMagnitude.discarded(a, count) {
+            if out.len() == 0 { out.push(1) } else { out[0] = out[0] | 1 }
+        }
+        return out
+    }
+}

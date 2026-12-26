@@ -1,0 +1,147 @@
+package moilang.library.math.primitive
+import moilang.library.math.primitive.NumericText
+import moilang.library.math.primitive.WideMagnitude
+import moilang.library.math.primitive.WideFloat
+
+// The compiler passes a scalar format and a binary operator. Decode those
+// codes here, keeping the magnitude and floating kernels format-independent.
+class NumericWide {
+    private static method width(format: int): int {
+        if format <= -16 { return 256 }
+        return 128
+    }
+    private static method precision(format: int): int {
+        if format == -15 { return 113 }
+        if format == -18 { return 237 }
+        return 0
+    }
+    private static method signed(format: int): bool { return format == -13 || format == -16 }
+
+    public static method literal(a: int[], scale: int, format: int): int[] {
+        let p = NumericWide.precision(format)
+        if p > 0 { return WideFloat.literal(a, scale, p) }
+        return WideMagnitude.cut(a, NumericWide.width(format))
+    }
+
+    public static method promote(a: int[], source: int, target: int): int[] {
+        let p = NumericWide.precision(source)
+        if p > 0 { return WideFloat.promote(a, p, NumericWide.precision(target)) }
+        if NumericWide.signed(source) && WideMagnitude.bit(a, NumericWide.width(source) - 1) {
+            let magnitude = NumericWide.negative(a, source)
+            return NumericWide.negative(NumericWide.literal(magnitude, 0, target), target)
+        }
+        return NumericWide.literal(a, 0, target)
+    }
+
+    public static method extend(value: int64, signed: int, format: int): int[] {
+        let words = NumericText.limbs(value)
+        if signed != 0 && value < 0 {
+            let magnitude = WideMagnitude.subtract([0], words, 4)
+            return NumericWide.negative(NumericWide.literal(magnitude, 0, format), format)
+        }
+        return NumericWide.literal(words, 0, format)
+    }
+
+    public static method low(a: int[]): int64 {
+        var value: int64 = 0
+        var i = 4
+        while i > 0 { i = i - 1; value = (value << 16) | a[i] }
+        return value
+    }
+
+    public static method negative(a: int[], format: int): int[] {
+        let p = NumericWide.precision(format)
+        if p > 0 { return WideFloat.negative(a, p) }
+        return WideMagnitude.subtract([0], a, NumericWide.width(format) / 16)
+    }
+
+    public static method compare(a: int[], b: int[], operation: int, format: int): bool {
+        let p = NumericWide.precision(format)
+        var order = 0
+        if p > 0 {
+            order = WideFloat.compare(a, b, p)
+        } else {
+            order = WideMagnitude.compare(a, b)
+            let top = NumericWide.width(format) - 1
+            if NumericWide.signed(format) && WideMagnitude.bit(a, top) != WideMagnitude.bit(b, top) {
+                order = 0 - order
+            }
+        }
+        if operation == 28 { return order == 0 }
+        if operation == 29 { return order != 0 }
+        if order == 2 { return false }
+        if operation == 30 { return order < 0 }
+        if operation == 31 { return order <= 0 }
+        if operation == 32 { return order > 0 }
+        return order >= 0
+    }
+
+    public static method calculate(a: int[], b: int[], operation: int, format: int): int[] {
+        let p = NumericWide.precision(format)
+        if p > 0 { return WideFloat.calculate(a, b, operation, p) }
+        let width = NumericWide.width(format)
+        if operation == 34 { return WideMagnitude.cut(WideMagnitude.add(a, b), width) }
+        if operation == 35 { return WideMagnitude.subtract(a, b, width / 16) }
+        if operation == 36 { return WideMagnitude.cut(WideMagnitude.product(a, b), width) }
+        let left = NumericWide.signed(format) && WideMagnitude.bit(a, width - 1)
+        let right = NumericWide.signed(format) && WideMagnitude.bit(b, width - 1)
+        if operation == 37 || operation == 38 {
+            var x = WideMagnitude.cut(a, width)
+            var y = WideMagnitude.cut(b, width)
+            if left { x = NumericWide.negative(a, format) }
+            if right { y = NumericWide.negative(b, format) }
+            var rem: int[] = []
+            let quotient = WideMagnitude.divide(x, y, rem)
+            if operation == 38 {
+                if left { return NumericWide.negative(rem, format) }
+                return WideMagnitude.cut(rem, width)
+            }
+            if left != right { return NumericWide.negative(quotient, format) }
+            return WideMagnitude.cut(quotient, width)
+        }
+        let count = b[0] & (width - 1)
+        if operation == 45 { return WideMagnitude.cut(WideMagnitude.shift(a, count), width) }
+        if operation == 46 {
+            var shifted = WideMagnitude.cut(WideMagnitude.shift(a, 0 - count), width)
+            if left {
+                var pos = width - count
+                while pos < width {
+                    shifted[pos / 16] = shifted[pos / 16] | (1 << (pos % 16))
+                    pos = pos + 1
+                }
+            }
+            return shifted
+        }
+        var out: int[] = []
+        var i = 0
+        while i < a.len() {
+            if operation == 39 { out.push(a[i] & b[i]) }
+            else if operation == 40 { out.push(a[i] | b[i]) }
+            else { out.push(a[i] ^ b[i]) }
+            i = i + 1
+        }
+        return out
+    }
+
+    public static method text(a: int[], format: int): string {
+        let p = NumericWide.precision(format)
+        if p > 0 {
+            let mantissa = WideMagnitude.cut(a, p)
+            let e = a[a.len() - 2]
+            let sign = a[a.len() - 1] != 0
+            var bound = 16383
+            var digits = 34
+            if p == 237 { bound = 262143; digits = 72 }
+            if e > bound {
+                if WideMagnitude.size(mantissa) != 0 { return "NaN" }
+                if sign { return "-Infinity" }
+                return "Infinity"
+            }
+            return NumericText.render(mantissa, e - p + 1, sign, digits)
+        }
+        if NumericWide.signed(format) && WideMagnitude.bit(a, NumericWide.width(format) - 1) {
+            return NumericText.render(NumericWide.negative(a, format), 0, true, 78)
+        }
+        return NumericText.render(a, 0, false, 78)
+    }
+}

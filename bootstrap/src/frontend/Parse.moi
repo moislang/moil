@@ -1,6 +1,16 @@
 package mois.compiler.frontend
 import mois.compiler.core
 import mois.compiler.core.typeKeyword
+import mois.compiler.core.float64Code
+import mois.compiler.core.sourceWord
+import mois.compiler.core.signed128Code
+import mois.compiler.core.unsigned128Code
+import mois.compiler.core.float128Code
+import mois.compiler.core.signed256Code
+import mois.compiler.core.unsigned256Code
+import mois.compiler.core.float256Code
+import mois.compiler.core.wideNumber
+import mois.compiler.core.isDigit
 import mois.compiler.core.routineKeyword
 import mois.compiler.core.visibilityModifier
 import mois.compiler.core.declarationTokenId
@@ -290,8 +300,17 @@ func parsePrimary(src: int[], bg: CompilerState, cx: CompilerContext): int {
     if k == declarationTokenId(DeclarationToken.IntegerLiteral) {
         let start = bg.ts[cx.pos]
         let v = bg.tv[cx.pos]
+        var end = start
+        while end < start + bg.tn[cx.pos] && isDigit(src[end]) { end = end + 1 }
+        var form = -1
+        if end < start + bg.tn[cx.pos] { form = float64Code() }
+        else if v == 0 && end - start >= 20 {
+            var first = start
+            while first < end && src[first] == 48 { first = first + 1 }
+            if first < end { form = unsigned256Code() }
+        }
         bump(cx)
-        return node(bg, 1, v, start, -1, -1)
+        return node(bg, 1, v, start, form, -1)
     }
     if k == declarationTokenId(DeclarationToken.StringStart) { return parseInterpolation(src, bg, cx) }
     if k == declarationTokenId(DeclarationToken.StringLiteral) {
@@ -520,7 +539,21 @@ func checkAmbiguousCalls(src: int[], bg: CompilerState, cx: CompilerContext): in
     return 0
 }
 
+func wideConversion(src: int[], s: int, n: int): int {
+    if n < 6 || n > 8 || (src[s + n - 1] != 56 && src[s + n - 1] != 54) { return 0 }
+    if sourceWord(src, s, n, "int128") { return signed128Code() }
+    if sourceWord(src, s, n, "uint128") { return unsigned128Code() }
+    if sourceWord(src, s, n, "float128") { return float128Code() }
+    if sourceWord(src, s, n, "int256") { return signed256Code() }
+    if sourceWord(src, s, n, "uint256") { return unsigned256Code() }
+    if sourceWord(src, s, n, "float256") { return float256Code() }
+    return 0
+}
+
 func typeCode(src: int[], bg: CompilerState, s: int, n: int): int {
+    let wide = wideConversion(src, s, n)
+    if wideNumber(wide) { return wide }
+    if isWord(src, s, n, 7, 102, 108, 111, 97, 116, 54, 52, 0, 0, 0, 0, 0) { return float64Code() }
     if n >= 3 && src[s] == 105 && src[s + 1] == 110 && src[s + 2] == 116 {
         if n == 3 { return -7 }
         if n == 4 && src[s + 3] == 56 { return -5 }

@@ -1,6 +1,15 @@
 package mois.compiler.codegen
 import mois.compiler.core
+import mois.compiler.core.float64Code
+import mois.compiler.core.unsigned64Code
+import mois.compiler.core.signed64Code
+import mois.compiler.core.wideNumber
+import mois.compiler.core.wideFloat
+import mois.compiler.core.wideUnsigned
+import mois.compiler.core.wideWidth
 import mois.compiler.frontend
+import mois.compiler.frontend.wideConversion
+import mois.compiler.core.syntaxKindId
 import mois.compiler.ir
 import mois.compiler.runtime
 import mois.compiler.core.analysisDependentError
@@ -107,6 +116,54 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
     if ck == 4 {
         ns = bg.na[callee]
         nl = bg.nb[callee]
+        let conversion = wideConversion(src, ns, nl)
+        if wideNumber(conversion) {
+            if consCount(bg, args) != 1 { typeFail(src, cx, argumentMismatchPhase(), ns); return }
+            let item = consFirst(bg, args)
+            contextualConstructor(src, bg, item, conversion)
+            emitExpr(src, bg, cx, code, item)
+            let origin = cx.expr_ty
+            if origin == conversion { return }
+            if wideNumber(origin) {
+                if wideWidth(origin) >= wideWidth(conversion) || wideFloat(origin) != wideFloat(conversion) || wideUnsigned(origin) != wideUnsigned(conversion) {
+                    typeFail(src, cx, argumentMismatchPhase(), ns)
+                    return
+                }
+                numericWord(code, origin)
+                numericWord(code, conversion)
+                supportCall(src, bg, cx, code, "NumericWide", "promote", 3, conversion)
+            } else {
+                widenOperand(src, bg, cx, code, conversion, ns)
+            }
+            return
+        }
+        if sourceWord(src, ns, nl, "float64") || sourceWord(src, ns, nl, "uint64") || sourceWord(src, ns, nl, "int64") {
+            if consCount(bg, args) != 1 { typeFail(src, cx, argumentMismatchPhase(), ns); return }
+            if sourceWord(src, ns, nl, "uint64") {
+                constrainNumber(bg, consFirst(bg, args), unsigned64Code(), false)
+            }
+            emitExpr(src, bg, cx, code, consFirst(bg, args))
+            let original = cx.expr_ty
+            if wideNumber(original) && wideFloat(original) == false && sourceWord(src, ns, nl, "float64") == false {
+                supportCall(src, bg, cx, code, "NumericWide", "low", 1, signed64Code())
+                if sourceWord(src, ns, nl, "uint64") { cx.expr_ty = unsigned64Code() }
+                return
+            }
+            if original != float64Code() && isIntType(original) == false { typeFail(src, cx, argumentMismatchPhase(), ns); return }
+            if sourceWord(src, ns, nl, "float64") {
+                if original == float64Code() { return }
+                var methodName = "fromSigned"
+                if original == unsigned64Code() { methodName = "fromUnsigned" }
+                supportCall(src, bg, cx, code, "Numeric64", methodName, 1, float64Code())
+            } else if sourceWord(src, ns, nl, "int64") {
+                if original == float64Code() { supportCall(src, bg, cx, code, "Numeric64", "toSigned", 1, signed64Code()) }
+                cx.expr_ty = signed64Code()
+            } else {
+                if original == float64Code() { supportCall(src, bg, cx, code, "Numeric64", "toUnsigned", 1, unsigned64Code()) }
+                cx.expr_ty = unsigned64Code()
+            }
+            return
+        }
     }
     if ck == 10 {
         ns = bg.nc[callee]
@@ -393,6 +450,7 @@ func emitStruct(src: int[], bg: CompilerState, cx: CompilerContext, code: StackP
                         fail(cx)
                         return
                     } else {
+                        constrainNumber(bg, val, wanted, false)
                         emitExpr(src, bg, cx, code, val)
                         if checkArgType(src, bg, cx, wanted, cx.expr_ty, exprStart(bg, val)) != 0 { return }
                     }
@@ -484,6 +542,18 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: StackP
         return
     }
     if bg.nk[lhs] == 10 {
+        let base = bg.nb[lhs]
+        if base >= 0 && bg.nk[base] == syntaxKindId(SyntaxKind.Name) {
+            let binding = findLocal(src, bg, cx, bg.na[base], bg.nb[base])
+            if binding >= 0 {
+                let owner = localTypeOf(bg, cx, binding)
+                let definition = genericTypeBase(bg, owner)
+                if definition >= 0 && definition < bg.st_ns.len() {
+                    let declared = fieldTypeAt(src, bg, definition, bg.nc[lhs], bg.nd[lhs])
+                    constrainNumber(bg, rhs, substituteGenericType(bg, definition, declared, owner), false)
+                }
+            }
+        }
         emitExpr(src, bg, cx, code, rhs)
         let rhs_ty = cx.expr_ty
         emitExpr(src, bg, cx, code, bg.nb[lhs])

@@ -20,7 +20,7 @@ import mois.compiler.core.elementType
 import mois.compiler.core.findFunc
 import mois.compiler.core.findStruct
 import mois.compiler.core.genericTypeBase
-import mois.compiler.core.integerLiteralType
+import mois.compiler.core.numericLiteralType
 import mois.compiler.core.isArrayType
 import mois.compiler.core.isBoolType
 import mois.compiler.core.isWord
@@ -342,7 +342,7 @@ func borrowExpr(src: int[], bg: CompilerState, cx: CompilerContext, frame: Borro
     if cx.failed != 0 { return 0 }
     if nd < 0 { return 0 }
     let k = bg.nk[nd]
-    if k == 1 { return integerLiteralType(bg.na[nd]) }
+    if k == 1 { return numericLiteralType(bg, nd) }
     if k == 2 { return -2 }
     if k == 3 { return -3 }
     if k == 4 {

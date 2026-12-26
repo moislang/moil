@@ -1,0 +1,5 @@
+package wide
+func main(): int {
+    let value: int8 = 2182718217
+    return 42
+}

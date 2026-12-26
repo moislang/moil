@@ -242,6 +242,44 @@ class SourceHeader {
         return types
     }
 
+    // Discover implicit numeric support without treating comments, quoted
+    // text or the dot in a member access as a floating-point literal.
+    public method needsNumericSupport(source: int[], wide: bool): bool {
+        var at = headerEnd
+        while at < source.len() {
+            at = skipTrivia(source, at)
+            if at >= source.len() { return false }
+            if source[at] == 34 {
+                at = skipString(source, at)
+            } else if isIdentifierStart(source[at]) {
+                let end = identifierEnd(source, at)
+                if wide {
+                    if end - at == 6 && wordEquals(source, at, 6, [105,110,116,49,50,56]) { return true }
+                    if end - at == 7 && wordEquals(source, at, 7, [117,105,110,116,49,50,56]) { return true }
+                    if end - at == 8 && wordEquals(source, at, 8, [102,108,111,97,116,49,50,56]) { return true }
+                    if end - at == 6 && wordEquals(source, at, 6, [105,110,116,50,53,54]) { return true }
+                    if end - at == 7 && wordEquals(source, at, 7, [117,105,110,116,50,53,54]) { return true }
+                    if end - at == 8 && wordEquals(source, at, 8, [102,108,111,97,116,50,53,54]) { return true }
+                    at = end
+                    continue
+                }
+                if end - at == 7 && wordEquals(source, at, 7, [102,108,111,97,116,54,52]) { return true }
+                if end - at == 6 && wordEquals(source, at, 6, [117,105,110,116,54,52]) { return true }
+                at = end
+            } else if source[at] >= 48 && source[at] <= 57 {
+                let begin = at
+                while at < source.len() && source[at] >= 48 && source[at] <= 57 { at = at + 1 }
+                if wide { continue }
+                if at - begin >= 19 { return true }
+                if at < source.len() && (source[at] == 101 || source[at] == 69) { return true }
+                if at + 1 < source.len() && source[at] == 46 && source[at + 1] >= 48 && source[at + 1] <= 57 { return true }
+            } else {
+                at = at + 1
+            }
+        }
+        return false
+    }
+
     private method skipString(source: int[], start: int): int {
         var at = start + 1
         while at < source.len() && source[at] != 34 && source[at] != 10 {

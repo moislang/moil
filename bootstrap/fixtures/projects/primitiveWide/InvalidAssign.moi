@@ -1,0 +1,6 @@
+package wide
+func main(): int {
+    var x: uint64 = 1
+    x = -12
+    return 42
+}

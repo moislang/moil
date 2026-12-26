@@ -1,0 +1,38 @@
+package wide
+import moilang.library.math.integer.WideProducts
+
+func twice(x: int128): int128 { return x + x }
+func identity<T>(value: T): T { return value }
+
+func main(): int {
+    let small: int8 = -128
+    let byte: uint8 = 255
+    if small != -128 || byte != 255 { return 1 }
+    let signed: int128 = -170141183460469231731687303715884105728
+    let max: uint128 = 340282366920938463463374607431768211455
+    if signed >= 0 || twice(signed) != 0 || max + 1 != 0 { return 2 }
+    let divisor: uint128 = 18446744073709551616
+    if max / divisor != 18446744073709551615 || max % divisor != 18446744073709551615 { return 3 }
+    let x: int128 = -45
+    if x / 7 != -6 || x % 7 != -3 || x >> 1 != -23 { return 4 }
+    let big: uint256 = 115792089237316195423570985008687907853269984665640564039457584007913129639935
+    if big + 1 != 0 || big >> 255 != 1 { return 5 }
+    let n: int256 = 340282366920938463463374607431768211456
+    if n * 3 / 3 != n || n << 1 != n + n { return 6 }
+    let q: float128 = 18446744073709551616.0
+    if q + 1.0 == q || q + 1.0 - q != 1.0 { return 7 }
+    let f: float256 = 340282366920938463463374607431768211456.0
+    if f + 1.0 == f || f + 1.0 - f != 1.0 { return 8 }
+    let part: float256 = 1.5
+    if part * 3.0 / 2.0 != 2.25 || -part >= 0.0 { return 9 }
+    let values: uint256[] = [1, 2]
+    if identity<uint256>(values[1]) != 2 { return 10 }
+    if int64(x) != -45 || uint128(42) != 42 { return 11 }
+    let mask: uint64 = 18446744073709551615
+    if WideProducts.unsigned64(mask, mask) != 340282366920938463426481119284349108225 { return 12 }
+    if WideProducts.unsigned128(divisor, divisor) != 340282366920938463463374607431768211456 { return 13 }
+    if WideProducts.signed128(x, x) != 2025 || WideProducts.signed64(-7, 6) != -42 { return 14 }
+    if WideProducts.real128(q, q) != f { return 15 }
+    if "${x} ${part}" != "-45 1.5" { return 16 }
+    return 42
+}
