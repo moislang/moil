@@ -19,7 +19,7 @@ on:
       - 'scripts/test-projects.sh'
       - 'scripts/test-locked-packages.sh'
       - 'scripts/run-platform-build.sh'
-      - 'scripts/test-native-linux-aarch64.py'
+      - 'scripts/test-native-linux-aarch64.sh'
       - 'Makefile'
       - '.gitattributes'
       - '.github/actions/setup-toolchain/**'
@@ -38,7 +38,7 @@ on:
       - 'scripts/test-projects.sh'
       - 'scripts/test-locked-packages.sh'
       - 'scripts/run-platform-build.sh'
-      - 'scripts/test-native-linux-aarch64.py'
+      - 'scripts/test-native-linux-aarch64.sh'
       - 'Makefile'
       - '.gitattributes'
       - '.github/actions/setup-toolchain/**'
@@ -164,7 +164,7 @@ jobs:
             build/bootstrap/native-aarch64-unknown-linux-gnu/compiler-joined.moi
             build/bootstrap/native-aarch64-unknown-linux-gnu/stage1.s
             build/bootstrap/native-aarch64-unknown-linux-gnu/fixtures/*.s
-            build/bootstrap/native-aarch64-unknown-linux-gnu/fixtures/expected.json
+            build/bootstrap/native-aarch64-unknown-linux-gnu/fixtures/*.expected
           if-no-files-found: error
           retention-days: 1
 
@@ -182,7 +182,7 @@ jobs:
   macos-arm64:
     name: macOS ARM64 CLI
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       CLI_ARTIFACT: macos-arm64
     steps: *cliSteps

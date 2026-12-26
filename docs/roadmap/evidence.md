@@ -2417,3 +2417,11 @@ An explicit import of either the helper or the host declaration
 failed with MOISL6009. Only the public class appeared as an export.
 The offline lock fixture also rejected a non-public dependency with
 a valid digest, then built two identical images from the public sources.
+
+The ARM64 differential harness uses project builds so memory tests can
+resolve ProcessArguments. With the Linux preview SDK, current library
+sources and GNU cross-binutils, 13 ELF programs matched their VM exit
+status and stdout under QEMU. This checks the fixture path, not native
+hardware. The Windows bootstrap still passed the accented CLI argument
+as single-byte characters, as did the previous Windows SDK. The Linux
+SDK passed the UTF-8 argument test.

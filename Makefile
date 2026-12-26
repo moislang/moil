@@ -799,18 +799,18 @@ bootstrap-native-linux-aarch64:
 	$(MAKE) bootstrap-cli-linux-aarch64
 
 bootstrap-native-linux-aarch64-ci: bootstrap-build
-	python3 scripts/test-native-linux-aarch64.py --compiler $(COMPILER_BUNDLE) --build-dir $(BUILD_DIR) --target aarch64-unknown-linux-gnu
+	bash scripts/test-native-linux-aarch64.sh all "$(BUILD_DIR)" "$(COMPILER_BUNDLE)"
 
 # Split Linux AArch64 native gate for CI: the emit half runs where snl is
 # available (any host), the run half on a Linux AArch64 host with binutils
 # only. Output goes to build/bootstrap/native-aarch64-unknown-linux-gnu/.
 LINUX_AARCH64_DIR := $(BUILD_DIR)/native-aarch64-unknown-linux-gnu
 bootstrap-native-linux-aarch64-emit: bootstrap-build
-	python3 scripts/test-native-linux-aarch64.py --phase emit --compiler $(COMPILER_BUNDLE) --build-dir $(LINUX_AARCH64_DIR)/fixtures --target aarch64-unknown-linux-gnu
+	bash scripts/test-native-linux-aarch64.sh emit "$(LINUX_AARCH64_DIR)/fixtures" "$(COMPILER_BUNDLE)"
 	$(MAKE) bootstrap-native-self-emit NATIVE_TARGET=aarch64-unknown-linux-gnu
 
 bootstrap-native-linux-aarch64-run:
-	python3 scripts/test-native-linux-aarch64.py --phase run --build-dir $(LINUX_AARCH64_DIR)/fixtures
+	bash scripts/test-native-linux-aarch64.sh run "$(LINUX_AARCH64_DIR)/fixtures"
 	$(MAKE) bootstrap-native-self-run NATIVE_TARGET=aarch64-unknown-linux-gnu
 	$(MAKE) bootstrap-project-listing PROJECT_COMPILER=$(LINUX_AARCH64_DIR)/snl
 
@@ -895,7 +895,7 @@ bootstrap-native-target: bootstrap-build
 ifeq ($(NATIVE_TARGET),aarch64-apple-darwin)
 	$(MAKE) bootstrap-native
 else ifeq ($(NATIVE_TARGET),aarch64-unknown-linux-gnu)
-	python3 scripts/test-native-linux-aarch64.py --compiler $(COMPILER_BUNDLE) --build-dir $(NATIVE_TARGET_DIR)/fixtures --target $(NATIVE_TARGET)
+	bash scripts/test-native-linux-aarch64.sh all "$(NATIVE_TARGET_DIR)/fixtures" "$(COMPILER_BUNDLE)"
 else
 	@echo "native build for $(NATIVE_TARGET) is not available (targets with a backend: aarch64-apple-darwin aarch64-unknown-linux-gnu)"; exit 1
 endif
