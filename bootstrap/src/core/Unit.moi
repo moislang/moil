@@ -357,6 +357,9 @@ class TypedCfgFunction {
     public var localCount: int
 }
 
+// binary256 reaches roughly 78914 decimal places. Include the full
+// coefficient budget before saturation, even when the exponent is negative.
+func decimalExponentLimit(): int { return 82000 }
 func numericRangePhase(): int { return 65 }
 func signed128Code(): int { return -13 }
 func unsigned128Code(): int { return -14 }

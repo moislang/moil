@@ -5,6 +5,7 @@ import mois.compiler.core.typeKeyword
 import mois.compiler.core.fail
 import mois.compiler.core.lexicalPhase
 import mois.compiler.core.isDigit
+import mois.compiler.core.decimalExponentLimit
 import mois.compiler.core.isIdentCont
 import mois.compiler.core.isIdentStart
 import mois.compiler.core.isSpace
@@ -213,7 +214,7 @@ func lexNumber(src: int[], bg: CompilerState, cx: CompilerContext, lx: LexerCurs
         }
         if lx.i >= src.len() || isDigit(src[lx.i]) == false { fail(cx); return }
         while lx.i < src.len() && isDigit(src[lx.i]) {
-            if scale < 10000 { scale = scale * 10 + (src[lx.i] - 48) }
+            if scale < decimalExponentLimit() { scale = scale * 10 + (src[lx.i] - 48) }
             lx.i = lx.i + 1
         }
         scale = scale * sign

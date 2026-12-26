@@ -7,6 +7,7 @@ import mois.compiler.core.booleanCode
 import mois.compiler.core.stringCode
 import mois.compiler.core.syntaxKindId
 import mois.compiler.core.isDigit
+import mois.compiler.core.decimalExponentLimit
 import mois.compiler.core.numericRangePhase
 import mois.compiler.core.unsigned256Code
 import mois.compiler.core.wideNumber
@@ -194,7 +195,7 @@ func wideLiteral(src: int[], bg: CompilerState, cx: CompilerContext, code: Stack
         }
         var e = 0
         while i < src.len() && isDigit(src[i]) {
-            if e < 1000000 { e = e * 10 + (src[i] - 48) }
+            if e < decimalExponentLimit() { e = e * 10 + (src[i] - 48) }
             i = i + 1
         }
         scale = scale + direction * e
