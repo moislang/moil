@@ -35,7 +35,7 @@ LIBRARY_ROOT := bootstrap/library
 # Keep the predecessor source subset separate from self-hosted contracts.
 # The latter use interface clauses, closures and constructors unsupported by the seed.
 SEED_LIBRARY_FILES = find $(LIBRARY_ROOT) -type f -name '*.moi' \
-    \( \( -path '$(LIBRARY_ROOT)/math/*' ! -path '$(LIBRARY_ROOT)/math/*/*' \) \
+    \( \( -path '$(LIBRARY_ROOT)/math/*' ! -path '$(LIBRARY_ROOT)/math/*/*' ! -name Int64.moi ! -name Float64.moi \) \
     -o -path '$(LIBRARY_ROOT)/serialization/json/JsonWriter.moi' -o -path '$(LIBRARY_ROOT)/serialization/json/JsonFrame.moi' -o -path '$(LIBRARY_ROOT)/serialization/json/JsonFrameKind.moi' -o -path '$(LIBRARY_ROOT)/serialization/json/JsonString.moi' -o -path '$(LIBRARY_ROOT)/io/FileSystem.moi' \
     -o -path '$(LIBRARY_ROOT)/text/Regex.moi' -o -path '$(LIBRARY_ROOT)/text/Utf8.moi' \
     -o -path '$(LIBRARY_ROOT)/text/utf8/Utf8Decoder.moi' -o -path '$(LIBRARY_ROOT)/text/format/DecimalDigits.moi' \
