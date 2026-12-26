@@ -10,7 +10,7 @@ import moilang.library.time.WallClock
 import moilang.library.time.timezone.ZoneOffset
 
 /// Host wall time can jump in either direction. Use MonotonicClock for intervals.
-class SystemClock : WallClock {
+public class SystemClock : WallClock {
     public constructor() {}
 
     public method read(): Result<ClockReading, ClockError> {

@@ -1,5 +1,5 @@
 package moilang.library.cli
-import moilang.library.runtime.Runtime
+import moilang.library.runtime.process.ProcessArguments
 import moilang.library.io.Console
 import moilang.library.testing.TestRunner
 import moilang.library.testing.TestReporter
@@ -8,7 +8,7 @@ import moilang.library.testing.JsonTestReporter
 import moilang.library.testing.JunitTestReporter
 
 /// Host adapter. Keep the runner, fixtures and reporters usable without I/O.
-class TestApplication {
+public class TestApplication {
     private method reporterFor(format: string): TestReporter {
         if format == "json" { return JsonTestReporter() }
         if format == "junit" { return JunitTestReporter() }
@@ -23,10 +23,10 @@ class TestApplication {
     }
 
     public method run(runner: TestRunner): int {
-        let filter = Runtime.argument("moil.test.filter")
+        let filter = ProcessArguments.named("moil.test.filter")
         let result = runner.runMatching(filter)
         if filter != "" && result.testCount() == 0 && result.isValid() { return 77 }
-        let format = Runtime.argument("moil.test.report")
+        let format = ProcessArguments.named("moil.test.report")
         if format != "" || !result.isSuccessful() {
             let reporter = this.reporterFor(format)
             let output = reporter.render(result)

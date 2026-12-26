@@ -2,7 +2,7 @@ package moilang.library.concurrency.sync
 import moilang.library.concurrency.sync.MutexGuard
 import moilang.library.concurrency.sync.LockState
 
-class Mutex<T> {
+public class Mutex<T> {
     private var state: LockState<T>
     public constructor(initial: T) { state = LockState<T>(initial) }
     public method lock(): MutexGuard<T> { return MutexGuard<T>(state, true) }

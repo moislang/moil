@@ -10,7 +10,7 @@ import moilang.library.serialization.json.JsonWriter
 /// One complete JSON object per event. Field order is fixed. The nested
 /// context follows map encounter order, including replacements in place
 /// when the supplied map preserves insertion order.
-class JsonLogEncoder<T> {
+public class JsonLogEncoder<T> {
     private var fields: Map<string, T>
     private var render: func(T) -> string
 

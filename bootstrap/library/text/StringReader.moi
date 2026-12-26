@@ -2,7 +2,7 @@ package moilang.library.text
 import moilang.library.text.utf8.Utf8Decoder
 
 /// Sequential scalar reader with byte positions. Failures are sticky.
-class StringReader {
+public class StringReader {
     private var bytes: int[]
     private var decoder: Utf8Decoder
     private var index: int = 0

@@ -1,0 +1,4 @@
+package moilang.library.runtime
+
+// Library-local declaration. The compiler supplies the host operations.
+class Runtime {}

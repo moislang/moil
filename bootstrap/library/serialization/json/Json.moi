@@ -10,7 +10,7 @@ import moilang.library.core.Result
 import moilang.library.core.Success
 import moilang.library.core.Failure
 
-class Json {
+public class Json {
     public static method parse(text: string): Result<JsonValue, DecodingError> {
         let document = JsonDocument(textBytes(text))
         if !document.canBuild() { return Failure<DecodingError>(document.error()) }

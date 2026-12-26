@@ -4,7 +4,7 @@ import moilang.library.testing.TestResult
 import moilang.library.testing.assertions.Assertions
 
 /// Deterministic registration order. A test may register cases for the next run.
-class TestRunner {
+public class TestRunner {
     private var tests: TestCase[] = []
     public constructor() {}
 

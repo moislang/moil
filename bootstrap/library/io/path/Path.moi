@@ -3,7 +3,7 @@ import moilang.library.text.Utf8
 
 /// Lexical UTF-8 paths with slash separators. Backslashes are ordinary
 /// characters. Normalization never checks the filesystem or resolves links.
-class Path {
+public class Path {
     public method isAbsolute(path: string): bool {
         let bytes = textBytes(path)
         return bytes.len() > 0 && bytes[0] == 47

@@ -9,7 +9,7 @@ import moilang.library.time.SystemClock
 import moilang.library.time.WallClock
 
 /// A civil date and time. Conversion to an instant requires an explicit offset.
-class LocalDateTime {
+public class LocalDateTime {
     private var day: LocalDate
     private var wall: LocalTime
 

@@ -7,7 +7,7 @@ import moilang.library.serialization.csv.CsvError
 
 /// One UTF-8 record without its terminating line break. Quoted fields may
 /// contain CR/LF. Errors are byte offsets, including EOF for missing quotes.
-class CsvRecord {
+public class CsvRecord {
     public method decode(input: int[]): Result<string[], CsvError> {
         let utf8 = Utf8()
         let error = utf8.errorOffset(input)

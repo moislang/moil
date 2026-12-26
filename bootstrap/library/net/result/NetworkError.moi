@@ -3,7 +3,7 @@ package moilang.library.net.result
 import moilang.library.core.Error
 
 // Stable network error categories shared by DNS, sockets and HTTP.
-class NetworkError {
+public class NetworkError {
     var valueCode: int
     var detail: string
 

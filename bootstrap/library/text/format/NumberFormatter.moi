@@ -2,7 +2,7 @@ package moilang.library.text.format
 import moilang.library.text.format.DecimalDigits
 
 /// Canonical integer text without a locale, separators or leading zeros.
-class NumberFormatter {
+public class NumberFormatter {
     public method format(value: int): string {
         var output: int[] = []
         let digits = DecimalDigits()

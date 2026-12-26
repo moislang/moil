@@ -1,7 +1,7 @@
 package example
 import moilang.library.flow.Flow
 import moilang.library.collections.array.Array
-import moilang.library.runtime.Runtime
+import moilang.library.runtime.files.Files
 
 // Both tasks have to run before either can finish successfully.
 class Peer {
@@ -16,11 +16,11 @@ func main(): int {
     data.put(0, 9)
     let jobs = plan.parallelForEach(2, (value) -> {
         let other = 3 - value
-        Runtime.writeText("${value}.ready", "1")
+        Files.writeText("${value}.ready", "1")
         var attempts = 0
         while attempts < 20000 {
-            if Runtime.fileExists("${other}.ready") {
-                Runtime.writeText("${value}.ok", "${peer.initial}")
+            if Files.exists("${other}.ready") {
+                Files.writeText("${value}.ok", "${peer.initial}")
                 return
             }
             attempts = attempts + 1

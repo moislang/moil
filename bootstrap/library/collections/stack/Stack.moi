@@ -1,6 +1,6 @@
 package moilang.library.collections.stack
 
-class Stack<T> {
+public class Stack<T> {
     private var data: T[] = []
 
     public constructor() {}

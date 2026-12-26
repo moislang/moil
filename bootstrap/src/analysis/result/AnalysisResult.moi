@@ -447,10 +447,8 @@ class AnalysisResult {
         if cx.error_phase == 36 { code = 5004 }
 
         if cx.error_phase == 41 { code = 4025 }
-        if cx.error_phase == 42 { code = 4026 }
         if cx.error_phase == 43 { code = 4027 }
         if cx.error_phase == 44 { code = 4028 }
-        if cx.error_phase == 45 { code = 4029 }
         if cx.error_phase == genericPhase(GenericDiagnostic.WrongArity) { code = 4030 }
         if cx.error_phase == genericPhase(GenericDiagnostic.CannotInfer) { code = 4031 }
         if cx.error_phase == 48 { code = 4032 }
@@ -535,11 +533,9 @@ class AnalysisResult {
         if code == 4043 { return "compiler-only operation. Use a public moilang.library API" }
         if code == 4042 { return "use Success(value) and Failure(error) for Result or Some(value) and None() for Option" }
         if code == 4025 { return "missing import moilang.library.io.Console for console I/O" }
-        if code == 4026 { return "missing import moilang.library.runtime.Runtime for Runtime" }
         if code == 4032 { return "Declare this impl in the package defining the trait or the implementing type." }
         if code == 4031 { return "Cannot infer all type parameters. Specify type arguments explicitly." }
         if code == 4030 { return "wrong number of type arguments; check the declaration's type parameters" }
-        if code == 4029 { return "Runtime.argument expects an integer index or a string key" }
         if code == 4034 { return "Invalid Reflection query. Import moilang.library.reflection.Reflection and check types and arguments" }
         if code == 4035 { return "Runtime field lookup requires @Reflect on the type" }
         if code == 4033 { return "builtin imports are no longer supported. Use moilang.library.* instead" }
@@ -574,7 +570,7 @@ class AnalysisResult {
         if code == 4024 { return "interpolation requires a string, integer or boolean" }
         if code == 1002 { return "invalid string interpolation" }
         if code == 1003 { return "reserved legacy word. Use pulsar, join(), None() or var" }
-        if code == 4023 { return "field is private to its declaring type" }
+        if code == 4023 { return "member is private to its declaring type" }
         if code == 5004 { return "direct native runtime access bypasses memory isolation" }
         if code == 5003 { return "cannot prove pulsar capture is isolated" }
         if code == 5001 { return "use of a moved value" }

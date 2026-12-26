@@ -3,7 +3,7 @@ package moilang.library.memory
 import moilang.library.core.Releasable
 import moilang.library.memory.pointer.RegionPointer
 
-class Region<T> {
+public class Region<T> {
     private var entries: RegionPointer<T>[]
     public method create(value: T): RegionPointer<T> {
         let slot: T[] = []

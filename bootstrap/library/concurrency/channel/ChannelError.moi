@@ -2,7 +2,7 @@ package moilang.library.concurrency.channel
 import moilang.library.core.Error
 import moilang.library.concurrency.channel.ChannelErrorKind
 
-class ChannelError : Error {
+public class ChannelError : Error {
     private var kind: int
     public constructor(reason: int) { kind = reason }
 

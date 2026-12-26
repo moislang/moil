@@ -6,7 +6,7 @@ import moilang.library.core.Result
 import moilang.library.core.Failure
 import moilang.library.concurrency.channel.ChannelError
 
-class Receiver<T> {
+public class Receiver<T> {
     private var state: ChannelState<T>
     private var released: bool = false
     private var counter: ChannelCount

@@ -126,7 +126,7 @@ class NativeBoundary {
         output.line("ldr x2, [x29, #16]")
         let done = output.newLabel()
         var operation = 1
-        while operation <= 8 || (targetKind != 1 && operation <= 17) {
+        while operation <= 8 || (targetKind != 1 && operation <= 18) {
             let next = output.newLabel()
             output.line("cmp x9, #" + output.decimal(operation))
             output.line("b.ne " + next)
@@ -194,6 +194,8 @@ class NativeBoundary {
                     output.line("mov x4, #4")
                     output.line("mov x8, #208")
                 }
+                // connect(fd, sockaddr, length) for loopback peers.
+                if operation == 18 { output.line("mov x8, #203") }
                 output.line("svc #0")
             } else {
                 if operation == 1 { output.line("bl _flock") }

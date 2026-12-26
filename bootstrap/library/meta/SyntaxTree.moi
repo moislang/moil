@@ -2,7 +2,7 @@ package moilang.library.meta
 
 /// Application-owned syntax nodes in insertion order. Each node has a typed
 /// payload and a half-open UTF-8 byte span. Node indexes stay stable.
-class SyntaxTree<T> {
+public class SyntaxTree<T> {
     private var payloads: T[] = []
     private var parents: int[] = []
     private var starts: int[] = []

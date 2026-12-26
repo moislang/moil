@@ -13,7 +13,7 @@ import moilang.library.text.utf8.Utf8Encoder
 import moilang.library.text.utf16.Utf16
 
 /// Shared token index. Callers retain the bytes unchanged while using it.
-class JsonDocument {
+public class JsonDocument {
     private var bytes: int[]
     private var tokens: JsonToken[] = []
     private var ends: int[] = []

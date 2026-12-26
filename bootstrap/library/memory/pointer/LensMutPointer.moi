@@ -5,7 +5,7 @@ import moilang.library.memory.contract.Readable
 import moilang.library.memory.contract.Writable
 import moilang.library.memory.pointer.CorePointer
 
-class LensMutPointer<T> {
+public class LensMutPointer<T> {
     private var storage: CorePointer<T>
 
     public method read(): T {

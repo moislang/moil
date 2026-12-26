@@ -1,0 +1,73 @@
+package moilang.library.net.udp
+import moilang.library.memory.contract.LocalOnly
+import moilang.library.core.Releasable
+import moilang.library.binary.Octet
+
+/// Nonblocking, connected IPv4 datagrams on loopback. Each receive consumes
+/// one packet. A negative status distinguishes would-block from empty data.
+public class UdpSocket {
+    // First seven slots match the checked Sockets runtime request.
+    private var operation: int = 0
+    private var descriptor: int = -1
+    private var first: int = 0
+    private var second: int = 0
+    private var output: string = ""
+    private var flags: int = 0
+    private var tokens: int[] = []
+    private var received: int = -9
+
+    public method connectLoopback(localPort: int, peerPort: int): int {
+        if descriptor >= 0 || localPort < 1 || localPort > 65535 || peerPort < 1 || peerPort > 65535 { return -22 }
+        operation = 9
+        first = localPort
+        second = peerPort
+        descriptor = vmSocket(this)
+        if descriptor < 0 { return descriptor }
+        received = -11
+        return 0
+    }
+
+    public method send(bytes: int[]): int {
+        if descriptor < 0 { return -9 }
+        if bytes.len() > 65507 { return -90 }
+        let octet = Octet()
+        var i = 0
+        while i < bytes.len() {
+            if !octet.valid(bytes[i]) { return -22 }
+            i = i + 1
+        }
+        operation = 3
+        first = 0
+        output = bytesText(bytes)
+        let status = vmSocket(this)
+        output = ""
+        return status
+    }
+
+    public method receive(): int[] {
+        var empty: int[] = []
+        if descriptor < 0 { received = -9; return empty }
+        first = 65507
+        second = -38
+        let packet = vmSocketRead(this)
+        received = second
+        if received < 0 { return empty }
+        return textBytes(packet)
+    }
+
+    public method bytesRead(): int { return received }
+
+    public method close(): int {
+        if descriptor < 0 { return 0 }
+        operation = 4
+        let status = vmSocket(this)
+        descriptor = -1
+        received = -9
+        return status
+    }
+
+    public method release(): void { close() }
+}
+
+impl LocalOnly for UdpSocket {}
+impl Releasable for UdpSocket {}

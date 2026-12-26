@@ -1,7 +1,7 @@
 package moilang.library.collections.array
 
 /// Check the entire interval before transferring any elements.
-class BlockBounds {
+public class BlockBounds {
     public static method valid(length: int, offset: int, count: int): bool {
         return offset >= 0 && count >= 0 && offset <= length && count <= length - offset
     }

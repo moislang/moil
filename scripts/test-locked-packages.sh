@@ -24,11 +24,11 @@ blob() {
 cat >Answer.moi <<'MOI'
 package demo.math
 import demo.lib.Base
-class Answer { public constructor() {} public method value(): int { return Base().value() + 2 } }
+public class Answer { public constructor() {} public method value(): int { return Base().value() + 2 } }
 MOI
 cat >Base.moi <<'MOI'
 package demo.lib
-class Base { public constructor() {} public method value(): int { return 40 } }
+public class Base { public constructor() {} public method value(): int { return 40 } }
 MOI
 answer=$(blob Answer)
 base=$(blob Base)
@@ -54,6 +54,13 @@ printf '%s\n' "$first" "demo.lib 2.0.0 Base $base" >mod.lock
 reject 6019
 printf '%s\n' "$first" "$second" "unused 1.0.0 Base $base" >mod.lock
 reject 6019
+printf '%s\n' "$first" "$second" >mod.lock
+# A digest-valid dependency can still be internal to its own project.
+sed 's/^public class Base/class Base/' Base.moi > Internal.moi
+cp Internal.moi Base.moi
+internal=$(blob Base)
+printf '%s\n' "$first" "demo.lib 1.0.0 Base $internal" >mod.lock
+reject 6009
 printf '%s\n' "$first" "$second" >mod.lock
 cp mod.lock expected
 "$cli" check src/Main.moi

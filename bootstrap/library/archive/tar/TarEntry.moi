@@ -2,7 +2,7 @@ package moilang.library.archive.tar
 import moilang.library.binary.ByteBuffer
 
 /// A detached archive member. Paths are archive names, never host paths.
-class TarEntry {
+public class TarEntry {
     private var name: string
     private var directory: bool
     private var data: ByteBuffer

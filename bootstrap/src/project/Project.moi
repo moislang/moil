@@ -10,7 +10,7 @@ class Project {
     public var rootPackageCount: int[]
     public var rootDirStart: int[]
     public var rootDirCount: int[]
-    // 0 for the application, 1 for a library directory, 2 for a locked source.
+    // 0 for the application, 1 for a library directory, 2 for a locked source, 3 for an installed standard domain.
     public var rootLibrary: int[]
     public var filePathStart: int[]
     public var filePathCount: int[]
@@ -68,6 +68,13 @@ class Project {
 
     public method isLibrary(root: int): bool {
         return rootLibrary[root] != 0
+    }
+
+    // Installed domains are folders of one library. Other roots represent
+    // distinct projects even if their package names share a prefix.
+    public method projectId(root: int): int {
+        if root >= 0 && rootLibrary[root] == 3 { return -2 }
+        return root
     }
 
     public method isLockedSource(root: int): bool {

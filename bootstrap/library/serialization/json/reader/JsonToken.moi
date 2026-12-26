@@ -1,7 +1,7 @@
 package moilang.library.serialization.json.reader
 
 /// A lexical span in the original UTF-8 input. End is exclusive.
-class JsonToken {
+public class JsonToken {
     private var label: string
     private var first: int
     private var limit: int

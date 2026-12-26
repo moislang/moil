@@ -5,7 +5,7 @@ import moilang.library.core.Failure
 import moilang.library.concurrency.pulsar.PulsarError
 
 /// A single-consumption handle. Copies refer to the same task.
-class Pulsar<T> {
+public class Pulsar<T> {
     private var taskId: int
 
     public method join(): Result<T, PulsarError> {

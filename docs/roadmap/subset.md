@@ -226,6 +226,23 @@ and fixed-point commands. Direct invocations of the transitional executable
 still require an isolated temporary directory and lack the ARM64 worker
 completion protocol.
 
+## Project visibility
+
+An import loads source files. Only a `public class` can be named by a
+consumer in another project. An unmarked class is visible within the
+declaring project through normal package and import lookup. A
+`private class` or `private func` is local to its source file. Private fields
+and methods are accessible only within their declaring type. A public
+member cannot export its owner.
+
+For example, the library in `bootstrap/fixtures/projects/visibilityLib`
+exports `samplelib.PublicApi`. Its implementation imports `samplelib.Helper`
+from another file in the same project. A client can use the public API
+through a source dependency in `library.paths` or a locked package.
+Importing the helper directly produces the ordinary unresolved import
+diagnostic (MOISL6009). Importing the entire package does not make the
+helper visible. The export list from `moil index` omits it as well.
+
 ## Class constructors and program arguments
 
 A class can declare one instance constructor with a block body. Its
@@ -236,7 +253,7 @@ constructor retains positional field initialization. A method named
 
 ```mois
 package demo
-import moilang.library.runtime.Runtime
+import moilang.library.runtime.process.ProcessArguments
 import moilang.library.io.Console
 
 class User {
@@ -250,7 +267,7 @@ class User {
 func main(): int {
     let user = User(42)
     Console.printline(user.getId())
-    Console.printline(Runtime.argument("type"))
+    Console.printline(ProcessArguments.named("type"))
     return 0
 }
 ```
@@ -261,11 +278,11 @@ Use `this.id` to distinguish a field from a parameter named `id`.
 Static methods have no implicit receiver. Constructor overloading and
 private constructors are unsupported.
 
-`Runtime.argument(0)` reads the first program argument. With a string
-key, `Runtime.argument("type")` returns the first exact match for
+`ProcessArguments.at(0)` reads the first program argument. With a string
+key, `ProcessArguments.named("type")` returns the first exact match for
 `type=value`, `--type=value` or `--type value`, keeping any further equals
 signs. A separate value cannot begin with `--`. An empty or absent value
-yields an empty string. Known invalid key types report MOISL4029.
+yields an empty string. Known invalid key types report MOISL4007.
 
 ## Generic classes, structs and functions
 

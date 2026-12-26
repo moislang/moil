@@ -5,7 +5,7 @@ import moilang.library.collections.queue.RingBuffer
 import moilang.library.binary.Octet
 
 /// One unsigned sample per byte. Backpressure never consumes a pending byte.
-class Telemetry {
+public class Telemetry {
     private var pending: RingBuffer<int>
     private var octet: Octet
 

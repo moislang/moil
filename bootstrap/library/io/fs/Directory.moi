@@ -6,7 +6,7 @@ import moilang.library.runtime.files.CheckedFiles
 import moilang.library.runtime.files.FileError
 
 /// The host interprets paths exactly as supplied, including symlinks.
-class Directory {
+public class Directory {
     /// Missing or non-directory paths return false. Other errors propagate.
     public method exists(path: string): Result<bool, FileError> {
         let metadata = CheckedFiles().metadata(path)

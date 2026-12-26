@@ -1,9 +1,7 @@
 # Runtime modules
 
 The installed CLI resolves these preview packages on the VM and native host.
-Existing code can keep importing the intrinsic `moilang.library.runtime.Runtime`.
-The compiler and bootstrap still use that low-level interface. Each application
-can import just the capabilities it uses.
+Application code imports individual host capabilities. The host interface follows the same project visibility rules as any other class.
 
 | Import | Static methods |
 | --- | --- |
@@ -241,3 +239,5 @@ or `mkfile` is available and exercises write failure on hosts with
 
 See the [concurrency and transport preview](research/pulsar-http.md) for the
 VM task APIs, Linux readiness queue, supported targets and benchmark procedure.
+
+See [preview host contracts](architecture/host-apis.md) for checked file operations, native loopback TCP and UDP, and the HTTPS provider.

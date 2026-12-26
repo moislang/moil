@@ -6,7 +6,7 @@ import moilang.library.core.Result
 
 /// Isolates failures by collecting every result before returning.
 /// Retry factories must start fresh tasks and tolerate repeated execution.
-class Supervisor<T> {
+public class Supervisor<T> {
     private var children: PulsarGroup<T>
     public constructor() { children = PulsarGroup<T>() }
     public method add(task: Pulsar<T>): void { this.children.add(task) }

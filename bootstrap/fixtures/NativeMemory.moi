@@ -1,7 +1,7 @@
 package bootstrap.fixture
 
 import moilang.library.io.Console
-import moilang.library.runtime.Runtime
+import moilang.library.runtime.process.ProcessArguments
 
 struct Record {
     public var label: string
@@ -36,7 +36,7 @@ func build(position: int): Record {
 // objects and overwrites the previous ones. With ownership, peak memory
 // must not depend on the iteration count (20000 per program argument).
 func main(): int {
-    let iterations = 20000 * Runtime.argumentCount()
+    let iterations = 20000 * ProcessArguments.count()
     var box = Holder { current: build(0), history: "" }
     var total = 0
     var position = 0

@@ -2,7 +2,7 @@ package moilang.library.logging
 
 /// Named levels for Logger's integer threshold. Existing custom levels
 /// retain their original numeric severity in the structured output.
-class LogLevel {
+public class LogLevel {
     public static method trace(): int { return 0 }
     public static method debug(): int { return 1 }
     public static method info(): int { return 2 }

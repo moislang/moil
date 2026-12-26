@@ -3,7 +3,7 @@ package moilang.library.runtime.process
 import moilang.library.runtime.Runtime
 
 /// Program arguments exclude the executable and the compiler's run options.
-class ProcessArguments {
+public class ProcessArguments {
     public static method count(): int { return Runtime.argumentCount() }
 
     public static method at(index: int): string {

@@ -1,7 +1,7 @@
 package moilang.library.meta
 
 /// Checks source names before inserting them into generated declarations.
-class MetaNames {
+public class MetaNames {
     /// Accepts ASCII identifiers, excluding Moi keywords and the discard name.
     public static method isIdentifier(name: string): bool {
         let data = textBytes(name)

@@ -1,7 +1,7 @@
 package moilang.library.runtime.files
 
 /// Snapshot of the target of a path. Times are relative to the Unix epoch.
-class FileMetadata {
+public class FileMetadata {
     private var mode: int
     public var sizeBytes: int64
     public var modifiedSeconds: int64

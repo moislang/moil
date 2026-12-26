@@ -2,7 +2,7 @@ package moilang.library.collections.tree
 
 /// Unbalanced binary search tree. Equivalent keys retain their first
 /// representative when a new value replaces the previous one.
-class Tree<K, V> {
+public class Tree<K, V> {
     private var precedes: func(K, K) -> bool
     private var keys: K[] = []
     private var data: V[] = []

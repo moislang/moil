@@ -10,7 +10,7 @@ import moilang.library.core.Success
 import moilang.library.core.Failure
 
 /// Bounded, all-or-error in-memory reader for uncompressed ustar.
-class TarReader {
+public class TarReader {
     private var inputLimit: int
     private var entryLimit: int
     private var payloadLimit: int

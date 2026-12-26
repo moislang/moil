@@ -3,7 +3,7 @@ import moilang.library.io.stream.Reader
 import moilang.library.collections.array.BlockBounds
 
 /// Bound the number of elements, never consuming a lookahead element.
-class LimitedReader<T> : Reader<T> {
+public class LimitedReader<T> : Reader<T> {
     private var input: Reader<T>
     private var left: int
 

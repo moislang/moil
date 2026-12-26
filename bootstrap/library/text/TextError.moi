@@ -2,7 +2,7 @@ package moilang.library.text
 import moilang.library.core.Error
 
 /// Zero-based byte position unless the input consists of UTF-16 units.
-class TextError : Error {
+public class TextError : Error {
     public var errorCode: int
     public var offset: int
     public var detail: string

@@ -1,6 +1,6 @@
 package moilang.library.collections.queue
 
-class Queue<T> {
+public class Queue<T> {
     private var incoming: T[] = []
     private var outgoing: T[] = []
 

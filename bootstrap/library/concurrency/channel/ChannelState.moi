@@ -6,7 +6,7 @@ import moilang.library.core.Failure
 import moilang.library.concurrency.channel.ChannelError
 
 // Only the VM shares this object. Every payload is snapshotted on entry.
-class ChannelState<T> {
+public class ChannelState<T> {
     private var incoming: T[] = []
     private var outgoing: T[] = []
     private var limit: int

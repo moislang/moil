@@ -6,7 +6,7 @@ import moilang.library.binary.Octet
 
 /// Byte lookahead over a block source. One read makes at most one upstream
 /// request. Nonpositive capacities disable reads, except empty requests.
-class BufferedReader : ByteReader, Reader<int> {
+public class BufferedReader : ByteReader, Reader<int> {
     private var source: Reader<int>
     private var octet: Octet
     private var bytes: int[] = []

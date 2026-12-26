@@ -3,7 +3,7 @@ import moilang.library.configuration.Settings
 
 /// Parses pairs such as ["--port", "8080"]. Last occurrence wins.
 /// A dangling option or a positional token invalidates the entire input.
-class Arguments : Settings {
+public class Arguments : Settings {
     private var names: string[] = []
     private var values: string[] = []
     private var invalidIndex: int = -1

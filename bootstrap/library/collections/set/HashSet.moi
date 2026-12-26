@@ -2,7 +2,7 @@ package moilang.library.collections.set
 import moilang.library.collections.map.HashMap
 
 /// Shares the hash and equality contract of HashMap. Order is unspecified.
-class HashSet<T> {
+public class HashSet<T> {
     private var entries: HashMap<T, bool>
 
     public constructor(hasher: func(T) -> int) { entries = HashMap<T, bool>(hasher) }

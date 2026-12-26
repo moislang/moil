@@ -66,7 +66,7 @@ functions still exchange `CompilerState`, `CompilerContext` and parallel
 arrays, and emission still lowers directly to SnBC.
 
 Compiler-owned diagnostics use the `MOISL` prefix and warnings use `MOISW`.
-The workflow adapter maps the pinned reference compiler's historical `SNOVA`
+The workflow adapter maps the pinned reference compiler's historical diagnostic
 prefix to `MOISL` while retaining the message and exit status.
 
 ## Evaluation

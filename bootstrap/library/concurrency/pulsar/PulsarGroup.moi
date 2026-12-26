@@ -4,7 +4,7 @@ import moilang.library.concurrency.pulsar.PulsarError
 import moilang.library.core.Result
 import moilang.library.core.Failure
 
-class PulsarGroup<T> {
+public class PulsarGroup<T> {
     private var tasks: Pulsar<T>[] = []
     private var pending: bool[] = []
     private var remaining: int = 0

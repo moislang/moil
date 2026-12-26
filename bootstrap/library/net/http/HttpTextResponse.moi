@@ -1,0 +1,8 @@
+package moilang.library.net.http
+
+public class HttpTextResponse {
+    public var status: int
+    public var body: string
+
+    public method successful(): bool { return status >= 200 && status <= 299 }
+}

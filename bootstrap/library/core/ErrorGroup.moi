@@ -3,7 +3,7 @@ import moilang.library.core.Error
 
 /// Ordered shallow snapshot. Each entry retains its original error object.
 /// Return Success when the group is empty. Codes are local to a domain.
-class ErrorGroup<E: Error> : Error {
+public class ErrorGroup<E: Error> : Error {
     private var entries: E[] = []
 
     public constructor(items: E[]) {

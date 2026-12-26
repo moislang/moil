@@ -7,7 +7,7 @@ import moilang.library.encoding.BinaryError
 
 /// RFC 4648 standard alphabet with required padding and zero unused bits.
 /// No whitespace, alternate alphabets or unpadded trailing groups.
-class Base64 {
+public class Base64 {
     private var alphabet: int[]
     private var inverse: int[] = []
 

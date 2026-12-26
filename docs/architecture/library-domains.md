@@ -114,14 +114,14 @@ Use the fully qualified class name in each file that uses an intrinsic.
 ```moi
 package example
 import moilang.library.io.Console
-import moilang.library.runtime.Runtime
+import moilang.library.runtime.process.ProcessArguments
 
 func main() {
-    Console.println(Runtime.argument(0))
+    Console.printline(ProcessArguments.at(0))
 }
 ```
 
-Console and Runtime are provided by the compiler. For source imports,
+Console is intrinsic. ProcessArguments is a standard library module. For source imports,
 the longest matching project or library root takes precedence. Otherwise
 the CLI discovers each domain under `MOIL_LIBRARY_ROOT` (default
 `bootstrap/library`). Memory, reflection, flow and collections retain their

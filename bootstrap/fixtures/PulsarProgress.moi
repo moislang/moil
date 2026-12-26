@@ -1,27 +1,27 @@
 package bootstrap.fixture
 
-import moilang.library.runtime.Runtime
+import moilang.library.runtime.files.Files
 import moilang.library.io.Console
 
 // Run in a fresh directory. A serial scheduler fails after a bounded wait.
 func waitFor(path: string): bool {
     var attempts = 0
     while attempts < 20000 {
-        if Runtime.fileExists(path) { return true }
+        if Files.exists(path) { return true }
         attempts = attempts + 1
     }
     return false
 }
 
 pulsar func left() {
-    Runtime.writeText("left.ready", "1")
+    Files.writeText("left.ready", "1")
     if waitFor("right.ready") { Console.printline("left") }
 }
 
 class Worker {
     var value: int
     public method right() {
-        Runtime.writeText("right.ready", "1")
+        Files.writeText("right.ready", "1")
         if waitFor("left.ready") { Console.printline(value) }
     }
 }

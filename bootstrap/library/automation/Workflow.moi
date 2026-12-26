@@ -2,7 +2,7 @@ package moilang.library.automation
 import moilang.library.automation.Step
 
 /// Sequential plan. Each run starts at the first step and stops on failure.
-class Workflow<T> {
+public class Workflow<T> {
     private var steps: Step<T>[] = []
 
     public constructor() {}

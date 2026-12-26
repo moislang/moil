@@ -4,7 +4,7 @@ import moilang.library.runtime.Runtime
 
 /// Read-only host variables. Empty and absent both yield an empty string
 /// in the current host ABI. Do not substitute a default for secrets.
-class EnvironmentVariables {
+public class EnvironmentVariables {
     public static method get(name: string): string {
         let bytes = textBytes(name)
         var index = 0

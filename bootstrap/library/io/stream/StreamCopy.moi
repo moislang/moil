@@ -9,7 +9,7 @@ import moilang.library.io.stream.StreamErrorKind
 
 /// Reusable transfer between independent endpoints. Reserve scratch for
 /// this transfer until pending() reaches zero. The caller owns flushing.
-class StreamCopy<T> {
+public class StreamCopy<T> {
     private var source: Reader<T>
     private var target: Writer<T>
     private var buffer: T[]

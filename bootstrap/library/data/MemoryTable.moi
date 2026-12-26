@@ -3,7 +3,7 @@ import moilang.library.collections.map.LinearMap
 
 /// Insertion-ordered records. The key is computed when a row is stored.
 /// Reinsert a record if its key changes.
-class MemoryTable<K, T> {
+public class MemoryTable<K, T> {
     private var rows: LinearMap<K, T>
     private var keyOf: func(T) -> K
 

@@ -171,8 +171,9 @@ func emptyCompilerScope(compilerBuild: bool): CompilerScope {
     var importStarts: int[] = []
     var importCounts: int[] = []
     var files: CompilerFile[] = []
+    var projectIds: int[] = []
     var hostModules: int[] = []
-    return CompilerScope(files, bytes, moduleStarts, packageStarts, packageCounts, importFiles, importStarts, importCounts, compilerBuild, hostModules, 0, 0)
+    return CompilerScope(files, projectIds, bytes, moduleStarts, packageStarts, packageCounts, importFiles, importStarts, importCounts, compilerBuild, hostModules, 0, 0)
 }
 
 // Build mode fills the image or reports the first failure. Analysis mode
@@ -203,7 +204,7 @@ func compileForTarget(src: int[], image: int[], userEnd: int, failure: int[], an
 func compileMeasured(src: int[], image: int[], userEnd: int, failure: int[], analysisMode: int, analysis: AnalysisResult, scope: CompilerScope, wasm: bool, roles: int[], coverage: EmissionCoverage, legacy: bool): int {
     var bg: CompilerState = CompilerState {
         compilerBuild: scope.compilerBuild, hostModules: scope.hostModules, optimization: scope.optimization, reporting: scope.reporting,
-        scopeBytes: scope.bytes, scopeModuleStarts: scope.moduleStarts,
+        scopeBytes: scope.bytes, scopeModuleStarts: scope.moduleStarts, scopeProjectIds: scope.projectIds,
         scopePackageStarts: scope.packageStarts, scopePackageCounts: scope.packageCounts,
         scopeImportFiles: scope.importFiles, scopeImportStarts: scope.importStarts,
         scopeImportCounts: scope.importCounts,
@@ -221,7 +222,7 @@ func compileMeasured(src: int[], image: int[], userEnd: int, failure: int[], ana
         poolBuckets: [], poolLinks: [], pool_b: [], pool_s: [], pool_n: [],
         allc: [],
         fn_own: [], fn_pulsar: [], fn_static: [], constructors: [],
-        fn_return_ty: [], errorEffectFunction: [], errorEffectType: [], errorCallFrom: [], errorCallTo: [], st_kind: [], st_tp_count: [], callExpectations: [], typeApplications: [], ti_base: [], ti_arg_start: [], ti_arg_count: [], ti_arg: [], impl_owner: [], inlineContract: [], contractTypes: [], impl_ns: [], impl_nl: [], fd_init: [], privateFields: [], privateMethods: [],
+        fn_return_ty: [], errorEffectFunction: [], errorEffectType: [], errorCallFrom: [], errorCallTo: [], st_kind: [], st_tp_count: [], callExpectations: [], typeApplications: [], ti_base: [], ti_arg_start: [], ti_arg_count: [], ti_arg: [], impl_owner: [], inlineContract: [], contractTypes: [], impl_ns: [], impl_nl: [], fd_init: [], privateFields: [], privateMethods: [], privateTypes: [], internalTypes: [],
         emittedCfg: 0, emittedRestricted: 0, emittedStack: 0, legacyDispatch: legacy, emittedDirect: 0, firstDirectStart: -1,
         processorRanges: [], macroBindings: [], macroDefinitions: [], macroEnds: [], macroTargets: [], annotationTokens: [], annotationStarts: [], annotationLengths: [],
         reflectedField: -1, hasFieldLoops: false, reflectedBinding: -1, reflectedType: 0,

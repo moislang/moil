@@ -7,7 +7,7 @@ import moilang.library.memory.contract.Writable
 
 // A slot is never refilled after release. All views of the same slot
 // observe invalidation, even after new allocations at the same depth.
-class RegionPointer<T> {
+public class RegionPointer<T> {
     private var slot: T[]
     public method isAlive(): bool { return slot.len() == 1 }
     // pop is checked on both executors. Indexing an empty array can

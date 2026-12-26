@@ -3,7 +3,7 @@ import moilang.library.concurrency.channel.ChannelState
 import moilang.library.concurrency.channel.ChannelCount
 import moilang.library.core.Releasable
 
-class Sender<T> {
+public class Sender<T> {
     private var state: ChannelState<T>
     private var released: bool = false
     private var counter: ChannelCount

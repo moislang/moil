@@ -2,7 +2,7 @@ package moilang.library.serialization.csv
 
 import moilang.library.core.Error
 
-class CsvError {
+public class CsvError {
     public var errorCode: int
     public var offset: int
     public var detail: string

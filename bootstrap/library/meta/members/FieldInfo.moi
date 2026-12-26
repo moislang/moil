@@ -1,7 +1,7 @@
 package moilang.library.meta.members
 
 /// Resolved public field, with independent output and input names.
-class FieldInfo {
+public class FieldInfo {
     public var name: string
     public var typeName: string
     public var produce: string

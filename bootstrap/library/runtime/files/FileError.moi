@@ -4,7 +4,7 @@ import moilang.library.core.Error
 import moilang.library.runtime.files.FileErrorKind
 
 /// Stable library codes. Offset is a zero-based byte index or -1.
-class FileError {
+public class FileError {
     public var path: string
     public var offset: int
     private var kind: int

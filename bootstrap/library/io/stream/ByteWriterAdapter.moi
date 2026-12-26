@@ -6,7 +6,7 @@ import moilang.library.binary.Octet
 
 /// Give byte-only destinations a block interface without requiring them
 /// to implement bulk I/O. Stop at the first unaccepted element.
-class ByteWriterAdapter : Writer<int> {
+public class ByteWriterAdapter : Writer<int> {
     private var output: ByteWriter
     private var octet: Octet
 

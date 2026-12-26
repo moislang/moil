@@ -2,7 +2,7 @@ package moilang.library.collections.set
 import moilang.library.collections.map.LinearMap
 
 /// Linear membership tests and insertion-ordered snapshots.
-class Set<T> {
+public class Set<T> {
     private var entries: LinearMap<T, bool>
 
     public constructor() { entries = LinearMap<T, bool>() }

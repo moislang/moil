@@ -7,7 +7,7 @@ import moilang.library.core.Some
 import moilang.library.core.None
 
 /// Growable octets. A failed operation leaves the previous contents intact.
-class MutableByteBuffer {
+public class MutableByteBuffer {
     private var storage: uint8[] = []
     private var octet: Octet
 

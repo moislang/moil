@@ -3,7 +3,7 @@ import moilang.library.core.Releasable
 
 /// A single optional value. Reading and mapping leave the original intact.
 /// Only owned() registers cleanup. Use take() to transfer a promoted handle.
-class Option<T> {
+public class Option<T> {
     private var values: T[] = []
     private var cleanup: func(T) -> void
     private var owns: bool = false

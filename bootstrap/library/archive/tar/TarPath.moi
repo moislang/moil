@@ -3,7 +3,7 @@ import moilang.library.text.Utf8
 
 /// A conservative relative archive namespace with UTF-8 components.
 /// Reject dangerous spellings instead of rewriting their meaning.
-class TarPath {
+public class TarPath {
     private method reserved(name: int[], first: int, end: int): bool {
         var stem: int[] = []
         var i = first

@@ -3,7 +3,7 @@ import moilang.library.time.Instant
 import moilang.library.time.timezone.ZoneOffset
 
 /// An instant and the local UTC offset in effect at that instant.
-class ClockReading {
+public class ClockReading {
     private var sampled: Instant
     private var zone: ZoneOffset
 

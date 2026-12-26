@@ -9,7 +9,7 @@ import moilang.library.text.unicode.UnicodeScalar
 
 /// Split on one Unicode scalar. Preserve leading, interior and trailing
 /// empty fields. Even empty input has one field.
-class StringTokenizer {
+public class StringTokenizer {
     public method split(text: string, delimiter: int): Result<string[], TextError> {
         if UnicodeScalar.isValid(delimiter) == false {
             return Failure<TextError>(TextError(8, 0, "invalid delimiter"))

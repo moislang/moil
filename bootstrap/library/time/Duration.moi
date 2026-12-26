@@ -8,7 +8,7 @@ import moilang.library.time.TimeError
 import moilang.library.time.Milliseconds
 
 /// Signed elapsed milliseconds. Whole seconds truncate toward zero.
-class Duration : Comparable<Duration>, Equatable<Duration> {
+public class Duration : Comparable<Duration>, Equatable<Duration> {
     private var ticks: int64
     public constructor(milliseconds: int64) { ticks = milliseconds }
     public method milliseconds(): int64 { return ticks }

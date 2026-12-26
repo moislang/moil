@@ -2,7 +2,7 @@ package moilang.library.math
 
 // Unsigned base-ten operations on little-endian coefficients. The decimal
 // types own sign, validity, scale selection and underflow policy.
-class DecimalMagnitude {
+public class DecimalMagnitude {
     public method quotientAtScale(digits: int[], shift: int, denominator: int[]): int[] {
         var empty: int[] = []
         if compareMagnitude(denominator, [0]) == 0 { return empty }

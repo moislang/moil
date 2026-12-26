@@ -3,7 +3,7 @@ import moilang.library.binary.ByteBuffer
 import moilang.library.hash.Checksum
 
 /// Reflected IEEE CRC-32 (CRC-32/ISO-HDLC) for accidental corruption.
-class Crc32 : Checksum<int64> {
+public class Crc32 : Checksum<int64> {
     private var state: int64
 
     public constructor() { state = mask() }

@@ -7,7 +7,7 @@ import moilang.library.memory.contract.Pointer
 import moilang.library.memory.pointer.OrbitPointer
 
 // Local observers only. A concurrent promotion requires a different control block.
-class EchoPointer<T> {
+public class EchoPointer<T> {
     private var slot: T[]
     private var counts: int[]
     private var active: bool

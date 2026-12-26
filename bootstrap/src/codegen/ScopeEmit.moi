@@ -406,6 +406,11 @@ func emitInstanceMethod(src: int[], bg: CompilerState, cx: CompilerContext, code
     let parenStart = tokenStart(bg, bg.nd[nd])
     let ns = bg.nc[callee]
     let nl = bg.nd[callee]
+    if cx.decl_owner != bg.fn_own[m] && containsValue(bg.privateMethods, m) {
+        typeFail(src, cx, 38, ns)
+        cx.error_end = ns + nl
+        return 1
+    }
     let recv = bg.nb[callee]
     var rs = bg.na[recv]
     var rn = bg.nb[recv]
@@ -514,6 +519,11 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
                         // call into the appended runtime would bypass isolation.
                         if cx.user_end > 0 && ns < cx.user_end && bg.fn_ns[m] >= cx.user_end {
                             typeFail(src, cx, 36, ns)
+                            cx.error_end = ns + nl
+                            return 1
+                        }
+                        if cx.decl_owner != bg.fn_own[m] && containsValue(bg.privateMethods, m) {
+                            typeFail(src, cx, 38, ns)
                             cx.error_end = ns + nl
                             return 1
                         }

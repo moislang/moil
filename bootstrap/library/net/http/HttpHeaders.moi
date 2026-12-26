@@ -1,17 +1,53 @@
 package moilang.library.net.http
 
 // Ordered HTTP fields. Repeated fields are preserved as separate entries.
-class HttpHeaders {
-    var fieldNames: string[]
-    var fieldValues: string[]
+public class HttpHeaders {
+    private var fieldNames: string[] = []
+    private var fieldValues: string[] = []
+    private var keys: string[] = []
 
     public method count(): int { return fieldNames.len() }
 
+    private method key(name: string): string {
+        var bytes = textBytes(name)
+        var i = 0
+        while i < bytes.len() {
+            let b = bytes[i]
+            if b >= 65 && b <= 90 { bytes[i] = b + 32 }
+            else if !(b >= 97 && b <= 122) && !(b >= 48 && b <= 57) &&
+                b != 33 && !(b >= 35 && b <= 39) && b != 42 && b != 43 &&
+                b != 45 && b != 46 && b != 94 && b != 95 && b != 96 &&
+                b != 124 && b != 126 { return "" }
+            i = i + 1
+        }
+        return bytesText(bytes)
+    }
+
     public method add(name: string, value: string): bool {
-        if name == "" { return false }
+        let normalized = key(name)
+        if normalized == "" { return false }
+        let bytes = textBytes(value)
+        var i = 0
+        while i < bytes.len() {
+            if (bytes[i] < 32 && bytes[i] != 9) || bytes[i] == 127 { return false }
+            i = i + 1
+        }
+        keys.push(normalized)
         fieldNames.push(name)
         fieldValues.push(value)
         return true
+    }
+
+    /// Never merge repeated fields such as Set-Cookie.
+    public method values(name: string): string[] {
+        let normalized = key(name)
+        var entries: string[] = []
+        var i = 0
+        while i < keys.len() {
+            if keys[i] == normalized { entries.push(fieldValues[i]) }
+            i = i + 1
+        }
+        return entries
     }
 
     public method nameAt(index: int): string {

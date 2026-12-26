@@ -5,7 +5,7 @@ import moilang.library.logging.structured.JsonLogEncoder
 /// Place this sink behind Logger to filter before encoding. Downstream
 /// receives complete events only. The counter covers encoding failures,
 /// since the existing LogSink destination has no failure return value.
-class JsonLogSink<T> : LogSink {
+public class JsonLogSink<T> : LogSink {
     private var target: LogSink
     private var encoder: JsonLogEncoder<T>
     private var rejected: int = 0

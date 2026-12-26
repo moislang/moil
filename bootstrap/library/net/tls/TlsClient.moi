@@ -1,0 +1,44 @@
+package moilang.library.net.tls
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.runtime.process.CheckedProcess
+import moilang.library.net.result.NetworkError
+import moilang.library.text.Strings
+
+/// Host HTTPS provider for text GETs. No shell, redirects or curl startup
+/// file. Trust store and hostname validation belong to the system provider.
+public class TlsClient {
+    private method valid(url: string): bool {
+        if !Strings.startsWith(url, "https://") { return false }
+        let bytes = textBytes(url)
+        if bytes.len() <= 8 || bytes.len() > 8192 { return false }
+        var authority = true
+        var i = 8
+        while i < bytes.len() {
+            let b = bytes[i]
+            if b <= 32 || b >= 127 || b == 92 || b == 35 { return false }
+            if b == 47 || b == 63 { authority = false }
+            if i == 8 && (!authority || b == 58) { return false }
+            if authority && b == 64 { return false }
+            i = i + 1
+        }
+        return true
+    }
+
+    /// The final three bytes contain curl's HTTP status. Keep non-2xx
+    /// responses visible to the HTTP layer. Reject incomplete captures.
+    public method getWithStatus(url: string): Result<string, NetworkError> {
+        if !valid(url) { return Failure<NetworkError>(NetworkError(1, "invalid HTTPS URL")) }
+        var args: string[] = ["--disable", "--silent", "--globoff", "--proto", "=https", "--tlsv1.2",
+            "--connect-timeout", "5", "--max-time", "15", "--max-filesize", "1048576",
+            "--write-out", "%{http_code}", "--url", url]
+        let host = CheckedProcess()
+        let result = host.capture("/usr/bin/curl", args, "")
+        if !result.isSuccess() { return Failure<NetworkError>(NetworkError(2, "HTTPS provider failed")) }
+        let response = result.valueOr("")
+        let count = textBytes(response).len()
+        if count < 3 || count > 1048579 { return Failure<NetworkError>(NetworkError(3, "invalid HTTPS response size")) }
+        return Success<string>(response)
+    }
+}

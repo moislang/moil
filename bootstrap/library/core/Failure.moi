@@ -3,7 +3,7 @@ import moilang.library.core.Result
 import moilang.library.core.Error
 
 /// Failure carries only an error. Its success branch has no payload.
-class Failure<E: Error> : Result<void, E> {
+public class Failure<E: Error> : Result<void, E> {
     private var error: E
     public constructor(reason: E) { error = reason }
     public method isSuccess(): bool { return false }

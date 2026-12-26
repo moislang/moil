@@ -4,7 +4,7 @@ import moilang.library.testing.Fixture
 import moilang.library.testing.assertions.Assertions
 
 /// Register a group on an existing runner. Case names are group/name.
-class TestSuite {
+public class TestSuite {
     private var runner: TestRunner
     private var group: string
 

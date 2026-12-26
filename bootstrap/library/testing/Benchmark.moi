@@ -4,7 +4,7 @@ import moilang.library.testing.BenchmarkResult
 
 /// Use the same clock for both samples. The caller decides how to warm up,
 /// report samples and aggregate repeated runs.
-class Benchmark<T> {
+public class Benchmark<T> {
     private var clock: MonotonicClock
     private var operation: func(T) -> void
 

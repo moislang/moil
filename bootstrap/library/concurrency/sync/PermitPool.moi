@@ -1,6 +1,6 @@
 package moilang.library.concurrency.sync
 
-class PermitPool {
+public class PermitPool {
     private var remaining: int
     public constructor(count: int) { vmRequire(count > 0); remaining = count; vmShare(this) }
     public method enter(wait: bool): bool {

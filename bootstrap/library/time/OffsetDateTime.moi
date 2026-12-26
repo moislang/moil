@@ -18,7 +18,7 @@ import moilang.library.time.WallClock
 import moilang.library.time.timezone.ZoneOffset
 
 /// A wall time and its fixed UTC offset. There are no daylight-saving rules.
-class OffsetDateTime {
+public class OffsetDateTime {
     private var civil: LocalDateTime
     private var zone: ZoneOffset
 

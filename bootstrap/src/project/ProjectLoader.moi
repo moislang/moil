@@ -177,7 +177,9 @@ class ProjectLoader {
                 return
             }
             if known < 0 {
-                model.addRoot(PackageName(library.rootPackage), ProjectPath(library.sourceRoot(text)), 1)
+                var kind = 1
+                if text.same(library.rootPackage, text.bytesOf("moilang.library")) { kind = 3 }
+                model.addRoot(PackageName(library.rootPackage), ProjectPath(library.sourceRoot(text)), kind)
                 if library.libraryCount() > 0 {
                     if depth >= 15 {
                         report.fail(6017, text.joinPath(folder, text.propertiesName()), 0, 0, 0)

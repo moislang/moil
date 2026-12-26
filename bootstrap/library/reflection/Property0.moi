@@ -1,7 +1,7 @@
 package moilang.library.reflection
 
 /// A bound property such as user::name. Reads the current field value.
-class Property0<R> {
+public class Property0<R> {
     public var name: string
     private var reader: func() -> R
 

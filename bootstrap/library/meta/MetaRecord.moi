@@ -2,7 +2,7 @@ package moilang.library.meta
 import moilang.library.meta.MetaNames
 
 /// An ordered description of a struct. Field indexes start at zero.
-class MetaRecord {
+public class MetaRecord {
     private var names: string[] = []
     private var types: string[] = []
 

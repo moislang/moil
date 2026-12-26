@@ -57,6 +57,7 @@ class TestStatement : PreparedStatement<ByName, User> {
         let log = trace
         log.bound = parameters.name
         log.step("query", 3)!
+        if parameters.name == "reject" { return Failure<DatabaseError>(DatabaseError("query", 9, "rejected row")) }
         var rows: User[] = []
         if parameters.name != "" { rows.push(User(42, parameters.name)) }
         return Success<User[]>(rows)
@@ -133,12 +134,35 @@ func cleanupErrors(checks: Assertions): void {
     })
 }
 
+func batchQueries(checks: Assertions): void {
+    let executor = TransactionExecutor<ByName, User>()
+    let log = Trace(0, false)
+    var names: ByName[] = [ByName("A"), ByName(""), ByName("B")]
+    var empty: User[] = []
+    let rows = executor.queryBatch(TestConnection(log), "select ?", names).valueOr(empty)
+    if checks.assertEqual(2, rows.len()) {
+        checks.assertEqual("A", rows[0].name)
+        checks.assertEqual("B", rows[1].name)
+    }
+    checks.assertEqual("beginpreparequeryqueryqueryreleasecommitclose", log.events)
+    let broken = Trace(0, true)
+    names[1] = ByName("reject")
+    let failure = executor.queryBatch(TestConnection(broken), "select ?", names)
+    checks.assertFailureWhere(failure, e -> e.code() == 9 && e.cleanupCount() == 3)
+    checks.assertEqual("beginpreparequeryqueryreleaserollbackclose", broken.events)
+    let unused = Trace(0, false)
+    var none: ByName[] = []
+    checks.assertTrue(executor.queryBatch(TestConnection(unused), "select ?", none).isSuccess())
+    checks.assertEqual("close", unused.events)
+}
+
 func main(): int {
     let suite = TestRunner()
     if !suite.add("bind values and commit matching or empty rows", queryRows) { return 1 }
     if !suite.add("rollback and close according to the failed stage", failedStages) { return 2 }
     if !suite.add("keep the query failure and ordered cleanup codes", cleanupErrors) { return 3 }
+    if !suite.add("reuse statement and discard partial batch results", batchQueries) { return 5 }
     let result = suite.run()
-    if !result.isSuccessful() || result.testCount() != 3 { return 4 }
+    if !result.isSuccessful() || result.testCount() != 4 { return 4 }
     return 42
 }

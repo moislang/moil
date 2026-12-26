@@ -3,7 +3,7 @@ import moilang.library.binary.Octet
 
 /// Immutable copy of unsigned octets. Invalid input produces an invalid,
 /// empty buffer. Check isValid() to distinguish it from an empty payload.
-class ByteBuffer {
+public class ByteBuffer {
     private var storage: int[] = []
     private var valid: bool = false
 

@@ -1,6 +1,6 @@
 package demo.right
 
-class Item {
+public class Item {
     method right(): int { return 2 }
 }
 

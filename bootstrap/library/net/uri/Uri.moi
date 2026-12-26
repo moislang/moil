@@ -3,7 +3,7 @@ package moilang.library.net.uri
 import moilang.library.net.address.Port
 
 // Parsed resource identifier. This value does not perform DNS or open a socket.
-class Uri {
+public class Uri {
     var uriScheme: string
     var uriHost: string
     var uriPath: string

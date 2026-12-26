@@ -2,7 +2,7 @@ package moilang.library.serialization.json
 import moilang.library.serialization.json.JsonFrameKind
 
 // Reusable writer scope. configure resets all state between siblings.
-class JsonFrame {
+public class JsonFrame {
     var kind: int
     var itemCount: int
     var waitingForValue: int

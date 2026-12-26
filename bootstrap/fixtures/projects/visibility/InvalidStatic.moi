@@ -1,0 +1,6 @@
+package visibility
+import visibility.Access
+
+func main(): int {
+    return Access.secret()
+}

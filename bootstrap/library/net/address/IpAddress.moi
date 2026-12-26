@@ -4,7 +4,7 @@ import moilang.library.binary.ByteBuffer
 
 // IP value with a family tag and sixteen octets. IPv4 uses the first four.
 // This representation avoids requiring class inheritance for the common type.
-class IpAddress {
+public class IpAddress {
     var family: int
     var octets: int[]
 

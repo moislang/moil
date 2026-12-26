@@ -8,7 +8,7 @@ import moilang.library.text.TextError
 
 /// Each {} consumes one value. {{ and }} emit literal braces. Arguments
 /// are not interpreted as patterns. Errors point into the pattern in bytes.
-class StringFormatter {
+public class StringFormatter {
     public method format(pattern: string, values: string[]): Result<string, TextError> {
         let out = StringBuilder()
         let reader = StringReader(pattern)

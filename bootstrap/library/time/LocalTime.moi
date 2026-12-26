@@ -10,7 +10,7 @@ import moilang.library.time.SystemClock
 import moilang.library.time.WallClock
 
 /// Local wall time with millisecond precision. Leap seconds are excluded.
-class LocalTime {
+public class LocalTime {
     private var h: int
     private var m: int
     private var s: int

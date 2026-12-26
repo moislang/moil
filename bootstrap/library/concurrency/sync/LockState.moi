@@ -1,6 +1,6 @@
 package moilang.library.concurrency.sync
 
-class LockState<T> {
+public class LockState<T> {
     private var owner: int
     private var value: T
     public constructor(initial: T) {

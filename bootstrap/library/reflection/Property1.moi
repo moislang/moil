@@ -2,7 +2,7 @@ package moilang.library.reflection
 import moilang.library.reflection.Property0
 
 /// A property such as User::name with one explicit receiver.
-class Property1<T, R> {
+public class Property1<T, R> {
     public var name: string
     private var reader: func(T) -> R
 

@@ -3,7 +3,7 @@ import moilang.library.core.Error
 
 /// The first failed operation remains the primary error. Secondary codes
 /// record failed cleanup attempts in execution order.
-class DatabaseError : Error {
+public class DatabaseError : Error {
     public var operation: string
     private var number: int
     private var detail: string

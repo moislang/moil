@@ -1,0 +1,4 @@
+package visibility
+import samplelib
+
+func main(): int { return PublicApi.value() }

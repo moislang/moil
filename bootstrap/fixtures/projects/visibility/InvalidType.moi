@@ -1,0 +1,7 @@
+package visibility
+import visibility.Access
+
+func main(): int {
+    let hidden = Detail()
+    return hidden.code()
+}

@@ -3,7 +3,7 @@ import moilang.library.concurrency.sync.LockState
 import moilang.library.memory.contract.LocalOnly
 import moilang.library.core.Releasable
 
-class MutexGuard<T> {
+public class MutexGuard<T> {
     private var state: LockState<T>
     private var active: bool
     public constructor(target: LockState<T>, wait: bool) {

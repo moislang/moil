@@ -7,7 +7,7 @@ import moilang.library.core.Releasable
 
 /// One owner per listener, connection or readiness queue. Operations return
 /// negative errno on failure. Retry -11 only when the socket is ready again.
-class HttpSockets : ReadinessQueue<HttpSockets> {
+public class HttpSockets : ReadinessQueue<HttpSockets> {
     // Keep the first seven fields in sync with the runtime Sockets ABI.
     private var operation: int
     private var descriptor: int
@@ -41,6 +41,18 @@ class HttpSockets : ReadinessQueue<HttpSockets> {
         descriptor = vmSocket(this)
         if descriptor < 0 { return descriptor }
         role = 1
+        return 0
+    }
+
+    /// Start nonblocking TCP on 127.0.0.1. Wait for writability before I/O.
+    /// A zero result means the descriptor is owned, not that the peer accepted.
+    public method connectLoopback(port: int): int {
+        if role != 0 || port < 1 || port > 65535 { return -22 }
+        operation = 10
+        first = port
+        descriptor = vmSocket(this)
+        if descriptor < 0 { return descriptor }
+        role = 2
         return 0
     }
 

@@ -4,7 +4,7 @@ import moilang.library.text.utf8.Utf8Decoder
 
 /// Read-only [first, end) region sharing its immutable byte buffer. Invalid
 /// bounds and cuts inside a scalar produce an invalid, empty view.
-class StringView {
+public class StringView {
     private var source: ByteBuffer
     private var start: int
     private var size: int = 0

@@ -17,7 +17,7 @@ permissions:
 
 env:
   SNL_VERSION: v0.3.1-mois-ext.1
-  SNOVAC_VERSION: 0.3.1-mois-ext.1
+  SEED_VERSION: 0.3.1-mois-ext.1
   # First compiler revision that accepts .moi/.mos; fail if the pin moves.
   SNL_COMMIT: 27e685a33ec6bad3dfc972bbcd3d1659992a0bf2
 
@@ -62,13 +62,13 @@ jobs:
           SNL_SOURCE_TOKEN: ${{ secrets.SNL_SOURCE_TOKEN }}
         run: |
           if [ -z "$SNL_SOURCE_TOKEN" ]; then
-            echo "::error::set the SNL_SOURCE_TOKEN secret (read access to the private moislang/snovac)"; exit 1
+            echo "::error::set the SNL_SOURCE_TOKEN secret (read access to the private moislang/moi-toolchain)"; exit 1
           fi
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          repository: moislang/snovac
+          repository: moislang/moi-toolchain
           ref: ${{ env.SNL_COMMIT }}
-          path: snovac-src
+          path: seed-src
           token: ${{ secrets.SNL_SOURCE_TOKEN }}
       - if: runner.os == 'Windows'
         uses: msys2/setup-msys2@66cd2cce69caa17b53920067426061ca1de3a884 # v2.32.0
@@ -78,23 +78,26 @@ jobs:
           install: ${{ matrix.packages }}
       - name: Check the tag commit
         run: |
-          actual=$(git -C snovac-src rev-parse HEAD)
+          versionKey=$(awk '$1 ~ /_VERSION$/ && $2 == "?=" && /git describe/ {print $1; exit}' seed-src/Makefile)
+          test -n "$versionKey"
+          echo "versionKey=$versionKey" >> "$GITHUB_ENV"
+          actual=$(git -C seed-src rev-parse HEAD)
           if [ "$actual" != "$SNL_COMMIT" ]; then
             echo "::error::$SNL_VERSION is $actual, expected $SNL_COMMIT"; exit 1
           fi
       - name: Build the compiler
         if: runner.os != 'Windows'
-        run: make -C snovac-src clean && make -C snovac-src -j4 SNOVAC_VERSION="$SNOVAC_VERSION"
+        run: make -C seed-src clean && make -C seed-src -j4 "$versionKey=$SEED_VERSION"
       - name: Build the compiler (Windows)
         if: runner.os == 'Windows'
         run: |
           compiler=gcc
           if [ "$RUNNER_ARCH" = ARM64 ]; then compiler=clang; fi
-          make -C snovac-src clean OS=Windows_NT
-          make -C snovac-src -j4 OS=Windows_NT CC="$compiler" EXTRA_LIBS="-lws2_32 -static" SNOVAC_VERSION="$SNOVAC_VERSION"
+          make -C seed-src clean OS=Windows_NT
+          make -C seed-src -j4 OS=Windows_NT CC="$compiler" EXTRA_LIBS="-lws2_32 -static" "$versionKey=$SEED_VERSION"
           # A static build imports only DLLs that ship with Windows.
           if [ "$RUNNER_ARCH" = ARM64 ]; then objdump=llvm-objdump; else objdump=objdump; fi
-          $objdump -p snovac-src/build/snl.exe | sed -n 's/^\s*DLL Name: //p' | tr -d '\r' | tee dlls.txt
+          $objdump -p seed-src/build/snl.exe | sed -n 's/^\s*DLL Name: //p' | tr -d '\r' | tee dlls.txt
           if grep -viE '^(kernel32|msvcrt|ucrtbase|advapi32|user32|shell32|ws2_32|bcrypt|ntdll|api-ms-win-.*)\.dll$' dlls.txt; then
             echo "::error::snl.exe imports DLLs that Windows does not provide"; exit 1
           fi
@@ -103,10 +106,10 @@ jobs:
           exe=snl; [ "$RUNNER_OS" = Windows ] && exe=snl.exe
           name="snl-$SNL_VERSION-${{ matrix.asset_platform }}"
           mkdir -p dist/stage/bin
-          cp "snovac-src/build/$exe" "dist/stage/bin/$exe"
-          cp -R snovac-src/builtin dist/stage/builtin
+          cp "seed-src/build/$exe" "dist/stage/bin/$exe"
+          cp -R seed-src/builtin dist/stage/builtin
           test -f dist/stage/builtin/io/console/Console.moi
-          test "$("dist/stage/bin/$exe" --version)" = "snl $SNOVAC_VERSION"
+          test "$("dist/stage/bin/$exe" --version)" = "snl $SEED_VERSION"
           if [ "$RUNNER_OS" = Windows ]; then
             # zip writes '/' separators; Windows PowerShell's Compress-Archive writes '\\'.
             (cd dist/stage && zip -qr "../$name.zip" bin builtin)
@@ -175,6 +178,6 @@ jobs:
           if ! gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release create "$tag" -R "$GITHUB_REPOSITORY" --prerelease --verify-tag \
               --title "Moil bootstrap seed $SNL_VERSION" \
-              --notes "Checksummed CI toolchain binaries built from moislang/snovac commit $SNL_COMMIT. Supports .moi and .mos sources; Mois CI images use .mlbc. The setup action exposes the compiler as moil. This is a toolchain seed, not a Moislang compiler-language release."
+              --notes "Checksummed CI toolchain binaries built from moislang/moi-toolchain commit $SNL_COMMIT. Supports .moi and .mos sources; Mois CI images use .mlbc. The setup action exposes the compiler as moil. This is a toolchain seed, not a Moislang compiler-language release."
           fi
           gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber dist/*

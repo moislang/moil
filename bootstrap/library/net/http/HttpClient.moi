@@ -1,0 +1,24 @@
+package moilang.library.net.http
+import moilang.library.net.http.HttpTextResponse
+import moilang.library.net.tls.TlsClient
+import moilang.library.net.result.NetworkError
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+
+/// Bounded UTF-8 HTTPS GET. Inspect the returned status even on success.
+public class HttpClient {
+    public method get(url: string): Result<HttpTextResponse, NetworkError> {
+        let tls = TlsClient()
+        let response = tls.getWithStatus(url)!
+        var bytes = textBytes(response)
+        let units = bytes.pop()
+        let tens = bytes.pop()
+        let hundreds = bytes.pop()
+        if units < 48 || units > 57 || tens < 48 || tens > 57 || hundreds < 49 || hundreds > 53 {
+            return Failure<NetworkError>(NetworkError(4, "invalid HTTP status"))
+        }
+        let code = (hundreds - 48) * 100 + (tens - 48) * 10 + units - 48
+        return Success<HttpTextResponse>(HttpTextResponse(code, bytesText(bytes)))
+    }
+}

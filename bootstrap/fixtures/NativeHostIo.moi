@@ -1,7 +1,8 @@
 package bootstrap.fixture
 
 import moilang.library.io.Console
-import moilang.library.runtime.Runtime
+import moilang.library.runtime.files.Files
+import moilang.library.runtime.process.ProcessArguments
 
 struct Pair {
     public var left: int
@@ -12,19 +13,19 @@ struct Pair {
 // program arguments, negative numbers and composite values.
 func main(): int {
     let bytesPath = "build/bootstrap/nativeHostIo.bin"
-    Runtime.writeBytes(bytesPath, [104, 105, 0, 255, 10])
-    let bytes = Runtime.readBytes(bytesPath)
+    Files.writeBytes(bytesPath, [104, 105, 0, 255, 10])
+    let bytes = Files.readBytes(bytesPath)
     Console.printline(bytes.len())
     Console.printline(bytes[3] + bytes[0])
-    Console.printline(Runtime.fileExists(bytesPath))
-    Console.printline(Runtime.fileExists("build/bootstrap/nativeHostIo.missing"))
+    Console.printline(Files.exists(bytesPath))
+    Console.printline(Files.exists("build/bootstrap/nativeHostIo.missing"))
     let textPath = "build/bootstrap/nativeHostIo.txt"
-    Console.printline(Runtime.writeText(textPath, "line " + "one"))
-    let text = Runtime.readText(textPath)
+    Console.printline(Files.writeText(textPath, "line " + "one"))
+    let text = Files.readText(textPath)
     Console.printline(text)
     Console.printline(text == "line one")
-    Console.printline(Runtime.argumentCount())
-    Console.printline(Runtime.argument(0) + "|" + Runtime.argument(1))
+    Console.printline(ProcessArguments.count())
+    Console.printline(ProcessArguments.at(0) + "|" + ProcessArguments.at(1))
     Console.printline(1 << 63)
     Console.printline(-42 / 5)
     let first = Pair { left: 3, right: "x" }

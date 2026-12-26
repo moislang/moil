@@ -2,7 +2,7 @@ package moilang.library.text
 import moilang.library.text.utf8.Utf8Decoder
 
 /// Validate Unicode scalar sequences without allocating a decoded string.
-class Utf8 {
+public class Utf8 {
     /// -1 for valid UTF-8, otherwise the first offending byte offset.
     /// An incomplete sequence reports the offset of the missing byte.
     public method errorOffset(bytes: int[]): int {

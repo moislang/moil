@@ -8,7 +8,7 @@ import moilang.library.core.Failure
 import moilang.library.text.Utf8
 
 /// Access to the current process. Standard streams remain owned by the host.
-class CheckedProcess {
+public class CheckedProcess {
     private method decode(data: int[]): Result<string, ProcessError> {
         var bytes = data
         let status = bytes.pop()

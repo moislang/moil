@@ -10,7 +10,7 @@ import moilang.library.memory.contract.LocalOnly
 
 /// Cooperative polling only. Pass a parent context as the token to shorten
 /// its budget locally. No scheduler, background timer or task is created.
-class Context : CancellationToken {
+public class Context : CancellationToken {
     private var token: CancellationToken
     private var deadline: Deadline
 

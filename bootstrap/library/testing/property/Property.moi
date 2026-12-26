@@ -7,7 +7,7 @@ import moilang.library.testing.property.PropertyErrorKind
 
 /// Supply a deterministic generator to reproduce a failure by index.
 /// Values are consumed immediately. No sample is retained by the runner.
-class Property<T> {
+public class Property<T> {
     private var generate: func(int) -> T
     private var holds: func(T) -> bool
 

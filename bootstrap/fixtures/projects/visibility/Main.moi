@@ -1,0 +1,12 @@
+package visibility
+import visibility.Access
+import samplelib.PublicApi
+import moilang.library.runtime.variables.EnvironmentVariables
+
+func main(): int {
+    if EnvironmentVariables.get("EDITION") != "en" { return 1 }
+    if Access.current() != 42 { return 2 }
+    if PublicApi.value() != 42 { return 3 }
+    let api = Access()
+    return api.result()
+}

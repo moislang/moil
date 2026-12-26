@@ -8,7 +8,7 @@ import moilang.library.text.unicode.UnicodeScalar
 import moilang.library.text.utf8.Utf8Encoder
 
 /// UTF-16 code units, independent of byte order. No automatic BOM handling.
-class Utf16 {
+public class Utf16 {
     public static method isHigh(unitValue: int): bool { return unitValue >= 55296 && unitValue <= 56319 }
     public static method isLow(unitValue: int): bool { return unitValue >= 56320 && unitValue <= 57343 }
 

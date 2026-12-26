@@ -5,7 +5,7 @@ import moilang.library.collections.iteration.Iterator
 
 /// Read-only shallow snapshot of [first, end). The end is clipped to the
 /// source length. A negative first or reversed bounds produce an empty slice.
-class Slice<T> : Iterable<T> {
+public class Slice<T> : Iterable<T> {
     private var items: T[]
 
     public constructor(values: T[], first: int, end: int) {

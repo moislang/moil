@@ -292,6 +292,7 @@ bootstrap-project: bootstrap-build
 		tr -d '\r' < $(BUILD_DIR)/split-source.txt | grep -Fqx "note: source span 38..38 in $$fixture/left/Item.moi"
 	sh scripts/test-projects.sh portable $(COMPILER_BUNDLE) $(BUILD_DIR)
 	sh scripts/test-locked-packages.sh "$(COMPILER_BUNDLE)"
+	bash scripts/test-host-apis.sh "$(COMPILER_BUNDLE)"
 	@for fixture in $(RESULT_PROJECTS); do \
 		status=0; $(COMPILER_BUNDLE) run bootstrap/fixtures/projects/$$fixture/Main.moi || status=$$?; \
 		test "$$status" -eq 42 || { echo "$$fixture: expected exit 42, got $$status"; exit 1; }; \
@@ -398,7 +399,7 @@ bootstrap-cfg-objects: bootstrap-build
 	status=0; $(COMPILER_BUNDLE) $$dir/program.mlbc run || status=$$?; test "$$status" = 42; \
 	status=0; $(COMPILER_BUNDLE) bootstrap/fixtures/InvalidCfgPrivateField.moi $$dir/bad.mlbc > $$dir/error || status=$$?; \
 	test "$$status" = 1 && test ! -e $$dir/bad.mlbc || exit 1; \
-	grep -Fqx 'error[MOISL4023]: field is private to its declaring type at line 10, span 180..185' $$dir/error
+	grep -Fqx 'error[MOISL4023]: member is private to its declaring type at line 10, span 180..185' $$dir/error
 
 bootstrap-cfg-references: bootstrap-build
 	@set -e; dir=$$(mktemp -d "$(BUILD_DIR)/references.XXXXXX"); \
@@ -576,7 +577,7 @@ bootstrap-vm: bootstrap-vm-image bootstrap-regex
 	tr -d '\r' < $(BUILD_DIR)/StringInterpolation.vm.txt | cmp - bootstrap/fixtures/expected/StringInterpolation.stdout
 	$(COMPILER_BUNDLE) bootstrap/fixtures/VmEquality.moi $(BUILD_DIR)/vmEquality.mlbc
 	test "$$( $(COMPILER_BUNDLE) $(BUILD_DIR)/vmEquality.mlbc run | tr -d '\r' | tr '\n' ' ')" = "true true true true true true false true false "
-	$(COMPILER_BUNDLE) bootstrap/fixtures/VmHostText.moi $(BUILD_DIR)/vmHostText.mlbc
+	$(COMPILER_BUNDLE) build bootstrap/fixtures/VmHostText.moi -o $(BUILD_DIR)/vmHostText.mlbc
 	@MOIS_FIXTURE_TEXT=probe MOIS_FIXTURE_OUTPUT=$(BUILD_DIR)/vmHostText.txt $(COMPILER_BUNDLE) $(BUILD_DIR)/vmHostText.mlbc run extra > $(BUILD_DIR)/vmHostText.vm.txt 2> $(BUILD_DIR)/vmHostText.vm.err; status=$$?; \
 		if [ "$$(tr -d '\r' < $(BUILD_DIR)/vmHostText.vm.txt | tr '\n' ' ')" != "true true true " ]; then \
 			echo "VmHostText: exit $$status, MOIS_FIXTURE_OUTPUT=$(BUILD_DIR)/vmHostText.txt"; \
@@ -695,8 +696,8 @@ bootstrap-native: bootstrap-build
 			test "$$status" -eq 1; grep -Fq '"code":1001,"severity":1,"message":"lexical error","start":45,"end":46,"line":2' $(BUILD_DIR)/invalid-utf8.json; \
 		done
 	@fixture=PulsarProgress; \
-		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.s native && $(NATIVE_LINK) || exit 1; \
-		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
+		$(COMPILER_BUNDLE) build bootstrap/fixtures/$$fixture.moi --emit-asm aarch64-apple-darwin -o $(BUILD_DIR)/$$fixture.s && $(NATIVE_LINK) || exit 1; \
+		$(COMPILER_BUNDLE) build bootstrap/fixtures/$$fixture.moi -o $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
 		for mode in vm native; do \
 			dir=$$(mktemp -d "$(BUILD_DIR)/progress.XXXXXX") || exit 1; \
 			if [ "$$mode" = vm ]; then (cd "$$dir" && "$(abspath $(COMPILER_BUNDLE))" ../$$fixture.mlbc run) > "$$dir/output" || exit 1; \
@@ -714,10 +715,10 @@ bootstrap-native: bootstrap-build
 		echo "native differential ok: $$fixture (exit $$nativeExit)"; \
 	done
 	@for fixture in $(NATIVE_RUNTIME_FIXTURES); do \
-		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.s native || exit 1; \
+		case "$$fixture" in NativeHostIo|NativeMemory) $(COMPILER_BUNDLE) build bootstrap/fixtures/$$fixture.moi --emit-asm aarch64-apple-darwin -o $(BUILD_DIR)/$$fixture.s ;; *) $(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.s native ;; esac || exit 1; \
 		$(NATIVE_LINK) || exit 1; \
 		$(BUILD_DIR)/$$fixture.native alpha beta > $(BUILD_DIR)/$$fixture.native.txt; nativeExit=$$?; \
-		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.mlbc || exit 1; \
+		case "$$fixture" in NativeHostIo|NativeMemory) $(COMPILER_BUNDLE) build bootstrap/fixtures/$$fixture.moi -o $(BUILD_DIR)/$$fixture.mlbc ;; *) $(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.mlbc ;; esac || exit 1; \
 		$(COMPILER_BUNDLE) $(BUILD_DIR)/$$fixture.mlbc run alpha beta > $(BUILD_DIR)/$$fixture.vm.txt; vmExit=$$?; \
 		test "$$nativeExit" -eq "$$vmExit" || { echo "$$fixture: native exit $$nativeExit != vm $$vmExit"; exit 1; }; \
 		cmp $(BUILD_DIR)/$$fixture.native.txt $(BUILD_DIR)/$$fixture.vm.txt || exit 1; \
@@ -731,7 +732,7 @@ bootstrap-native: bootstrap-build
 		echo "native runtime differential ok: $$fixture (exit $$nativeExit)"; \
 	done
 	@fixture=VmHostText; printf stale > $(BUILD_DIR)/vmHostText.txt; \
-		$(COMPILER_BUNDLE) bootstrap/fixtures/$$fixture.moi $(BUILD_DIR)/$$fixture.s native && $(NATIVE_LINK) || exit 1; \
+		$(COMPILER_BUNDLE) build bootstrap/fixtures/$$fixture.moi --emit-asm aarch64-apple-darwin -o $(BUILD_DIR)/$$fixture.s && $(NATIVE_LINK) || exit 1; \
 		MOIS_FIXTURE_TEXT=probe MOIS_FIXTURE_OUTPUT=$(BUILD_DIR)/vmHostText.txt $(BUILD_DIR)/$$fixture.native extra > $(BUILD_DIR)/$$fixture.native.txt; test "$$?" -eq 1 || exit 1; \
 		test "$$(tr -d '\r' < $(BUILD_DIR)/$$fixture.native.txt | tr '\n' ' ')" = "true true true " || exit 1; \
 		test "$$(tr '\r' '\n' < $(BUILD_DIR)/vmHostText.txt)" = "probe" || exit 1; \

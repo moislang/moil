@@ -7,7 +7,7 @@ import moilang.library.math.integer.ArithmeticReason
 
 /// Checked signed 32-bit arithmetic. VM and native hosts use 64-bit slots,
 /// wide enough for the exact product of any two signed 32-bit operands.
-class Integers {
+public class Integers {
     /// Checked narrowing. Reconstruct the signed value in 32-bit operations
     /// until the language provides an explicit checked integer cast.
     public method fromInt64(value: int64): Result<int, ArithmeticError> {

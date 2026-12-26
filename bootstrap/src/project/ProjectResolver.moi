@@ -10,12 +10,14 @@ import mois.compiler.runtime.bytesText
 // import is resolved against the root with the longest package prefix:
 // `root.a.B` is the type file `<source root>/a/B.moi` when it exists (no
 // listing needed), otherwise `root.a.B` is a package and brings every `.moi`
-// file of `<source root>/a/B` (listing needed). Console, Reflection and Runtime
-// are intrinsic. Files are emitted depth-first, imports in byte order, so the
+// file of `<source root>/a/B` (listing needed). Console and Reflection are intrinsic.
+// Files are emitted depth-first, imports in byte order, so the
 // dependencies of a file come before it.
 class ProjectResolver {
     private method sourceImport(name: int[], text: ProjectText): bool {
-        return text.negate(text.same(name, text.bytesOf("moilang.library.reflection.Reflection")) || text.same(name, text.bytesOf("moilang.library.io.Console")) || text.same(name, text.bytesOf("moilang.library.runtime.Runtime")))
+        // Only the bootstrap manifest supplies host calls without library sources.
+        if text.manifestPath != "" && text.same(name, text.bytesOf("moilang.library.runtime.Runtime")) { return false }
+        return text.negate(text.same(name, text.bytesOf("moilang.library.reflection.Reflection")) || text.same(name, text.bytesOf("moilang.library.io.Console")))
     }
 
     // A manifest or locked source wins. For a validated source import,
@@ -36,7 +38,31 @@ class ProjectResolver {
             if base == "" { base = "bootstrap/library" }
             folder = text.joinPath(text.bytesOf(base), domain)
         }
-        model.addRoot(PackageName(text.dottedJoin(library, domain)), ProjectPath(folder), 1)
+        model.addRoot(PackageName(text.dottedJoin(library, domain)), ProjectPath(folder), 3)
+    }
+
+    // Package imports are filtered during symbol lookup. Check named imports
+    // here too, so an unused import cannot silently name an internal class.
+    private method hiddenImport(model: Project, file: int, name: int[], external: bool, text: ProjectText): bool {
+        let target = model.filePackage(file)
+        if text.same(target.bytes(), name) { return false }
+        let path = model.filePath(file)
+        let source = text.readFile(path.bytes())
+        var starts: int[] = []
+        var counts: int[] = []
+        var lines: int[] = []
+        let header = SourceHeader(-1, 0, 0, 0, starts, counts, lines, 0, 0)
+        header.scan(source)
+        let types = header.topLevelTypes(source)
+        let tail = text.segment(name, text.segmentCount(name) - 1)
+        var i = 0
+        while i < types.len() {
+            if types[i] == -1 || (external && types[i] == -2) {
+                if text.same(tail, text.slice(source, types[i + 1], types[i + 2])) { return true }
+            }
+            i = i + 3
+        }
+        return false
     }
 
     public method visit(model: Project, file: int, entryFile: int, text: ProjectText, report: ProjectReport): void {
@@ -107,6 +133,13 @@ class ProjectResolver {
             if sourceImport(name, text) {
                 addLibraryRoot(model, name, text)
                 let files = resolveImport(model, name, path, header.importLine(item), start, text, report)
+                let owner = model.longestRoot(declaredPackage, text)
+                let target = model.longestRoot(name, text)
+                let external = model.projectId(owner) != model.projectId(target)
+                if files.len() == 1 && hiddenImport(model, files[0], name, external, text) {
+                    report.fail(6009, path, header.importLine(item), start, start + name.len())
+                    return
+                }
                 var index = 0
                 while index < files.len() {
                     visit(model, files[index], entryFile, text, report)
@@ -350,8 +383,9 @@ class ProjectResolver {
         var importFiles: int[] = []
         var importStarts: int[] = []
         var importCounts: int[] = []
+        var projectIds: int[] = []
         var hostModules: int[] = []
-        let scope = CompilerScope(files, bytes, moduleStarts, packageStarts, packageCounts, importFiles, importStarts, importCounts, text.manifestPath != "", hostModules, 0, 0)
+        let scope = CompilerScope(files, projectIds, bytes, moduleStarts, packageStarts, packageCounts, importFiles, importStarts, importCounts, text.manifestPath != "", hostModules, 0, 0)
         var line = 1
         var position = 0
         while position < model.orderCount() {
@@ -363,12 +397,14 @@ class ProjectResolver {
             scope.addModule(storage.len(), packageName.bytes())
             // A matching package declaration in application code grants no host access.
             let root = model.longestRoot(packageName.bytes(), text)
+            scope.projectIds.push(model.projectId(root))
             if root >= 0 && model.isLibrary(root) && model.isLockedSource(root) == false {
                 let filename = text.lastName(path)
                 if text.underPackage(packageName.bytes(), textBytes("moilang.library.concurrency")) ||
                    (text.same(packageName.bytes(), textBytes("moilang.library.meta")) && text.same(filename, textBytes("Meta.moi"))) ||
                    (text.same(packageName.bytes(), textBytes("moilang.library.serialization")) && text.same(filename, textBytes("Codec.moi"))) ||
                    (text.same(packageName.bytes(), textBytes("moilang.library.net.http")) && text.same(filename, textBytes("HttpSockets.moi"))) ||
+                   (text.same(packageName.bytes(), textBytes("moilang.library.net.udp")) && text.same(filename, textBytes("UdpSocket.moi"))) ||
                    (text.same(packageName.bytes(), textBytes("moilang.library.runtime.files")) && text.same(filename, textBytes("CheckedFiles.moi"))) ||
                    (text.same(packageName.bytes(), textBytes("moilang.library.time")) && text.same(filename, textBytes("SystemClock.moi"))) ||
                    (text.same(packageName.bytes(), textBytes("moilang.library.runtime.process")) && text.same(filename, textBytes("CheckedProcess.moi"))) {

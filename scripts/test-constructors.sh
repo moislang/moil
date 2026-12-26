@@ -17,14 +17,14 @@ MOI
 cat >"$dir/Main.moi" <<'MOI'
 package demo
 import moilang.library.io.Console
-import moilang.library.runtime.Runtime
+import moilang.library.runtime.process.ProcessArguments
 import demo.model.User
 
 func main(): int {
     let user = User(42)
     Console.printline(user.getId())
     Console.printline(user.name)
-    Console.printline(Runtime.argument("type"))
+    Console.printline(ProcessArguments.named("type"))
     return 0
 }
 MOI
@@ -36,7 +36,7 @@ check() {
     shift
     run "$@" >"$dir/actual"
     printf '42\nGuest\n%s\n' "$expected" >"$dir/expected"
-    cmp "$dir/expected" "$dir/actual"
+    tr -d '\r' < "$dir/actual" | cmp "$dir/expected" -
 }
 check ''
 check algo type=algo
@@ -59,7 +59,7 @@ reject() {
 }
 reject 's/User(42)/User()/' MOISL4006
 reject 's/User(42)/User("bad")/' MOISL4007
-reject 's/argument("type")/argument(true)/' MOISL4029
-sed 's/argument("type")/argument(0)/' "$dir/Main.moi" >"$dir/Index.moi"
-"$compiler" run "$dir/Index.moi" --root-package demo first | grep -Fx first
+reject 's/named("type")/named(true)/' MOISL4007
+sed 's/named("type")/at(0)/' "$dir/Main.moi" >"$dir/Index.moi"
+"$compiler" run "$dir/Index.moi" --root-package demo first | tr -d '\r' | grep -Fx first
 echo 'PASS explicit constructors and named arguments'

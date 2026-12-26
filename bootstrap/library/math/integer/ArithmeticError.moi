@@ -2,7 +2,7 @@ package moilang.library.math.integer
 import moilang.library.core.Error
 import moilang.library.math.integer.ArithmeticReason
 
-class ArithmeticError {
+public class ArithmeticError {
     private var kind: int
     public constructor(errorCode: int) { kind = errorCode }
 

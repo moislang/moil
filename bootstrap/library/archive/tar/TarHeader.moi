@@ -2,7 +2,7 @@ package moilang.library.archive.tar
 import moilang.library.binary.ByteBuffer
 
 /// Fixed-width fields in a complete 512-byte POSIX ustar header.
-class TarHeader {
+public class TarHeader {
     private var source: ByteBuffer
     private var base: int
 

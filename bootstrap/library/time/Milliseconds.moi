@@ -1,7 +1,7 @@
 package moilang.library.time
 
 /// Check bounds before arithmetic, including subtraction of the minimum int64.
-class Milliseconds {
+public class Milliseconds {
     private method maximum(): int64 {
         let high: int64 = 2147483647
         let one: int64 = 1

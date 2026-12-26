@@ -4,7 +4,7 @@ import moilang.library.core.Error
 import moilang.library.runtime.process.ProcessErrorKind
 
 /// Errors never include argument contents or environment values.
-class ProcessError {
+public class ProcessError {
     private var kind: int
 
     public constructor(reason: int) { kind = reason }

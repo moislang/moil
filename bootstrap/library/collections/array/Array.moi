@@ -7,7 +7,7 @@ import moilang.library.collections.slice.Slice
 
 /// Resizable, zero-based array. Insertion and removal shift later elements.
 /// @example let cars = Array<Car>()
-class Array<T> : Iterable<T> {
+public class Array<T> : Iterable<T> {
     private var data: T[] = []
 
     public constructor() {}

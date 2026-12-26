@@ -6,7 +6,7 @@ import moilang.library.serialization.DecodingError
 import moilang.library.serialization.json.JsonDocument
 
 /// One typed decoding cursor. Traversal and strict-field tracking stay local.
-class JsonInput : Reader {
+public class JsonInput : Reader {
     private var document: JsonDocument
     private var seen: bool[] = []
     private var records: int[] = []

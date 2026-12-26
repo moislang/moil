@@ -3,7 +3,7 @@ import moilang.library.collections.iteration.Iterator
 import moilang.library.collections.range.Progression
 
 /// Stops at the excluded end or when a step fails to make strict progress.
-class RangeIterator<T> : Iterator<T> {
+public class RangeIterator<T> : Iterator<T> {
     private var current: T
     private var end: T
     private var progression: Progression<T>

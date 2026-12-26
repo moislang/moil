@@ -5,7 +5,7 @@ import moilang.library.collections.map.Map
 /// Hash table with separate chaining and no iteration order guarantee.
 /// Equal keys must have the same stable hash. Negative hashes are accepted.
 /// @example let names = HashMap<int, string>((id: int) -> id)
-class HashMap<K, V> : MutableMap<K, V>, Map<K, V> {
+public class HashMap<K, V> : MutableMap<K, V>, Map<K, V> {
     private var indexFor: func(K, int[]) -> int
     private var heads: int[] = []
     private var next: int[] = []

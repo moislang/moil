@@ -4,7 +4,7 @@ import moilang.library.math.DecimalMagnitude
 // Arbitrary-precision base-10 decimal. Digits are little-endian (least
 // significant digit first); value = sign * coefficient * 10^-scale.
 // Arithmetic returns new values and preserves BigDecimal-style scale rules.
-class Decimal {
+public class Decimal {
     var digits: int[]
     var scaleValue: int
     var signValue: int

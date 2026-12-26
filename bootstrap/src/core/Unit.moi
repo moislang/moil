@@ -377,6 +377,7 @@ class CompilerFile {
 
 class CompilerScope {
     public var files: CompilerFile[]
+    public var projectIds: int[]
     public var bytes: int[]
     public var moduleStarts: int[]
     public var packageStarts: int[]
@@ -445,6 +446,7 @@ struct CompilerState {
     public var optimization: int
     public var reporting: int
     public var scopeBytes: int[]
+    public var scopeProjectIds: int[]
     public var scopeModuleStarts: int[]
     public var scopePackageStarts: int[]
     public var scopePackageCounts: int[]
@@ -587,6 +589,8 @@ struct CompilerState {
     public var annotationStarts: int[]
     public var annotationLengths: int[]
     public var privateMethods: int[]
+    public var internalTypes: int[]
+    public var privateTypes: int[]
     public var reflectedField: int
     public var hasFieldLoops: bool
     public var reflectedBinding: int

@@ -3,7 +3,7 @@ import moilang.library.core.Error
 import moilang.library.time.ClockErrorKind
 
 /// Stable clock status codes, independent of enum declaration order.
-class ClockError : Error {
+public class ClockError : Error {
     private var kind: ClockErrorKind
 
     public constructor(reason: ClockErrorKind) { kind = reason }

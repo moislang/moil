@@ -3,7 +3,7 @@ import moilang.library.meta.MetaNames
 import moilang.library.meta.MetaRecord
 
 /// Generates Moi source without evaluating it.
-class MoiSource {
+public class MoiSource {
     /**
      * Generates a struct with public mutable fields in insertion order.
      * @param name Struct identifier.

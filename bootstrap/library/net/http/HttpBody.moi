@@ -3,7 +3,7 @@ package moilang.library.net.http
 import moilang.library.binary.ByteBuffer
 
 // HTTP message body stored as bytes. Text decoding remains the caller's choice.
-class HttpBody {
+public class HttpBody {
     var content: ByteBuffer
 
     public method initialize(bytes: ByteBuffer): bool {

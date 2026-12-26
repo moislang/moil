@@ -31,7 +31,7 @@ PY
 printf 'package demo\nimport moilang.library.io.Console\nfunc main() { Console.printline("Olá!") }\n' > "$entry"
 "$compiler" run "$entry" --root-package demo | grep -Fx 'Olá!'
 printf 'package demo\nfunc main(): int { return Runtime.argumentCount() }\n' > "$entry"
-reject MOISL4026
+reject MOISL3001
 printf 'package demo\nfunc main() { printline("no") }\n' > "$entry"
 reject MOISL4025
 printf 'package demo\nimport moilang.library.io.Console\nfunc main() { Fake.printline("no") }\n' > "$entry"

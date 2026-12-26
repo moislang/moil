@@ -1,4 +1,4 @@
 package demo.class
 
-class Item {
+public class Item {
 }

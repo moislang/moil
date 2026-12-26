@@ -9,7 +9,7 @@ import moilang.library.core.Failure
 
 /// Validates one JSON root and emits ordered spans. Duplicate keys and
 /// numeric lexemes are retained. The caller owns the original bytes.
-class JsonReader {
+public class JsonReader {
     private var byteLimit: int
     private var depthLimit: int
 

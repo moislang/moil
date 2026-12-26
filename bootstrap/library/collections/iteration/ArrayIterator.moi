@@ -3,7 +3,7 @@ import moilang.library.collections.iteration.Iterator
 import moilang.library.collections.iteration.MutableIterator
 
 /// Traverses the supplied storage. Structural changes invalidate a live traversal.
-class ArrayIterator<T> : Iterator<T>, MutableIterator<T> {
+public class ArrayIterator<T> : Iterator<T>, MutableIterator<T> {
     private var items: T[]
     private var limit: int
     private var index: int = -1

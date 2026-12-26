@@ -2,7 +2,7 @@ package moilang.library.algorithms.sorting
 import moilang.library.algorithms.ordering.Ordering
 
 /// Stable sorted copies. The input remains unchanged.
-class Sorting<T> {
+public class Sorting<T> {
     private var order: Ordering<T>
 
     public constructor(less: func(T, T) -> bool) { order = Ordering<T>(less) }

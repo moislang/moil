@@ -3,7 +3,7 @@ import moilang.library.testing.TestReporter
 import moilang.library.testing.TestResult
 import moilang.library.serialization.json.JsonWriter
 
-class JsonTestReporter : TestReporter {
+public class JsonTestReporter : TestReporter {
     public method render(result: TestResult): string {
         let writer = JsonWriter()
         writer.initialize()

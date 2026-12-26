@@ -3,7 +3,7 @@ package moilang.library.serialization.json.reader
 import moilang.library.core.Error
 
 /// Zero-based byte offset and one-based line. CRLF counts as one break.
-class JsonError {
+public class JsonError {
     public var offset: int
     public var line: int
     public var reason: string

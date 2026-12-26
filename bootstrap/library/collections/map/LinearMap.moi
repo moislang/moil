@@ -4,7 +4,7 @@ import moilang.library.collections.map.Map
 
 /// Associates keys with values in insertion order using linear equality search.
 /// @example let cars = LinearMap<string, Car>()
-class LinearMap<K, V> : MutableMap<K, V>, Map<K, V> {
+public class LinearMap<K, V> : MutableMap<K, V>, Map<K, V> {
     private var keys: K[] = []
     private var values: V[] = []
 

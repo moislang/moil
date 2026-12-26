@@ -3,10 +3,7 @@ package mois.runtime
 // Private runtime ABI shared with HttpSockets. No pointer crosses this boundary.
 // All descriptors are nonblocking and close-on-exec from the creation syscall.
 class Sockets {
-    private static method listen(port: int, backlog: int): int {
-        if port < 1 || port > 65535 || backlog < 1 || backlog > 65535 { return -22 }
-        let fd = System.registry(9, 2, 526337, 0)
-        if fd < 0 { return fd }
+    private static method loopback(fd: int, port: int, operation: int): int {
         let address = Heap.allocate(16)
         Primitive.store(address, 2)
         Primitive.store(address + 8, 0)
@@ -14,9 +11,30 @@ class Sockets {
         Primitive.storeByte(address + 3, port % 256)
         Primitive.storeByte(address + 4, 127)
         Primitive.storeByte(address + 7, 1)
-        var status = System.registry(10, fd, address, 16)
+        let status = System.registry(operation, fd, address, 16)
         Heap.free(address)
-        if status == 0 { status = System.registry(11, fd, backlog, 0) }
+        return status
+    }
+
+    private static method open(op: int, port: int, option: int): int {
+        if port < 1 || port > 65535 { return -22 }
+        if op != 10 && (option < 1 || option > 65535) { return -22 }
+        var kind = 526337
+        if op == 9 { kind = 526338 }
+        let fd = System.registry(9, 2, kind, 0)
+        if fd < 0 { return fd }
+        var status = 0
+        if op == 10 {
+            status = Sockets.loopback(fd, port, 18)
+            // The caller must wait for readiness and check the first I/O.
+            if status == -115 { return fd }
+        } else {
+            status = Sockets.loopback(fd, port, 10)
+            if status == 0 {
+                if op == 1 { status = System.registry(11, fd, option, 0) }
+                else { status = Sockets.loopback(fd, option, 18) }
+            }
+        }
         if status == 0 { return fd }
         System.close(fd)
         return status
@@ -53,7 +71,7 @@ class Sockets {
 
     private static method command(request: int, fd: int, first: int, second: int): int {
         let op = Primitive.load(request + 16)
-        if op == 1 { return Sockets.listen(first, second) }
+        if op == 1 || op == 9 || op == 10 { return Sockets.open(op, first, second) }
         if op == 5 { return System.registry(14, 524288, 0, 0) }
         if fd < 0 { return -9 }
         if op == 2 { return System.registry(12, fd, 0, 0) }
@@ -86,7 +104,7 @@ class Sockets {
         let fd = Primitive.load(request + 32)
         let first = Primitive.load(request + 48)
         if callId == 35 {
-            if fd < 0 || first < 1 || first > 65504 { return Host.invalidCall() }
+            if fd < 0 || first < 1 || first > 65507 { return Host.invalidCall() }
             let data = Text.create(first)
             let result = System.read(fd, data + 8, first)
             Primitive.store(request + 64, result)

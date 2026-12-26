@@ -6,7 +6,7 @@ import moilang.library.io.stream.BufferedBlockWriter
 import moilang.library.io.stream.ByteWriterAdapter
 
 /// Original byte-only constructor. Use BufferedBlockWriter for block sinks.
-class BufferedWriter : ByteWriter, Writer<int>, Flushable {
+public class BufferedWriter : ByteWriter, Writer<int>, Flushable {
     private var buffer: BufferedBlockWriter
 
     public constructor(destination: ByteWriter, capacity: int) {

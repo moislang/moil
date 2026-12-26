@@ -3,7 +3,7 @@ import moilang.library.core.comparison.Comparator
 
 /// Strict weak ordering shared by stable sorting and range searches.
 /// The comparison must remain consistent throughout an operation.
-class Ordering<T> : Comparator<T> {
+public class Ordering<T> : Comparator<T> {
     private var precedes: func(T, T) -> bool
 
     public constructor(less: func(T, T) -> bool) { precedes = less }

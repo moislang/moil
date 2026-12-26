@@ -14,7 +14,7 @@ import moilang.library.algorithms.ordering.Ordering
 import moilang.library.flow.Cursor
 
 /// A reusable, ordered pipeline. Each terminal creates its own traversal state.
-class Flow<T> {
+public class Flow<T> {
     private var visit: func(func(T) -> bool) -> void
 
     public constructor(producer: func(func(T) -> bool) -> void) { visit = producer }
@@ -243,7 +243,7 @@ class Flow<T> {
 }
 
 // Only the selected values and consumer cross the Pulsar boundary.
-class FlowBatch<T> {
+private class FlowBatch<T> {
     private var data: T[]
     private var action: func(T) -> void
 

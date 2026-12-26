@@ -4,7 +4,7 @@ import moilang.library.binary.ByteBuffer
 
 // IPv4 address value represented as four unsigned octets. Socket operations
 // are intentionally outside this type and await a supported network runtime.
-class Ipv4Address {
+public class Ipv4Address {
     var first: int
     var second: int
     var third: int

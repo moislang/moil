@@ -9,7 +9,7 @@ import moilang.library.time.TimeError
 import moilang.library.time.Milliseconds
 
 /// Milliseconds relative to 1970-01-01T00:00:00Z. Independent of monotonic clocks.
-class Instant : Comparable<Instant>, Equatable<Instant> {
+public class Instant : Comparable<Instant>, Equatable<Instant> {
     private var epoch: int64
     public constructor(unixMilliseconds: int64) { epoch = unixMilliseconds }
     public method unixMilliseconds(): int64 { return epoch }

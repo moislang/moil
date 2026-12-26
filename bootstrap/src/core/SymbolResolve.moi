@@ -84,11 +84,22 @@ func scopeImported(bg: CompilerState, useFile: int, declFile: int, source: int[]
     return false
 }
 
+func scopeTypeVisible(bg: CompilerState, file: int, index: int): bool {
+    let owner = scopeModuleAt(bg, bg.st_ns[index])
+    if file == owner { return true }
+    if containsValue(bg.privateTypes, index) { return false }
+    if containsValue(bg.internalTypes, index) == false { return true }
+    if file < 0 || owner < 0 || file >= bg.scopeProjectIds.len() || owner >= bg.scopeProjectIds.len() { return false }
+    return bg.scopeProjectIds[file] == bg.scopeProjectIds[owner]
+}
+
 func findLocalStruct(src: int[], bg: CompilerState, s: int, n: int): int {
     let file = scopeModuleAt(bg, s)
     var i = 0
     while i < bg.st_ns.len() {
-        if spanEq(src, bg.st_ns[i], bg.st_nl[i], s, n) && scopeSamePackage(bg, file, scopeModuleAt(bg, bg.st_ns[i])) { return i }
+        if spanEq(src, bg.st_ns[i], bg.st_nl[i], s, n) && scopeSamePackage(bg, file, scopeModuleAt(bg, bg.st_ns[i])) {
+            if scopeTypeVisible(bg, file, i) { return i }
+        }
         i = i + 1
     }
     return -1
@@ -102,7 +113,7 @@ func findStruct(src: int[], bg: CompilerState, s: int, n: int): int {
     var found = -1
     var index = 0
     while index < bg.st_ns.len() {
-        if spanEq(src, bg.st_ns[index], bg.st_nl[index], s, n) &&
+        if spanEq(src, bg.st_ns[index], bg.st_nl[index], s, n) && scopeTypeVisible(bg, file, index) &&
            scopeImported(bg, file, scopeModuleAt(bg, bg.st_ns[index]), src, bg.st_ns[index], bg.st_nl[index], true) {
             if found >= 0 { return -1 }
             found = index

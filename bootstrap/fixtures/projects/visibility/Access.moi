@@ -1,0 +1,17 @@
+package visibility
+
+private class Detail {
+    public method code(): int { return 42 }
+}
+
+public class Access {
+    private method value(): int {
+        let detail = Detail()
+        return detail.code()
+    }
+    private static method secret(): int { return 42 }
+    public static method current(): int { return Access.secret() }
+    public method result(): int { return value() }
+}
+
+private func internalCode(): int { return 42 }

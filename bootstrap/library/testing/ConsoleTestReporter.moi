@@ -4,7 +4,7 @@ import moilang.library.testing.TestResult
 import moilang.library.text.format.NumberFormatter
 import moilang.library.text.StringBuilder
 
-class ConsoleTestReporter : TestReporter {
+public class ConsoleTestReporter : TestReporter {
     public method render(result: TestResult): string {
         let number = NumberFormatter()
         let output = StringBuilder()

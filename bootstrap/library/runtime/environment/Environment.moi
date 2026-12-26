@@ -5,7 +5,7 @@ import moilang.library.runtime.process.ProcessArguments
 
 /// Convenience access to process configuration. Specific modules can be
 /// imported independently when the full environment is unnecessary.
-class Environment {
+public class Environment {
     public static method variable(name: string): string {
         return EnvironmentVariables.get(name)
     }

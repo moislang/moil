@@ -1,0 +1,5 @@
+package samplelib
+
+class Helper {
+    public static method value(): int { return 42 }
+}

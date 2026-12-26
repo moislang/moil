@@ -190,6 +190,7 @@ class ProjectCommand {
             if appendNativeRuntime(runtime, files, false) == false { return 1 }
             // Preserve file-local imports and the user/runtime boundary.
             // The runtime is a separate source unit with its own package.
+            scope.projectIds.push(-1)
             scope.addModule(userEnd, textBytes("mois.runtime"))
             scope.files.push(CompilerFile(-1, textBytes("<runtime>"), runtime, 0, userEnd, 1, 0, 0))
             text.appendBytes(storage, runtime)

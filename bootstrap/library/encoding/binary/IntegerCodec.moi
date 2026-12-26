@@ -8,7 +8,7 @@ import moilang.library.encoding.binary.ByteOrder
 
 /// Fixed-width two's-complement fields. Width is measured in bytes.
 /// Unsigned fields use nonnegative values representable by signed int64.
-class IntegerCodec {
+public class IntegerCodec {
     private var little: bool
 
     public constructor(order: ByteOrder) {

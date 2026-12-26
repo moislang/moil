@@ -1,15 +1,17 @@
 package bootstrap.fixture
 
 import moilang.library.io.Console
-import moilang.library.runtime.Runtime
+import moilang.library.runtime.files.Files
+import moilang.library.runtime.process.ProcessArguments
+import moilang.library.runtime.variables.EnvironmentVariables
 
 func main(): int {
-    let probe = Runtime.environment("MOIS_FIXTURE_TEXT")
+    let probe = EnvironmentVariables.get("MOIS_FIXTURE_TEXT")
     Console.printline(probe == "probe")
     Console.printline(probe + "!" == "probe!")
-    var outputPath = Runtime.environment("MOIS_FIXTURE_OUTPUT")
+    var outputPath = EnvironmentVariables.get("MOIS_FIXTURE_OUTPUT")
     if outputPath == "" { outputPath = "build/bootstrap/vmHostText.txt" }
-    let written = Runtime.writeText(outputPath, probe)
+    let written = Files.writeText(outputPath, probe)
     Console.printline(written)
-    return Runtime.argumentCount()
+    return ProcessArguments.count()
 }

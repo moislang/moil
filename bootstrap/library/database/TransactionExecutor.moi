@@ -7,8 +7,9 @@ import moilang.library.database.Connection
 import moilang.library.database.PreparedStatement
 import moilang.library.database.Transaction
 
-/// Takes ownership of an open connection for one parameterized query.
-class TransactionExecutor<P, R> {
+/// Takes ownership of an open connection. Queries in a batch share one
+/// transaction and one prepared statement. Rows retain parameter order.
+public class TransactionExecutor<P, R> {
     private method finish(rows: Result<R[], DatabaseError>, status: Result<void, DatabaseError>): Result<R[], DatabaseError> {
         return match status {
             Success(done) -> rows,
@@ -23,13 +24,32 @@ class TransactionExecutor<P, R> {
         }
     }
 
-    private method execute(connection: Connection<P, R>, sql: string, parameters: P): Result<R[], DatabaseError> {
+    private method collect(statement: PreparedStatement<P, R>, parameters: P[]): Result<R[], DatabaseError> {
+        var rows: R[] = []
+        var i = 0
+        while i < parameters.len() {
+            let part = statement.query(parameters[i])!
+            var j = 0
+            while j < part.len() {
+                rows.push(part[j])
+                j = j + 1
+            }
+            i = i + 1
+        }
+        return Success<R[]>(rows)
+    }
+
+    private method execute(connection: Connection<P, R>, sql: string, parameters: P[]): Result<R[], DatabaseError> {
         let statement = connection.prepare(sql)!
-        let rows = statement.query(parameters)
+        let rows = collect(statement, parameters)
         return finish(rows, statement.close())
     }
 
-    private method run(connection: Connection<P, R>, sql: string, parameters: P): Result<R[], DatabaseError> {
+    private method run(connection: Connection<P, R>, sql: string, parameters: P[]): Result<R[], DatabaseError> {
+        if parameters.len() == 0 {
+            var empty: R[] = []
+            return Success<R[]>(empty)
+        }
         let transaction = connection.transaction()
         transaction.begin()!
         let rows = execute(connection, sql, parameters)
@@ -40,6 +60,12 @@ class TransactionExecutor<P, R> {
     }
 
     public method query(connection: Connection<P, R>, sql: string, parameters: P): Result<R[], DatabaseError> {
+        var batch: P[] = []
+        batch.push(parameters)
+        return queryBatch(connection, sql, batch)
+    }
+
+    public method queryBatch(connection: Connection<P, R>, sql: string, parameters: P[]): Result<R[], DatabaseError> {
         let rows = run(connection, sql, parameters)
         return finish(rows, connection.close())
     }

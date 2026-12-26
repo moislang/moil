@@ -1,0 +1,6 @@
+package visibility
+import moilang.library.runtime.Runtime
+
+func main(): int {
+    return Runtime.argumentCount()
+}

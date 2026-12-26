@@ -12,7 +12,7 @@ import moilang.library.time.WallClock
 
 /// Calendar date without a time zone. A directly constructed instance must
 /// pass isValid() before conversion. Invalid dates never silently roll over.
-class LocalDate {
+public class LocalDate {
     private var y: int
     private var m: int
     private var d: int

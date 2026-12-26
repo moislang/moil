@@ -3,7 +3,7 @@ package moilang.library.net.address
 import moilang.library.binary.ByteBuffer
 
 // IPv6 address represented by its sixteen network-order octets.
-class Ipv6Address {
+public class Ipv6Address {
     var octets: ByteBuffer
     var initialized: int
 

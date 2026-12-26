@@ -766,15 +766,15 @@ now fails with MOISL4007 before launch. Concurrent execution remains open.
 - Host and tools: macOS workspace; installed `snl v0.3.0`; installed `moil` has the older single-file CLI and rejects `check` as a path.
 - Commands passed: `make bootstrap-architecture`; `python3 scripts/validate-planning-docs.py`; `git diff --check`; `make MOIL=snl MOIL_SOURCE_EXT=snl LIBRARY_ROOT_SOURCES= bootstrap-check` (compiler modules only, excluding library sources).
 - Observed result: final architecture validation found 59 root modules and 58 native modules; the staged `.snl` project passed reference parsing and type checking. The manifest filter order matched the Makefile's `native` scope.
-- Commands not passed: default `make bootstrap-check` stops at `error: cannot read 'check'`; `make MOIL=snl MOIL_SOURCE_EXT=snl LIBRARY_ROOT_SOURCES= bootstrap-build` reaches SnBC emission but the reference backend rejects field/borrow patterns with `SNOVA0400`; `make MOIL=snl bootstrap-seed-stage` stops at `SNV3001` in the existing `nativeTargetIndex` path before validating the new phase contracts.
+- Commands not passed: default `make bootstrap-check` stops at `error: cannot read 'check'`; `make MOIL=snl MOIL_SOURCE_EXT=snl LIBRARY_ROOT_SOURCES= bootstrap-build` reaches SnBC emission but the reference backend rejects field/borrow patterns with `MOISL0400`; `make MOIL=snl bootstrap-seed-stage` stops at `SNV3001` in the existing `nativeTargetIndex` path before validating the new phase contracts.
 - Limitations: no stage image, SnBC behavioral differential, fixed point or native artifact was verified for this revision. The architecture gate checks source ordering and dependency rules; it does not prove compiler runtime behavior. Repeat bootstrap and artifact gates after a compatible `moil` root/build is available.
 
 ## 2026-12-10 — bootstrap compatibility and Moislang diagnostic identifiers
 
 - Repository revision: local changes based on `647132e` (not committed at observation time).
 - Host and tools: Apple Silicon macOS; locally installed reference `snl v0.3.0`.
-- Cause: the refactor changed the self-hosted compilation boundary to borrowed `SourceFile` values and returned `CompileResult` structs. The pinned v0.3.x backend cannot lower those patterns, producing `SNOVA0400` and cascading root-project type failures. The committed stage seed is older and cannot be assumed to compile the current source set.
-- Implementation: restored a backend-compatible byte-array compilation boundary in `CompilationPipeline.moi`; kept CLI orchestration in `Compiler.moi`/`ProjectCommand.moi` and diagnostic presentation in `DiagnosticFormatter.moi`. Removed the unsupported DTO modules and updated the scoped module manifest/architecture gate. Compiler-owned errors now use `MOISL####`, warnings use `MOISW####`. `scripts/run-platform-build.sh` translates only the pinned reference compiler's historical `SNOVA` prefix in workflow logs and returns the original `make` exit status.
+- Cause: the refactor changed the self-hosted compilation boundary to borrowed `SourceFile` values and returned `CompileResult` structs. The pinned v0.3.x backend cannot lower those patterns, producing `MOISL0400` and cascading root-project type failures. The committed stage seed is older and cannot be assumed to compile the current source set.
+- Implementation: restored a backend-compatible byte-array compilation boundary in `CompilationPipeline.moi`; kept CLI orchestration in `Compiler.moi`/`ProjectCommand.moi` and diagnostic presentation in `DiagnosticFormatter.moi`. Removed the unsupported DTO modules and updated the scoped module manifest/architecture gate. Compiler-owned errors now use `MOISL####`, warnings use `MOISW####`. `scripts/run-platform-build.sh` translates only the pinned reference compiler's historical diagnostic prefix in workflow logs and returns the original `make` exit status.
 - Commands passed: `MOIL=snl MOIL_SOURCE_EXT=snl bash scripts/run-platform-build.sh -j1 bootstrap-smoke bootstrap-fixed-point bootstrap-vm bootstrap-oop bootstrap-target-cli` with the local `snl v0.3.0` on `PATH`; same environment with `bootstrap-diagnostics`; `python3 scripts/validate-planning-docs.py`; `git diff --check`.
 - Observed result: architecture gate reported 55 root modules and 54 native modules. The root project checked and built, smoke passed, stage 1 and stage 2 images compared byte-for-byte, VM differential fixtures passed, OOP/contract diagnostics passed, the target CLI reported `aarch64-apple-darwin`, `aarch64-unknown-linux-gnu`, and `x86_64-unknown-linux-gnu`, and all diagnostic fixtures matched `MOISL` identifiers.
 - SHA-256: stage 1 and stage 2 `5e0cc7b7bc57b2c65617dd7c5a8512d75fe2185248f3d9c40cedc7a9c8ac6a0f`; generated `build/bootstrap/mois-bootstrap` `57c4e36a722a6b73cc9741cbb78caaad3979195ac6fb18d4afb8c18c99b1a4be`.
@@ -1352,7 +1352,7 @@ Validated on the working tree based on cb7691f, Darwin arm64. Project builds
 retain builtin imports per source file. Single-file builds and analysis
 collect imports from the parsed header. Console output requires
 `import builtin.io.console` (MOISL4025), Runtime calls require
-`import builtin.runtime` (MOISL4026), and unknown annotated types now fail
+`import builtin.runtime`, and unknown annotated types now fail
 with MOISL4027. Types and functions in the same package retain normal scope.
 Compiler primitives such as `textBytes` remain intrinsic.
 
@@ -2188,10 +2188,10 @@ func main(): int { return Answer().value() }
 
 package demo.math
 import demo.lib.Base
-class Answer { public constructor() {} public method value(): int { return Base().value() + 2 } }
+public class Answer { public constructor() {} public method value(): int { return Base().value() + 2 } }
 
 package demo.lib
-class Base { public constructor() {} public method value(): int { return 40 } }
+public class Base { public constructor() {} public method value(): int { return 40 } }
 ```
 
 Set `mod.deps` to `demo.math ^1.0.0`. Write these two LF-terminated lines
@@ -2391,3 +2391,29 @@ The local server returned HTTP 200 for the index, search and tarball.
 The prebuilt deploy dry run identified the intended R2 binding, and
 actionlint passed. No account traffic changed. Hosted CI, signed R2
 publication, external ingress and production availability remain unverified.
+
+## Host APIs and scope · #28, #142, #143, #179, #180
+
+The Windows bootstrap compiled the checked I/O, TCP and UDP, HTTPS and
+database projects with `build --emit-asm x86_64-unknown-linux-gnu`.
+GNU as and ld produced static executables. All four exited 42 in an
+isolated Linux x86-64 container. The fixtures exercise binary and UTF-8
+files, CRLF, ordered headers, nonblocking TCP reads, datagram boundaries,
+empty datagrams, certificate hostname mismatch, HTTP 200 and 404, batch
+rollback and ordered cleanup. One intermediate assembly output mixed
+instruction sets. Isolated recompilation passed. The Windows preview VM
+reported unavailable for the checked reader. The database fixture also
+exited 42 in the VM. These results do not qualify other targets or drivers.
+
+See [host APIs](../architecture/host-apis.md) and `scripts/test-host-apis.sh`
+for the fixtures and conditions. The project import and index tests cover
+file-private types, functions, instance and static methods, and the
+application boundary for host intrinsics. Full bootstrap and cross-target
+qualification remain separate gates.
+
+A library-local helper was callable by its public class. Both named
+and package imports of the public class returned 42 in the consumer.
+An explicit import of either the helper or the host declaration
+failed with MOISL6009. Only the public class appeared as an export.
+The offline lock fixture also rejected a non-public dependency with
+a valid digest, then built two identical images from the public sources.

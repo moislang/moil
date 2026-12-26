@@ -1,7 +1,7 @@
 package moilang.library.text.utf8
 
 /// Incremental UTF-8 state for one stream. Never buffers input.
-class Utf8Decoder {
+public class Utf8Decoder {
     private var remaining: int = 0
     private var point: int = 0
     private var lower: int = 128

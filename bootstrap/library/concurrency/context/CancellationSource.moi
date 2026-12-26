@@ -3,7 +3,7 @@ import moilang.library.concurrency.context.CancellationToken
 import moilang.library.memory.contract.LocalOnly
 
 /// One-shot cancellation within a single execution context.
-class CancellationSource : CancellationToken {
+public class CancellationSource : CancellationToken {
     private var cancelled: bool = false
     public constructor() {}
 

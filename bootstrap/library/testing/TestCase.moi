@@ -2,7 +2,7 @@ package moilang.library.testing
 import moilang.library.testing.assertions.Assertions
 
 /// A named test. Each execution gets fresh counters.
-class TestCase {
+public class TestCase {
     private var label: string
     private var body: func(Assertions) -> void
 

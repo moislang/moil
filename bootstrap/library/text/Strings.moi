@@ -1,6 +1,6 @@
 package moilang.library.text
 /// Exact, case-sensitive UTF-8 matches. Positions count bytes, like StringReader.
-class Strings {
+public class Strings {
     private static method matchesAt(data: int[], part: int[], start: int): bool {
         if start < 0 || part.len() > data.len() - start { return false }
         var i = 0

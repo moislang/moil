@@ -2,7 +2,7 @@ package moilang.library.meta.types
 import moilang.library.meta.members.FieldInfo
 
 /// A snapshot for one closed T. Its arrays are local to this query.
-class TypeInfo<T> {
+public class TypeInfo<T> {
     private var label: string
     private var category: string
     private var width: int

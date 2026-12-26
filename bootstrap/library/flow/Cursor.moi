@@ -3,7 +3,7 @@ import moilang.library.collections.iteration.ArrayIterator
 import moilang.library.collections.iteration.Iterator
 
 /// A private traversal position over a snapshot. Read value after advance succeeds.
-class Cursor<T> : Iterator<T> {
+public class Cursor<T> : Iterator<T> {
     private var traversal: ArrayIterator<T>
 
     public constructor(values: T[]) { traversal = ArrayIterator<T>(values) }

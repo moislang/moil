@@ -1,6 +1,6 @@
 package com.example.tools
 
-import moilang.library.runtime.Runtime
+import moilang.library.runtime.process.ProcessArguments
 import com.example.services
 import org.mathlib.Calc
 
@@ -11,5 +11,5 @@ func main(): int {
     greeter.greet()
     let counter = Counter()
     let calc = Calc()
-    return calc.add(counter.start(), Runtime.argumentCount())
+    return calc.add(counter.start(), ProcessArguments.count())
 }

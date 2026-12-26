@@ -3,7 +3,7 @@ import moilang.library.core.Error
 import moilang.library.testing.property.PropertyErrorKind
 
 /// The input is the failing zero-based index, or the invalid argument.
-class PropertyError : Error {
+public class PropertyError : Error {
     private var reason: PropertyErrorKind
     private var input: int
 

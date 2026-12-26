@@ -3,7 +3,7 @@ import moilang.library.time.MonotonicClock
 
 /// A relative budget on one monotonic clock. Nonpositive budgets expire
 /// immediately. Computing elapsed time avoids adding a duration to an epoch.
-class Deadline {
+public class Deadline {
     private var clock: MonotonicClock
     private var start: int
     private var budget: int

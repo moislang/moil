@@ -1,7 +1,7 @@
 package moilang.library.math.bits
 
 /// Operates on the low 32 bits. Word results use signed two's complement.
-class Bits {
+public class Bits {
     private method word(value: int): int { return value & ((1 << 32) - 1) }
 
     private method signed(value: int): int {

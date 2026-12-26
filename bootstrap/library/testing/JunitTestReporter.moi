@@ -5,7 +5,7 @@ import moilang.library.text.StringBuilder
 import moilang.library.text.StringReader
 
 /// Render testcase children. The host supplies the suite and file identity.
-class JunitTestReporter : TestReporter {
+public class JunitTestReporter : TestReporter {
     private method attribute(out: StringBuilder, name: string): void {
         let reader = StringReader(name)
         var point = reader.read()

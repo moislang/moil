@@ -2,7 +2,7 @@ package moilang.library.logging
 import moilang.library.logging.LogSink
 
 /// Higher numbers denote more severe events.
-class Logger {
+public class Logger {
     private var threshold: int
     private var target: LogSink
 

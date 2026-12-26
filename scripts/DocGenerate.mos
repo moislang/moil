@@ -1,7 +1,9 @@
 package moilang.tools.documentation
 
 import moilang.library.io.Console
-import moilang.library.runtime.Runtime
+import moilang.library.runtime.process.ProcessArguments
+import moilang.library.runtime.variables.EnvironmentVariables
+import moilang.library.runtime.files.Files
 
 func quote(value: string): string {
     var result = "\""
@@ -137,7 +139,7 @@ func jsonRecord(annotation: string, name: string, kind: string, signature: strin
 }
 
 func generateSource(sourcePath: string, format: string, first: bool): string {
-    let source = Runtime.readText(sourcePath)
+    let source = Files.readText(sourcePath)
     var lines: string[] = []
     var remaining = source
     var reading = true
@@ -175,7 +177,7 @@ func generateSource(sourcePath: string, format: string, first: bool): string {
 }
 
 func main(): int {
-    let formatValue = Runtime.environment("MOIS_DOC_FORMAT")
+    let formatValue = EnvironmentVariables.get("MOIS_DOC_FORMAT")
     var format = formatValue
     if format == "yml" { format = "yaml" }
     if format != "yaml" && format != "csv" && format != "json" {
@@ -183,14 +185,14 @@ func main(): int {
         return 2
     }
 
-    let count = Runtime.argumentCount()
+    let count = ProcessArguments.count()
     var output = ""
     var first = true
     if format == "json" { output = "[\n" }
     if format == "csv" { output = "annotation,name,kind,package,signature,description,source\n" }
     var index = 0
     while index < count {
-        let sourcePath = Runtime.argument(index)
+        let sourcePath = ProcessArguments.at(index)
         if sourcePath != "" {
             output = output + generateSource(sourcePath, format, first)
             if format == "json" && output != "[\n" { first = false }

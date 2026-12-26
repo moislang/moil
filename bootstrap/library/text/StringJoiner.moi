@@ -8,7 +8,7 @@ import moilang.library.text.TextError
 
 /// Write rendered elements in order. A rejected fragment stops the write
 /// after the last accepted fragment. join() keeps partial output private.
-class StringJoiner {
+public class StringJoiner {
     public method write<T>(out: StringWriter, values: T[], delimiter: string, render: func(T) -> string): bool {
         var i = 0
         while i < values.len() {

@@ -1,0 +1,6 @@
+package samplelib
+import samplelib.Helper
+
+public class PublicApi {
+    public static method value(): int { return Helper.value() }
+}

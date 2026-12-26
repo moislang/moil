@@ -3,7 +3,7 @@ import moilang.library.concurrency.channel.ChannelState
 import moilang.library.concurrency.channel.Sender
 import moilang.library.concurrency.channel.Receiver
 
-class Channel<T> {
+public class Channel<T> {
     private var state: ChannelState<T>
     public constructor(capacity: int) { state = ChannelState<T>(capacity) }
     public method sender(): Sender<T> { return Sender<T>(state) }

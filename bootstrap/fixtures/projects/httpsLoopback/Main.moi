@@ -1,0 +1,15 @@
+package example
+import moilang.library.net.http.HttpClient
+import moilang.library.net.http.HttpTextResponse
+
+// Run with the test CA trusted and a server certificate for localhost only.
+func main(): int {
+    let client = HttpClient()
+    let failure = HttpTextResponse(0, "")
+    let ok = client.get("https://localhost:19443/").valueOr(failure)
+    if ok.status != 200 || !ok.successful() || ok.body != "moi" { return 1 }
+    let other = client.get("https://localhost:19443/other").valueOr(failure)
+    if other.status != 404 || other.successful() || other.body != "missing" { return 2 }
+    if client.get("https://127.0.0.1:19443/").isSuccess() { return 3 }
+    return 42
+}

@@ -2,7 +2,7 @@ package moilang.library.collections.heap
 
 /// Priority and payload are independent. The comparator defines removal order.
 /// Equivalent priorities have no guaranteed insertion order.
-class MinHeap<P, T> {
+public class MinHeap<P, T> {
     private var precedes: func(P, P) -> bool
     private var priorities: P[] = []
     private var data: T[] = []

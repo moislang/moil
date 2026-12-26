@@ -3,7 +3,7 @@ import moilang.library.serialization.json.JsonDocument
 
 /// A read-only handle into one validated document. A missing node has
 /// kind "" and exists() false. JSON null exists and has kind "null".
-class JsonValue {
+public class JsonValue {
     private var document: JsonDocument
     private var position: int
 

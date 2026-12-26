@@ -5,7 +5,7 @@ import moilang.library.text.utf8.Utf8Encoder
 
 /// Mutable UTF-8 buffer. Every successful append ends on a scalar boundary.
 /// Invalid input is rejected without consuming any of that append.
-class StringBuilder : StringWriter {
+public class StringBuilder : StringWriter {
     private var data: int[] = []
     private var unicode: Utf8
     private var encoder: Utf8Encoder

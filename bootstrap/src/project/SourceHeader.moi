@@ -191,6 +191,8 @@ class SourceHeader {
     // brace depth zero. The project index keeps these file-local offsets.
     public method topLevelTypes(source: int[]): int[] {
         var types: int[] = []
+        var exposed = false
+        var hidden = false
         var position = headerEnd
         var braces = 0
         while position < source.len() {
@@ -208,6 +210,8 @@ class SourceHeader {
                 position = identifierEnd(source, position)
                 if braces == 0 {
                     var kind = 0
+                    if wordEquals(source, start, position - start, [112, 117, 98, 108, 105, 99]) { exposed = true }
+                    if wordEquals(source,start,position-start,[112,114,105,118,97,116,101]) { hidden = true }
                     if wordEquals(source, start, position - start, [115, 116, 114, 117, 99, 116]) { kind = 1 }
                     if wordEquals(source, start, position - start, [99, 108, 97, 115, 115]) { kind = 2 }
                     if wordEquals(source, start, position - start, [116, 114, 97, 105, 116]) { kind = 3 }
@@ -216,6 +220,10 @@ class SourceHeader {
                     if kind != headerTypeId(HeaderType.Unknown) {
                         let nameStart = skipTrivia(source, position)
                         let nameEnd = identifierEnd(source, nameStart)
+                        // Negative kinds retain non-exported names for explicit import checks.
+                        if hidden { kind = -1 }
+                        if kind == headerTypeId(HeaderType.Class) && !exposed { kind = -2 }
+                        exposed = false
                         if nameEnd > nameStart {
                             types.push(kind)
                             types.push(nameStart)
@@ -224,7 +232,7 @@ class SourceHeader {
                     }
                 }
             } else {
-                if code == 123 { braces = braces + 1 }
+                if code == 123 { exposed = false; hidden = false; braces = braces + 1 }
                 if code == 125 && braces > 0 { braces = braces - 1 }
                 position = position + 1
             }

@@ -2,7 +2,7 @@ package moilang.library.text.format
 
 /// Emit decimal ASCII directly into a caller-owned buffer. Only individual
 /// digits are negated, so the minimum signed value needs no special case.
-class DecimalDigits {
+public class DecimalDigits {
     public method append(output: int[], value: int): void {
         if value < 0 { output.push(45) }
         var first = output.len()

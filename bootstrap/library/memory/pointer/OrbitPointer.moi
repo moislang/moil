@@ -8,7 +8,7 @@ import moilang.library.memory.pointer.EchoPointer
 
 // One shared payload slot, one local pair of counts and a per-handle flag.
 // Removing the last payload leaves only the control data for observers.
-class OrbitPointer<T> {
+public class OrbitPointer<T> {
     private var slot: T[]
     private var counts: int[]
     private var active: bool

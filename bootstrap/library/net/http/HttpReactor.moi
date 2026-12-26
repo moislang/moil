@@ -5,7 +5,7 @@ import moilang.library.net.http.ReadinessQueue
 /// A single Pulsar owns the queue and all descriptors. The handler runs on
 /// this Pulsar and borrows a ready connection for one turn. Return 1 to read,
 /// 2 to resume a partial write, 0 to close, or -1 to stop the reactor.
-class HttpReactor {
+public class HttpReactor {
     public pulsar method serve(port: int, backlog: int, capacity: int, idleMs: int, handler: func(HttpSockets, int) -> int): void {
         if capacity < 1 || capacity > 65535 || idleMs < 1 { return }
         let listener = HttpSockets()

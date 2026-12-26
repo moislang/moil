@@ -2,7 +2,7 @@ package moilang.library.serialization.json
 import moilang.library.binary.HexDigit
 
 /// Escapes a prevalidated UTF-8 sequence into an existing output buffer.
-class JsonString {
+public class JsonString {
     public method appendQuoted(output: int[], value: int[]): void {
         let hex = HexDigit()
         output.push(34)

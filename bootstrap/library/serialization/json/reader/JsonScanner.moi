@@ -4,7 +4,7 @@ import moilang.library.text.utf16.Utf16
 
 /// Cursor for validated UTF-8 bytes. A failed scan leaves the cursor at
 /// the offending byte, or at the end for incomplete input.
-class JsonScanner {
+public class JsonScanner {
     private var data: int[]
     private var index: int = 0
 

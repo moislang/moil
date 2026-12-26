@@ -2,7 +2,7 @@ package moilang.library.testing
 import moilang.library.testing.assertions.Assertions
 
 /// Summary of a single run, independent of any reporting destination.
-class TestResult {
+public class TestResult {
     private var executed: int = 0
     private var passed: int = 0
     private var failed: int = 0

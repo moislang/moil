@@ -3,7 +3,7 @@ import moilang.library.core.Error
 import moilang.library.io.stream.StreamErrorKind
 
 /// Domain-local codes are independent of the declaration order.
-class StreamError : Error {
+public class StreamError : Error {
     private var kind: StreamErrorKind
 
     public constructor(reason: StreamErrorKind) { kind = reason }

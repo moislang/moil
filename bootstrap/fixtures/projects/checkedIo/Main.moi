@@ -1,0 +1,32 @@
+package example
+import moilang.library.net.http.HttpClient
+import moilang.library.net.http.HttpHeaders
+import moilang.library.runtime.files.CheckedFiles
+
+func main(): int {
+    let headers = HttpHeaders()
+    if headers.add("Bad Name", "a") || headers.add("Bad:", "b") { return 1 }
+    if headers.add("X", "a\r\nb") || headers.add("X", "a\nb") { return 2 }
+    if !headers.add("Set-Cookie", "id=1") || !headers.add("set-cookie", "hint=2") { return 3 }
+    let cookies = headers.values("SET-cookie")
+    if cookies.len() != 2 || cookies[0] != "id=1" || cookies[1] != "hint=2" { return 4 }
+    if headers.count() != 2 || headers.values("unknown").len() != 0 { return 5 }
+    let http = HttpClient()
+    if http.get("http://localhost/").isSuccess() || http.get("https://x@y/").isSuccess() { return 6 }
+    if http.get("https:///").isSuccess() || http.get("https://host\n").isSuccess() { return 7 }
+    let files = CheckedFiles()
+    let input = "build/checked-input.dat"
+    let output = "build/checked-output.dat"
+    var none: string[] = []
+    if files.writeText(input, "a\r\n\n雪\rb\n").valueOr(-1) != 10 { return 8 }
+    let lines = files.readLines(input).valueOr(none)
+    if lines.len() != 3 || lines[0] != "a" || lines[1] != "" || lines[2] != "雪\rb" { return 9 }
+    if files.writeBytes(input, [0, 255, 3]).valueOr(-1) != 3 { return 10 }
+    if files.readLines(input).isSuccess() || files.copyFile(input, output).valueOr(-1) != 3 { return 11 }
+    if files.copyFile("", output).isSuccess() { return 12 }
+    var empty: int[] = []
+    let copy = files.readBytes(output).valueOr(empty)
+    if copy.len() != 3 || copy[0] != 0 || copy[1] != 255 { return 13 }
+    if !files.writeText(input, "").isSuccess() || files.readLines(input).valueOr(["bad"]).len() != 0 { return 14 }
+    return 42
+}

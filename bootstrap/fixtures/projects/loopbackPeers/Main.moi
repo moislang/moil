@@ -1,0 +1,40 @@
+package example
+import moilang.library.net.udp.UdpSocket
+import moilang.library.net.http.HttpSockets
+
+func datagrams(): int {
+    let sender = UdpSocket()
+    let receiver = UdpSocket()
+    if sender.send([1]) != -9 || sender.connectLoopback(0, 9911) != -22 { return 1 }
+    let opened = sender.connectLoopback(19912, 19911)
+    if opened == -38 { return 38 }
+    if opened != 0 || receiver.connectLoopback(19911, 19912) != 0 { return 2 }
+    if receiver.receive().len() != 0 || receiver.bytesRead() != -11 { return 3 }
+    var empty: int[] = []
+    if sender.send([256]) != -22 || sender.send([0, 255, 1]) != 3 { return 4 }
+    if sender.send(empty) != 0 || sender.send([8]) != 1 { return 5 }
+    let packet = receiver.receive()
+    if packet.len() != 3 || packet[0] != 0 || packet[1] != 255 || packet[2] != 1 { return 6 }
+    if receiver.receive().len() != 0 || receiver.bytesRead() != 0 { return 7 }
+    let last = receiver.receive()
+    if last.len() != 1 || last[0] != 8 { return 8 }
+    if sender.close() != 0 || receiver.close() != 0 || sender.close() != 0 { return 9 }
+    return 0
+}
+
+func main(): int {
+    let status = datagrams()
+    if status != 0 { return status }
+    let listener = HttpSockets()
+    let client = HttpSockets()
+    let server = HttpSockets()
+    let queue = HttpSockets()
+    if client.connectLoopback(65536) != -22 || listener.listen(19913, 4) != 0 { return 10 }
+    if client.connectLoopback(19913) != 0 || queue.openQueue() != 0 { return 11 }
+    if queue.watch(client, 1, true, false) != 0 || queue.poll(1000) != 1 { return 12 }
+    if server.accept(listener) != 0 { return 13 }
+    if client.write("abcdef") != 6 { return 14 }
+    if server.read(2) != "ab" || server.read(4) != "cdef" { return 15 }
+    if client.close() != 0 || server.close() != 0 || listener.close() != 0 || queue.close() != 0 { return 16 }
+    return 42
+}

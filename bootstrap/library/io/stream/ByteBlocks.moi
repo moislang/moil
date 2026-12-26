@@ -4,7 +4,7 @@ import moilang.library.collections.array.BlockBounds
 import moilang.library.collections.queue.RingBuffer
 
 /// Validate only the prefix that fits. Never consume the failing octet.
-class ByteBlocks {
+public class ByteBlocks {
     public static method offer(target: RingBuffer<int>, octet: Octet, buffer: int[], offset: int, count: int): int {
         if !BlockBounds.valid(buffer.len(), offset, count) { return -2 }
         if count == 0 { return 0 }

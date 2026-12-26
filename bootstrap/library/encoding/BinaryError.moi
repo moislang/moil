@@ -2,7 +2,7 @@ package moilang.library.encoding
 import moilang.library.core.Error
 
 /// Invalid buffer, encoding or field. Offsets are zero-based byte positions.
-class BinaryError : Error {
+public class BinaryError : Error {
     public var errorCode: int
     public var offset: int
     public var detail: string

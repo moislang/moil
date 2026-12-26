@@ -1,7 +1,7 @@
 package moilang.library.binary
 
 /// ASCII hexadecimal conversion. Invalid input returns -1.
-class HexDigit {
+public class HexDigit {
     public method decode(c: int): int {
         if c >= 48 && c <= 57 { return c - 48 }
         if c >= 65 && c <= 70 { return c - 55 }

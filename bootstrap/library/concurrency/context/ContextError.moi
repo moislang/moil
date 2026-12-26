@@ -2,7 +2,7 @@ package moilang.library.concurrency.context
 import moilang.library.core.Error
 import moilang.library.concurrency.context.ContextStatus
 
-class ContextError : Error {
+public class ContextError : Error {
     private var kind: int
     public constructor(errorCode: int) { kind = errorCode }
 

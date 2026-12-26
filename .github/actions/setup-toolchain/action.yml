@@ -51,7 +51,7 @@ runs:
       run: |
         set -euo pipefail
         sourceDir="$GITHUB_WORKSPACE/build/toolchain-source"
-        make -C "$sourceDir" -j2 build/moil SNOVAC_VERSION=v0.4.2
+        make -C "$sourceDir" -j2 build/moil "$(awk '$1 ~ /_VERSION$/ && $2 == "?=" && /git describe/ {print $1; exit}' "$sourceDir/Makefile")=v0.4.2"
         moilExe="$sourceDir/build/moil"
         test "$("$moilExe" --version)" = "moil v0.4.2"
         echo "moil=$moilExe" >> "$GITHUB_OUTPUT"
@@ -71,10 +71,10 @@ runs:
         if [ "${{ steps.windowsToolchainCache.outputs.cache-hit }}" = "true" ]; then
           echo "Using cached Windows ARM64 toolchain build"
         else
-          make -C "$sourceDir" -j2 build/moil.exe OS=Windows_NT CC="$compiler" EXTRA_LIBS="-lws2_32 -static" SNOVAC_VERSION=v0.4.2
+          make -C "$sourceDir" -j2 build/moil.exe OS=Windows_NT CC="$compiler" EXTRA_LIBS="-lws2_32 -static" "$(awk '$1 ~ /_VERSION$/ && $2 == "?=" && /git describe/ {print $1; exit}' "$sourceDir/Makefile")=v0.4.2"
         fi
         # Use the same MSYS2 compiler for generated executables on cache hits too.
-        echo "SNOVA_CC=$compiler" >> "$GITHUB_ENV"
+        echo "CC=$compiler" >> "$GITHUB_ENV"
         moilExe="$sourceDir/build/moil.exe"
         version=$("$moilExe" --version)
         test "${version%$'\r'}" = "moil v0.4.2"

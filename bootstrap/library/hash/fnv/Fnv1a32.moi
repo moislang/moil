@@ -3,7 +3,7 @@ import moilang.library.binary.ByteBuffer
 import moilang.library.hash.Checksum
 
 /// Non-cryptographic 32-bit FNV-1a. The product fits in a signed 64-bit slot.
-class Fnv1a32 : Checksum<int64> {
+public class Fnv1a32 : Checksum<int64> {
     private var state: int64
 
     public constructor() { state = basis() }

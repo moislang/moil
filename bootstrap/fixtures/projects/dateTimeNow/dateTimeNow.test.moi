@@ -4,7 +4,7 @@ import moilang.library.core.Result
 import moilang.library.core.Success
 import moilang.library.core.Failure
 import moilang.library.io.Console
-import moilang.library.runtime.Runtime
+import moilang.library.runtime.variables.EnvironmentVariables
 import moilang.library.cli.TestApplication
 import moilang.library.testing.TestRunner
 import moilang.library.testing.assertions.Assertions
@@ -106,7 +106,7 @@ func decoding(checks: Assertions): void {
 }
 
 func hostClock(checks: Assertions): void {
-    let requireClock = Runtime.environment("MOIS_TEST_CIVIL_CLOCK") == "1"
+    let requireClock = EnvironmentVariables.get("MOIS_TEST_CIVIL_CLOCK") == "1"
     let host = SystemClock().read()
     if !host.isSuccess() {
         checks.assertTrue(!requireClock)

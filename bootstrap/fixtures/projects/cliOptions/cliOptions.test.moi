@@ -1,6 +1,6 @@
 package example
 import moilang.library.io.Console
-import moilang.library.runtime.Runtime
+import moilang.library.runtime.files.Files
 import moilang.library.runtime.process.ProcessArguments
 import moilang.library.testing.TestRunner
 import moilang.library.testing.assertions.Assertions
@@ -12,8 +12,8 @@ import moilang.library.serialization.json.JsonValue
 import moilang.library.serialization.json.JsonDocument
 
 func output(checks: Assertions, name: string, expectedStatus: int): string {
-    let status = Runtime.readText(name + ".status")
-    let actual = Runtime.readText(name + ".out")
+    let status = Files.readText(name + ".status")
+    let actual = Files.readText(name + ".out")
     if !checks.assertEqual("${expectedStatus}\n", status) { Console.printline(name + ": " + actual) }
     return actual
 }
@@ -40,7 +40,7 @@ func versions(checks: Assertions): void {
 func targets(checks: Assertions): void {
     let actual = output(checks, "targets", 0)
     checks.assertEqual("aarch64-apple-darwin\naarch64-unknown-linux-gnu\nx86_64-unknown-linux-gnu\n", actual)
-    let configured = Runtime.readText("expected-targets")
+    let configured = Files.readText("expected-targets")
     if configured != "\n" { checks.assertEqual(configured, actual) }
 }
 

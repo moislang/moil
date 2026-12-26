@@ -4,7 +4,7 @@ import moilang.library.meta.members.FieldInfo
 
 /// Static queries specialize for the concrete type. Only requested
 /// descriptors are materialized, without a runtime type registry.
-class Meta {
+public class Meta {
     public static method typeOf<T>(): TypeInfo<T> {
         return TypeInfo<T>(Meta.nameOf<T>(), Meta.kindOf<T>(), Meta.sizeOf<T>(), Meta.argumentsOf<T>(), Meta.fieldsOf<T>(), Meta.methodsOf<T>(), Meta.macrosOf<T>(), Meta.contractsOf<T>())
     }

@@ -128,5 +128,5 @@ unsound `defer`, `0248` ownership-checker capacity exceeded (locals, active
 borrows or task captures), `0249` reference rebound to different places across
 branches, `0250` reference rebound across a loop iteration (loop-carried
 borrows unsupported), `0251` move out of an array element or field.
-`MOISL0400` (`src/bc/emit_bc.h`) is `SNOVA_EMIT_UNSUPPORTED`: the reference
+`MOISL0400` means the reference
 SnBC emitter cannot lower a construct.

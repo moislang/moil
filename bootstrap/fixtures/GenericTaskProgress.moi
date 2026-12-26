@@ -1,6 +1,6 @@
 package example
 import moilang.library.flow.Flow
-import moilang.library.runtime.Runtime
+import moilang.library.runtime.files.Files
 
 // A sequential fallback cannot write both acknowledgements. Each worker
 // must observe its peer and its own snapshot of the captured array.
@@ -15,12 +15,12 @@ func main(): int {
     let jobs = plan.parallelForEach(2, (peer) -> {
         let before = state[0]
         state[0] = peer.name
-        Runtime.writeText(peer.name + ".ready", "1")
+        Files.writeText(peer.name + ".ready", "1")
         var attempts = 0
         while attempts < 20000 {
-            if Runtime.fileExists(peer.other + ".ready") {
+            if Files.exists(peer.other + ".ready") {
                 if state[0] == peer.name && before == "original" {
-                    Runtime.writeText(peer.name + ".ok", "42")
+                    Files.writeText(peer.name + ".ok", "42")
                 }
                 return
             }

@@ -259,10 +259,8 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): void {
         if cx.error_phase == 48 { Console.print("error[MOISL4032]: declare this impl in the package defining the trait or the implementing type at line ") }
         if cx.error_phase == genericPhase(GenericDiagnostic.CannotInfer) { Console.print("error[MOISL4031]: cannot infer all type parameters. Specify type arguments explicitly at line ") }
         if cx.error_phase == genericPhase(GenericDiagnostic.WrongArity) { Console.print("error[MOISL4030]: wrong number of type arguments; check the declaration's type parameters at line ") }
-        if cx.error_phase == 45 { Console.print("error[MOISL4029]: Runtime.argument expects an integer index or a string key at line ") }
         if cx.error_phase == 44 { Console.print("error[MOISL4028]: mois.compiler is internal; use a public moilang.library package at line ") }
         if cx.error_phase == 41 { Console.print("error[MOISL4025]: missing import moilang.library.io.Console for console I/O at line ") }
-        if cx.error_phase == 42 { Console.print("error[MOISL4026]: missing import moilang.library.runtime.Runtime for Runtime at line ") }
         if cx.error_phase == 43 { Console.print("error[MOISL4027]: unknown type, check its declaration or import at line ") }
         Console.print(cx.error_line)
         Console.print(", span ")
@@ -281,7 +279,7 @@ func reportFailure(src: int[], bg: CompilerState, cx: CompilerContext): void {
         } else if cx.error_phase == 37 {
             Console.print("error[MOISL5005]: incompatible access or escaping pointer loan at line ")
         } else {
-            Console.print("error[MOISL4023]: field is private to its declaring type at line ")
+            Console.print("error[MOISL4023]: member is private to its declaring type at line ")
         }
         Console.print(cx.error_line)
         Console.print(", span ")

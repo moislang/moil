@@ -5,7 +5,7 @@ import moilang.library.core.Failure
 import moilang.library.text.TextError
 
 /// Strict ASCII decimal. Whitespace and separators are invalid.
-class IntegerParser {
+public class IntegerParser {
     /// Parse a signed 32-bit Moi int, accepting one optional sign.
     public method parse(text: string): Result<int, TextError> {
         let bytes = textBytes(text)

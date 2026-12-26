@@ -3,7 +3,7 @@ package moilang.library.net.http
 import moilang.library.net.uri.Uri
 
 // Immutable-by-convention request data; transport is supplied by HttpClient.
-class HttpRequest {
+public class HttpRequest {
     var requestVerb: string
     var requestUri: Uri
     var requestHeaders: HttpHeaders

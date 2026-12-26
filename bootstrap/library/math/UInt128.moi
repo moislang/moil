@@ -2,7 +2,7 @@ package moilang.library.math
 import moilang.library.math.LimbArithmetic
 
 /// Mutable 128-bit value. Arithmetic wraps modulo 2^128.
-class UInt128 {
+public class UInt128 {
     private var bits: LimbArithmetic
     public constructor() { bits = LimbArithmetic() }
 

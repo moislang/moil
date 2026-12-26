@@ -480,6 +480,14 @@ func predeclareTypes(src: int[], bg: CompilerState, cx: CompilerContext): void {
                     cx.failed = 0
                     cx.pos = previousPos
                 } else {
+                    // Record visibility when assigning the type ID, before
+                    // resolving any forward references in later units.
+                    if index > 0 && bg.tk[index - 1] == declarationTokenId(DeclarationToken.Private) {
+                        bg.privateTypes.push(bg.st_ns.len())
+                    }
+                    if kind == declarationTokenId(DeclarationToken.Class) && (index == 0 || bg.tk[index - 1] != declarationTokenId(DeclarationToken.Public)) {
+                        bg.internalTypes.push(bg.st_ns.len())
+                    }
                     bg.st_ns.push(start)
                     bg.st_nl.push(length)
                     bg.st_kind.push(typeKind)

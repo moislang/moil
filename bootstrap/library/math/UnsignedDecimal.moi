@@ -3,7 +3,7 @@ import moilang.library.math.DecimalMagnitude
 
 // Non-negative arbitrary-precision base-10 decimal. The coefficient is an
 // unbounded little-endian digit array and value = coefficient * 10^-scale.
-class UnsignedDecimal {
+public class UnsignedDecimal {
     var digits: int[]
     var scaleValue: int
     var initialized: bool

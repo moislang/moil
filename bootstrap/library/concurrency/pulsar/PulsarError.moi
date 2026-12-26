@@ -2,7 +2,7 @@ package moilang.library.concurrency.pulsar
 import moilang.library.core.Error
 import moilang.library.concurrency.pulsar.PulsarErrorKind
 
-class PulsarError : Error {
+public class PulsarError : Error {
     private var kind: int
     public constructor(value: int) { kind = value }
 

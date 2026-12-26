@@ -10,7 +10,7 @@ import moilang.library.text.Utf8
 import moilang.library.binary.Octet
 
 /// Host file operations. A successful write returns the byte count.
-class CheckedFiles {
+public class CheckedFiles {
     /// Capability probe for native process-scoped locks and sibling rename.
     public method supportsAtomicReplace(): bool {
         return registryIO("A") == "1"
@@ -89,6 +89,32 @@ class CheckedFiles {
         let bad = utf8.errorOffset(data)
         if bad >= 0 { return Failure<FileError>(FileError(path,bad,6)) }
         return Success<string>(bytesText(data))
+    }
+
+    /// Split validated UTF-8 on LF or CRLF. Preserve lone CR and interior
+    /// empty lines. A terminal separator does not start another line.
+    public method readLines(path: string): Result<string[], FileError> {
+        let content = this.readText(path)!
+        let bytes = textBytes(content)
+        var lines: string[] = []
+        var line: int[] = []
+        var i = 0
+        while i < bytes.len() {
+            if bytes[i] == 10 {
+                if line.len() > 0 && line[line.len() - 1] == 13 { line.pop() }
+                lines.push(bytesText(line))
+                line = []
+            } else { line.push(bytes[i]) }
+            i = i + 1
+        }
+        if line.len() > 0 { lines.push(bytesText(line)) }
+        return Success<string[]>(lines)
+    }
+
+    /// Whole-file copy. Read failure leaves the destination untouched.
+    public method copyFile(source: string, destination: string): Result<int, FileError> {
+        let bytes = this.readBytes(source)!
+        return this.writeBytes(destination, bytes)
     }
 
     private method write(path: string, data: string, count: int): Result<int, FileError> {

@@ -8,7 +8,7 @@ import moilang.library.text.Strings
 
 /// Forward-only UTF-8 scanner. None signals EOF or a decoding error, with
 /// the latter distinguished by errorOffset(). Positions are byte offsets.
-class StringScanner {
+public class StringScanner {
     private var reader: StringReader
 
     public constructor(input: string) { reader = StringReader(input) }

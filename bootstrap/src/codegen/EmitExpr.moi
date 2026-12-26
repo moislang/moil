@@ -119,15 +119,12 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
             emitReflectedRead(src, bg, cx, code, callee, args)
             return
         }
-        if recv >= 0 && bg.nk[recv] == 4 && isWord(src, bg.na[recv], bg.nb[recv], 7, 82, 117, 110, 116, 105, 109, 101, 0, 0, 0, 0, 0) {
+        if recv >= 0 && bg.nk[recv] == 4 && isWord(src, bg.na[recv], bg.nb[recv], 7, 82, 117, 110, 116, 105, 109, 101, 0, 0, 0, 0, 0) &&
+           scopeHasImport(bg, bg.na[recv], textBytes("moilang.library.runtime.Runtime")) &&
+           (bg.compilerBuild || (bg.scopeProjectIds.len() > 0 && bg.scopeProjectIds[scopeModuleAt(bg, bg.na[recv])] == -2)) {
             let readBinary = sourceWord(src, ns, nl, "readBytes")
             let writeBinary = sourceWord(src, ns, nl, "writeBytes")
             if readBinary || writeBinary {
-                if scopeHasImport(bg, bg.na[recv], textBytes("moilang.library.runtime.Runtime")) == false {
-                    typeFail(src, cx, 42, bg.na[recv])
-                    cx.error_end = bg.na[recv] + bg.nb[recv]
-                    return
-                }
                 var expected = 1
                 if writeBinary { expected = 2 }
                 if consCount(bg, args) != expected { arityFail(src, cx, expected, consCount(bg, args), ns); return }
@@ -144,11 +141,6 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
             }
             let callId = runtimeCallId(src, ns, nl)
             if callId != 0 {
-                if scopeHasImport(bg, bg.na[recv], textBytes("moilang.library.runtime.Runtime")) == false {
-                    typeFail(src, cx, 42, bg.na[recv])
-                    cx.error_end = bg.na[recv] + bg.nb[recv]
-                    return
-                }
                 let argc = consCount(bg, args)
                 if argc != runtimeCallArity(callId) {
                     fail(cx)
@@ -156,7 +148,7 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
                 }
                 emitForward(src, bg, cx, code, args, 0)
                 if callId == 7 && cx.expr_ty != 0 && cx.expr_ty != -3 && isIntType(cx.expr_ty) == false {
-                    typeFail(src, cx, 45, exprStart(bg, consFirst(bg, args)))
+                    typeFail(src, cx, 10, exprStart(bg, consFirst(bg, args)))
                     return
                 }
                 stackOp(code, 57)
@@ -244,7 +236,8 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
             if id == 29 || id == 32 || id == 33 { expected = 0 }
             if consCount(bg, args) != expected { arityFail(src, cx, expected, consCount(bg, args), ns); return }
             if (id == 34 || id == 35) && (cx.owner < 0 ||
-               sourceWord(src, bg.st_ns[cx.owner], bg.st_nl[cx.owner], "HttpSockets") == false) {
+               (sourceWord(src, bg.st_ns[cx.owner], bg.st_nl[cx.owner], "HttpSockets") == false &&
+                sourceWord(src, bg.st_ns[cx.owner], bg.st_nl[cx.owner], "UdpSocket") == false)) {
                 typeFail(src, cx, 59, ns)
                 return
             }

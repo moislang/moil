@@ -1,7 +1,7 @@
 package moilang.library.net.http
 
 // HTTP status code and reason phrase.
-class HttpStatus {
+public class HttpStatus {
     var statusCode: int
     var statusReason: string
 

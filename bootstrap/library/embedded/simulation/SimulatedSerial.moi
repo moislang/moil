@@ -2,7 +2,7 @@ package moilang.library.embedded.simulation
 import moilang.library.embedded.hal.SerialWriter
 import moilang.library.binary.Octet
 
-class SimulatedSerial : SerialWriter {
+public class SimulatedSerial : SerialWriter {
     private var output: int[] = []
     private var ready: bool = true
 

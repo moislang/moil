@@ -3,7 +3,7 @@ import moilang.library.serialization.Writer
 import moilang.library.serialization.Reader
 
 /// Each concrete T gets a statically compiled traversal.
-class Codec {
+public class Codec {
     public static method write<T>(writer: Writer, value: T): void { codecWrite(writer, value) }
     public static method read<T>(reader: Reader): T { return codecRead(reader) }
 }

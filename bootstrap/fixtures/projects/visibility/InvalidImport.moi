@@ -1,0 +1,4 @@
+package visibility
+import samplelib.Helper
+
+func main(): int { return 0 }

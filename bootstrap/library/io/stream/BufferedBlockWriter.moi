@@ -7,7 +7,7 @@ import moilang.library.binary.Octet
 import moilang.library.collections.queue.RingBuffer
 
 /// Explicit flush. A short write leaves the unaccepted suffix queued.
-class BufferedBlockWriter : ByteWriter, Writer<int>, Flushable {
+public class BufferedBlockWriter : ByteWriter, Writer<int>, Flushable {
     private var target: Writer<int>
     private var pending: RingBuffer<int>
     private var octet: Octet

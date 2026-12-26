@@ -1,6 +1,6 @@
 # Database contracts
 
-The preview package `moilang.library.database` executes one parameterized
+The preview package `moilang.library.database` executes a batch or one parameterized
 query in a transaction. An application supplies an open connection from a
 driver distributed separately through [mpkg](https://github.com/moislang/mpkg).
 The standard library owns the execution policy. The driver owns the SQL
@@ -63,6 +63,16 @@ zero. Providers should identify the failing operation and omit sensitive values
 from diagnostics. A commit error can leave the transaction outcome uncertain.
 The executor never retries the query.
 
+## Transaction batches
+
+Call `queryBatch(connection, sql, parameters)` with a `P[]` and one SQL
+template. A nonempty batch begins once, prepares once, queries each
+parameter in order and closes the statement before commit. The returned
+`R[]` concatenates the detached rows from each query. An empty parameter
+list closes the connection without preparing or starting a transaction.
+The executor stops on the first failure, discards partial rows and retains
+cleanup errors in order. Limit batch size because all rows are held in memory.
+
 ## Validation and availability
 
 Run `moil run bootstrap/fixtures/projects/databaseContracts/Main.moi` with
@@ -70,5 +80,5 @@ the self-hosted compiler. Exit status 42 covers binding, detached rows, empty
 results, each lifecycle failure and three simultaneous cleanup failures.
 The fixture uses no credentials, network, filesystem or database service.
 It exercises the portable contracts on the bootstrap VM. Native execution,
-external drivers, pooling, streaming cursors and multi-query transactions
+external drivers, pooling, streaming cursors and multiple SQL templates
 require separate qualification.

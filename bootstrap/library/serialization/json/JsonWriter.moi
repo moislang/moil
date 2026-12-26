@@ -9,7 +9,7 @@ import moilang.library.serialization.Writer
 // Streaming JSON encoder backed by UTF-8 bytes. Call initialize once, then
 // emit one root value with writeKey/writeString/writeInteger/writeBoolean/
 // writeNull and balanced begin/end object or array calls.
-class JsonWriter : Writer {
+public class JsonWriter : Writer {
     private var nesting: int = 0
     public method putText(value: string): bool { return writeString(textBytes(value)) }
     public method putKey(key: string): bool { return writeKey(textBytes(key)) }

@@ -218,7 +218,7 @@ class RegexProgram {
     public method search(input: int[]): bool { return run(input, false) }
 }
 
-class Regex {
+public class Regex {
     public method compile(source: int[]): RegexProgram {
         var pattern: int[] = []
         var links: int[] = []

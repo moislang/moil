@@ -8,7 +8,7 @@ import moilang.library.memory.pointer.CorePointer
 import moilang.library.memory.pointer.LensMutPointer
 import moilang.library.memory.pointer.LensPointer
 
-class SoloPointer<T> {
+public class SoloPointer<T> {
     private var storage: CorePointer<T>
 
     public static method new<U>(initial: U): SoloPointer<U> {

@@ -3,7 +3,7 @@ import moilang.library.collections.array.BlockBounds
 
 /// Bounded circular storage. Reserves private slots at construction. Removed slots
 /// are reset to vacant to release references. Nonpositive capacities disable writes.
-class RingBuffer<T> {
+public class RingBuffer<T> {
     private var slots: T[] = []
     private var vacant: T
     private var head: int = 0

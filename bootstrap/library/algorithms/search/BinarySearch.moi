@@ -2,7 +2,7 @@ package moilang.library.algorithms.search
 import moilang.library.algorithms.ordering.Ordering
 
 /// The input must be sorted with the same strict ordering.
-class BinarySearch<T> {
+public class BinarySearch<T> {
     private var order: Ordering<T>
 
     public constructor(less: func(T, T) -> bool) { order = Ordering<T>(less) }
