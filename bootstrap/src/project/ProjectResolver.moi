@@ -38,7 +38,7 @@ class ProjectResolver {
             if base == "" { base = "bootstrap/library" }
             folder = text.joinPath(text.bytesOf(base), domain)
         }
-        model.addRoot(PackageName(text.dottedJoin(library, domain)), ProjectPath(folder), 3)
+        model.addRoot(PackageName(text.dottedJoin(library, domain)), ProjectPath(folder), rootSourceId(RootSource.Standard))
     }
 
     // Package imports are filtered during symbol lookup. Check named imports
@@ -57,7 +57,7 @@ class ProjectResolver {
         let tail = text.segment(name, text.segmentCount(name) - 1)
         var i = 0
         while i < types.len() {
-            if types[i] == -1 || (external && types[i] == -2) {
+            if types[i] == headerTypeId(HeaderType.FilePrivate) || (external && types[i] == headerTypeId(HeaderType.ProjectLocal)) {
                 if text.same(tail, text.slice(source, types[i + 1], types[i + 2])) { return true }
             }
             i = i + 3

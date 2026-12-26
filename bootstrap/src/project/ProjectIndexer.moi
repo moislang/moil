@@ -188,7 +188,7 @@ class ProjectIndexer {
         while position < order.len() {
             let index = order[position]
             // Internal declarations still participate in duplicate detection.
-            if exports.kinds[index] < 0 { position = position + 1; continue }
+            if exports.kinds[index] == headerTypeId(HeaderType.ProjectLocal) { position = position + 1; continue }
             Console.print("export ")
             Console.print(text.text(exports.qualified(index)))
             Console.print(" ")
@@ -208,7 +208,7 @@ class ProjectIndexer {
         var index = 0
         while index < declarations.len() && report.passing() {
             let kind = declarations[index]
-            if kind == -1 { index = index + 3; continue }
+            if kind == headerTypeId(HeaderType.FilePrivate) { index = index + 3; continue }
             let start = declarations[index + 1]
             let length = declarations[index + 2]
             let typeName = text.slice(source, start, length)

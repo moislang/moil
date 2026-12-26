@@ -177,8 +177,8 @@ class ProjectLoader {
                 return
             }
             if known < 0 {
-                var kind = 1
-                if text.same(library.rootPackage, text.bytesOf("moilang.library")) { kind = 3 }
+                var kind = rootSourceId(RootSource.Library)
+                if text.same(library.rootPackage, text.bytesOf("moilang.library")) { kind = rootSourceId(RootSource.Standard) }
                 model.addRoot(PackageName(library.rootPackage), ProjectPath(library.sourceRoot(text)), kind)
                 if library.libraryCount() > 0 {
                     if depth >= 15 {

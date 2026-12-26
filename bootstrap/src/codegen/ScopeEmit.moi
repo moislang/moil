@@ -5,6 +5,7 @@ import mois.compiler.core.isTypeVariable
 import mois.compiler.core.genericPhase
 import mois.compiler.frontend
 import mois.compiler.ir
+import mois.compiler.core.callPhase
 import mois.compiler.core.analysisErrorType
 import mois.compiler.core.callResultType
 import mois.compiler.core.callableType
@@ -299,7 +300,7 @@ func scopeEmitCtor(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
             if ctor >= 0 { wanted = paramTypeAt(bg, ctor, index) }
             else { wanted = fieldTypeByIndex(bg, st, index) }
             if inferGenericType(src, bg, st, wanted, cx.expr_ty, keys, values) == 0 {
-                typeFail(src, cx, 10, exprStart(bg, argument))
+                typeFail(src, cx, callPhase(CallDiagnostic.ArgumentType), exprStart(bg, argument))
                 return
             }
             if ctor >= 0 {
@@ -407,7 +408,7 @@ func emitInstanceMethod(src: int[], bg: CompilerState, cx: CompilerContext, code
     let ns = bg.nc[callee]
     let nl = bg.nd[callee]
     if cx.decl_owner != bg.fn_own[m] && containsValue(bg.privateMethods, m) {
-        typeFail(src, cx, 38, ns)
+        typeFail(src, cx, callPhase(CallDiagnostic.PrivateMember), ns)
         cx.error_end = ns + nl
         return 1
     }
@@ -523,7 +524,7 @@ func scopeEmitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: Sta
                             return 1
                         }
                         if cx.decl_owner != bg.fn_own[m] && containsValue(bg.privateMethods, m) {
-                            typeFail(src, cx, 38, ns)
+                            typeFail(src, cx, callPhase(CallDiagnostic.PrivateMember), ns)
                             cx.error_end = ns + nl
                             return 1
                         }
@@ -897,7 +898,7 @@ func emitFlowFactory(src: int[], bg: CompilerState, cx: CompilerContext, code: S
     var keys: int[] = []
     var values: int[] = []
     if inferGenericType(src, bg, owner, paramTypeAt(bg, factory, 0), ty, keys, values) == 0 {
-        typeFail(src, cx, 10, ns)
+        typeFail(src, cx, callPhase(CallDiagnostic.ArgumentType), ns)
         return
     }
     var instance = 0

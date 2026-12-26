@@ -16,22 +16,28 @@ class Sockets {
         return status
     }
 
+    // Request codes shared with the source library adapters.
+    private static method listenRequest(): int { return 1 }
+    private static method datagramRequest(): int { return 9 }
+    private static method connectRequest(): int { return 10 }
+
     private static method open(op: int, port: int, option: int): int {
         if port < 1 || port > 65535 { return -22 }
-        if op != 10 && (option < 1 || option > 65535) { return -22 }
-        var kind = 526337
-        if op == 9 { kind = 526338 }
-        let fd = System.registry(9, 2, kind, 0)
+        if op != Sockets.connectRequest() && (option < 1 || option > 65535) { return -22 }
+        let flags = 524288 + 2048 // SOCK_CLOEXEC | SOCK_NONBLOCK
+        var protocol = 1 // SOCK_STREAM
+        if op == Sockets.datagramRequest() { protocol = 2 }
+        let fd = System.registry(9, 2, flags + protocol, 0)
         if fd < 0 { return fd }
         var status = 0
-        if op == 10 {
+        if op == Sockets.connectRequest() {
             status = Sockets.loopback(fd, port, 18)
             // The caller must wait for readiness and check the first I/O.
             if status == -115 { return fd }
         } else {
             status = Sockets.loopback(fd, port, 10)
             if status == 0 {
-                if op == 1 { status = System.registry(11, fd, option, 0) }
+                if op == Sockets.listenRequest() { status = System.registry(11, fd, option, 0) }
                 else { status = Sockets.loopback(fd, option, 18) }
             }
         }
@@ -71,7 +77,7 @@ class Sockets {
 
     private static method command(request: int, fd: int, first: int, second: int): int {
         let op = Primitive.load(request + 16)
-        if op == 1 || op == 9 || op == 10 { return Sockets.open(op, first, second) }
+        if op == Sockets.listenRequest() || op == Sockets.datagramRequest() || op == Sockets.connectRequest() { return Sockets.open(op, first, second) }
         if op == 5 { return System.registry(14, 524288, 0, 0) }
         if fd < 0 { return -9 }
         if op == 2 { return System.registry(12, fd, 0, 0) }

@@ -4,6 +4,7 @@ import mois.compiler.frontend
 import mois.compiler.ir
 import mois.compiler.runtime
 import mois.compiler.core.analysisDependentError
+import mois.compiler.core.callPhase
 import mois.compiler.core.analysisErrorType
 import mois.compiler.core.arrayOf
 import mois.compiler.core.callResultType
@@ -148,7 +149,7 @@ func emitCall(src: int[], bg: CompilerState, cx: CompilerContext, code: StackPla
                 }
                 emitForward(src, bg, cx, code, args, 0)
                 if callId == 7 && cx.expr_ty != 0 && cx.expr_ty != -3 && isIntType(cx.expr_ty) == false {
-                    typeFail(src, cx, 10, exprStart(bg, consFirst(bg, args)))
+                    typeFail(src, cx, callPhase(CallDiagnostic.ArgumentType), exprStart(bg, consFirst(bg, args)))
                     return
                 }
                 stackOp(code, 57)
@@ -450,7 +451,7 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: StackP
         }
         let currentType = localTypeOf(bg, cx, slot)
         if (integerWidth(currentType) > 0 || (isArrayType(currentType) && isIntType(elementType(currentType)))) && rhs_ty == 0 && (isArrayType(currentType) == false || integerArrayLiteralFits(src, exprStart(bg, rhs), elementType(currentType)) == false) {
-            typeFail(src, cx, 10, exprStart(bg, rhs))
+            typeFail(src, cx, callPhase(CallDiagnostic.ArgumentType), exprStart(bg, rhs))
             return
         }
         let fitsInteger = integerWidth(currentType) > 0 && integerWidth(currentType) <= 32 && integerWidth(rhs_ty) > integerWidth(currentType) && integerLiteralFits(src, exprStart(bg, rhs), currentType)
@@ -497,7 +498,7 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: StackP
         }
         let fieldType = substituteGenericType(bg, st, fieldTypeAt(src, bg, st, bg.nc[lhs], bg.nd[lhs]), ty)
         if (integerWidth(fieldType) > 0 || (isArrayType(fieldType) && isIntType(elementType(fieldType)))) && rhs_ty == 0 && (isArrayType(fieldType) == false || integerArrayLiteralFits(src, exprStart(bg, rhs), elementType(fieldType)) == false) {
-            typeFail(src, cx, 10, exprStart(bg, rhs))
+            typeFail(src, cx, callPhase(CallDiagnostic.ArgumentType), exprStart(bg, rhs))
             return
         }
         let fitsInteger = integerWidth(fieldType) > 0 && integerWidth(fieldType) <= 32 && integerWidth(rhs_ty) > integerWidth(fieldType) && integerLiteralFits(src, exprStart(bg, rhs), fieldType)
@@ -541,11 +542,11 @@ func emitAssign(src: int[], bg: CompilerState, cx: CompilerContext, code: StackP
             let element = elementType(arrayType)
             if element != 0 && rhs_ty != 0 && element != rhs_ty &&
                 integerWidth(element) == 0 && incompatibleTypes(src, bg, element, rhs_ty) {
-                typeFail(src, cx, 10, exprStart(bg, rhs))
+                typeFail(src, cx, callPhase(CallDiagnostic.ArgumentType), exprStart(bg, rhs))
                 return
             }
             if integerWidth(element) > 0 && rhs_ty == 0 && integerLiteralFits(src, exprStart(bg, rhs), element) == false {
-                typeFail(src, cx, 10, exprStart(bg, rhs))
+                typeFail(src, cx, callPhase(CallDiagnostic.ArgumentType), exprStart(bg, rhs))
                 return
             }
         }
@@ -562,7 +563,7 @@ func checkFieldVisibility(src: int[], bg: CompilerState, cx: CompilerContext, ow
     while index < bg.privateFields.len() {
         let field = bg.privateFields[index]
         if bg.fd_st[field] == owner && spanEq(src, start, length, bg.fd_ns[field], bg.fd_nl[field]) {
-            typeFail(src, cx, 38, start)
+            typeFail(src, cx, callPhase(CallDiagnostic.PrivateMember), start)
             cx.error_end = start + length
             return
         }

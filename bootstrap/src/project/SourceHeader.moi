@@ -4,10 +4,12 @@ package mois.compiler.project
 // `import` declarations that follow it (the order the parser accepts), and
 // the first top-level `main`. Spans are byte offsets in the file; lines are
 // 1-based. Comments and whitespace between declarations are skipped.
-enum HeaderType { Struct, Class, Trait, Interface, Enum, Unknown }
+enum HeaderType { Struct, Class, Trait, Interface, Enum, Unknown, FilePrivate, ProjectLocal }
 
 func headerTypeId(value: HeaderType): int {
     return match value {
+        HeaderType.FilePrivate -> -1,
+        HeaderType.ProjectLocal -> -2,
         HeaderType.Struct -> 1,
         HeaderType.Class -> 2,
         HeaderType.Trait -> 3,
@@ -221,8 +223,8 @@ class SourceHeader {
                         let nameStart = skipTrivia(source, position)
                         let nameEnd = identifierEnd(source, nameStart)
                         // Negative kinds retain non-exported names for explicit import checks.
-                        if hidden { kind = -1 }
-                        if kind == headerTypeId(HeaderType.Class) && !exposed { kind = -2 }
+                        if hidden { kind = headerTypeId(HeaderType.FilePrivate) }
+                        if kind == headerTypeId(HeaderType.Class) && !exposed { kind = headerTypeId(HeaderType.ProjectLocal) }
                         exposed = false
                         if nameEnd > nameStart {
                             types.push(kind)

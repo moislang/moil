@@ -1,5 +1,16 @@
 package mois.compiler.project
 
+enum RootSource { Application, Library, Locked, Standard }
+
+func rootSourceId(source: RootSource): int {
+    return match source {
+        RootSource.Application -> 0,
+        RootSource.Library -> 1,
+        RootSource.Locked -> 2,
+        _ -> 3
+    }
+}
+
 // Project state (SPEC-0003): roots (the application and its libraries),
 // the files that the entry reaches through imports, their emission order and
 // the line map of the joined unit. Every name and path lives in one byte pool
@@ -67,18 +78,18 @@ class Project {
     }
 
     public method isLibrary(root: int): bool {
-        return rootLibrary[root] != 0
+        return rootLibrary[root] != rootSourceId(RootSource.Application)
     }
 
     // Installed domains are folders of one library. Other roots represent
     // distinct projects even if their package names share a prefix.
     public method projectId(root: int): int {
-        if root >= 0 && rootLibrary[root] == 3 { return -2 }
+        if root >= 0 && rootLibrary[root] == rootSourceId(RootSource.Standard) { return -2 }
         return root
     }
 
     public method isLockedSource(root: int): bool {
-        return rootLibrary[root] == 2
+        return rootLibrary[root] == rootSourceId(RootSource.Locked)
     }
 
     public method findRoot(name: PackageName, text: ProjectText): int {

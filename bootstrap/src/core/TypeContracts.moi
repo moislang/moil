@@ -2,6 +2,15 @@ package mois.compiler.core
 
 // These legacy phase IDs are shared by the parser, checker and analysis API.
 // Only this boundary translates named failures into a compiler phase.
+enum CallDiagnostic { ArgumentType, PrivateMember }
+
+func callPhase(reason: CallDiagnostic): int {
+    return match reason {
+        CallDiagnostic.ArgumentType -> 10,
+        _ -> 38
+    }
+}
+
 enum GenericDiagnostic {
     WrongArity,
     CannotInfer
